@@ -39,7 +39,7 @@ use super::constants::{
     NAVAL_MAX_BUILD, PORT_TRIES, RETURN_MAX_TURNS, SEA_SHORTCUT_ETA, SHIP_DANGER_REACH,
     TARGET_TRIES, TRUST_EMPTY_ETA, VOYAGE_MAX_RISK,
 };
-use super::geometry::Grid;
+use super::geometry::{Grid, TileGrid};
 use super::memory::{CampaignNote, Memory, PlanId, Role, Status, Voyage};
 use super::odds;
 use civcraft_sim::agent_api::{
@@ -190,11 +190,8 @@ type ShoreKey = (i32, i32, i32);
 /// Known water a fleet may sail and end its turns on, for breadth-first
 /// routes. Our cities are harbours: a route may start, pass and end in one.
 pub(crate) struct Sea {
-    grid: Grid,
-    width: i32,
-    height: i32,
     /// The known terrain of each tile, row by row.
-    terrain: Vec<Option<Terrain>>,
+    terrain: TileGrid<Option<Terrain>>,
     harbours: BTreeSet<(i32, i32)>,
     blocked: BTreeSet<(i32, i32)>,
     safety: SeaSafety,
@@ -202,19 +199,9 @@ pub(crate) struct Sea {
 
 impl Sea {
     pub(crate) fn new(view: &SeatView<'_>, safety: SeaSafety) -> Self {
-        let size = view.map_size();
-        let (width, height) = (size.width.max(1), size.height.max(1));
-        let mut terrain = vec![None; (width * height) as usize];
-        for (x, y, tile) in view.known_tiles() {
-            if (0..width).contains(&x) && (0..height).contains(&y) {
-                terrain[(y * width + x) as usize] = Some(tile.terrain);
-            }
-        }
+        let terrain = TileGrid::from_known_tiles(view, None, |tile| Some(tile.terrain));
         let seat = view.seat();
         Self {
-            grid: Grid::new(view),
-            width,
-            height,
             terrain,
             harbours: view.cities().iter().map(|city| (city.x, city.y)).collect(),
             blocked: view
@@ -227,14 +214,12 @@ impl Sea {
         }
     }
 
-    fn index(&self, tile: (i32, i32)) -> Option<usize> {
-        let (x, y) = self.grid.normalize(tile)?;
-        ((0..self.width).contains(&x) && (0..self.height).contains(&y))
-            .then(|| (y * self.width + x) as usize)
+    fn grid(&self) -> Grid {
+        self.terrain.grid()
     }
 
     fn terrain(&self, tile: (i32, i32)) -> Option<Terrain> {
-        self.terrain[self.index(tile)?]
+        self.terrain.get(tile).copied().flatten()
     }
 
     /// Known water the fleet may end a turn on.
@@ -244,7 +229,7 @@ impl Sea {
     }
 
     fn passable(&self, tile: (i32, i32)) -> bool {
-        let Some(tile) = self.grid.normalize(tile) else {
+        let Some(tile) = self.terrain.grid().normalize(tile) else {
             return false;
         };
         self.harbours.contains(&tile) || (self.water(tile) && !self.blocked.contains(&tile))
@@ -254,14 +239,14 @@ impl Sea {
     /// tile's predecessor.
     fn flood(&self, from: (i32, i32)) -> Reached {
         let mut reached = BTreeMap::new();
-        let Some(start) = self.grid.normalize(from) else {
+        let Some(start) = self.terrain.grid().normalize(from) else {
             return reached;
         };
         reached.insert(start, (0, start));
         let mut queue = VecDeque::from([start]);
         while let Some(at) = queue.pop_front() {
             let steps = reached[&at].0;
-            for next in self.grid.ring(at, 1) {
+            for next in self.terrain.neighbors(at) {
                 if reached.contains_key(&next) || !self.passable(next) {
                     continue;
                 }
@@ -274,7 +259,7 @@ impl Sea {
 
     /// The tiles from `from` (left out) to `to`, the fewest steps.
     fn path(&self, from: (i32, i32), to: (i32, i32)) -> Option<Vec<(i32, i32)>> {
-        let to = self.grid.normalize(to)?;
+        let to = self.terrain.grid().normalize(to)?;
         let reached = self.flood(from);
         let mut at = to;
         let mut path = Vec::new();
@@ -372,7 +357,7 @@ fn landing(
     target: (i32, i32),
     moves: i32,
 ) -> Option<Landing> {
-    let grid = sea.grid;
+    let grid = sea.grid();
     let seat = view.seat();
     let foreign: Vec<(i32, i32)> = view
         .seen_units()
@@ -1512,5 +1497,65 @@ mod tests {
         assert!(is_escort(UnitKind::Frigate));
         assert!(!is_transport(UnitKind::Spearman) && !is_escort(UnitKind::Spearman));
         assert!(!is_transport(UnitKind::Army), "an Army is no ship");
+    }
+
+    #[test]
+    fn sea_routing_respects_harbours_safety_blocks_fog_and_horizontal_wrap() {
+        let grid = Grid::wrapping(6, 6);
+        let mut terrain = TileGrid::with_grid(grid, 6, 6, None);
+        // Row 2: coastal channel across the horizontal seam (cols 5, 0, 1), with Ocean at col 2,
+        // unknown fog at col 3, and land harbour at (4, 2).
+        terrain.set((5, 2), Some(Terrain::Coast));
+        terrain.set((0, 2), Some(Terrain::Coast));
+        terrain.set((1, 2), Some(Terrain::Coast));
+        terrain.set((2, 2), Some(Terrain::Ocean));
+        terrain.set((4, 2), Some(Terrain::Grassland));
+        // Alternate coastal detour via row 3 around (0, 2).
+        terrain.set((5, 3), Some(Terrain::Coast));
+        terrain.set((0, 3), Some(Terrain::Coast));
+
+        let coast_only = SeaSafety {
+            sea: false,
+            ocean: false,
+        };
+        let open_ocean = SeaSafety {
+            sea: true,
+            ocean: true,
+        };
+        let sea = Sea {
+            terrain: terrain.clone(),
+            harbours: BTreeSet::from([(4, 2)]),
+            blocked: BTreeSet::new(),
+            safety: coast_only,
+        };
+        // Wraps cleanly across seam from (5, 2) to (1, 2).
+        assert_eq!(sea.path((5, 2), (1, 2)), Some(vec![(0, 2), (1, 2)]));
+        // Coastal safety refuses Ocean at (2, 2); Ocean safety permits it.
+        assert_eq!(sea.path((1, 2), (2, 2)), None);
+        let ocean_sea = Sea {
+            terrain: terrain.clone(),
+            harbours: BTreeSet::from([(4, 2)]),
+            blocked: BTreeSet::new(),
+            safety: open_ocean,
+        };
+        assert_eq!(ocean_sea.path((1, 2), (2, 2)), Some(vec![(2, 2)]));
+        // Harbour (4, 2) is reachable westward across the seam around the fog at (3, 2).
+        assert_eq!(
+            ocean_sea.path((1, 2), (4, 2)),
+            Some(vec![(0, 2), (5, 2), (4, 2)])
+        );
+        // An isolated tile surrounded by fog is unreachable.
+        assert_eq!(ocean_sea.path((1, 2), (3, 5)), None);
+        // Enemy-blocked tile at (0, 2) forces coastal detour through row 3.
+        let blocked_sea = Sea {
+            terrain,
+            harbours: BTreeSet::from([(4, 2)]),
+            blocked: BTreeSet::from([(0, 2)]),
+            safety: coast_only,
+        };
+        assert_eq!(
+            blocked_sea.path((5, 2), (1, 2)),
+            Some(vec![(5, 3), (0, 3), (1, 2)])
+        );
     }
 }

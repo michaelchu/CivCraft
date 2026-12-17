@@ -8,7 +8,11 @@
 
 use super::{SeatView, SeenTile, TurnDuration};
 use crate::sim::movement::MoveFragments;
-pub use crate::world::topology::TilePos;
+pub use crate::world::topology::{
+    EIGHT_WAY_DIRS, EightWayDirection, MapOffset, TilePos, eight_way_direction_between,
+    staggered_fat_cross, staggered_offset, staggered_ring, unwrapped_step_distance,
+    wrapped_step_distance,
+};
 
 /// When to start counting a trip for the seat's own unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -17,7 +17,8 @@ use super::constants::{
 use super::geometry::Grid;
 use super::memory::Posture;
 use civcraft_sim::agent_api::{
-    Building, CityDetails, Government, GrowthRules, OwnCity, Production, SeatView, Terrain,
+    Building, CityDetails, Government, GrowthRules, OwnCity, Production, PublishedBuildingEffects,
+    SeatView, Terrain, published_building_effects,
 };
 
 /// E9's categories for buildings.
@@ -203,6 +204,19 @@ pub(crate) struct EmpireState {
     pub(crate) outclassed: bool,
 }
 
+/// Per-turn value of a building's published gold and luxury output bonuses.
+/// Preserves the exact `(pct / 100.0) * trade * (tax + luxury) / 100.0`
+/// floating-point expression when both modifiers are equal, and evaluates tax
+/// and luxury contributions independently when they differ.
+fn trade_bonus_value(effects: PublishedBuildingEffects, trade: f64, tax: f64, luxury: f64) -> f64 {
+    if effects.gold_bonus_pct == effects.luxury_bonus_pct {
+        (f64::from(effects.gold_bonus_pct) / 100.0) * trade * (tax + luxury) / 100.0
+    } else {
+        (f64::from(effects.gold_bonus_pct) / 100.0) * trade * tax / 100.0
+            + (f64::from(effects.luxury_bonus_pct) / 100.0) * trade * luxury / 100.0
+    }
+}
+
 /// Content faces from a building, valued for the city's unrest now and a
 /// little for growth to come.
 fn happiness(city: &CityState, faces: i32) -> f64 {
@@ -226,23 +240,29 @@ pub(crate) fn value(
     let shields = f64::from(city.shield_surplus.max(0));
     let food = f64::from(city.food_surplus.max(0));
     let growing = city.food_surplus > 0;
+    let effects = published_building_effects(building, None);
     let (category, value) = match building {
-        Building::TEMPLE => (Happiness, happiness(city, 1)),
-        Building::COLOSSEUM => (Happiness, happiness(city, 2)),
-        Building::CATHEDRAL => (Happiness, happiness(city, 3)),
+        Building::TEMPLE | Building::COLOSSEUM | Building::CATHEDRAL => {
+            (Happiness, happiness(city, effects.make_content))
+        }
         Building::MARKETPLACE => (
             Gold,
-            0.5 * trade * (tax + luxury) / 100.0
+            // Published gold/luxury bonuses from the effect table, plus Sonata's
+            // heuristic extra content face when luxury spending is active.
+            trade_bonus_value(effects, trade, tax, luxury)
                 + if luxury > 0.0 {
                     happiness(city, 1)
                 } else {
                     0.0
                 },
         ),
-        Building::BANK | Building::STOCK_EXCHANGE => (Gold, 0.5 * trade * (tax + luxury) / 100.0),
-        Building::LIBRARY | Building::UNIVERSITY | Building::RESEARCH_LAB => {
-            (Science, 0.5 * trade * science / 100.0)
+        Building::BANK | Building::STOCK_EXCHANGE => {
+            (Gold, trade_bonus_value(effects, trade, tax, luxury))
         }
+        Building::LIBRARY | Building::UNIVERSITY | Building::RESEARCH_LAB => (
+            Science,
+            (f64::from(effects.science_bonus_pct) / 100.0) * trade * science / 100.0,
+        ),
         Building::GRANARY => (
             Growth,
             if growing && city.size < 12 {
@@ -281,8 +301,11 @@ pub(crate) fn value(
         | Building::MFG_PLANT
         | Building::POWER_PLANT
         | Building::HYDRO_PLANT
-        | Building::SOLAR_PLANT => (Production, 0.5 * shields),
-        Building::NUCLEAR_PLANT => (Production, shields),
+        | Building::SOLAR_PLANT
+        | Building::NUCLEAR_PLANT => (
+            Production,
+            (f64::from(effects.shield_bonus_pct) / 100.0) * shields,
+        ),
         Building::MASS_TRANSIT | Building::RECYCLING_CENTER => {
             (Growth, if city.size > 12 { 1.0 } else { 0.0 })
         }
@@ -393,4 +416,193 @@ pub(crate) fn best_building(
         .filter_map(|building| Some((utility(building, state, empire, city.production)?, building)))
         .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.0.cmp(&a.1.0)))
         .map(|(_, building)| building)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_city() -> CityState {
+        let mut upkeep = vec![1; 128];
+        upkeep[Building::CITY_WALLS.0] = 0;
+        CityState {
+            size: 6,
+            trade: 20,
+            shield_surplus: 10,
+            shields_stored: 0,
+            engineer_shields: 0,
+            engineer_output: 0,
+            food_surplus: 4,
+            food_stored: 0,
+            growth: GrowthRules::default(),
+            unrest: 2,
+            buildings: Vec::new(),
+            upkeep,
+            fresh_water: false,
+            coastal: true,
+            water_worked: 3,
+            courthouse: 2.5,
+            centre_discount: 0.0,
+        }
+    }
+
+    fn sample_empire(posture: Posture, rates: [i32; 3]) -> EmpireState {
+        EmpireState {
+            posture,
+            rates,
+            spare_gold: 10,
+            wonder_allowed: true,
+            exposed: false,
+            front: 0,
+            outclassed: false,
+        }
+    }
+
+    #[test]
+    fn published_building_valuations_match_characterization_baseline() {
+        let city = sample_city();
+        let empire = sample_empire(Posture::Build, [50, 30, 20]);
+        let check = |building: Building, expected_cat: Category, expected_val: f64| {
+            let (cat, val) = value(building, &city, &empire).expect("valued building");
+            assert_eq!(cat, expected_cat, "{building:?}");
+            assert!(
+                (val - expected_val).abs() < 1e-12,
+                "{building:?}: got {val}, expected {expected_val}"
+            );
+        };
+
+        // Happiness buildings (content faces + culture).
+        check(
+            Building::TEMPLE,
+            Category::Happiness,
+            CONTENT_VALUE * (1.0 + 0.3)
+                + CULTURE_VALUE * f64::from(Building::TEMPLE.data().culture_per_turn),
+        );
+        check(
+            Building::COLOSSEUM,
+            Category::Happiness,
+            CONTENT_VALUE * (2.0 + 0.6)
+                + CULTURE_VALUE * f64::from(Building::COLOSSEUM.data().culture_per_turn),
+        );
+        check(
+            Building::CATHEDRAL,
+            Category::Happiness,
+            CONTENT_VALUE * (2.0 + 0.9)
+                + CULTURE_VALUE * f64::from(Building::CATHEDRAL.data().culture_per_turn),
+        );
+
+        // Trade-multiplying buildings (50% of tax+lux or 50% of science).
+        check(
+            Building::MARKETPLACE,
+            Category::Gold,
+            0.5 * 20.0 * (30.0 + 20.0) / 100.0 + CONTENT_VALUE * (1.0 + 0.3),
+        );
+        check(
+            Building::BANK,
+            Category::Gold,
+            0.5 * 20.0 * (30.0 + 20.0) / 100.0,
+        );
+        check(
+            Building::STOCK_EXCHANGE,
+            Category::Gold,
+            0.5 * 20.0 * (30.0 + 20.0) / 100.0,
+        );
+        for sci in [
+            Building::LIBRARY,
+            Building::UNIVERSITY,
+            Building::RESEARCH_LAB,
+        ] {
+            check(
+                sci,
+                Category::Science,
+                0.5 * 20.0 * 50.0 / 100.0 + CULTURE_VALUE * f64::from(sci.data().culture_per_turn),
+            );
+        }
+
+        // Shield-multiplying buildings (50% for standard plants/factory, 100% for nuclear).
+        for prod in [
+            Building::FACTORY,
+            Building::MFG_PLANT,
+            Building::POWER_PLANT,
+            Building::HYDRO_PLANT,
+            Building::SOLAR_PLANT,
+        ] {
+            check(prod, Category::Production, 0.5 * 10.0);
+        }
+        check(Building::NUCLEAR_PLANT, Category::Production, 10.0);
+
+        // Marketplace without luxury rate omits the bonus content face.
+        let no_lux = sample_empire(Posture::Build, [60, 40, 0]);
+        let (_, mkt_no_lux) = value(Building::MARKETPLACE, &city, &no_lux).unwrap();
+        assert!((mkt_no_lux - 0.5 * 20.0 * 40.0 / 100.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn utility_respects_upkeep_budget_and_posture_weights() {
+        let city = sample_city();
+        let broke = EmpireState {
+            spare_gold: 0,
+            ..sample_empire(Posture::Build, [50, 50, 0])
+        };
+        assert_eq!(
+            utility(
+                Building::LIBRARY,
+                &city,
+                &broke,
+                Production::Building(Building::COINAGE)
+            ),
+            None
+        );
+        let funded = sample_empire(Posture::Build, [50, 50, 0]);
+        let u_lib = utility(
+            Building::LIBRARY,
+            &city,
+            &funded,
+            Production::Building(Building::COINAGE),
+        )
+        .unwrap();
+        let u_bank = utility(
+            Building::BANK,
+            &city,
+            &funded,
+            Production::Building(Building::COINAGE),
+        )
+        .unwrap();
+        assert!(
+            u_lib > u_bank,
+            "Build posture favors Library over Bank at 50/50"
+        );
+    }
+
+    #[test]
+    fn trade_bonus_value_handles_equal_and_independent_gold_luxury_modifiers() {
+        let fx = |gold_bonus_pct, luxury_bonus_pct| PublishedBuildingEffects {
+            gold_bonus_pct,
+            luxury_bonus_pct,
+            ..PublishedBuildingEffects::default()
+        };
+
+        // Equal modifiers preserve the exact bit-for-bit expression.
+        for (trade, tax, lux) in [(20.0, 30.0, 20.0), (17.0, 40.0, 10.0), (7.0, 60.0, 40.0)] {
+            let legacy = 0.5 * trade * (tax + lux) / 100.0;
+            assert_eq!(
+                trade_bonus_value(fx(50, 50), trade, tax, lux).to_bits(),
+                legacy.to_bits()
+            );
+        }
+
+        // Unequal modifiers apply gold_bonus_pct to tax and luxury_bonus_pct to luxury.
+        let mixed = trade_bonus_value(fx(50, 25), 20.0, 40.0, 20.0);
+        assert!((mixed - (4.0 + 1.0)).abs() < 1e-12);
+
+        // Zero gold modifier still values luxury spending.
+        assert!((trade_bonus_value(fx(0, 50), 20.0, 40.0, 20.0) - 2.0).abs() < 1e-12);
+        // Zero luxury modifier still values tax spending.
+        assert!((trade_bonus_value(fx(50, 0), 20.0, 40.0, 20.0) - 4.0).abs() < 1e-12);
+        // Zero tax or zero luxury spending.
+        assert!((trade_bonus_value(fx(75, 25), 20.0, 0.0, 20.0) - 1.0).abs() < 1e-12);
+        assert!((trade_bonus_value(fx(75, 25), 20.0, 40.0, 0.0) - 6.0).abs() < 1e-12);
+        // Fractional trade and percentages.
+        assert!((trade_bonus_value(fx(33, 67), 15.0, 30.0, 10.0) - (1.485 + 1.005)).abs() < 1e-12);
+    }
 }
