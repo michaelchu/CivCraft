@@ -60,9 +60,9 @@ repeats the new top. The sequence starts 2, 2, 3 and ends at 257.
 The full route price was already computed. Cancellation, transfer,
 boarding, replacement and removal discard directions.
 
-**Limits.** The search uses CivCraft's movement, occupant, combat and
-sight predicates. Matching the queue rules does not prove identical
-paths in mixed stacks, hidden terrain or every special unit case.
+The [movement follow-up](movement-refusals-and-sync.md#explore-movement)
+covers mixed stacks, detection, threats and terrain exceptions.
+Scenario visibility overrides and remembered sites still limit replay.
 Victory-location goals still lack a scenario table.
 
 ## Diplomatic valuations
@@ -112,9 +112,10 @@ witness multiplies the price by one plus four times the breach count.
 | 41–70 | Neutral rejection |
 | 40 or less | Strong rejection |
 
-Special refusals can override price. The client groups them as total
-rejections. The optional randomized pricing branch, nonstock flavor
-matrices and all original refusal dialogue are outside this check.
+The adviser groups [special refusals](movement-refusals-and-sync.md#diplomatic-refusals)
+as total rejections. The leader distinguishes direct breaches from
+reports about another victim. Randomized pricing and nonstock flavor
+matrices remain outside this check.
 
 ## Turnless timers
 
@@ -157,9 +158,9 @@ in place of the original cached yields. Tests check that a city and
 world due together advance the draft timer once, and that a newly
 ordered fighter can remain spent across the world boundary.
 
-**Limits.** This is a deterministic simulation interface. The caller
-supplies elapsed time and synchronization adjustments. No peer transport,
-lobby or network replay is implemented. Stock excludes computer players
+The [peer session](movement-refusals-and-sync.md#turnless-synchronization)
+handles timing adjustments and readiness. The caller supplies elapsed
+time and message delivery. Stock excludes computer players
 from Turnless setup (`script.txt` MP_NO_AI_IN_TURNLESS). Only human seats
 get individual timers here. CivCraft uses its own activity and command
 states. The combat partner check at +248, group marker +1E8, conditional

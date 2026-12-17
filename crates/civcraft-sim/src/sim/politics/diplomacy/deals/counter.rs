@@ -72,13 +72,15 @@ impl Simulation {
             return None;
         }
         let after = wanted.pact.unwrap_or_else(|| self.pact(other, person));
-        let value = self.table_value(
-            other,
-            person,
-            &wanted.terms[1 - ours],
-            &wanted.terms[ours],
-            after,
-        )?;
+        let value = self
+            .table_value(
+                other,
+                person,
+                &wanted.terms[1 - ours],
+                &wanted.terms[ours],
+                after,
+            )
+            .ok()?;
         let mut advantage = value.gain - value.price;
         let mut ongoing = value.ongoing;
         if let Some(pact) = wanted.pact {

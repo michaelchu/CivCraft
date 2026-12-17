@@ -999,7 +999,8 @@ impl Simulation {
     }
 }
 
-/// The advisor's view of an offer on the table.
+/// The leader's response. The advisor groups the last four as total
+/// refusals. A reputation refusal identifies the nation that was wronged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DealVerdict {
     Acceptable,
@@ -1007,6 +1008,9 @@ pub enum DealVerdict {
     Neutral,
     Strong,
     Never,
+    BrokenDeal(usize),
+    PassageViolation(usize),
+    MilitaryRetract(usize),
 }
 
 impl DealVerdict {
@@ -1053,20 +1057,52 @@ impl Simulation {
             return DealVerdict::Never;
         }
         let ours = usize::from(person > other);
-        let Some(mut value) = self.table_value(
+        let mut value = match self.table_value(
             other,
             person,
             &offer.terms[1 - ours],
             &offer.terms[ours],
             offer.pact.unwrap_or_else(|| self.pact(person, other)),
-        ) else {
-            return DealVerdict::Never;
+        ) {
+            Ok(value) => value,
+            Err(reason) => return reason,
         };
         if offer.pact == Some(Pact::Peace) {
             value.gain += self.peace_value(other, person);
             value.price += self.peace_value(person, other);
         }
-        DealVerdict::from_price(value.gain, value.price)
+        let band = DealVerdict::from_price(value.gain, value.price);
+        if band == DealVerdict::Strong {
+            return self.strong_refusal(other, person, &offer.terms, value.credit);
+        }
+        band
+    }
+
+    // 4437B8–443884. The military flag includes alliances (442E1F,
+    // 44326A) as well as protection. Each test accepts either list.
+    fn strong_refusal(
+        &self,
+        judge: usize,
+        person: usize,
+        terms: &[Concessions; 2],
+        credit: bool,
+    ) -> DealVerdict {
+        if terms
+            .iter()
+            .any(|t| t.protection() || !t.alliances().is_empty())
+            && let Some(name) = self.bad_name(judge, person, Deed::DesertedUs)
+        {
+            return DealVerdict::MilitaryRetract(name.victim);
+        }
+        if terms.iter().any(|t| t.passage())
+            && let Some(name) = self.bad_name(judge, person, Deed::StruckFromInside)
+        {
+            return DealVerdict::PassageViolation(name.victim);
+        }
+        if credit && let Some(name) = self.bad_name(judge, person, Deed::BrokeDeal) {
+            return DealVerdict::BrokenDeal(name.victim);
+        }
+        DealVerdict::Strong
     }
 }
 

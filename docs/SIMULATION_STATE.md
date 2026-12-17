@@ -12,6 +12,11 @@ clock keeps tick, partial elapsed time, speed, pause state and pending
 events. Prior formats restore empty stacks and no clock. See the
 [trace and scheduling API](civ3-rules-audit/routes-prices-and-timers.md).
 
+A [Turnless session](civ3-rules-audit/movement-refusals-and-sync.md#using-the-peer-api)
+keeps its roster, readiness samples and outbox in memory. A pending
+interval change stays on the saved queue. Loading an authoritative
+snapshot requires reconnecting all participants.
+
 ## Query caches
 
 Reconstructible query memoizations live with their owners. Their storage is

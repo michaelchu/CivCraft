@@ -1249,9 +1249,6 @@ impl Game {
 
     fn propose_treaty(&mut self, owner: usize, offer: TreatyOffer) {
         let war = self.sim.pact(HUMAN, owner) == Pact::War;
-        let view = self.sim.diplomacy_meeting_view(owner, None);
-        let distrusted =
-            view.is_some_and(|view| view.distrusts_us) && offer.terms[HUMAN].has_per_turn();
         let verdict = self.sim.deal_verdict_view(owner, &offer);
         let vassalage = offer.vassalage.is_some();
         let gift = offer.pact.is_none() && offer.terms[1] == Default::default();
@@ -1284,10 +1281,12 @@ impl Game {
             Said::Gift
         } else if accepted {
             Said::Accepted { war }
-        } else if distrusted {
-            Said::BrokenWord
         } else {
+            let report = |victim| (victim != owner).then_some(victim);
             match verdict {
+                DealVerdict::BrokenDeal(victim) => Said::BrokenDeal(report(victim)),
+                DealVerdict::PassageViolation(victim) => Said::PassageViolation(report(victim)),
+                DealVerdict::MilitaryRetract(victim) => Said::MilitaryRetract(report(victim)),
                 DealVerdict::Never => Said::Never,
                 DealVerdict::Neutral => Said::NeutralReject,
                 DealVerdict::Strong => Said::StrongReject,

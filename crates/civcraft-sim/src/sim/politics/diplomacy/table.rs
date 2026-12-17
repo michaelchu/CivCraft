@@ -1,12 +1,16 @@
 //! Conquests 442CD0, the local leader's response to the player's table.
 //! Each side values what it receives. The leader marks up only what it gives.
-use super::{Concessions, Pact, Simulation, deals::GPT_VALUE};
+use super::{
+    Concessions, Pact, Simulation,
+    deals::{DealVerdict, GPT_VALUE},
+};
 
 pub(in crate::sim) struct TableValue {
     pub(in crate::sim) gain: i64,
     pub(in crate::sim) price: i64,
     pub(in crate::sim) gift: bool,
     pub(super) ongoing: i64,
+    pub(super) credit: bool,
 }
 
 impl Simulation {
@@ -60,7 +64,7 @@ impl Simulation {
         give: &Concessions,
         receive: &Concessions,
         after: Pact,
-    ) -> Option<TableValue> {
+    ) -> Result<TableValue, DealVerdict> {
         // 442CD0 credits only what the other leader can pay. Signing
         // still checks the unmodified promise in accepted_gifts_as.
         let cap = self.trade_income(person);
@@ -75,10 +79,14 @@ impl Simulation {
             || !self.per_turn_terms_valid(owner, person, give, after)
             || !self.per_turn_terms_valid(person, owner, credited, after)
         {
-            return None;
+            return Err(DealVerdict::Never);
         }
-        let (gain, incoming) = self.table_side(person, owner, credited)?;
-        let (cost, outgoing) = self.table_side(owner, person, give)?;
+        let (gain, incoming) = self
+            .table_side(person, owner, credited)
+            .ok_or(DealVerdict::Never)?;
+        let (cost, outgoing) = self
+            .table_side(owner, person, give)
+            .ok_or(DealVerdict::Never)?;
         // The peace clause itself is added separately by pact_clause_value.
         let peace = after == Pact::Peace && self.at_war(owner, person);
         let (price, ongoing) = if peace {
@@ -90,21 +98,26 @@ impl Simulation {
             let percent = self.asking_percent(owner, person);
             let ongoing = outgoing * percent / 100;
             let exposed = incoming > 0 && cost * percent / 100 > ongoing;
-            (self.full_price(owner, person, cost, exposed)?, ongoing)
+            // 443703. A direct victim refuses before the city and price tests.
+            let price = self
+                .full_price(owner, person, cost, exposed)
+                .ok_or(DealVerdict::BrokenDeal(owner))?;
+            (price, ongoing)
         };
         // 44371D. In peace talks at least one list must consist solely of
         // peace. Otherwise the leader must be giving up nothing of value.
         if !give.cities().is_empty() || !receive.cities().is_empty() {
             let none = Concessions::default();
             if (peace && give != &none && receive != &none) || (!peace && price > 0) {
-                return None;
+                return Err(DealVerdict::Never);
             }
         }
-        Some(TableValue {
+        Ok(TableValue {
             gain,
             price,
             gift: cost == 0,
             ongoing: incoming - ongoing,
+            credit: !peace && incoming > 0 && price > ongoing,
         })
     }
 }

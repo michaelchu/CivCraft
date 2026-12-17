@@ -1,5 +1,6 @@
 //! Unit exploration and frontier target selection.
 
+mod occupancy;
 mod routes;
 mod targets;
 
@@ -171,12 +172,7 @@ impl Simulation {
                         if other.owner == BARBARIANS || other.kind.hides_nationality() {
                             return false;
                         }
-                        let carrier = other
-                            .transport
-                            .and_then(|id| self.unit_by_id(id))
-                            .unwrap_or(other);
-                        !carrier.kind.is_invisible()
-                            || self.seat_detects_stealth_at(unit.owner, x, y)
+                        self.explorer_detects(unit.owner, other)
                     })
                     .is_some_and(|other| {
                         other.owner != unit.owner
@@ -265,16 +261,15 @@ impl Simulation {
             let mut stack = self.explorer_paths.remove(&id).unwrap_or_default();
             if !self.is_classic(unit.owner)
                 && let Some(&via) = stack.last()
-            {
-                let profile = self.step_movement_profile(unit.kind);
-                if self
+                && self
                     .map_wrap
                     .eight_way_neighbor(unit.x, unit.y, usize::from(via % 8))
-                    .and_then(|at| self.explorer_edge(&unit, at, routes::Mode::Explore, &profile))
+                    .and_then(|at| {
+                        self.explorer_edge(&unit, at, routes::Mode::Resume, unit.moves_left)
+                    })
                     .is_none()
-                {
-                    stack.clear();
-                }
+            {
+                stack.clear();
             }
             if stack.is_empty() {
                 stack = match self.explorer_priority(&unit) {

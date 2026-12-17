@@ -344,7 +344,8 @@ lacked. They live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs`
 execution; values are in `worth.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`.
 [Counteroffers](docs/civ3-rules-audit/targets-counters-and-turns.md#counteroffers)
 work in both directions. Use the [negotiation table](docs/civ3-rules-audit/routes-prices-and-timers.md#diplomatic-valuations)
-for human proposals and keep proactive computer policy separate. Recheck an unchanged quote against current terms
+for human proposals and keep proactive computer policy separate.
+Preserve the victim in [reputation refusals](docs/civ3-rules-audit/movement-refusals-and-sync.md#diplomatic-refusals). Recheck an unchanged quote against current terms
 before accepting it. Editing requires an ordinary proposal. Peace-only
 renewal offers accept or reject. Computer pairs review trades during the
 interturn before the power snapshot.
@@ -1157,6 +1158,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   checks nearby scored tiles before the cheapest visible frontier.
   [Explore routes](docs/civ3-rules-audit/routes-prices-and-timers.md#explore-routes)
   share the queue across goals and save directions in 0x4D.
+  [Occupancy](docs/civ3-rules-audit/movement-refusals-and-sync.md#explore-movement)
+  depends on the viewer and on manual versus automated orders.
   A failed target search
   exhausts the region for that player across turns and saves (0x4B).
   A warship can retry with a safe depth the previous searches lacked.
@@ -1511,6 +1514,8 @@ order.
     change when units refresh relative to computer moves.
     [Turnless deadlines](docs/civ3-rules-audit/routes-prices-and-timers.md#turnless-timers)
     refresh units and process cities separately from national income.
+    [Peer sessions](docs/civ3-rules-audit/movement-refusals-and-sync.md#using-the-peer-api)
+    require ordered delivery and a shared snapshot after divergence.
   - *Recon* (every aircraft but the Bombers, and the Helicopter) shows 5×5
     tiles and is never intercepted. *Rebase* reaches six times the operational
     range.

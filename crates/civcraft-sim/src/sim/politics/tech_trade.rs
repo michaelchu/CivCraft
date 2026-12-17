@@ -173,7 +173,7 @@ impl Simulation {
         after: Pact,
     ) -> Option<(i64, bool)> {
         if self.is_human_controlled(other) {
-            let value = self.table_value(owner, other, give, receive, after)?;
+            let value = self.table_value(owner, other, give, receive, after).ok()?;
             return Some((value.gain - value.price, value.gift));
         }
         self.policy_treaty_clause_balance(owner, other, give, receive, after)

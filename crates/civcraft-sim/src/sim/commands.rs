@@ -222,7 +222,7 @@ impl Simulation {
         let Some(actor) = self.player_slot(seat) else {
             return false;
         };
-        if self.game_over.is_some() {
+        if self.game_over.is_some() || self.turnless.as_ref().is_some_and(|c| c.blocks_orders()) {
             return false;
         }
         if self.is_agent(seat) && refused_for_agents(&command) {

@@ -176,7 +176,8 @@ fn explorer_rechecks_entry_when_a_foreign_unit_occupies_the_goal() {
     let mut game = world();
     let start = (10, 20);
     let goal = offset_native_by_map(start.0, start.1, 1, 0);
-    let explorer = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Explorer, start.0, start.1);
+    let mut explorer = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Explorer, start.0, start.1);
+    explorer.automated = true;
     for (x, y) in [start, goal] {
         game.tile_mut(x, y).known_by.set(HUMAN, true);
     }
@@ -575,4 +576,73 @@ fn undefended_route_checks_armed_neighbors_but_a_friendly_defender_covers_the_st
     assert!(!allowed(&game));
     game.spawn_unit(HUMAN, UnitKind::Warrior, next.0, next.1);
     assert!(allowed(&game));
+}
+
+#[test]
+fn slot_zero_is_a_fallback_and_cargo_inherits_submarine_visibility() {
+    let mut game = world();
+    game.flatten_terrain(Terrain::Coast);
+    let mut actor = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Galley, 10, 20);
+    actor.automated = true;
+    let (x, y) = game.map_wrap.eight_way_neighbor(10, 20, 1).unwrap();
+    let sub = game.spawn_unit(1, UnitKind::Submarine, x, y);
+    let passenger = game.spawn_unit(1, UnitKind::Worker, x, y);
+    game.set_transport(game.unit_index_by_id(passenger).unwrap(), Some(sub));
+    assert!(game.explorer_occupied(x, y));
+    assert_eq!(game.explorer_occupier(&actor, x, y), None);
+    game.spawn_unit(1, UnitKind::Privateer, x, y);
+    assert_eq!(game.explorer_occupier(&actor, x, y), Some(BARBARIANS));
+    game.spawn_unit(HUMAN, UnitKind::Destroyer, 10, 20);
+    assert_eq!(game.explorer_occupier(&actor, x, y), Some(1));
+}
+
+#[test]
+fn a_human_route_uses_known_sites_in_fog_but_automation_checks_the_stack() {
+    let mut game = world();
+    let mut actor = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Warrior, 10, 20);
+    let (x, y) = game.map_wrap.eight_way_neighbor(10, 20, 1).unwrap();
+    game.spawn_unit(1, UnitKind::Warrior, x, y);
+    game.set_viewer_view_at(x, y, true, false);
+    assert_eq!(game.explorer_occupier(&actor, x, y), None);
+    actor.automated = true;
+    assert_eq!(game.explorer_occupier(&actor, x, y), Some(1));
+    game.create_city(HUMAN, x, y);
+    assert_eq!(game.explorer_occupier(&actor, x, y), Some(HUMAN));
+}
+
+#[test]
+fn barricade_search_cost_uses_the_starting_balance_before_the_node_cap() {
+    let mut game = world();
+    let mut actor = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Horseman, 10, 20);
+    let next = game.map_wrap.eight_way_neighbor(10, 20, 1).unwrap();
+    for (x, y) in [(10, 20), next] {
+        game.tile_mut(x, y).known_by.set(HUMAN, true);
+        game.tile_mut(x, y).road = true;
+    }
+    game.tile_mut(next.0, next.1).base = Some(crate::sim::Base::Barricade);
+    actor.moves_left = 2 * campaign_move_fragments();
+    assert_eq!(
+        game.explorer_edge(&actor, next, Mode::Explore, 2),
+        Some(campaign_move_fragments())
+    );
+    actor.moves_left = 2;
+    assert_eq!(game.explorer_edge(&actor, next, Mode::Explore, 2), Some(2));
+    actor.moves_left = 2 * campaign_move_fragments();
+    game.tile_mut(next.0, next.1).owner = Some(HUMAN);
+    assert_eq!(game.explorer_edge(&actor, next, Mode::Explore, 2), Some(2));
+}
+
+#[test]
+fn uniform_wheeled_army_requires_a_road_on_both_tiles_of_a_rough_step() {
+    let mut game = world();
+    let id = game.spawn_unit(HUMAN, UnitKind::Army, 10, 20);
+    let member = game.spawn_unit(HUMAN, UnitKind::Chariot, 10, 20);
+    game.set_transport(game.unit_index_by_id(member).unwrap(), Some(id));
+    let actor = game.unit_by_id(id).unwrap().clone();
+    let next = game.map_wrap.eight_way_neighbor(10, 20, 1).unwrap();
+    game.tile_mut(next.0, next.1).terrain = Terrain::Mountains;
+    game.tile_mut(next.0, next.1).road = true;
+    assert_eq!(game.explorer_edge(&actor, next, Mode::Resume, 1), None);
+    game.tile_mut(10, 20).road = true;
+    assert!(game.explorer_edge(&actor, next, Mode::Resume, 1).is_some());
 }

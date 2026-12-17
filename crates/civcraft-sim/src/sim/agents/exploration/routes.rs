@@ -1,7 +1,7 @@
 //! 0x58d270 retains both the visited map and the open queue across goal
 //! queries. An open tile keeps its old estimate until a cheaper route arrives.
 use super::{BARBARIANS, EIGHT_WAY_DIRS, Simulation, Unit, campaign_move_fragments};
-use crate::sim::movement::StepMovementProfile;
+use crate::sim::Terrain;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -11,6 +11,7 @@ pub(super) enum Mode {
     Explore,
     Attack,
     Camp,
+    Resume,
 }
 
 #[derive(Clone, Copy)]
@@ -27,7 +28,6 @@ pub(super) struct Routes {
     // Equal estimated costs leave the queue in insertion order.
     open: BinaryHeap<Reverse<(u32, usize, usize, u32)>>,
     serial: usize,
-    profile: StepMovementProfile,
     rate: i32,
 }
 
@@ -56,7 +56,6 @@ impl Routes {
             nodes,
             open: BinaryHeap::from([Reverse((0, 0, start, 0))]),
             serial: 0,
-            profile: sim.step_movement_profile(unit.kind),
             rate,
         }
     }
@@ -83,10 +82,10 @@ impl Routes {
             actor.moves_left = node.remaining;
             // 0x58c349: an attack may end on a defended tile, but may
             // only continue through an undefended enemy position.
-            if self.mode != Mode::Explore
-                && let Some(owner) = sim.occupier(actor.x, actor.y)
+            if let Some(owner) = sim.explorer_occupier(&actor, actor.x, actor.y)
                 && owner != actor.owner
-                && (!sim.explorer_enemy(unit, owner, false)
+                && (self.mode == Mode::Explore
+                    || !sim.explorer_enemy(unit, owner, false)
                     || sim.unit_attack_strength(unit) == 0
                     || sim.explorer_defended(unit.owner, actor.x, actor.y))
             {
@@ -104,7 +103,8 @@ impl Routes {
                 if old.closed || old.cost <= spent {
                     continue;
                 }
-                let Some(step) = sim.explorer_edge(&actor, (x, y), self.mode, &self.profile) else {
+                let Some(step) = sim.explorer_edge(&actor, (x, y), self.mode, unit.moves_left)
+                else {
                     continue;
                 };
                 let tile = &sim.tiles[index];
@@ -128,7 +128,9 @@ impl Routes {
                     continue;
                 }
                 let distance = sim.map_distance(x, y, goal.0, goal.1) as u32;
-                let estimate = if actor.kind.is_naval() {
+                let estimate = if actor.kind.is_naval()
+                    && !crate::sim::native_unit_rules::get(actor.kind).ignores_terrain
+                {
                     (distance * campaign_move_fragments() as u32) << 16
                 } else if tile.railroad && territory != 3 {
                     distance
@@ -187,12 +189,16 @@ fn direction_stack(mut backwards: impl Iterator<Item = u8>) -> Vec<u8> {
 impl Simulation {
     /// 0x5b4350 case 6 tests defense in the tile's domain.
     pub(super) fn explorer_defended(&self, viewer: usize, x: i32, y: i32) -> bool {
+        self.explorer_cover(Some(viewer), x, y)
+    }
+
+    fn explorer_cover(&self, viewer: Option<usize>, x: i32, y: i32) -> bool {
         let water = self.tile(x, y).terrain.is_water();
         self.any_unit_at(x, y, |other| {
             other.kind.is_naval() == water
                 && !other.kind.is_aircraft()
                 && self.unit_defense_strength(other) > 0
-                && (!other.kind.is_invisible() || self.seat_detects_stealth_at(viewer, x, y))
+                && viewer.is_none_or(|owner| self.explorer_detects(owner, other))
         })
     }
 
@@ -233,13 +239,13 @@ impl Simulation {
     }
 
     /// 0x58c72a–7f8 asks 0x44b760 specifically for armed units,
-    /// including barbarians. A friendly defender covers this step.
+    /// including barbarians. Here viewer −1 counts any defender.
     fn exposed_explorer_step(&self, actor: &Unit, at: (i32, i32)) -> bool {
         if self.unit_defense_strength(actor) > 0 {
             return false;
         }
         let water = self.tile(at.0, at.1).terrain.is_water();
-        if self.explorer_defended(actor.owner, at.0, at.1) {
+        if self.explorer_cover(None, at.0, at.1) {
             return false;
         }
         let count = if actor.kind.has_ai_strategy(Role::Terraform) {
@@ -247,35 +253,56 @@ impl Simulation {
         } else {
             9
         };
+        // Adjacent same-domain tiles already share a region.
+        let region = (count > 9).then(|| {
+            if water {
+                self.ocean_labels()
+            } else {
+                self.continent_labels()
+            }
+        });
+        let center = self.map_wrap.index(at.0, at.1);
+        let any_foreign =
+            actor.kind.hides_nationality() || actor.kind.has_ai_strategy(Role::Settle);
         self.tiles_round(at, count).skip(1).any(|(_, i)| {
-            let (x, y) = self.map_wrap.position(i);
-            if self.tiles[i].terrain.is_water() != water {
-                return false;
-            }
-            let human = !self.is_classic(actor.owner);
-            if human && !self.tiles[i].known_by[actor.owner] {
-                return false;
-            }
-            if human && !self.seat_sees(actor.owner, i) {
-                return self
-                    .city_at_cached(x, y)
-                    .is_some_and(|city| self.explorer_enemy(actor, city.owner, false))
-                    || self.colonies.iter().any(|colony| {
-                        (colony.x, colony.y) == (x, y)
-                            && self.explorer_enemy(actor, colony.owner, false)
+            self.tiles[i].terrain.is_water() == water
+                && region
+                    .as_ref()
+                    .is_none_or(|labels| labels[i] == labels[center])
+                && self
+                    .explorer_threat_owner(actor.owner, i)
+                    .is_some_and(|owner| {
+                        owner != actor.owner
+                            && (any_foreign
+                                || owner == BARBARIANS
+                                || self.diplomatic_at_war(actor.owner, owner))
                     })
-                    || self.camps.iter().any(|camp| camp.at == (x, y));
-            }
-            self.tile_units_ordered(x, y).any(|other| {
-                Self::bears_arms(other)
-                    && (!other.kind.is_invisible()
-                        || self.seat_detects_stealth_at(actor.owner, x, y))
-                    && (self.explorer_enemy(actor, other.owner, false)
-                        || (other.owner != actor.owner
-                            && (other.kind.hides_nationality()
-                                || actor.kind.has_ai_strategy(Role::Settle))))
-            })
         })
+    }
+
+    /// 5DBB50 with the final flag clear. No transport transfers during a search.
+    fn explorer_terrain_allows(&self, actor: &Unit, x: i32, y: i32) -> bool {
+        if actor.kind.is_aircraft()
+            || self
+                .city_at_cached(x, y)
+                .is_some_and(|city| city.owner == actor.owner)
+        {
+            return true;
+        }
+        let dest = self.tile(x, y);
+        if actor.kind.is_naval() {
+            return dest.terrain.is_water()
+                && !self.corner_stops_ship(actor.kind, (actor.x, actor.y), (x, y), |a, b| {
+                    Some(self.tile(a, b).terrain.is_water())
+                });
+        }
+        let source = self.tile(actor.x, actor.y);
+        let wheeled = |kind| self.wheels_need_road(actor.owner, kind, source, (x, y), dest);
+        !dest.terrain.is_water()
+            && (dest.terrain != Terrain::Glacier
+                || ((source.road || source.railroad) && (dest.road || dest.railroad)))
+            && !wheeled(actor.kind)
+            && !self.explorer_army_kind(actor).is_some_and(wheeled)
     }
 
     /// 0x58c080. Land exploration uses 21h, ships 01h, attack 81h,
@@ -285,11 +312,12 @@ impl Simulation {
         actor: &Unit,
         (x, y): (i32, i32),
         mode: Mode,
-        profile: &StepMovementProfile,
+        start_remaining: i32,
     ) -> Option<i32> {
         let from = self.tile(actor.x, actor.y);
         let to = self.tile(x, y);
-        if !self.is_classic(actor.owner)
+        if mode != Mode::Resume
+            && !self.is_classic(actor.owner)
             && (!from.known_by[actor.owner] || !to.known_by[actor.owner])
         {
             return None;
@@ -301,24 +329,48 @@ impl Simulation {
                     && self.roads_closed_to(actor.owner, other)
             })
         };
-        if mode != Mode::Attack
+        if matches!(mode, Mode::Explore | Mode::Camp)
             && actor.kind.unit_class().is_ground()
             && !restricted(from.owner)
             && restricted(to.owner)
         {
             return None;
         }
-        if let Some(other) = self.occupier(x, y)
+        if let Some(other) = self.explorer_occupier(actor, x, y)
             && other != actor.owner
-            && (mode == Mode::Explore || !self.explorer_enemy(actor, other, true))
+            && (matches!(mode, Mode::Explore | Mode::Resume)
+                || self.unit_attack_strength(actor) == 0
+                || !self.explorer_enemy(actor, other, true))
         {
             return None;
         }
-        if self.exposed_explorer_step(actor, (x, y)) {
+        if !self.explorer_terrain_allows(actor, x, y)
+            || (mode != Mode::Resume && self.exposed_explorer_step(actor, (x, y)))
+        {
             return None;
         }
-        self.movement_cost_with_profile(actor, x, y, profile)
-            .map(|cost| cost.min(actor.moves_left))
+        // 58D0BC uses the unit's actual unspent movement, even on a
+        // later turn where the search node has a different allowance.
+        let cost = if self.barricade_ends_move(actor.owner, actor.kind, to) {
+            // A stock road step occupies two campaign fragments.
+            let road = crate::rules::engine_rules::IGTER_COST;
+            let rate = campaign_move_fragments() / road;
+            start_remaining.clamp(0, 9999 * road) * rate
+        } else if actor.kind.is_aircraft() || (actor.kind.is_naval() && !to.terrain.is_water()) {
+            campaign_move_fragments()
+        } else {
+            self.raw_move_cost_for(actor, x, y)
+        };
+        if mode == Mode::Resume {
+            return Some(cost);
+        }
+        if actor.kind.is_naval()
+            && self.water_unsafe_for(actor.owner, actor.kind, to.terrain)
+            && cost >= actor.moves_left
+        {
+            return None;
+        }
+        Some(cost.min(actor.moves_left))
     }
 }
 

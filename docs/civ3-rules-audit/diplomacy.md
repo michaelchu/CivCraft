@@ -6,6 +6,9 @@ The [negotiation table](routes-prices-and-timers.md#diplomatic-valuations)
 combines these values for human proposals and counteroffers. It traces
 the ongoing subtotal, reputation check, city restrictions and adviser bands.
 
+See [diplomatic refusals](movement-refusals-and-sync.md#diplomatic-refusals)
+for the victim selection, precedence and direct or informed responses.
+
 ## Eligibility
 
 The partner checks at 50b5e0–50b94b call 56d5e0 for the technology ability on either side. The BIQ TECH flags give the corresponding advances. An embassy in either direction suffices for agreements and introductions (lines 1132–54). These checks apply at negotiation time. An advance in the same offer cannot qualify.

@@ -12,7 +12,10 @@ pub use super::{
     UnitKind, UnitOrder, UnitState, VictoryKind, lifecycle, military_observation, observation,
     research_observation, trace,
 };
-pub use super::{turn::InterturnMode, turnless::TurnlessSpeed};
+pub use super::{
+    turn::InterturnMode,
+    turnless::{TurnlessDelivery, TurnlessMessage, TurnlessSpeed, TurnlessStatus},
+};
 pub use crate::sim::economy::{EconomicRates, TradeAllocation};
 pub use crate::sim::{DealId, PlayerSlot};
 

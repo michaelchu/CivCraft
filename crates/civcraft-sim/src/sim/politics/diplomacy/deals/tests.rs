@@ -1033,3 +1033,52 @@ fn reputation_requires_an_incoming_promise_and_an_immediate_outlay() {
         .is_some()
     );
 }
+
+#[test]
+fn direct_breach_refuses_even_a_generous_stream_and_hearsay_requires_a_strong_rejection() {
+    let (mut game, _) = asking_for_wine();
+    game.make_diplomatic_contact(1, 2);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.diplomacy.remember(2, HUMAN, Deed::BrokeDeal);
+    let mut offer = TreatyOffer::default();
+    offer.terms[0] = gold_each_turn(1);
+    offer.terms[1] = Concessions::default().set_gold(100);
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::BrokenDeal(2));
+    offer.terms[1] = offer.terms[1].set_gold(5);
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::Neutral);
+    offer.terms[0] = gold_each_turn(20);
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::Acceptable);
+    game.diplomacy.remember(1, HUMAN, Deed::BrokeDeal);
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::BrokenDeal(1));
+    offer.terms[1] = Concessions::default();
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::Acceptable);
+}
+
+#[test]
+fn military_then_passage_then_credit_in_the_strong_rejection_band() {
+    let (mut game, _) = asking_for_wine();
+    game.make_diplomatic_contact(1, 2);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.diplomacy.remember(2, HUMAN, Deed::BrokeDeal);
+    game.diplomacy.remember(1, HUMAN, Deed::StruckFromInside);
+    game.diplomacy.remember(2, HUMAN, Deed::DesertedUs);
+    let none = Concessions::default();
+    let passage = none.set_passage(true);
+    let refuse = |terms| game.strong_refusal(1, HUMAN, &terms, true);
+    assert_eq!(
+        refuse([none.clone(), none.clone()]),
+        DealVerdict::BrokenDeal(2)
+    );
+    assert_eq!(
+        refuse([passage.clone(), none.clone()]),
+        DealVerdict::PassageViolation(1)
+    );
+    assert_eq!(
+        refuse([passage.clone(), none.add_alliance(2)]),
+        DealVerdict::MilitaryRetract(2)
+    );
+    assert_eq!(
+        refuse([none.set_protection(true), passage]),
+        DealVerdict::MilitaryRetract(2)
+    );
+}

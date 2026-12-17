@@ -94,7 +94,7 @@ impl Simulation {
         };
         for (x, y) in nearby() {
             if !self
-                .occupier(x, y)
+                .explorer_occupier(unit, x, y)
                 .is_some_and(|other| self.explorer_enemy(unit, other, false))
                 || self.chance_at(unit, x, y) != ODDS_SCALE
             {
@@ -195,7 +195,7 @@ impl Simulation {
                     .owner
                     .is_none_or(|owner| owner == unit.owner || owner == BARBARIANS)
                 && (!unit.kind.is_naval() || sim.ship_safe_at(unit.owner, unit.kind, x, y))
-                && sim.occupier(x, y).is_none()
+                && !sim.explorer_occupied(x, y)
         };
         let mut best = None;
         let mut high = 0;

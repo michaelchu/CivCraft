@@ -45,7 +45,10 @@ pub(crate) enum Said {
     NeutralReject,
     StrongReject,
     Never,
-    BrokenWord,
+    // None means the speaker was wronged. Otherwise a third nation reported it.
+    BrokenDeal(Option<usize>),
+    PassageViolation(Option<usize>),
+    MilitaryRetract(Option<usize>),
     Price {
         war: bool,
         inquiry: Box<TreatyOffer>,
@@ -79,7 +82,25 @@ impl Said {
             Self::NeutralReject => ("AINEUTRALREJECT", "You will have to offer more."),
             Self::StrongReject => ("AISTRONGREJECT", "That offer is far too low."),
             Self::Never => ("AITOTALREJECT", "We cannot accept that."),
-            Self::BrokenWord => ("AIREJECTBROKENDEAL", "You did not keep your last deal."),
+            Self::BrokenDeal(None) => ("AIREJECTBROKENDEAL", "You did not keep our agreement."),
+            Self::BrokenDeal(Some(_)) => {
+                ("AIREJECTINFORMEDOFBROKENDEAL", "We heard you broke a deal.")
+            }
+            Self::PassageViolation(None) => (
+                "AIREJECTPASSAGEVIOLATION",
+                "You violated our right of passage agreement.",
+            ),
+            Self::PassageViolation(Some(_)) => (
+                "AIREJECTINFORMEDOFPASSAGEVIOLATION",
+                "We heard you abused a right of passage.",
+            ),
+            Self::MilitaryRetract(None) => {
+                ("AIREJECTMILITARYRETRACT", "You abandoned us in a war.")
+            }
+            Self::MilitaryRetract(Some(_)) => (
+                "AIREJECTINFORMEDOFMILITARYRETRACT",
+                "We heard you abandoned an ally.",
+            ),
             Self::Price { war: true, .. } => ("AICOUNTERWAR", "That is what it would take."),
             Self::Price { war: false, .. } => ("AICOUNTERPEACE", "That is what it would take."),
             Self::NoPrice { war: true } => ("AINOCOUNTERWAR", "Nothing would persuade us."),
@@ -211,6 +232,7 @@ fn speaker(owner: usize, view: &DiplomacyMeetingView) -> Speaker {
         give: String::new(),
         get: String::new(),
         city: view.border_city.clone(),
+        witness: None,
     }
 }
 
@@ -459,6 +481,12 @@ impl Game {
             .as_ref()
             .filter(|(to, _)| *to == owner)
         {
+            if let Said::BrokenDeal(Some(witness))
+            | Said::PassageViolation(Some(witness))
+            | Said::MilitaryRetract(Some(witness)) = said
+            {
+                speaker.witness = Some(self.sim.nation_name(*witness));
+            }
             let (tag, ours) = said.line();
             return art
                 .speeches
@@ -1125,7 +1153,11 @@ impl Game {
                 "DIPLOADVICETRADE_DEAL_STRONGREJECT",
                 "Our offer is far too low.",
             ),
-            DealVerdict::Never => (
+            // 5213BD uses one advisor response for all special refusals.
+            DealVerdict::Never
+            | DealVerdict::BrokenDeal(_)
+            | DealVerdict::PassageViolation(_)
+            | DealVerdict::MilitaryRetract(_) => (
                 "DIPLOADVICETRADE_DEAL_TOTALREJECT",
                 "They would never accept such a deal.",
             ),

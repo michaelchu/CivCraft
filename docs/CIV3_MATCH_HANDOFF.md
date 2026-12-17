@@ -79,9 +79,10 @@ covers target selection, editable quotes and alternate turn schedules.
 The [route, valuation and timer review](civ3-rules-audit/routes-prices-and-timers.md)
 adds reusable Explore searches, recipient pricing and individual Turnless
 deadlines. Save format 0x4D preserves directions and the optional clock.
-The eight-turn fixture changed with the new paths. Special occupancy
-predicates, AI-initiated trade policy and network synchronization still
-limit replay. Turnless city production runs on city deadlines. The world
+The eight-turn fixture changed with the new paths. The [next review](civ3-rules-audit/movement-refusals-and-sync.md)
+covers Explore occupancy, named refusals and Turnless peer timing.
+Scenario visibility overrides, AI-initiated trade policy and network
+delivery remain outside the check. Turnless city production runs on city deadlines. The world
 tick posts national income and science.
 
 Read the [follow-up](civ3-rules-audit/follow-up.md) for earlier findings. It records the

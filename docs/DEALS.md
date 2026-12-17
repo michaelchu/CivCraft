@@ -69,7 +69,10 @@ leaders' valuations count. The leader adjusts total and recurring costs
 separately. A promise of future payments can trigger a reputation check
 when the computer gives up immediate value. At a price of 80, offering
 70 gets a neutral rejection and 71 gets a weak rejection. An offer of
-80 is sufficient if the terms are legal. Computer-initiated proposals
+80 is sufficient if the terms are legal and no direct credit refusal
+applies. The [leader’s refusal](civ3-rules-audit/movement-refusals-and-sync.md#diplomatic-refusals)
+can name the victim of a military, passage or trade breach even when
+the adviser only reports total rejection. Computer-initiated proposals
 retain their own selection policy.
 
 ## Asking the price

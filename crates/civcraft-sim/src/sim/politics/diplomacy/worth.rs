@@ -157,7 +157,13 @@ impl Simulation {
             .max_by_key(|name| {
                 let own = name.victim == judge;
                 let weight = if own && deed != Deed::BrokeDeal { 4 } else { 1 };
-                (name.count * weight, own, std::cmp::Reverse(name.victim))
+                // 50AD20 prefers the judge on an ordinary breach tie.
+                // 50ADE0/50AEA0 keep the first seat on weighted ties.
+                (
+                    i64::from(name.count) * weight,
+                    own && deed == Deed::BrokeDeal,
+                    std::cmp::Reverse(name.victim),
+                )
             })
     }
 

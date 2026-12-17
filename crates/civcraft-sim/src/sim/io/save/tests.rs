@@ -1495,3 +1495,32 @@ fn independent_wonder_gift_clocks_round_trip() {
         Some(32)
     );
 }
+
+#[test]
+fn turnless_snapshot_restarts_peer_session_without_stale_samples() {
+    use crate::sim::scenario::{TurnlessMessage, TurnlessSpeed};
+    let mut host = Simulation::new(crate::test_support::seeded_map());
+    assert!(host.start_turnless(TurnlessSpeed::Normal));
+    assert!(host.connect_turnless_peers(1, 1, &[1, 2]));
+    let TurnlessMessage::Ready { tick, sample } = host.take_turnless_outbox()[0].message else {
+        panic!()
+    };
+    assert!(host.receive_turnless(
+        2,
+        TurnlessMessage::Ready {
+            tick,
+            sample: sample ^ 1
+        }
+    ));
+    assert!(!host.poll_turnless(500));
+    let path = temporary_save("sync");
+    host.save_campaign(&path).unwrap();
+    let mut a = Simulation::load_campaign(&path).unwrap();
+    let mut b = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(a.turnless_sync_status().is_none());
+    assert!(a.connect_turnless_peers(1, 1, &[1, 2]));
+    assert!(b.connect_turnless_peers(2, 1, &[1, 2]));
+    assert_eq!(a.take_turnless_outbox(), b.take_turnless_outbox());
+    assert!(a.poll_turnless(50));
+}

@@ -249,3 +249,13 @@ fn ties_hold_a_nation_back_but_not_from_the_strongest_person() {
     assert_eq!(game.power_place(HUMAN), 1);
     assert_eq!(allowed(&mut game, HUMAN), 300);
 }
+
+#[test]
+fn weighted_witness_ties_keep_the_earlier_seat() {
+    let mut game = peaceful();
+    for deed in [Deed::DesertedUs, Deed::StruckFromInside] {
+        game.diplomacy.remember_many(1, HUMAN, deed, 4);
+        game.diplomacy.remember(2, HUMAN, deed);
+        assert_eq!(game.bad_name(2, HUMAN, deed).unwrap().victim, 1);
+    }
+}

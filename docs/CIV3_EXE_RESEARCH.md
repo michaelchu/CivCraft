@@ -1,7 +1,10 @@
 # Reading Civ III rules from Civ3Conquests.exe
 
+See [Explore movement, diplomatic refusals and peer timing](civ3-rules-audit/movement-refusals-and-sync.md)
+for the latest paired traces and regression cases.
+
 See [route costs, diplomatic valuation and Turnless deadlines](civ3-rules-audit/routes-prices-and-timers.md)
-for the latest paired traces and worked examples.
+for search costs, price bands and timer formulas.
 
 See [exploration targets, counteroffers and alternate turns](civ3-rules-audit/targets-counters-and-turns.md)
 for the preceding review.

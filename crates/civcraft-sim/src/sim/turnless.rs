@@ -1,8 +1,10 @@
 //! Conquests 471F60 and 472360. The caller supplies elapsed real time.
 //! Simulation steps and save files never depend on the host clock.
 use crate::sim::{CityId, Simulation, Unit, UnitId, UnitState};
+mod sync;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+pub use sync::{TurnlessDelivery, TurnlessMessage, TurnlessStatus};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TurnlessSpeed {
@@ -29,6 +31,7 @@ enum Event {
     Activity(UnitId),
     City(CityId),
     World,
+    Interval(u64),
 }
 
 impl Event {
@@ -38,6 +41,7 @@ impl Event {
             Self::Unit(id) => (u64::from(id.get()), 14),
             Self::Activity(id) => (10_000 + u64::from(id.get()), 17),
             Self::City(id) => (50_000 + u64::from(id.get()), 46),
+            Self::Interval(_) => (0, 0x5a),
             Self::World => (999_999, 12),
         }
     }
@@ -59,6 +63,8 @@ pub(in crate::sim) struct Clock {
     speed: TurnlessSpeed,
     interval: u64,
     queue: BTreeMap<u64, Vec<Event>>,
+    #[serde(skip)]
+    sync: Option<Box<sync::Session>>,
 }
 
 impl Clock {
@@ -67,6 +73,10 @@ impl Clock {
             && self.elapsed_ms < 500
             && (18..=u64::from(u32::MAX)).contains(&self.interval)
             && self.tick <= u64::MAX - u64::from(u32::MAX)
+            && self.queue.values().flatten().all(|event| match event {
+                Event::Interval(value) => (18..=u64::from(u32::MAX)).contains(value),
+                _ => true,
+            })
             && self.queue.keys().all(|&t| t > self.tick)
             && self
                 .queue
@@ -130,6 +140,7 @@ impl Simulation {
             speed,
             interval: self.turnless_interval(speed),
             queue: BTreeMap::new(),
+            sync: None,
         };
         clock.schedule(Event::World);
         for unit in &self.units {
@@ -156,6 +167,11 @@ impl Simulation {
 
     pub fn pause_turnless(&mut self, paused: bool) {
         if let Some(clock) = &mut self.turnless {
+            if clock.paused != paused
+                && let Some(s) = &mut clock.sync
+            {
+                s.send(None, TurnlessMessage::Pause(paused));
+            }
             clock.paused = paused;
         }
     }
@@ -163,6 +179,9 @@ impl Simulation {
     /// Apply the peer synchronization adjustment at 46B7AE.
     pub fn adjust_turnless_tick(&mut self, delta_ms: i32) {
         if let Some(clock) = &mut self.turnless {
+            if let Some(s) = &mut clock.sync {
+                s.adjusted = s.tick;
+            }
             clock.tick_ms = clock.tick_ms.saturating_add_signed(delta_ms).clamp(50, 500);
         }
     }
@@ -197,18 +216,12 @@ impl Simulation {
         let Some(clock) = &mut self.turnless else {
             return false;
         };
-        if clock.paused || self.game_over.is_some() {
-            return false;
-        }
-        clock.elapsed_ms = clock.elapsed_ms.saturating_add(elapsed_ms);
-        if clock.elapsed_ms < clock.tick_ms {
+        if self.game_over.is_some() || !clock.can_step(elapsed_ms) {
             return false;
         }
         clock.elapsed_ms = 0;
         clock.tick += 1;
-        let Some(mut due) = clock.queue.remove(&clock.tick) else {
-            return true;
-        };
+        let mut due = clock.queue.remove(&clock.tick).unwrap_or_default();
         due.sort_by_key(|event| event.key());
         for event in due {
             match event {
@@ -221,17 +234,28 @@ impl Simulation {
                         }
                     }
                 }
+                Event::Interval(interval) => self.turnless.as_mut().unwrap().interval = interval,
                 Event::World => {
                     let interval = self.turnless_interval(self.turnless.as_ref().unwrap().speed);
                     let clock = self.turnless.as_mut().unwrap();
                     // 479202 sends the new duration, then 47922F schedules
                     // the world event using the still-current duration.
                     clock.schedule(Event::World);
-                    clock.interval = interval;
+                    if clock.sync.is_some() {
+                        // Replicas derive the same 5A from synchronized state.
+                        clock
+                            .queue
+                            .entry(clock.tick + 2)
+                            .or_default()
+                            .push(Event::Interval(interval));
+                    } else {
+                        clock.interval = interval;
+                    }
                     self.simulate_world_step(super::turn::InterturnMode::Turnless);
                 }
             }
         }
+        self.send_turnless_sample();
         true
     }
 
