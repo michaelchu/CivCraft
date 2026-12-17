@@ -472,6 +472,13 @@ fn coastal_hills(hills: &RgbaImage, surfaces: &Surfaces, ground: usize) -> RgbaI
         let t = ((exposed - 31. + noise * 65.) / 36.).clamp(0., 1.);
         let fringe = t * t * (3. - 2. * t);
         let soil = surfaces.sample(ground, sx, sy);
+        // Lift the shaded west face before the plains tint. Taper across
+        // the crest, leaving sunlit pixels and the silhouette untouched.
+        let west = ((22. - u) / 38.).clamp(0., 1.);
+        let shadow = (122. - f32::from(hill[1])).max(0.) * west;
+        for (channel, gain) in [0.32, 0.35, 0.18].into_iter().enumerate() {
+            hill[channel] = hill[channel].saturating_add((shadow * gain).round() as u8);
+        }
         if ground == PLAINS {
             // Warm the slopes without flattening the painted highlights.
             for (channel, lift) in [42, 19, 13].into_iter().enumerate() {
