@@ -65,15 +65,6 @@ fn improvements_hit_first(tile: &Tile) -> Vec<PillageTarget> {
     }
 
     let mut other = Vec::new();
-    if tile.farmland {
-        other.push(PillageTarget::Farmland);
-    }
-    if tile.oil_well {
-        other.push(PillageTarget::OilWell);
-    }
-    if tile.oil_platform {
-        other.push(PillageTarget::OilPlatform);
-    }
     if let Some(base) = tile.base {
         other.push(PillageTarget::Base(base));
     }

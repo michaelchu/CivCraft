@@ -14,7 +14,25 @@ pub enum UnitState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(from = "SavedWorkKind", into = "SavedWorkKind")]
 pub enum WorkKind {
+    Road,
+    Railroad,
+    Irrigation,
+    Cultivate,
+    Plant,
+    Pillage(crate::sim::PillageTarget),
+    BuildBase(crate::sim::Base),
+    Clean(crate::sim::Contamination),
+    Mine,
+    /// A colony on a resource outside our borders.
+    Colony,
+}
+
+/// How a save names a job. Farmland and the oil works are gone and load as the
+/// job they stood on.
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+enum SavedWorkKind {
     Road,
     Railroad,
     Irrigation,
@@ -27,8 +45,42 @@ pub enum WorkKind {
     OilWell,
     OilPlatform,
     Mine,
-    /// A colony on a resource outside our borders.
     Colony,
+}
+
+impl From<SavedWorkKind> for WorkKind {
+    fn from(saved: SavedWorkKind) -> Self {
+        use SavedWorkKind as Saved;
+        match saved {
+            Saved::Road => Self::Road,
+            Saved::Railroad => Self::Railroad,
+            Saved::Irrigation | Saved::Farmland => Self::Irrigation,
+            Saved::Cultivate => Self::Cultivate,
+            Saved::Plant => Self::Plant,
+            Saved::Pillage(target) => Self::Pillage(target),
+            Saved::BuildBase(base) => Self::BuildBase(base),
+            Saved::Clean(target) => Self::Clean(target),
+            Saved::Mine | Saved::OilWell | Saved::OilPlatform => Self::Mine,
+            Saved::Colony => Self::Colony,
+        }
+    }
+}
+
+impl From<WorkKind> for SavedWorkKind {
+    fn from(kind: WorkKind) -> Self {
+        match kind {
+            WorkKind::Road => Self::Road,
+            WorkKind::Railroad => Self::Railroad,
+            WorkKind::Irrigation => Self::Irrigation,
+            WorkKind::Cultivate => Self::Cultivate,
+            WorkKind::Plant => Self::Plant,
+            WorkKind::Pillage(target) => Self::Pillage(target),
+            WorkKind::BuildBase(base) => Self::BuildBase(base),
+            WorkKind::Clean(target) => Self::Clean(target),
+            WorkKind::Mine => Self::Mine,
+            WorkKind::Colony => Self::Colony,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -62,14 +114,11 @@ impl WorkKind {
             Self::Road => "road",
             Self::Railroad => "railroad",
             Self::Irrigation => "irrigation",
-            Self::Farmland => "farmland",
             Self::Cultivate => "cultivate",
             Self::Plant => "plant",
             Self::Pillage(_) => "pillage",
             Self::BuildBase(base) => base.name(),
             Self::Clean(target) => target.name(),
-            Self::OilWell => "oil well",
-            Self::OilPlatform => "oil platform",
             Self::Mine => "mine",
             Self::Colony => "colony",
         }
@@ -748,5 +797,31 @@ mod slot_tests {
                 None,
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod retired_job_tests {
+    use super::*;
+    use crate::sim::{Base, PillageTarget};
+
+    /// Saves name jobs and bases by position, so the removed ones keep theirs.
+    #[test]
+    fn old_saves_load_the_removed_improvements_as_what_they_stood_on() {
+        for (saved, job) in [
+            (SavedWorkKind::Farmland, WorkKind::Irrigation),
+            (SavedWorkKind::OilWell, WorkKind::Mine),
+            (SavedWorkKind::OilPlatform, WorkKind::Mine),
+        ] {
+            assert_eq!(WorkKind::from(saved), job);
+        }
+        let mine: WorkKind = bincode::deserialize(&bincode::serialize(&11_u32).unwrap()).unwrap();
+        assert_eq!(mine, WorkKind::Mine);
+        // The old Fort, first in the saved list.
+        let fort: Base = bincode::deserialize(&bincode::serialize(&0_u32).unwrap()).unwrap();
+        assert_eq!(fort, Base::Fortress);
+        let farm: PillageTarget =
+            bincode::deserialize(&bincode::serialize(&3_u32).unwrap()).unwrap();
+        assert_eq!(farm, PillageTarget::Irrigation);
     }
 }

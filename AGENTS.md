@@ -498,7 +498,7 @@ The owner authorized Civilization III: Conquests nuclear weapon rules on
 all 8 Civ III compass neighbors, 9 tiles total) rather than Freeciv's 7-tile
 ISO|HEX radius. Every non-water, non-city land tile inside that 3×3 blast zone
 deterministically receives nuclear fallout (`tile.fallout = true`) and loses its
-terrain improvements (roads, railroads, mines, irrigation, farmland, oil wells,
+terrain improvements (roads, railroads, mines, irrigation
 and bases); water tiles (Coast, Sea, Ocean, Lake) and surviving city-center
 tiles do not receive tile fallout. A central city loses half its size
 rounded down. Adjacent cities lose one citizen, minimum size one.
@@ -555,7 +555,7 @@ City size follows the Conquests program (owner decision 2026-12-15, see "Food
 and growth"): 6 without an Aqueduct or fresh water, 12 without a Hospital or
 Shakespeare's Theater as well, and no limit after that. This replaces the cap of
 16 confirmed on 2026-11-22.
-Farmland adds +50% food by itself. The spaceship is ten distinct parts built once
+The spaceship is ten distinct parts built once
 each after the Apollo Program; the tenth part wins the space race immediately,
 with no assembly, launch, travel time or success roll (owner-confirmed
 2026-11-22; online sources conflict on a launch step). Building costs are the BIQ `source_cost` x 10 (see the Costs decision
@@ -582,8 +582,7 @@ Glacier is not a Civ III terrain and keeps its C2C3 record. The Harbor adds
 a food on every water tile, Coast and Lake included (Civilopedia
 `BLDG_Harbor`). Civ III stores no per-terrain work times, so times stay on
 C2C3; Grassland and Plains mines, new under these rules, provisionally take
-Desert's time. Water keeps its C2C3 mining time as the Oil Platform build
-time. Freeciv still supplies nativity, the remaining terrain flags and climate.
+Desert's time. Freeciv still supplies nativity, the remaining terrain flags and climate.
 Validate with the `civ3_terrain`, `terrain_catalog` and `terrain_work` tests.
 
 **Terrain, founding and ships (2026-12-17).** As in Conquests:
@@ -603,8 +602,10 @@ Validate with the `civ3_terrain`, `terrain_catalog` and `terrain_work` tests.
   colony on Marsh, Volcano or water.
 - The Offshore Platform gives its shield on every water tile.
 
-The Fort, Farmland, Oil Well and Oil Platform have no Conquests counterpart and
-await the owner's decision.
+**Fort, Farmland, Oil Well and Oil Platform removed (owner, 2026-12-17).**
+Conquests has none of them; a Fortress is built directly. Saves keep their old
+slots: a Fort loads as a Fortress, Farmland as irrigation, oil works as a mine.
+Theme manifests may still name their pictures, which are ignored.
 
 ### Civilization traits (Conquests Civilopedia `GCON_Strengths` and `conquests.biq`)
 

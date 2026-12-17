@@ -169,8 +169,6 @@ impl Simulation {
         tile.railroad = false;
         tile.mine = false;
         tile.irrigation = false;
-        tile.farmland = false;
-        tile.oil_well = false;
         tile.base = None;
     }
 

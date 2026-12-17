@@ -108,16 +108,12 @@ impl CampaignExtra {
     fn tile_test(name: &str) -> fn(&Tile) -> bool {
         match name {
             "irrigation" => |state| state.irrigation,
-            "farmland" => |state| state.farmland,
             "mine" => |state| state.mine,
-            "oil well" => |state| state.oil_well,
-            "oil platform" => |state| state.oil_platform,
             "road" => |state| state.road,
             "railroad" => |state| state.railroad,
             "river" => |state| state.river,
             "pollution" => |state| state.pollution,
             "fallout" => |state| state.fallout,
-            "fort" => |state| state.base.is_some_and(Base::is_fortification),
             "fortress" => |state| state.base.is_some_and(Base::has_fortress),
             "barricade" => |state| state.base == Some(Base::Barricade),
             "radar tower" => |state| state.base == Some(Base::RadarTower),
@@ -1513,7 +1509,7 @@ mod tests {
             "RiVeR",
             "buoy",
             "Fortress",
-            "oil_well",
+            "radar_tower",
             "Minor Tribe Village",
             "extra_road",
             "missing_extra",
@@ -1526,8 +1522,8 @@ mod tests {
         }
         assert!(CampaignExtra::find("extra_road").is_none());
         assert_eq!(
-            CampaignExtra::find("oil_well").unwrap().record.name,
-            "Oil Well"
+            CampaignExtra::find("radar_tower").unwrap().record.name,
+            "Radar Tower"
         );
     }
 

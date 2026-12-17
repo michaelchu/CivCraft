@@ -80,14 +80,11 @@ pub struct ImprovementYield {
 }
 
 /// Improvements that change what a tile yields, in menu order.
-const YIELD_IMPROVEMENTS: [WorkKind; 7] = [
+const YIELD_IMPROVEMENTS: [WorkKind; 4] = [
     WorkKind::Road,
     WorkKind::Railroad,
     WorkKind::Irrigation,
-    WorkKind::Farmland,
     WorkKind::Mine,
-    WorkKind::OilWell,
-    WorkKind::OilPlatform,
 ];
 
 impl<'a> SeatView<'a> {
@@ -248,10 +245,7 @@ fn has_improvement(tile: &Tile, kind: WorkKind) -> bool {
         WorkKind::Road => tile.road,
         WorkKind::Railroad => tile.railroad,
         WorkKind::Irrigation => tile.irrigation,
-        WorkKind::Farmland => tile.farmland,
         WorkKind::Mine => tile.mine,
-        WorkKind::OilWell => tile.oil_well,
-        WorkKind::OilPlatform => tile.oil_platform,
         _ => false,
     }
 }

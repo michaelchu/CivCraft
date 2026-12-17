@@ -823,7 +823,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
         tile.railroad = true;
         tile.road = true;
         tile.mine = true;
-        tile.farmland = true;
+        tile.base = Some(crate::sim::Base::Fortress);
     }
     game.random.native = None;
     let seed = (0..10_000)
@@ -840,11 +840,11 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
                     probe.continue_orders_of(&[HUMAN]);
                     !probe.tile(x, y).road
                         && !probe.tile(x, y).mine
-                        && probe.tile(x, y).farmland
+                        && probe.tile(x, y).base.is_some()
                         && {
                             probe.update_activities_and_restore();
                             probe.continue_orders_of(&[HUMAN]);
-                            !probe.tile(x, y).farmland
+                            probe.tile(x, y).base.is_none()
                         }
                 }
         })
@@ -866,7 +866,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
     assert_eq!(game.unit_by_id(artillery).unwrap().moves_left, 0);
     assert!(!game.tile(x, y).road);
     assert!(!game.tile(x, y).mine);
-    assert!(game.tile(x, y).farmland);
+    assert!(game.tile(x, y).base.is_some());
     assert!(game.unit_by_id(artillery).unwrap().order.is_some());
     let mut canceled = game.clone();
     assert!(canceled.apply(Command::CancelOrder(artillery)));
@@ -874,7 +874,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
 
     game.update_activities_and_restore();
     game.continue_orders_of(&[HUMAN]);
-    assert!(!game.tile(x, y).farmland);
+    assert!(game.tile(x, y).base.is_none());
     assert_eq!(game.unit_by_id(artillery).unwrap().order, None);
 }
 

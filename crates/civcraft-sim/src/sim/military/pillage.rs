@@ -37,11 +37,8 @@ impl Simulation {
             PillageTarget::Road => tile.road && !tile.railroad && city.is_none(),
             // A city's own road and railroad are no pillage target.
             PillageTarget::Railroad => tile.railroad && city.is_none(),
-            PillageTarget::Irrigation => tile.irrigation && !tile.farmland,
-            PillageTarget::Farmland => tile.farmland,
-            PillageTarget::Mine => tile.mine && !tile.oil_well,
-            PillageTarget::OilWell => tile.oil_well,
-            PillageTarget::OilPlatform => tile.oil_platform,
+            PillageTarget::Irrigation => tile.irrigation,
+            PillageTarget::Mine => tile.mine,
             PillageTarget::Base(base) => tile.base == Some(base),
         }
     }
@@ -97,14 +94,12 @@ mod tests {
         tile.road = true;
         tile.railroad = true;
         tile.irrigation = true;
-        tile.farmland = true;
 
         let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let other = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let cannon = game.spawn_unit(HUMAN, UnitKind::Cannon, x, y);
-        for target in [PillageTarget::Road, PillageTarget::Irrigation] {
-            assert!(!game.apply(Command::Work(warrior, WorkKind::Pillage(target))));
-        }
+        let road = WorkKind::Pillage(PillageTarget::Road);
+        assert!(!game.apply(Command::Work(warrior, road)));
         let railroad = WorkKind::Pillage(PillageTarget::Railroad);
         assert!(!game.apply(Command::Work(cannon, railroad)));
         assert!(game.apply(Command::Work(warrior, railroad)));
@@ -118,10 +113,10 @@ mod tests {
         assert!(!game.apply(Command::Work(other, railroad)));
         assert!(game.apply(Command::Work(
             other,
-            WorkKind::Pillage(PillageTarget::Farmland)
+            WorkKind::Pillage(PillageTarget::Irrigation)
         )));
         let tile = game.tile(x, y);
-        assert!(tile.road && tile.irrigation && !tile.railroad && !tile.farmland);
+        assert!(tile.road && !tile.irrigation && !tile.railroad);
         assert_eq!(game.unit_by_id(other).unwrap().moves_left, 0);
     }
 }

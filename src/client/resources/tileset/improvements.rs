@@ -61,13 +61,8 @@ fn building_source(kind: TerrainBuilding, sheet_width: usize) -> Rect {
 
 /// Single pictures a theme may bring. "airstrip" is the Airfield before the
 /// Modern Times and "airbase" the one since.
-pub(super) const OPTIONAL_IMPROVEMENTS: [(&str, &str); 5] = [
-    ("farmland", "farmland"),
-    ("oil-well", "oil-well"),
-    ("oil-platform", "oil-platform"),
-    ("airstrip", "airstrip"),
-    ("airbase", "airbase"),
-];
+pub(super) const OPTIONAL_IMPROVEMENTS: [(&str, &str); 2] =
+    [("airstrip", "airstrip"), ("airbase", "airbase")];
 
 /// A village's picture, fixed by where it stands.
 fn village_source(x: i32, y: i32) -> Rect {
@@ -79,52 +74,6 @@ fn village_source(x: i32, y: i32) -> Rect {
         WIDTH as f32,
         HEIGHT as f32,
     )
-}
-
-/// What to draw for irrigated or farmed land.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::client) enum FieldArt {
-    Themed(&'static str),
-    Irrigation,
-}
-
-/// What to draw for a tile that is dug or drilled.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::client) enum DigArt {
-    Themed(&'static str),
-    Mine,
-}
-
-/// The installation has no farmland picture, so only a theme can supply one.
-pub(in crate::client) fn field_art(
-    farmland: bool,
-    irrigation: bool,
-    themed: impl Fn(&str) -> bool,
-) -> Option<FieldArt> {
-    if farmland && themed("farmland") {
-        Some(FieldArt::Themed("farmland"))
-    } else {
-        (farmland || irrigation).then_some(FieldArt::Irrigation)
-    }
-}
-
-/// The installation has no oil pictures either; the mine stands in for them.
-pub(in crate::client) fn dig_art(
-    platform: bool,
-    well: bool,
-    mine: bool,
-    themed: impl Fn(&str) -> bool,
-) -> Option<DigArt> {
-    let oil = if platform {
-        Some("oil-platform")
-    } else {
-        well.then_some("oil-well")
-    };
-    match oil {
-        Some(role) if themed(role) => Some(DigArt::Themed(role)),
-        Some(_) => Some(DigArt::Mine),
-        None => mine.then_some(DigArt::Mine),
-    }
 }
 
 /// The airfields sheet's pictures, as Conquests cuts them (`0x4cf15e`): the
@@ -177,10 +126,9 @@ pub(in crate::client) enum TerrainBuilding {
 }
 
 impl TerrainBuilding {
-    /// The fortification on a tile, in the viewing player's era. A Fort looks
-    /// like the Fortress it becomes.
+    /// The fortification on a tile, in the viewing player's era.
     pub(in crate::client) fn defense(base: Option<Base>, era: TechEra) -> Option<Self> {
-        base.is_some_and(Base::is_fortification)
+        base.is_some_and(Base::has_fortress)
             .then_some(Self::Defense {
                 barricade: base == Some(Base::Barricade),
                 era,
@@ -357,10 +305,6 @@ impl ImprovementArt {
         true
     }
 
-    fn has_optional_improvement(&self, role: &str) -> bool {
-        self.optional_improvements.contains_key(role)
-    }
-
     /// Optional one-cell Civ III mod art for improvements not present in the
     /// original game or selected theme terrain sheet.
     fn draw_optional_improvement(&self, role: &'static str, center: Vec2, size: Vec2) -> bool {
@@ -432,10 +376,6 @@ impl ArtTileset {
         self.improvements.draw_terrain_building(kind, center, size)
     }
 
-    pub(in crate::client) fn has_optional_improvement(&self, role: &str) -> bool {
-        self.improvements.has_optional_improvement(role)
-    }
-
     pub(in crate::client) fn draw_optional_improvement(
         &self,
         role: &'static str,
@@ -489,7 +429,6 @@ mod tests {
             let basic = cell(Base::Fortress, 512);
             let barricade = cell(Base::Barricade, 512);
             assert_eq!((basic.x, basic.y), (0.0, (64 * row) as f32));
-            assert_eq!(cell(Base::Fort, 512), basic);
             assert_eq!((barricade.x, barricade.y), (384.0, basic.y));
             assert_eq!(cell(Base::Barricade, 384), basic);
             assert!(TerrainBuilding::defense(Some(Base::RadarTower), era).is_none());
@@ -514,43 +453,6 @@ mod tests {
                 .all(|&(x, y)| x < 3 && y < 3 && (x, y) != (2, 2))
         );
         assert_eq!(super::village_source(3, 4), super::village_source(3, 4));
-    }
-
-    #[test]
-    fn farmland_without_its_own_art_shows_irrigation() {
-        use super::FieldArt;
-        let none = |_: &str| false;
-        assert_eq!(
-            super::field_art(true, false, none),
-            Some(FieldArt::Irrigation)
-        );
-        assert_eq!(
-            super::field_art(false, true, none),
-            Some(FieldArt::Irrigation)
-        );
-        assert_eq!(
-            super::field_art(true, true, |role| role == "farmland"),
-            Some(FieldArt::Themed("farmland"))
-        );
-        assert_eq!(super::field_art(false, false, none), None);
-    }
-
-    #[test]
-    fn oil_works_without_their_own_art_show_the_mine() {
-        use super::DigArt;
-        let none = |_: &str| false;
-        assert_eq!(super::dig_art(false, true, false, none), Some(DigArt::Mine));
-        assert_eq!(super::dig_art(true, false, false, none), Some(DigArt::Mine));
-        assert_eq!(super::dig_art(false, false, true, none), Some(DigArt::Mine));
-        assert_eq!(
-            super::dig_art(true, false, false, |_| true),
-            Some(DigArt::Themed("oil-platform"))
-        );
-        assert_eq!(
-            super::dig_art(false, true, true, |_| true),
-            Some(DigArt::Themed("oil-well"))
-        );
-        assert_eq!(super::dig_art(false, false, false, none), None);
     }
 
     #[test]

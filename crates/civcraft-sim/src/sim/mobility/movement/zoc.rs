@@ -156,10 +156,7 @@ impl Simulation {
         let controls = || {
             unit.kind.has_zone_of_control()
                 || in_army
-                || matches!(
-                    self.tile(x, y).base,
-                    Some(Base::Fort | Base::Fortress | Base::Barricade)
-                )
+                || matches!(self.tile(x, y).base, Some(Base::Fortress | Base::Barricade))
                 || self.city_at(x, y).is_some_and(|city| {
                     city.size <= crate::rules::native::economy().city.town_max_size
                         && city.has_building(Building::CITY_WALLS)

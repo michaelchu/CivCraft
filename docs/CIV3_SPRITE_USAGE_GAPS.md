@@ -28,9 +28,8 @@ but most of 1–4 touch `src/client/resources/tileset/` and `src/client/maps/wor
 ### 1. Improvements that draw nothing (bug) — done
 
 Airfields use the first two cells, by age, and Outposts the second row of
-`Terrain/x_airfields and detect.pcx` with its shadow file. The installation has
-no farmland or oil pictures, so farmland draws as irrigation and oil wells and
-platforms draw as the mine. A theme's own image for any of the five still wins.
+`Terrain/x_airfields and detect.pcx` with its shadow file. A theme's own
+Airfield image still wins.
 The `improvements` screenshot scene shows them.
 
 ### 2. Villages use the barbarian camp sprite — done

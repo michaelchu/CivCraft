@@ -123,7 +123,7 @@ impl Game {
     /// it can be built here.
     fn base_order_keys(&mut self) {
         let wanted: fn(Base) -> bool = if is_key_pressed(KeyCode::F) {
-            Base::is_fortification
+            Base::has_fortress
         } else if is_key_pressed(KeyCode::T) {
             |base| base == Base::RadarTower
         } else if is_key_pressed(KeyCode::O) {

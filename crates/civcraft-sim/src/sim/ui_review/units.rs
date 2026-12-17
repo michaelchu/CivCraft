@@ -119,10 +119,7 @@ impl ReviewFixture<'_> {
         let sim = &mut self.0;
         for tile in &mut sim.tiles {
             tile.irrigation = false;
-            tile.farmland = false;
             tile.mine = false;
-            tile.oil_well = false;
-            tile.oil_platform = false;
             tile.base = None;
             tile.hut = false;
             tile.terrain = Terrain::Grassland;

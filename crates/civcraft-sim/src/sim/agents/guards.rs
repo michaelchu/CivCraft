@@ -665,7 +665,7 @@ impl Simulation {
                     && !self
                         .tile(target.0, target.1)
                         .base
-                        .is_some_and(Base::is_fortification);
+                        .is_some_and(Base::has_fortress);
                 let mut benefit = if vulnerable {
                     self.tile_units_ordered(target.0, target.1)
                         .filter(|u| self.at_war(actor.owner, u.owner))

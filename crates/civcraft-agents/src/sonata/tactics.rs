@@ -325,7 +325,7 @@ fn improves(view: &SeatView<'_>, unit: &OwnUnit, job: &WorkOption) -> bool {
         return false;
     };
     match job.kind {
-        WorkKind::Mine => !tile.irrigation && !tile.farmland,
+        WorkKind::Mine => !tile.irrigation,
         WorkKind::Irrigation => !tile.mine,
         WorkKind::Colony | WorkKind::Plant | WorkKind::BuildBase(_) => false,
         _ => true,

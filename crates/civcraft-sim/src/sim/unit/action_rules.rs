@@ -58,9 +58,7 @@ impl Simulation {
                     beside.terrain == Terrain::Lake || beside.irrigation
                 })
         };
-        // Farmland goes on irrigation, which carries its own water.
-        tile.irrigation
-            || watered(at, tile)
+        watered(at, tile)
             || self
                 .map_wrap
                 .eight_way_neighbors(at.0, at.1)
@@ -378,14 +376,13 @@ impl Simulation {
     }
 
     /// Freeciv action name associated with a CivCraft worker-order identity.
-    /// C2C3 uses `Build Road` for both road classes, `Build Irrigation` for the
-    /// irrigation/farmland activity family, and `Build Mine` for mine/oil
-    /// activity variants.
+    /// C2C3 uses `Build Road` for both road classes, `Build Irrigation` for
+    /// irrigation and `Build Mine` for mines.
     pub(crate) fn action_for_work(kind: WorkKind) -> ActionId {
         match kind {
             WorkKind::Road | WorkKind::Railroad => ActionId::BuildRoad,
-            WorkKind::Irrigation | WorkKind::Farmland => ActionId::BuildIrrigation,
-            WorkKind::Mine | WorkKind::OilWell | WorkKind::OilPlatform => ActionId::BuildMine,
+            WorkKind::Irrigation => ActionId::BuildIrrigation,
+            WorkKind::Mine => ActionId::BuildMine,
             WorkKind::Cultivate => ActionId::Cultivate,
             WorkKind::Plant => ActionId::Plant,
             // A colony is checked by `colony_resource`, not by an enabler.
@@ -779,8 +776,8 @@ impl Simulation {
             .map_err(|_| SimulationRequirementContext::unsupported(&requirement))?;
         let terrain_time = match kind {
             WorkKind::Road | WorkKind::Railroad => times.road,
-            WorkKind::Irrigation | WorkKind::Farmland => times.irrigation,
-            WorkKind::Mine | WorkKind::OilWell | WorkKind::OilPlatform => times.mining,
+            WorkKind::Irrigation => times.irrigation,
+            WorkKind::Mine => times.mining,
             WorkKind::BuildBase(_) => times.base,
             WorkKind::Cultivate => times.cultivate,
             WorkKind::Plant => times.plant,
@@ -1040,28 +1037,6 @@ mod tests {
     }
 
     #[test]
-    fn work_order_uses_extra_requirements_after_action_enabler() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        let (x, y) = (10, 20);
-        let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
-        game.tile_mut(x, y).irrigation = true;
-        game.players[crate::sim::HUMAN].known.push(Tech::SANITATION);
-        assert!(
-            game.work_action_available(worker, WorkKind::Farmland, (x, y))
-                .unwrap()
-        );
-
-        game.players[crate::sim::HUMAN]
-            .known
-            .retain(|tech| *tech != Tech::SANITATION);
-        assert!(
-            !game
-                .work_action_available(worker, WorkKind::Farmland, (x, y))
-                .unwrap()
-        );
-    }
-
-    #[test]
     fn rivers_allow_roads_before_and_after_engineering() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
@@ -1100,29 +1075,6 @@ mod tests {
         assert!(apply_work_extra(&mut projected, WorkKind::Irrigation));
         assert!(projected.irrigation);
         assert!(!projected.mine);
-    }
-
-    /// Mirrors Civ III behavior.
-    #[test]
-    fn oil_platform_uses_ruleset_enabler_without_a_native_resource_gate() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        let (x, y) = (10, 20);
-        game.tile_mut(x, y).terrain = Terrain::Ocean;
-        game.tile_mut(x, y).resource = None;
-        let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
-        game.players[crate::sim::HUMAN]
-            .known
-            .push(Tech::MINIATURIZATION);
-
-        assert!(
-            game.work_action_available(worker, WorkKind::OilPlatform, (x, y))
-                .unwrap()
-        );
-        assert_eq!(
-            game.work_activity_time(WorkKind::OilPlatform, Terrain::Ocean)
-                .unwrap(),
-            10
-        );
     }
 
     #[test]

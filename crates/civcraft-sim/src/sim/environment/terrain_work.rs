@@ -184,7 +184,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{Building, Command, HUMAN, Resource, Tech, UnitKind, offset_native_by_map};
+    use crate::sim::{Command, HUMAN, UnitKind, offset_native_by_map};
 
     /// City tile output reads each terrain's own Conquests record, so Civ III
     /// identities no longer fall back to the C2C3 record they borrow.
@@ -313,38 +313,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn transported_workers_build_oil_platforms_but_not_land_improvements() {
-        let game = Simulation::new(crate::test_support::seeded_map());
-        game.transport_worker_actions_test();
-    }
-
-    #[test]
-    fn deep_ocean_oil_platform_requires_technology_and_enables_offshore_shields() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (x, y) = (10, 20);
-        let (sx, sy) = offset_native_by_map(x, y, 1, 0);
-        game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.tile_mut(sx, sy).terrain = Terrain::Ocean;
-        game.tile_mut(sx, sy).resource = Some(Resource::Oil);
-        game.create_city(HUMAN, x, y);
-        let ship = game.spawn_unit(HUMAN, UnitKind::Transport, sx, sy);
-        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, sx, sy);
-        assert!(game.apply(Command::BoardOrDeboard(worker)));
-        assert!(!game.apply(Command::Work(ship, WorkKind::OilPlatform)));
-        game.players[HUMAN].known.push(Tech::MINIATURIZATION);
-        game.cities[0].worked_tiles = vec![(sx, sy)];
-        game.cities[0].buildings.push(Building::OFFSHORE_PLATFORM);
-        let before = game.city_yields(&game.cities[0]).1;
-        assert!(game.apply(Command::Work(worker, WorkKind::OilPlatform)));
-        for _ in 0..10 {
-            game.update_activities_and_restore();
-        }
-        assert!(game.tile(sx, sy).oil_platform);
-        // The Offshore Platform already gave its shield.
-        assert_eq!(game.city_yields(&game.cities[0]).1, before);
-    }
-
     /// Flood Plains borrow the Desert record for yields but take no mine, so
     /// workers cannot spend turns on a mine that would add nothing.
     #[test]
@@ -361,38 +329,6 @@ mod tests {
 
         game.tile_mut(x, y).terrain = Terrain::Desert;
         assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
-    }
-
-    #[test]
-    fn oil_well_requires_refining_and_mined_oil_terrain_then_adds_a_shield() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        let (x, y) = (10, 20);
-        game.tile_mut(x, y).terrain = Terrain::Desert;
-        game.tile_mut(x, y).mine = true;
-        game.tile_mut(x, y).resource = Some(Resource::Oil);
-        let before = game.tile(x, y).yields().1;
-        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-
-        assert!(!game.apply(Command::Work(worker, WorkKind::OilWell)));
-        game.players[HUMAN].known.push(Tech::REFINING);
-        assert!(game.apply(Command::Work(worker, WorkKind::OilWell)));
-        for _ in 0..5 {
-            game.update_activities_and_restore();
-        }
-
-        let tile = game.tile(x, y);
-        assert!(tile.oil_well);
-        assert!(tile.mine);
-        assert_eq!(tile.yields().1, before + 1);
-
-        let glacier = offset_native_by_map(x, y, 1, 0);
-        game.tile_mut(glacier.0, glacier.1).terrain = Terrain::Glacier;
-        game.tile_mut(glacier.0, glacier.1).mine = true;
-        game.tile_mut(glacier.0, glacier.1).resource = Some(Resource::Oil);
-        let second_worker = game.spawn_unit(HUMAN, UnitKind::Worker, glacier.0, glacier.1);
-        assert!(game.apply(Command::Work(second_worker, WorkKind::OilWell)));
     }
 
     #[test]

@@ -116,10 +116,7 @@ pub struct SeenTile {
     pub road: bool,
     pub railroad: bool,
     pub irrigation: bool,
-    pub farmland: bool,
     pub mine: bool,
-    pub oil_well: bool,
-    pub oil_platform: bool,
     pub pollution: bool,
     pub fallout: bool,
     pub craters: bool,
@@ -156,17 +153,13 @@ pub enum Pending {
 
 /// Jobs a worker may be offered, in menu order. Pillage is destruction, not
 /// a worker job, and is not offered.
-const WORK_KINDS: [WorkKind; 18] = [
+const WORK_KINDS: [WorkKind; 14] = [
     WorkKind::Road,
     WorkKind::Railroad,
     WorkKind::Irrigation,
-    WorkKind::Farmland,
     WorkKind::Mine,
     WorkKind::Cultivate,
     WorkKind::Plant,
-    WorkKind::OilWell,
-    WorkKind::OilPlatform,
-    WorkKind::BuildBase(Base::Fort),
     WorkKind::BuildBase(Base::Fortress),
     WorkKind::BuildBase(Base::Airfield),
     WorkKind::BuildBase(Base::Barricade),
@@ -481,10 +474,7 @@ impl<'a> SeatView<'a> {
             road: tile.road,
             railroad: tile.railroad,
             irrigation: tile.irrigation,
-            farmland: tile.farmland,
             mine: tile.mine,
-            oil_well: tile.oil_well,
-            oil_platform: tile.oil_platform,
             pollution: tile.pollution,
             fallout: tile.fallout,
             craters: tile.craters,
@@ -634,7 +624,7 @@ impl<'a> SeatView<'a> {
     fn work_projection(&self, unit: &Unit, tile: &Tile, kind: WorkKind) -> Option<(Tile, i32)> {
         let sim = self.sim;
         let position = (unit.x, unit.y);
-        if unit.transport.is_some() && kind != WorkKind::OilPlatform {
+        if unit.transport.is_some() {
             return None;
         }
         if kind == WorkKind::Colony {
@@ -659,10 +649,7 @@ impl<'a> SeatView<'a> {
             WorkKind::Road if !tile.road => {}
             WorkKind::Railroad if !tile.railroad => {}
             WorkKind::Irrigation if !tile.irrigation => {}
-            WorkKind::Farmland if !tile.farmland => {}
             WorkKind::Mine if !tile.mine => {}
-            WorkKind::OilWell if !tile.oil_well => {}
-            WorkKind::OilPlatform if !tile.oil_platform => {}
             WorkKind::BuildBase(base)
                 if tile.base != Some(base) && sim.city_at(unit.x, unit.y).is_none() => {}
             WorkKind::Clean(target) if tile.has_contamination(target) => {

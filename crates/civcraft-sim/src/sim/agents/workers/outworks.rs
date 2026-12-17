@@ -132,9 +132,9 @@ impl Simulation {
             (probe.x, probe.y) = goal;
             let activity = if gap.is_some() {
                 WorkKind::Road
-            } else if self.base_work_time(&probe, Base::Fort).is_some() {
+            } else if self.base_work_time(&probe, Base::Fortress).is_some() {
                 // A computer fortifies the site first (`0x4645f7`).
-                WorkKind::BuildBase(Base::Fort)
+                WorkKind::BuildBase(Base::Fortress)
             } else {
                 WorkKind::Colony
             };
@@ -231,7 +231,7 @@ impl Simulation {
             if !guarded(at) {
                 return None;
             }
-            [Base::Barricade, Base::Fortress, Base::Fort]
+            [Base::Barricade, Base::Fortress]
                 .into_iter()
                 .find(|&base| self.base_work_time(probe, base).is_some())
                 .filter(|_| self.is_narrow_pass(at))
@@ -252,7 +252,7 @@ impl Simulation {
             .filter(|&(index, tile)| {
                 tile.owner == Some(actor.owner)
                     && continents[index] == here
-                    && tile.base.is_none_or(Base::is_fortification)
+                    && tile.base.is_none_or(Base::has_fortress)
             })
             .filter_map(|(index, _)| {
                 (probe.x, probe.y) = self.map_wrap.position(index);

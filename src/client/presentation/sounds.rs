@@ -159,8 +159,8 @@ pub(super) fn sound_requests(
         PresentationEventView::WorkStarted { unit, kind, .. } => {
             let action = match kind {
                 WorkKind::Road | WorkKind::Railroad => "ROAD",
-                WorkKind::Mine | WorkKind::OilWell | WorkKind::OilPlatform => "MINE",
-                WorkKind::Irrigation | WorkKind::Farmland => "IRRIGATE",
+                WorkKind::Mine => "MINE",
+                WorkKind::Irrigation => "IRRIGATE",
                 WorkKind::Cultivate if unit.clearing == Some(Terrain::Forest) => "FOREST",
                 // Jungle and marsh are the one "Clear Wetlands" job.
                 WorkKind::Cultivate => "JUNGLE",

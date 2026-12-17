@@ -20,7 +20,6 @@ fn game() -> Simulation {
         tile.road = false;
         tile.railroad = false;
         tile.irrigation = false;
-        tile.farmland = false;
         tile.mine = false;
         tile.pollution = false;
         tile.fallout = false;
@@ -239,9 +238,7 @@ fn an_idle_computer_worker_goes_home_and_joins_its_city() {
     for tile in &mut game.tiles {
         tile.road = true;
         tile.irrigation = true;
-        tile.farmland = true;
         tile.mine = true;
-        tile.oil_well = false;
     }
     game.create_city(1, 20, 20);
     for tile in &mut game.tiles {

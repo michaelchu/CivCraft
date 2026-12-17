@@ -1288,7 +1288,7 @@ fn combat_defense_counts_upgraded_base_underlays_from_selected_effects() {
     // Conquests Grassland's 10% and the base's defense are one sum.
     let defense = defender.kind.stats().defense * POWER_FACTOR;
 
-    game.tile_mut(x, y).base = Some(Base::Fort);
+    game.tile_mut(x, y).base = Some(Base::Fortress);
     assert_eq!(
         game.defense_power_against(&defender, x, y, UnitKind::Warrior),
         defense * 160 / 100

@@ -189,7 +189,7 @@ impl Game {
                     );
                 }
                 for &base in &view.base_work {
-                    let key = if base.is_fortification() {
+                    let key = if base.has_fortress() {
                         " [Ctrl-F]"
                     } else if base == Base::RadarTower {
                         " [Ctrl-T]"

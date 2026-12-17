@@ -39,34 +39,28 @@ mod tests {
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
         let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let build = |base| Command::Work(worker, WorkKind::BuildBase(base));
-        assert!(!game.apply(build(Base::Fort)));
+        assert!(!game.apply(build(Base::Fortress)));
         game.players[HUMAN]
             .known
             .extend([Tech::CONSTRUCTION, Tech::FLIGHT]);
+        // A river is no bar, a marsh is.
+        game.tile_mut(x, y).terrain = Terrain::Marsh;
         assert!(!game.apply(build(Base::Fortress)));
-        assert!(game.apply(build(Base::Fort)));
+        game.tile_mut(x, y).terrain = Terrain::Plains;
+        game.tile_mut(x, y).river = true;
+        assert!(game.apply(build(Base::Fortress)));
+        game.tile_mut(x, y).river = false;
         let initial = game.defense_power(&game.units[1], x, y);
-        game.update_activities_and_restore();
-        assert_eq!(game.tile(x, y).base, None);
-        game.update_activities_and_restore();
-        assert_eq!(game.tile(x, y).base, Some(Base::Fort));
+        for _ in 0..16 {
+            game.update_activities_and_restore();
+        }
+        assert_eq!(game.tile(x, y).base, Some(Base::Fortress));
         assert_eq!(game.defense_power(&game.units[1], x, y), initial + 50);
         assert!(
             !game
                 .work_action_available(worker, WorkKind::BuildBase(Base::Airfield), (x, y))
                 .unwrap()
         );
-        // A river is no bar, a marsh is.
-        game.tile_mut(x, y).terrain = Terrain::Marsh;
-        assert!(!game.apply(build(Base::Fortress)));
-        game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.tile_mut(x, y).river = true;
-        assert!(game.apply(build(Base::Fortress)));
-        game.tile_mut(x, y).river = false;
-        for _ in 0..16 {
-            game.update_activities_and_restore();
-        }
-        assert_eq!(game.defense_power(&game.units[1], x, y), initial + 50);
         game.units[1].hp = 1;
         game.update_activities_and_restore();
         assert_eq!(game.units[1].hp, 2);
@@ -76,12 +70,11 @@ mod tests {
             WorkKind::Pillage(PillageTarget::Base(Base::Fortress))
         )));
         game.update_activities_and_restore();
-        assert_eq!(game.tile(x, y).base, Some(Base::Fort));
+        assert_eq!(game.tile(x, y).base, None);
     }
 
     /// R1: base defense is the effect table's DefendBonus, not a private
-    /// copy. Fort and Fortress give RULE `fortressDefenceBonus` 50 and do not
-    /// stack (fort_defense excludes a Fortress, which stands on its Fort); a
+    /// copy. A Fortress gives RULE `fortressDefenceBonus` 50; a
     /// Barricade gives the Civilopedia's 100, its Fortress's 50 among them;
     /// what a Worker is used up for gives none. Every value equals what combat applies on the same tile.
     #[test]
@@ -93,7 +86,6 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Plains;
         game.tile_mut(x, y).river = false;
         let expected = [
-            (Base::Fort, 50, 50),
             (Base::Fortress, 50, 50),
             (Base::Airfield, 0, 0),
             (Base::Outpost, 0, 0),
@@ -135,7 +127,7 @@ mod tests {
         game.tile_mut(x, y).base = Some(Base::Fortress);
         assert!(!game.apply(build()), "needs Construction");
         game.players[HUMAN].known.push(Tech::CONSTRUCTION);
-        for base in [None, Some(Base::Fort), Some(Base::RadarTower)] {
+        for base in [None, Some(Base::RadarTower)] {
             game.tile_mut(x, y).base = base;
             assert!(!game.apply(build()), "{base:?}");
         }
@@ -157,7 +149,7 @@ mod tests {
         assert_eq!(game.tile(x, y).base, Some(Base::Barricade));
         assert!(game.unit_by_id(worker).is_some(), "the Worker stays");
         assert_eq!(strength(&game), 2 * 235);
-        for done in [Base::Fort, Base::Fortress, Base::Barricade] {
+        for done in [Base::Fortress, Base::Barricade] {
             assert!(!game.apply(Command::Work(worker, WorkKind::BuildBase(done))));
         }
         assert!(game.apply(Command::Work(

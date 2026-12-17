@@ -4,8 +4,8 @@ use super::*;
 use crate::sim::HUMAN;
 use crate::sim::{CityId, UnitId};
 use crate::sim::{
-    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, WorkKind, city_radius_order_key,
-    guards, offset_native_by_map,
+    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, city_radius_order_key, guards,
+    offset_native_by_map,
 };
 
 #[test]
@@ -702,48 +702,6 @@ fn founding_consumes_the_unit_and_releases_its_guard_and_task_state() {
     assert!(!game.ai.memory.unit_guards.contains_key(&founder));
     assert!(!game.ai.memory.guard_targets.contains_key(&guard));
     assert!(game.validate_ai_guards());
-}
-
-#[test]
-fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[HUMAN].government = Government::MONARCHY;
-    let (x, y) = (10, 20);
-    game.tile_mut(x, y).terrain = Terrain::Grassland;
-    game.create_city(HUMAN, x, y);
-    let (fx, fy) = offset_native_by_map(x, y, 1, 0);
-    let tile = game.tile_mut(fx, fy);
-    tile.terrain = Terrain::Desert;
-    tile.irrigation = true;
-    tile.river = false;
-    tile.resource = None;
-    game.players[HUMAN]
-        .known
-        .extend([Tech::ELECTRICITY, Tech::SANITATION, Tech::STEAM_POWER]);
-    let worker = game.spawn_unit(HUMAN, UnitKind::Worker, fx, fy);
-    assert!(!game.apply(Command::Work(worker, WorkKind::Farmland)));
-    game.tile_mut(fx, fy).river = true;
-    assert!(game.apply(Command::Work(worker, WorkKind::Farmland)));
-    for _ in 0..5 {
-        game.update_activities_and_restore();
-    }
-    assert!(game.tile(fx, fy).farmland);
-    game.cities[0].worked_tiles = vec![(fx, fy)];
-    let center_food = game.tile(x, y).yields().0 + game.tile(x, y).irrigation_food();
-    let farm_food = game.tile(fx, fy).yields().0;
-    // Civ III farmland adds half again its food on its own, with no building.
-    assert_eq!(
-        game.city_yields(&game.cities[0]).0,
-        center_food + farm_food + farm_food / 2
-    );
-
-    assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
-    for _ in 0..6 {
-        game.update_activities_and_restore();
-    }
-    assert!(game.tile(fx, fy).mine);
-    assert!(!game.tile(fx, fy).farmland);
-    assert!(!game.tile(fx, fy).irrigation);
 }
 
 /// Growth comes first in a city's turn, so the citizen it adds can leave with

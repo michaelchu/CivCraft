@@ -9,7 +9,6 @@ pub(super) fn work_order_label(work: WorkKind) -> String {
         WorkKind::Road => "Build road [R]".to_owned(),
         WorkKind::Railroad => "Build railroad [R]".to_owned(),
         WorkKind::Irrigation => "Irrigate [I]".to_owned(),
-        WorkKind::Farmland => "Build farmland [I]".to_owned(),
         _ => format!("Build {} [M]", work.name()),
     }
 }

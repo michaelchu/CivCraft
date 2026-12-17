@@ -8,10 +8,7 @@ pub(super) fn build_extra_for_work(kind: WorkKind) -> Option<&'static str> {
         WorkKind::Road => Some("Road"),
         WorkKind::Railroad => Some("Railroad"),
         WorkKind::Irrigation => Some("Irrigation"),
-        WorkKind::Farmland => Some("Farmland"),
         WorkKind::Mine => Some("Mine"),
-        WorkKind::OilWell => Some("Oil Well"),
-        WorkKind::OilPlatform => Some("Oil Platform"),
         WorkKind::BuildBase(base) => Some(base.name()),
         WorkKind::Cultivate
         | WorkKind::Plant
@@ -42,17 +39,9 @@ pub(crate) fn apply_work_extra(tile: &mut Tile, kind: WorkKind) -> bool {
 fn clear_conflicting_tile_extra(tile: &mut Tile, name: &str) -> bool {
     match name.to_ascii_lowercase().as_str() {
         "irrigation" => tile.irrigation = false,
-        "farmland" => tile.farmland = false,
         "mine" => tile.mine = false,
-        "oil well" => tile.oil_well = false,
-        "oil platform" => tile.oil_platform = false,
         "road" => tile.road = false,
         "railroad" => tile.railroad = false,
-        "fort" => {
-            if tile.base == Some(Base::Fort) {
-                tile.base = None;
-            }
-        }
         "fortress" => {
             if tile.base == Some(Base::Fortress) {
                 tile.base = None;
@@ -63,8 +52,7 @@ fn clear_conflicting_tile_extra(tile: &mut Tile, name: &str) -> bool {
                 tile.base = None;
             }
         }
-        // CivCraft has no Buoy tile state or creation action. It cannot be
-        // present in this runtime, so applying Oil Platform needs no removal.
+        // CivCraft has no Buoy tile state or creation action.
         "buoy" => {}
         _ => return false,
     }
@@ -76,10 +64,7 @@ fn set_work_tile_extra(tile: &mut Tile, kind: WorkKind) -> bool {
         WorkKind::Road => tile.road = true,
         WorkKind::Railroad => tile.railroad = true,
         WorkKind::Irrigation => tile.irrigation = true,
-        WorkKind::Farmland => tile.farmland = true,
         WorkKind::Mine => tile.mine = true,
-        WorkKind::OilWell => tile.oil_well = true,
-        WorkKind::OilPlatform => tile.oil_platform = true,
         WorkKind::BuildBase(base) => tile.base = Some(base),
         WorkKind::Cultivate
         | WorkKind::Plant

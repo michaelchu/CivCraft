@@ -254,9 +254,9 @@ mod tests {
             let target = offset_native_by_map(10, 24, 1, 0);
             sim.tile_mut(target.0, target.1).terrain = terrain;
             assert!(sim.preview_goto(id, target.0, target.1).is_none());
-            for base in [Base::Fort, Base::Fortress] {
+            {
                 let mut refused = sim.clone();
-                refused.tile_mut(target.0, target.1).base = Some(base);
+                refused.tile_mut(target.0, target.1).base = Some(Base::Fortress);
                 assert!(refused.preview_goto(id, target.0, target.1).is_none());
             }
             let mut one_road = sim.clone();

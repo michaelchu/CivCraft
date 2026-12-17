@@ -56,10 +56,7 @@ impl Simulation {
             return unit.work_left == 0 && unit.moves_left > 0 && self.found_colony(unit_id);
         }
         let allowed = self.work_action_available_fail_closed(unit_id, kind, (unit.x, unit.y));
-        if !allowed
-            || unit.work_left > 0
-            || (unit.transport.is_some() && kind != WorkKind::OilPlatform)
-        {
+        if !allowed || unit.work_left > 0 || unit.transport.is_some() {
             return false;
         }
         if let WorkKind::Pillage(target) = kind {
@@ -86,9 +83,6 @@ impl Simulation {
             WorkKind::Irrigation if !tile.irrigation => {
                 self.work_activity_time_fail_closed(kind, tile.terrain)
             }
-            WorkKind::Farmland if !tile.farmland => {
-                self.work_activity_time_fail_closed(kind, tile.terrain)
-            }
             WorkKind::Cultivate => self.terrain_work(&unit, kind).map_or(0, |_| {
                 self.work_activity_time_fail_closed(kind, tile.terrain)
             }),
@@ -98,9 +92,6 @@ impl Simulation {
             WorkKind::BuildBase(base) => self.base_work_time(&unit, base).unwrap_or(0),
             WorkKind::Colony => self.work_activity_time_fail_closed(kind, tile.terrain),
             WorkKind::Clean(target) if tile.has_contamination(target) => {
-                self.work_activity_time_fail_closed(kind, tile.terrain)
-            }
-            WorkKind::OilWell | WorkKind::OilPlatform => {
                 self.work_activity_time_fail_closed(kind, tile.terrain)
             }
             WorkKind::Mine if !tile.mine => self.work_activity_time_fail_closed(kind, tile.terrain),
@@ -344,10 +335,7 @@ impl Simulation {
                 WorkKind::Road => !tile.road,
                 WorkKind::Railroad => !tile.railroad,
                 WorkKind::Irrigation => !tile.irrigation,
-                WorkKind::Farmland => !tile.farmland,
                 WorkKind::Mine => !tile.mine,
-                WorkKind::OilWell => !tile.oil_well,
-                WorkKind::OilPlatform => !tile.oil_platform,
                 WorkKind::Clean(target) => tile.has_contamination(target),
                 _ => unreachable!(),
             };

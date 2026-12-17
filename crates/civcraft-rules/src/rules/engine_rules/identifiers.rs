@@ -570,7 +570,6 @@ identifier_enum! {
         ParadropFrom => "ParadropFrom",
         DiplomatDefense => "DiplomatDefense",
         IrrigationSource => "IrrigationSource",
-        AllowsFarmlandOnDesert => "AllowsFarmlandOnDesert",
     }
 }
 

@@ -118,7 +118,7 @@ mod tests {
             UnitKind::Warrior
         ));
         assert!(!Simulation::base_refuels_kind(
-            Some(Base::Fort),
+            Some(Base::Fortress),
             UnitKind::Fighter
         ));
     }

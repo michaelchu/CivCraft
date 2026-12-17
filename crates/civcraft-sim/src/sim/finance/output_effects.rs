@@ -185,13 +185,6 @@ mod city_output_tests {
             let output = game.city_tile_yields(&city, point.0, point.1, false, None);
             assert_eq!((output.0, output.1), (food, shields), "{terrain:?}");
         }
-        game.tile_mut(point.0, point.1).terrain = Terrain::Ocean;
-        game.tile_mut(point.0, point.1).oil_platform = true;
-        assert_eq!(
-            game.city_tile_yields(&city, point.0, point.1, false, None)
-                .1,
-            1
-        );
     }
 
     #[test]
@@ -253,26 +246,25 @@ mod city_output_tests {
     }
 
     #[test]
-    fn farmland_penalty_and_contamination_follow_native_integer_order() {
+    fn penalty_and_contamination_follow_native_integer_order() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
         game.players[1].government = Government::DESPOTISM;
         let point = offset_native_by_map(city.x, city.y, 1, 0);
         let tile = game.tile_mut(point.0, point.1);
         tile.irrigation = true;
-        tile.farmland = true;
         tile.pollution = true;
-        // 4 food, 3 after the Despotism penalty, 2 after pollution.
+        // 3 food, 2 after the Despotism penalty, 1 after pollution.
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,
-            2
+            1
         );
         // Craters take one more, and production and commerce never fall below zero.
         game.tile_mut(point.0, point.1).craters = true;
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None),
-            (1, 0, 0)
+            (0, 0, 0)
         );
         game.tile_mut(point.0, point.1).craters = false;
         city.was_happy = true;
@@ -281,15 +273,15 @@ mod city_output_tests {
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,
-            2
+            1
         );
         game.city_records.set_rapture(city.id, 1);
         game.tile_mut(point.0, point.1).pollution = false;
         assert_eq!(
-            //3food *150%=4; Despotism tile penalty (>2 => -1) => 3.
+            // 3 food; the Despotism tile penalty (>2 => -1) leaves 2.
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,
-            3
+            2
         );
     }
 

@@ -1,6 +1,5 @@
 //! Dedicated Civ III world painter and ordered map passes.
 
-use super::super::tileset::{DigArt, FieldArt, dig_art, field_art};
 use super::super::{
     Assets, Color, Game, TargetingMode, Terrain, TileGeometry, draw_line, draw_rectangle, get_time,
     map_layers, map_view,
@@ -24,7 +23,7 @@ fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::Unit
                     Action::Road
                 }
             }
-            WorkKind::Mine | WorkKind::OilWell | WorkKind::OilPlatform => {
+            WorkKind::Mine => {
                 if pause {
                     Action::PauseMine
                 } else {
@@ -36,7 +35,7 @@ fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::Unit
             WorkKind::Plant | WorkKind::Cultivate if pause => Action::PauseForest,
             WorkKind::Cultivate => Action::Forest,
             WorkKind::Plant => Action::Plant,
-            WorkKind::Irrigation | WorkKind::Farmland => {
+            WorkKind::Irrigation => {
                 if pause {
                     Action::PauseIrrigate
                 } else {
@@ -332,16 +331,8 @@ impl<'a> WorldPainter<'a> {
                 .draw_terrain_building(defense, geometry.center, geometry.size());
         }
         let art = &assets.art_tileset;
-        match dig_art(tile.oil_platform, tile.oil_well, tile.mine, |role| {
-            art.has_optional_improvement(role)
-        }) {
-            Some(DigArt::Themed(role)) => {
-                art.draw_optional_improvement(role, geometry.center, geometry.size());
-            }
-            Some(DigArt::Mine) => {
-                art.draw_terrain_building(TerrainBuilding::Mine, geometry.center, geometry.size());
-            }
-            None => {}
+        if tile.mine {
+            art.draw_terrain_building(TerrainBuilding::Mine, geometry.center, geometry.size());
         }
         if tile.smoking {
             assets.art_tileset.draw_volcano_smoke(
@@ -459,38 +450,30 @@ impl<'a> WorldPainter<'a> {
         let game = self.game;
         let TileGeometry { center, .. } = geometry;
         let tile = game.sim.render_tile_view(x, y);
-        if !has_city {
-            let art = &self.assets.art_tileset;
-            let field = field_art(tile.farmland, tile.irrigation, |role| {
-                art.has_optional_improvement(role)
+        if !has_city && tile.irrigation {
+            let wrap = game.sim.map_wrap();
+            let diagonal_directions = [7, 1, 5, 3]; // NW, NE, SW, SE
+            let diagonals = diagonal_directions.map(|direction| {
+                wrap.eight_way_neighbor(x, y, direction)
+                    .is_some_and(|(nx, ny)| {
+                        let neighbor = game.sim.render_tile_view(nx, ny);
+                        neighbor.seen
+                            && neighbor.irrigation
+                            && super::super::tileset::edge_linked(
+                                wrap,
+                                wrap.index(x, y),
+                                wrap.index(nx, ny),
+                                matches!(direction, 1 | 5),
+                            )
+                    })
             });
-            if let Some(FieldArt::Themed(role)) = field {
-                art.draw_optional_improvement(role, center, geometry.size());
-            } else if field == Some(FieldArt::Irrigation) {
-                let wrap = game.sim.map_wrap();
-                let diagonal_directions = [7, 1, 5, 3]; // NW, NE, SW, SE
-                let diagonals = diagonal_directions.map(|direction| {
-                    wrap.eight_way_neighbor(x, y, direction)
-                        .is_some_and(|(nx, ny)| {
-                            let neighbor = game.sim.render_tile_view(nx, ny);
-                            neighbor.seen
-                                && (neighbor.irrigation || neighbor.farmland)
-                                && super::super::tileset::edge_linked(
-                                    wrap,
-                                    wrap.index(x, y),
-                                    wrap.index(nx, ny),
-                                    matches!(direction, 1 | 5),
-                                )
-                        })
-                });
-                let index = irrigation_sprite_index(diagonals);
-                self.assets.art_tileset.draw_irrigation(
-                    tile.base_terrain,
-                    center,
-                    geometry.size(),
-                    index,
-                );
-            }
+            let index = irrigation_sprite_index(diagonals);
+            self.assets.art_tileset.draw_irrigation(
+                tile.base_terrain,
+                center,
+                geometry.size(),
+                index,
+            );
         }
         self.assets.art_tileset.draw_river(
             game,

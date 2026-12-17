@@ -510,7 +510,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-54 | Irrigation water | Any adjacent water or river | Fresh water, irrigation or a watered city | high | yes | high | match | built |
 | LAT-55 | Forts and colonies on Marsh, Volcano; Fortress on rivers | Allowed; refused | Refused; allowed | high | yes | high | match | built |
 | LAT-56 | Offshore Platform on Ocean | Needs an Oil Platform | Every water tile | high | yes | high | match | built |
-| LAT-57 | Fort, Farmland, Oil Well, Oil Platform | Exist | No such jobs | high | yes | high | owner to decide | open |
+| LAT-57 | Fort, Farmland, Oil Well, Oil Platform | Exist | No such jobs | high | yes | high | match | built |
 
 ## Next areas
 

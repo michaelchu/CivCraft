@@ -209,11 +209,7 @@ impl Simulation {
         } else {
             None
         };
-        let irrigation_work = if tile.irrigation {
-            WorkKind::Farmland
-        } else {
-            WorkKind::Irrigation
-        };
+        let irrigation_work = WorkKind::Irrigation;
         let irrigation_available =
             self.work_action_available_fail_closed(id, irrigation_work, work_target);
         let irrigation_action =
@@ -222,10 +218,7 @@ impl Simulation {
             } else {
                 None
             };
-        let mine_work = [WorkKind::OilPlatform, WorkKind::OilWell, WorkKind::Mine]
-            .into_iter()
-            .find(|&kind| self.work_action_available_fail_closed(id, kind, work_target))
-            .unwrap_or(WorkKind::Mine);
+        let mine_work = WorkKind::Mine;
         let mine_available = self.work_action_available_fail_closed(id, mine_work, work_target);
         let mine_action = if mine_available || stats.can_work {
             Some(mine_available && work_left == 0)

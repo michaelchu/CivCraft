@@ -697,7 +697,7 @@ impl ClientSimulation {
     }
 
     /// What our unit's job `kind` would replace on its tile: "mine" for
-    /// irrigation or farmland, "irrigation" for a mine.
+    /// irrigation, "irrigation" for a mine.
     pub fn work_replaces(&self, unit_id: UnitId, kind: super::WorkKind) -> Option<&'static str> {
         use super::WorkKind;
         let unit = self.simulation.unit_by_id(unit_id)?;
@@ -706,8 +706,8 @@ impl ClientSimulation {
         }
         let tile = self.simulation.tile(unit.x, unit.y);
         match kind {
-            WorkKind::Mine if tile.irrigation || tile.farmland => Some("irrigation"),
-            WorkKind::Irrigation | WorkKind::Farmland if tile.mine => Some("mine"),
+            WorkKind::Mine if tile.irrigation => Some("irrigation"),
+            WorkKind::Irrigation if tile.mine => Some("mine"),
             _ => None,
         }
     }

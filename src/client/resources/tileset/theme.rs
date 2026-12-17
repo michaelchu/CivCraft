@@ -93,6 +93,8 @@ impl Theme {
                                 | "terrain-buildings"
                                 | "pollution"
                                 | "craters"
+                                // Retired improvements: still accepted so
+                                // older themes load.
                                 | "oil-well"
                                 | "farmland"
                                 | "oil-platform"

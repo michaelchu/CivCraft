@@ -101,10 +101,7 @@ fn feature_name(feature: TileFeature) -> &'static str {
         TileFeature::Road => "Road",
         TileFeature::Railroad => "Railroad",
         TileFeature::Irrigation => "Irrigation",
-        TileFeature::Farmland => "Farmland",
         TileFeature::Mine => "Mine",
-        TileFeature::OilWell => "Oil well",
-        TileFeature::OilPlatform => "Offshore platform",
         TileFeature::Pollution => "Pollution",
         TileFeature::Fallout => "Fallout",
         TileFeature::Craters => "Craters",
@@ -295,10 +292,7 @@ mod tests {
             (TileFeature::Road, "Road"),
             (TileFeature::Railroad, "Railroad"),
             (TileFeature::Irrigation, "Irrigation"),
-            (TileFeature::Farmland, "Farmland"),
             (TileFeature::Mine, "Mine"),
-            (TileFeature::OilWell, "Oil well"),
-            (TileFeature::OilPlatform, "Offshore platform"),
             (TileFeature::Pollution, "Pollution"),
             (TileFeature::Fallout, "Fallout"),
             (TileFeature::Craters, "Craters"),
@@ -334,14 +328,14 @@ mod tests {
             tile_names(&tile(
                 Some(Resource::Coal),
                 Some(crate::sim::Base::Fortress),
-                vec![TileFeature::River, TileFeature::OilWell],
+                vec![TileFeature::River, TileFeature::Mine],
             )),
             vec![
                 Terrain::Grassland.name().to_owned(),
                 "Coal".to_owned(),
                 "Fortress".to_owned(),
                 "River".to_owned(),
-                "Oil well".to_owned(),
+                "Mine".to_owned(),
             ]
         );
         assert_eq!(

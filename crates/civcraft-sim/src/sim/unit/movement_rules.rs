@@ -101,7 +101,7 @@ impl MovementRules {
             // Conquests movement cost; land irrigation and mine times are zero
             // where the Conquests record gives no bonus (`Terrain::*_time`).
             // Water keeps its C2C3 mining time: Civ III has no ocean worker
-            // job, and Deep Ocean's time is the Oil Platform build time.
+            // job.
             movement_cost: terrain.movement_cost(),
             activity_times: TerrainActivityTimes {
                 base: spec.base_time,
@@ -1292,7 +1292,6 @@ mod tests {
     fn tile_native_adapter_uses_terrain_and_selected_extra_class_lists() {
         let adapter = MovementRules::campaign();
         for (base, name) in [
-            (Base::Fort, "Fort"),
             (Base::Fortress, "Fortress"),
             (Base::Airfield, "Airfield"),
             (Base::Outpost, "Outpost"),

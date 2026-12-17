@@ -91,7 +91,6 @@ impl Simulation {
         self.alter_terrain(x, y, target);
         let tile = self.tile_mut(x, y);
         tile.irrigation = false;
-        tile.farmland = false;
         tile.mine = false;
         if tile.owner == Some(viewer) {
             self.report_warmed_tile((x, y), from, target);

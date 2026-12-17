@@ -528,7 +528,7 @@ mod tests {
             tile.river = true;
             assert!(!sim.pf_native_tile(UnitKind::Chariot, 10, 20));
             assert!(sim.pf_native_tile(UnitKind::Warrior, 10, 20));
-            sim.tile_mut(10, 20).base = Some(Base::Fort);
+            sim.tile_mut(10, 20).base = Some(Base::Fortress);
             assert!(!sim.pf_native_tile(UnitKind::Chariot, 10, 20));
             sim.tile_mut(10, 20).base = None;
             sim.tile_mut(10, 20).road = true;
@@ -546,7 +546,7 @@ mod tests {
         let (x, y) = (10, 20);
         let bases = [
             None,
-            Some(Base::Fort),
+            Some(Base::Fortress),
             Some(Base::Fortress),
             Some(Base::Airfield),
         ];

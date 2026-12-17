@@ -10,7 +10,6 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(from = "SavedBase", into = "SavedBase")]
 pub enum Base {
-    Fort,
     Fortress,
     /// Like the Radar Tower and the Outpost it belongs to whoever built it:
     /// see `Simulation::structures`.
@@ -37,8 +36,9 @@ enum SavedBase {
 impl From<SavedBase> for Base {
     fn from(saved: SavedBase) -> Self {
         match saved {
-            SavedBase::Fort => Self::Fort,
-            SavedBase::Fortress => Self::Fortress,
+            // The Fort went with the other improvements Conquests lacks
+            // (2026-12-17); an old save's stands as a Fortress.
+            SavedBase::Fort | SavedBase::Fortress => Self::Fortress,
             SavedBase::Airstrip | SavedBase::Airbase => Self::Airfield,
             SavedBase::Barricade => Self::Barricade,
             SavedBase::RadarTower => Self::RadarTower,
@@ -50,7 +50,6 @@ impl From<SavedBase> for Base {
 impl From<Base> for SavedBase {
     fn from(base: Base) -> Self {
         match base {
-            Base::Fort => Self::Fort,
             Base::Fortress => Self::Fortress,
             Base::Airfield => Self::Airstrip,
             Base::Barricade => Self::Barricade,
@@ -62,8 +61,7 @@ impl From<Base> for SavedBase {
 
 impl Base {
     /// Every base kind, in declaration order.
-    pub const ALL: [Self; 6] = [
-        Self::Fort,
+    pub const ALL: [Self; 5] = [
         Self::Fortress,
         Self::Airfield,
         Self::Barricade,
@@ -74,7 +72,6 @@ impl Base {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Fort => "Fort",
             Self::Fortress => "Fortress",
             Self::Airfield => "Airfield",
             Self::Barricade => "Barricade",
@@ -88,31 +85,37 @@ impl Base {
         matches!(self, Self::Fortress | Self::Barricade)
     }
 
-    /// Whether this is a Fort, or a Fortress or Barricade built on one.
-    pub fn is_fortification(self) -> bool {
-        self == Self::Fort || self.has_fortress()
-    }
-
     /// Whether this belongs to one civilization, recorded in
     /// `Simulation::structures`.
     pub(in crate::sim) fn is_owned_structure(self) -> bool {
         matches!(self, Self::Airfield | Self::RadarTower | Self::Outpost)
     }
 
-    /// The tile model stores one base even though a Fortress stands on a Fort
-    /// and a Barricade on a Fortress.
+    /// The tile model stores one base even though a Barricade stands on a
+    /// Fortress.
     /// Preserve that underlay when the higher extra is pillaged.
     pub(in crate::sim) fn underlying_after_removal(self) -> Option<Self> {
         match self {
             Self::Barricade => Some(Self::Fortress),
-            Self::Fortress => Some(Self::Fort),
             _ => None,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(from = "SavedPillageTarget", into = "SavedPillageTarget")]
 pub enum PillageTarget {
+    Road,
+    Railroad,
+    Irrigation,
+    Mine,
+    Base(Base),
+}
+
+/// How a save names a pillage target. Farmland and the oil works are gone and
+/// load as the improvement they stood on.
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+enum SavedPillageTarget {
     Road,
     Railroad,
     Irrigation,
@@ -123,26 +126,40 @@ pub enum PillageTarget {
     Base(Base),
 }
 
+impl From<SavedPillageTarget> for PillageTarget {
+    fn from(saved: SavedPillageTarget) -> Self {
+        use SavedPillageTarget as Saved;
+        match saved {
+            Saved::Road => Self::Road,
+            Saved::Railroad => Self::Railroad,
+            Saved::Irrigation | Saved::Farmland => Self::Irrigation,
+            Saved::Mine | Saved::OilWell | Saved::OilPlatform => Self::Mine,
+            Saved::Base(base) => Self::Base(base),
+        }
+    }
+}
+
+impl From<PillageTarget> for SavedPillageTarget {
+    fn from(target: PillageTarget) -> Self {
+        match target {
+            PillageTarget::Road => Self::Road,
+            PillageTarget::Railroad => Self::Railroad,
+            PillageTarget::Irrigation => Self::Irrigation,
+            PillageTarget::Mine => Self::Mine,
+            PillageTarget::Base(base) => Self::Base(base),
+        }
+    }
+}
+
 impl PillageTarget {
-    pub const ALL: [Self; 7] = [
-        Self::Road,
-        Self::Railroad,
-        Self::Irrigation,
-        Self::Farmland,
-        Self::Mine,
-        Self::OilWell,
-        Self::OilPlatform,
-    ];
+    pub const ALL: [Self; 4] = [Self::Road, Self::Railroad, Self::Irrigation, Self::Mine];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Road => "Road",
             Self::Railroad => "Railroad",
             Self::Irrigation => "Irrigation",
-            Self::Farmland => "Farmland",
             Self::Mine => "Mine",
-            Self::OilWell => "Oil Well",
-            Self::OilPlatform => "Oil Platform",
             Self::Base(base) => base.name(),
         }
     }

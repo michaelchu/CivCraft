@@ -12,9 +12,7 @@ impl Simulation {
             tile.resource = None;
             tile.river = false;
             tile.irrigation = false;
-            tile.farmland = false;
             tile.mine = false;
-            tile.oil_well = false;
             tile.pollution = false;
             tile.fallout = false;
         }

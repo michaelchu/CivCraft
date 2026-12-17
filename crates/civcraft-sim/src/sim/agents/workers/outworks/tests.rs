@@ -66,9 +66,9 @@ fn a_colony_gets_its_road_then_a_fortress_then_itself() {
         game.tile_mut(x, y).road = true;
     }
     game.players[OWNER].known.push(Tech::CONSTRUCTION);
-    let fort = WorkKind::BuildBase(Base::Fort);
+    let fort = WorkKind::BuildBase(Base::Fortress);
     assert_eq!(job(&game, worker), Some((site, fort)));
-    game.tile_mut(site.0, site.1).base = Some(Base::Fort);
+    game.tile_mut(site.0, site.1).base = Some(Base::Fortress);
     assert_eq!(job(&game, worker), Some((site, WorkKind::Colony)));
 
     // A nation with one city here founds no colony.
@@ -167,7 +167,7 @@ fn a_held_pass_gets_a_fortress() {
     };
     assert_eq!(pass_job(&game), None, "nobody holds it");
     game.spawn_unit(OWNER, UnitKind::Spearman, pass.0, pass.1);
-    let fort = WorkKind::BuildBase(Base::Fort);
+    let fort = WorkKind::BuildBase(Base::Fortress);
     assert_eq!(pass_job(&game), Some((pass, fort)));
 }
 

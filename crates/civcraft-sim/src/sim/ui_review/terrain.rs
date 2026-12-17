@@ -32,10 +32,7 @@ impl ReviewFixture<'_> {
                 tile.road = false;
                 tile.railroad = false;
                 tile.irrigation = false;
-                tile.farmland = false;
                 tile.mine = false;
-                tile.oil_well = false;
-                tile.oil_platform = false;
                 tile.pollution = false;
                 tile.fallout = false;
                 tile.base = None;
@@ -168,9 +165,6 @@ impl ReviewFixture<'_> {
             tile.river_edges = 0;
             tile.mine = false;
             tile.irrigation = false;
-            tile.farmland = false;
-            tile.oil_well = false;
-            tile.oil_platform = false;
             tile.hut = false;
             tile.resource = None;
             tile.base = None;
