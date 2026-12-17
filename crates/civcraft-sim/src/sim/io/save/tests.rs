@@ -1037,8 +1037,10 @@ fn byte_stability_campaign() -> Simulation {
 // 0x4C appends active explorers, cached culture income and mixed peace IDs.
 // Live exploration changes the eight-turn opening and power changes its
 // history, including the same campaign encoded with legacy schemas.
-const GOLDEN_SAVE_LEN: usize = 193_265;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xc9d6_5673_df63_b124;
+// The 0x4C layout is unchanged. New exploration scores, RNG draws and
+// descending computer moves change the opening played for every schema.
+const GOLDEN_SAVE_LEN: usize = 190_222;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xe0f2_5004_e0c6_d57c;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1219,7 +1221,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (193_217, 0x4802_4071_60f9_39db));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (190_174, 0x3393_264c_82d8_9d43));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1370,14 +1372,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (193_056, 0x58c2_216a_713b_7baf),
+            (190_013, 0xe3f6_d5ed_fbd5_d397),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (193_062, 0x98dd_811a_e34a_c5c6),
+            (190_019, 0xdb2a_f996_f75f_9bbe),
         ),
-        (HEADER_V64, &before_0x41, (193_063, 0x0b28_26b0_380e_0f72)),
+        (HEADER_V64, &before_0x41, (190_020, 0xc9a1_d986_5775_a3da)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

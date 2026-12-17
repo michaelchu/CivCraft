@@ -67,6 +67,12 @@ mod tests {
         assert!(game.renewing_peace(1));
         assert!(!game.at_war(HUMAN, 1));
         let offer = game.treaty_offer(1).unwrap();
+        assert_eq!(game.asking_price(1, &offer), None);
+        let stale = TreatyOffer::default();
+        assert_eq!(
+            game.diplomacy_meeting_view(1, Some(stale)).unwrap().offer,
+            offer
+        );
         assert!(game.apply(Command::AcceptOffer(1, offer)));
         assert!(game.treaty_offer(1).is_none());
         assert!(!game.at_war(HUMAN, 1));

@@ -22,6 +22,7 @@ use crate::{
 pub trait Drive {
     fn advance_diplomacy(&mut self);
     fn advance_diplomatic_offers_for(&mut self, owner: usize);
+    fn run_interturn_trades(&mut self);
     fn advance_proactive_trades_for(&mut self, owner: usize);
     fn pay_unit_upkeep(&mut self, owner: usize);
     fn cancel_pact(&mut self, owner: usize, other: usize) -> bool;
@@ -69,6 +70,9 @@ impl Drive for Simulation {
     }
     fn advance_diplomatic_offers_for(&mut self, owner: usize) {
         Simulation::advance_diplomatic_offers_for(self, owner)
+    }
+    fn run_interturn_trades(&mut self) {
+        Simulation::run_interturn_trades(self)
     }
     fn advance_proactive_trades_for(&mut self, owner: usize) {
         Simulation::advance_proactive_trades_for(self, owner)

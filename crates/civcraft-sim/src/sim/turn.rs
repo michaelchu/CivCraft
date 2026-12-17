@@ -18,6 +18,28 @@ use super::{BARBARIANS, Simulation, trace};
 use crate::rules::engine_rules::VictoryCondition;
 use crate::sim::UnitId;
 
+/// Scheduling at a completed interturn boundary. Network callers supply
+/// already played human actions. This does not run a transport or timer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InterturnMode {
+    Local,
+    Hotseat,
+    PlayByEmail,
+    NetworkTurnBased,
+    SimultaneousMoves,
+    Turnless,
+}
+
+impl InterturnMode {
+    fn offline_multiplayer(self) -> bool {
+        matches!(self, Self::Hotseat | Self::PlayByEmail)
+    }
+
+    fn network_refill(self) -> bool {
+        matches!(self, Self::NetworkTurnBased | Self::SimultaneousMoves)
+    }
+}
+
 impl Simulation {
     pub fn victory_enabled(&self, condition: VictoryCondition) -> bool {
         let victories = self.game_rules.victories;
@@ -48,6 +70,10 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn end_turn(&mut self) {
+        self.end_turn_in(InterturnMode::Local);
+    }
+
+    pub(super) fn end_turn_in(&mut self, mode: InterturnMode) {
         // Each call gives agent seats a fresh imagining budget (not saved).
         self.renew_imagining();
         if self.game_over.is_some() {
@@ -66,67 +92,33 @@ impl Simulation {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("turn.revolutions_and_automation");
         self.finish_revolutions();
-        // Owner, 2026-12-15: a person orders their active units first, and
-        // their go-to and other standing orders carry on as the turn ends.
-        let people = self.standing_order_seats(true);
-        self.continue_orders_of(&people);
-        let automated: Vec<UnitId> = self
-            .player_units_ordered(self.viewer())
-            .filter(|u| u.automated && !u.kind.is_worker())
-            .map(|u| u.id)
-            .collect();
-        for id in automated {
-            ai_turn::run_automated_unit(self, id);
+        if mode != InterturnMode::Turnless {
+            self.finish_unit_orders();
         }
         drop(_profile);
-        // srv_main::end_phase runs auto_workers_player before AI
-        // last_activities, immediately before city activities.
-        for owner in self.campaign_civilizations() {
-            if !self.player_alive(owner) {
-                continue;
-            }
-            let _profile = profiler.scope("turn.ai_worker_phase");
-            ai_turn::run_worker_phase(self, owner);
-            drop(_profile);
-            if self.is_viewer(owner) {
-                self.close_own_phase_events();
-            }
-            if let Some(brain) = self.brain(owner) {
-                let _profile = profiler.scope("turn.ai_last_activities");
-                brain.last_activities(self, owner);
-                drop(_profile);
-            }
+        self.prepare_interturn_units(mode);
+        if mode != InterturnMode::Local && mode != InterturnMode::Turnless {
+            self.run_interturn_computers(mode);
         }
-        let _profile = profiler.scope("turn.barbarian_worker_phase");
-        ai_turn::run_worker_phase(self, BARBARIANS);
-        drop(_profile);
-        let _profile = profiler.scope("turn.prune_and_trade_routes");
-        ai_turn::prune_player_units(self);
-        drop(_profile);
         self.trace.phase(trace::Phase::CityProcessing);
-        for owner in 0..self.players.len() {
-            if !self.player_alive(owner) || (owner < BARBARIANS && owner >= self.civilization_count)
+        for owner in std::iter::once(BARBARIANS).chain(self.campaign_civilizations()) {
+            if !self.player_alive(owner)
+                || (mode.offline_multiplayer() && self.is_human_controlled(owner))
+                || (mode == InterturnMode::Turnless
+                    && owner != BARBARIANS
+                    && !self.is_human_controlled(owner))
             {
                 continue;
             }
             let _profile = profiler.scope("turn.cities.player_processing");
-            self.restore_player_units(owner);
-            // 0x56ca88: on the opening treasury, without recounting the exchanges.
-            let interest = self.treasury_interest(owner);
-            self.advance_deals_for(owner);
-            let treasury = self.players[owner].gold;
-            self.players[owner].gold += interest;
-            let science = self.process_player_cities(owner);
-            self.refresh_power_income(owner);
-            self.finish_player_national_activities(owner, science);
-            self.check_war_weariness_revolution(owner);
-            self.check_unit_disease(owner);
-            self.diplomacy
-                .record_turn_income(owner, self.players[owner].gold - treasury);
-            drop(_profile);
+            if mode != InterturnMode::Turnless || owner == BARBARIANS {
+                self.restore_player_units(owner);
+            }
+            self.process_interturn_cities(owner);
         }
-        // Freeciv summons barbarians at end_turn(), after city activity. They
-        // first move in ai_start_phase() at the following begin_phase().
+        // Both completed interturns trade before updating power.
+        self.run_interturn_trades();
+        // Camps resolve after the shared city pass.
         self.trace.phase(trace::Phase::WorldEvents);
         let _profile = profiler.scope("turn.world.events_and_visibility");
         self.advance_wonder_gifts();
@@ -175,20 +167,14 @@ impl Simulation {
         // begin_turn() calculates score before begin-phase activities and AI.
         self.refresh_score_snapshot();
         self.record_score_with_power(&powers);
-        self.trace.phase(trace::Phase::AiPlanning);
-        // srv_main:begin_phase progresses activities with the previous
-        // movement budget, then refills MP, a person's only after the
-        // computers' moves as in Civ III. Revolution completion is also
-        // checked here, after activities (update_revolution at line 1381).
         self.trace.phase(trace::Phase::UnitActivities);
-        let _profile = profiler.scope("turn.units.activities_and_visibility");
-        for owner in self.campaign_civilizations() {
-            if let Some(brain) = self.brain(owner) {
-                brain.open_turn(self, owner);
-            }
-        }
         for owner in 0..self.players.len() {
-            self.progress_unit_activities(owner, self.brain(owner).is_some());
+            if self.brain(owner).is_none()
+                && mode != InterturnMode::Turnless
+                && !mode.network_refill()
+            {
+                self.progress_unit_activities(owner, false);
+            }
         }
         self.finish_revolutions();
         for city in &mut self.cities {
@@ -196,25 +182,33 @@ impl Simulation {
         }
         self.airfields_used.clear();
         self.refresh_visibility();
-        drop(_profile);
-        self.trace.phase(trace::Phase::AiPlanning);
-        self.run_begin_phase_diplomacy();
-        let _profile = profiler.scope("turn.ai.civilizations");
-        self.run_civilization_begin_phase_ai();
-        drop(_profile);
-        let _profile = profiler.scope("turn.ai.barbarians");
-        self.run_barbarian_begin_phase();
-        drop(_profile);
+        if mode == InterturnMode::Local {
+            // CivCraft opens the next local planning phase after the clock.
+            self.run_interturn_computers(mode);
+        }
         let _profile = profiler.scope("turn.ai.gotos_and_indexes");
-        self.refill_moves_of_people();
+        if mode.offline_multiplayer() {
+            // 0x4ff074, then 0x4ff135 before control passes to each person.
+            for owner in self.campaign_civilizations() {
+                if self.is_human_controlled(owner) && self.player_alive(owner) {
+                    self.restore_player_units(owner);
+                    self.process_interturn_cities(owner);
+                    self.refill_seat_moves(owner);
+                }
+            }
+        } else if mode == InterturnMode::Local {
+            self.refill_moves_of_people();
+        }
         for owner in self.standing_order_seats(true) {
             self.count_trespassers(owner);
             self.call_for_protection(owner);
         }
         // This also stops a person's units that the others' moves threaten, so
         // they are offered for orders as the turn opens.
-        let computers = self.standing_order_seats(false);
-        self.continue_orders_of(&computers);
+        if mode != InterturnMode::Turnless {
+            let computers = self.standing_order_seats(false);
+            self.continue_orders_of(&computers);
+        }
         self.advance_war_weariness();
         for owner in self.campaign_civilizations() {
             if self.brain(owner).is_none() {
@@ -228,20 +222,102 @@ impl Simulation {
         self.trace.phase(trace::Phase::TurnEnd);
     }
 
-    /// Runs Freeciv's `ai_start_phase()` for the campaign civilizations after
-    /// unit activities, movement-point refresh, and visibility have updated.
-    fn run_civilization_begin_phase_ai(&mut self) {
+    fn prepare_interturn_units(&mut self, mode: InterturnMode) {
+        // Network human movement is restored before computer actions
+        // (0x4793b2). Turnless has no mass human or AI unit refresh.
+        if mode.network_refill() {
+            for owner in self.campaign_civilizations() {
+                if self.is_human_controlled(owner) {
+                    self.progress_unit_activities(owner, true);
+                }
+            }
+        } else if mode == InterturnMode::Turnless {
+            // 0x4794a0 updates only the barbarian slots on the world tick.
+            self.progress_unit_activities(BARBARIANS, true);
+        }
+    }
+
+    fn finish_unit_orders(&mut self) {
+        let profiler = self.trace.profiler();
+        // Owner, 2026-12-15: a person orders their active units first, and
+        // their go-to and other standing orders carry on as the turn ends.
+        let people = self.standing_order_seats(true);
+        self.continue_orders_of(&people);
+        let automated: Vec<UnitId> = self
+            .player_units_ordered(self.viewer())
+            .filter(|u| u.automated && !u.kind.is_worker())
+            .map(|u| u.id)
+            .collect();
+        for id in automated {
+            ai_turn::run_automated_unit(self, id);
+        }
+        // srv_main::end_phase runs auto_workers_player before AI
+        // last_activities, immediately before city activities.
         for owner in self.campaign_civilizations() {
+            if !self.player_alive(owner) {
+                continue;
+            }
+            let _profile = profiler.scope("turn.ai_worker_phase");
+            ai_turn::run_worker_phase(self, owner);
+            drop(_profile);
+            if self.is_viewer(owner) {
+                self.close_own_phase_events();
+            }
             if let Some(brain) = self.brain(owner) {
-                // What it lost before its own move wearies nobody (`0x448c6c`).
+                let _profile = profiler.scope("turn.ai_last_activities");
+                brain.last_activities(self, owner);
+                drop(_profile);
+            }
+        }
+        let _profile = profiler.scope("turn.barbarian_worker_phase");
+        ai_turn::run_worker_phase(self, BARBARIANS);
+        drop(_profile);
+        let _profile = profiler.scope("turn.prune_and_trade_routes");
+        ai_turn::prune_player_units(self);
+        drop(_profile);
+    }
+
+    fn process_interturn_cities(&mut self, owner: usize) {
+        // 0x56ca88: on the opening treasury, without recounting the exchanges.
+        let interest = self.treasury_interest(owner);
+        self.advance_deals_for(owner);
+        let treasury = self.players[owner].gold;
+        self.players[owner].gold += interest;
+        let science = self.process_player_cities(owner);
+        self.refresh_power_income(owner);
+        self.finish_player_national_activities(owner, science);
+        self.check_war_weariness_revolution(owner);
+        self.check_unit_disease(owner);
+        self.diplomacy
+            .record_turn_income(owner, self.players[owner].gold - treasury);
+    }
+
+    // 0x4ff2c1–0x4ff3cf. Seat zero in Conquests is the barbarians.
+    // Refresh each computer immediately before its own actions. In
+    // particular, a later fighter cannot use next turn's movement yet.
+    fn run_interturn_computers(&mut self, mode: InterturnMode) {
+        self.trace.phase(trace::Phase::AiPlanning);
+        self.run_begin_phase_diplomacy();
+        let profiler = self.trace.profiler();
+        let _profile = profiler.scope("turn.ai.civilizations");
+        for owner in self.campaign_civilizations().rev() {
+            if let Some(brain) = self.brain(owner) {
+                brain.open_turn(self, owner);
+                self.progress_unit_activities(owner, true);
                 self.fade_records(owner);
                 self.count_trespassers(owner);
                 self.call_for_protection(owner);
                 if brain.plan_turn(self, owner) {
                     ai_turn::prune_player_units(self);
                 }
+            } else if mode == InterturnMode::PlayByEmail && self.is_human_controlled(owner) {
+                self.refill_seat_moves(owner);
             }
         }
+        drop(_profile);
+        let _profile = profiler.scope("turn.ai.barbarians");
+        self.progress_unit_activities(BARBARIANS, true);
+        self.run_barbarian_begin_phase();
     }
 
     /// Freeciv's `ai_start_phase()` runs barbarian unit planning after the
@@ -396,6 +472,85 @@ mod tests {
     use super::super::{PLAYER_SLOTS, Terrain, UnitKind, year_label};
     use super::*;
     use crate::sim::HUMAN;
+
+    #[test]
+    fn only_the_network_round_readies_a_new_human_patrol_before_the_computers_move() {
+        use InterturnMode::*;
+        let mut base = Simulation::new(crate::test_support::seeded_map());
+        base.create_city(HUMAN, 10, 20);
+        let fighter = base.spawn_unit(HUMAN, UnitKind::Fighter, 10, 20);
+        assert!(base.start_air_superiority(fighter));
+        for mode in [
+            Local,
+            Hotseat,
+            PlayByEmail,
+            NetworkTurnBased,
+            SimultaneousMoves,
+            Turnless,
+        ] {
+            let mut game = base.clone();
+            game.prepare_interturn_units(mode);
+            let patrol = game.unit_by_id(fighter).unwrap();
+            assert!(patrol.order.is_some());
+            assert_eq!(
+                game.can_set_air_superiority(patrol),
+                matches!(mode, NetworkTurnBased | SimultaneousMoves),
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn completed_world_ticks_sample_power_once_but_turnless_keeps_spent_human_moves() {
+        use InterturnMode::*;
+        for mode in [
+            Local,
+            Hotseat,
+            PlayByEmail,
+            NetworkTurnBased,
+            SimultaneousMoves,
+            Turnless,
+        ] {
+            let mut game = Simulation::new(crate::test_support::seeded_map());
+            let unit = game.units.iter_mut().find(|u| u.owner == HUMAN).unwrap();
+            let id = unit.id;
+            unit.moves_left = 0;
+            let turn = game.turn;
+            let records = game.nation_scores[HUMAN].history.len();
+            game.simulate_turn_with_mode(mode);
+            assert_eq!(game.turn, turn + 1, "{mode:?}");
+            assert_eq!(
+                game.nation_scores[HUMAN].history.len(),
+                records + 1,
+                "{mode:?}"
+            );
+            let remaining = game.unit_by_id(id).unwrap().moves_left;
+            assert_eq!(remaining == 0, mode == Turnless, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn offline_human_production_follows_the_power_snapshot() {
+        use InterturnMode::*;
+        for mode in [
+            Hotseat,
+            PlayByEmail,
+            NetworkTurnBased,
+            SimultaneousMoves,
+            Turnless,
+        ] {
+            let mut game = Simulation::new(crate::test_support::seeded_map());
+            game.create_city(HUMAN, 10, 20);
+            game.nation_scores[HUMAN].culture_income = 12000;
+            game.simulate_turn_with_mode(mode);
+            assert_eq!(
+                game.nation_power(HUMAN) >= 12000,
+                matches!(mode, Hotseat | PlayByEmail),
+                "{mode:?}"
+            );
+            assert!(game.nation_scores[HUMAN].culture_income < 12000);
+        }
+    }
 
     /// Verifies Conquests' fixed 540-turn year schedule from 4000 BCE to 2050 CE.
     #[test]

@@ -244,6 +244,14 @@ impl Simulation {
         }
     }
 
+    pub(in crate::sim) fn refill_seat_moves(&mut self, owner: usize) {
+        for index in 0..self.units.len() {
+            if self.units[index].owner == owner {
+                self.units[index].moves_left = self.unit_move_rate(&self.units[index]);
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(in crate::sim) fn progress_player_unit_activities(&mut self, owner: usize) {
         self.progress_unit_activities(owner, true);

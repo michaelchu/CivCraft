@@ -1,21 +1,20 @@
 //! Unit exploration and frontier target selection.
 
-#[cfg(test)]
+mod targets;
+
 use crate::sim::Terrain;
 use crate::sim::UnitId;
+#[cfg(test)]
+use crate::sim::UnitKind;
 #[cfg(test)]
 use crate::sim::action_rules;
 use crate::sim::movement_rules::MovementRules;
 use crate::sim::pathfinding::reconstruct_path;
 use crate::sim::search_queue::IndexedExplorerQueue;
 use crate::sim::{
-    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitKind, UnitState,
-    campaign_move_fragments,
+    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitState, campaign_move_fragments,
 };
 
-const BEST_NORMAL: i32 = 60_900;
-const HUT_SCORE: i32 = BEST_NORMAL + 2;
-const BEST_POSSIBLE: i32 = HUT_SCORE + BEST_NORMAL;
 const PF_TURN_FACTOR: i64 = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,115 +31,11 @@ struct ExplorerRoutes {
 }
 
 impl Simulation {
-    /// Whether `owner`'s `kind` may move onto this tile, from its class's
-    /// nativity in the movement rules (autoexplorer.c uses is_native_tile),
-    /// leaving out water where an early ship could be lost at sea.
-    fn explorer_native(&self, owner: usize, kind: UnitKind, x: i32, y: i32) -> bool {
-        self.pf_movement_native_to_class(MovementRules::campaign_unit_class(kind), x, y)
-            && (!kind.is_naval() || self.ship_safe_at(owner, kind, x, y))
-    }
-
-    fn explorer_likely_native(&self, owner: usize, kind: UnitKind, x: i32, y: i32) -> i32 {
-        if self.tile(x, y).known_by[owner] {
-            return if self.explorer_native(owner, kind, x, y) {
-                100
-            } else {
-                0
-            };
-        }
-        // autoexplorer.c deliberately preserved: the native test uses the
-        // unknown CENTER, not the known adjacent tile being iterated.
-        let known = self
-            .map_wrap
-            .eight_way_neighbors(x, y)
-            .filter(|&(nx, ny)| self.tile(nx, ny).known_by[owner])
-            .count() as i32;
-        50 + (50 / EIGHT_WAY_DIRS.len() as i32)
-            * known
-            * if self.explorer_native(owner, kind, x, y) {
-                1
-            } else {
-                -1
-            }
-    }
-
     fn explorer_may_visit(&self, unit: &Unit, x: i32, y: i32) -> bool {
         !self.treaty_blocks_move(unit, x, y)
             && (unit.kind.is_civilian() || !self.is_foreign_land(unit.owner, x, y))
             && !self.any_unit_at(x, y, |other| unit.owner != other.owner)
             && !self.any_city_at(x, y, |city| unit.owner != city.owner)
-    }
-
-    // The search scores only tiles that passed its entry checks.
-    #[cfg(test)]
-    fn explorer_desirable(&self, unit: &Unit, x: i32, y: i32) -> i32 {
-        self.explorer_desirable_with(unit, x, y, None)
-    }
-
-    /// Steps from every tile to the nearest tile `owner` has not seen, over
-    /// the same eight-way graph `tiles_within_steps` walks.
-    fn explorer_unknown_distances(&self, owner: usize) -> Vec<i32> {
-        let mut distance = vec![i32::MAX; self.tiles.len()];
-        let mut queue = std::collections::VecDeque::new();
-        for (index, tile) in self.tiles.iter().enumerate() {
-            if !tile.known_by[owner] {
-                distance[index] = 0;
-                queue.push_back(index);
-            }
-        }
-        while let Some(index) = queue.pop_front() {
-            let (x, y) = self.map_wrap.position(index);
-            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
-                let next = self.map_wrap.index(nx, ny);
-                if distance[next] == i32::MAX {
-                    distance[next] = distance[index] + 1;
-                    queue.push_back(next);
-                }
-            }
-        }
-        distance
-    }
-
-    fn explorer_desirable_with(
-        &self,
-        unit: &Unit,
-        x: i32,
-        y: i32,
-        unknown_distance: Option<&[i32]>,
-    ) -> i32 {
-        if unit.owner == BARBARIANS && self.tile(x, y).hut {
-            return 0;
-        }
-        // No unknown tile within sight means the scan below would count none
-        // and zero the score; only the hut bonus can remain.
-        if unknown_distance.is_some_and(|distance| distance[self.map_wrap.index(x, y)] > 2) {
-            let tile = self.tile(x, y);
-            return if tile.known_by[unit.owner] && tile.hut && !unit.kind.is_aircraft() {
-                HUT_SCORE
-            } else {
-                0
-            };
-        }
-        let mut unknown = 0;
-        let mut score = 0;
-        for (nx, ny) in self.tiles_in_sight(self.lookout_of_kind(unit.kind, (x, y))) {
-            let native = self.explorer_likely_native(unit.owner, unit.kind, nx, ny);
-            if !self.tile(nx, ny).known_by[unit.owner] {
-                unknown += 1;
-                score += native * 21 + (100 - native) * 81;
-            } else if self.map_distance(x, y, nx, ny) == 1 {
-                score += (100 - native) * 51;
-            }
-        }
-        if unknown == 0 {
-            score = 0;
-        }
-        // Normal AI has no H_HUTS handicap. The own-city bonus remains the
-        // unimplemented TODO in the reference, rather than a local addition.
-        if self.tile(x, y).known_by[unit.owner] && self.tile(x, y).hut && !unit.kind.is_aircraft() {
-            score += HUT_SCORE;
-        }
-        score
     }
 
     #[cfg(test)]
@@ -221,11 +116,7 @@ impl Simulation {
             })
     }
 
-    fn explorer_search(
-        &self,
-        unit: &Unit,
-        goal: Option<(i32, i32)>,
-    ) -> (Option<(i32, i32)>, ExplorerRoutes) {
+    fn explorer_routes(&self, unit: &Unit, goal: Option<(i32, i32)>, limit: i32) -> ExplorerRoutes {
         let _profile = self.trace.profiler().scope("exploration.search");
         self.trace.count_operation("exploration.searches", 1);
         let start = self.map_wrap.index(unit.x, unit.y);
@@ -238,19 +129,11 @@ impl Simulation {
         let mut may_visit = vec![None; self.tiles.len()];
         // Nothing changes during a search, so a tile's risk is asked once.
         let mut stack_risk: Vec<Option<i64>> = vec![None; self.tiles.len()];
-        // Vision depends only on a tile's terrain and base for one unit.
         let priority =
             |spent: i32, extra: i64| i64::from(spent) * PF_TURN_FACTOR + i64::from(rate) * extra;
         routes.costs[start] = (0, 0);
         let mut queue = IndexedExplorerQueue::new(self.tiles.len());
         queue.put(0, start);
-        let mut best = None;
-        let mut best_log = f64::NEG_INFINITY;
-        let mut max_dist = i32::MAX;
-        let log_df = 0.6_f64.ln();
-        let unknown_distance = goal
-            .is_none()
-            .then(|| self.explorer_unknown_distances(unit.owner));
         let mut actor = unit.clone();
         while let Some((combined, current)) = queue.pop() {
             let (spent, extra) = routes.costs[current];
@@ -260,28 +143,11 @@ impl Simulation {
             self.trace
                 .count_operation("exploration.search_expansions", 1);
             let (x, y) = self.map_wrap.position(current);
-            if let Some(goal) = goal {
-                if (x, y) == goal {
-                    return (Some(goal), routes);
-                }
-            } else if current != start {
-                // pf_map_move_costs_iterate(..., FALSE) excludes the start.
-                self.trace
-                    .count_operation("exploration.desirability_evaluations", 1);
-                let score = self.explorer_desirable_with(unit, x, y, unknown_distance.as_deref());
-                if score > 0 {
-                    let log_score = f64::from(score).ln() + f64::from(spent) * log_df;
-                    if log_score > best_log {
-                        best_log = log_score;
-                        best = Some((x, y));
-                        max_dist = (f64::from(spent)
-                            + (f64::from(score).ln() - f64::from(BEST_POSSIBLE).ln()) / log_df)
-                            as i32;
-                    }
-                    if spent > max_dist {
-                        break;
-                    }
-                }
+            if goal == Some((x, y)) {
+                break;
+            }
+            if spent >= limit {
+                continue;
             }
             (actor.x, actor.y) = (x, y);
             let remaining =
@@ -344,7 +210,7 @@ impl Simulation {
                 }
             }
         }
-        (if goal.is_none() { best } else { None }, routes)
+        routes
     }
 
     pub(in crate::sim) fn explorer_danger_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
@@ -396,10 +262,7 @@ impl Simulation {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("exploration.follow_goal");
         let id = unit.id;
-        let (reachable, routes) = self.explorer_search(unit, Some(goal));
-        if reachable.is_none() {
-            return;
-        }
+        let routes = self.explorer_routes(unit, Some(goal), i32::MAX);
         let start = self.map_wrap.index(unit.x, unit.y);
         let cursor = self.map_wrap.index(goal.0, goal.1);
         let Some(path) = reconstruct_path(&routes.previous, start, cursor) else {
@@ -613,14 +476,25 @@ impl Simulation {
             if unit.moves_left <= 0 {
                 return ExploreResult::Okay;
             }
-            let Some(goal) = self.explorer_search(&unit, None).0 else {
+            if let Some(priority) = self.explorer_priority(&unit) {
+                match priority {
+                    targets::Priority::Guard => return ExploreResult::Paused,
+                    targets::Priority::Escort => {
+                        self.ai.memory.explorers.remove(&id);
+                        self.follow_charge(id);
+                        return ExploreResult::Okay;
+                    }
+                    targets::Priority::Attack(path) => {
+                        self.goes_along(&unit, path);
+                    }
+                }
+            } else if let Some(goal) = self.explorer_target(&unit) {
+                self.set_goto_order(id, goal);
+                self.follow_explorer_goal(&unit, goal);
+            } else {
                 self.record_exhausted_search(&unit);
                 return ExploreResult::Done;
             };
-            // autoexplorer.c:explorer_goto sets this before the temporary
-            // adv_follow_path activity, which restores this same destination.
-            self.set_goto_order(id, goal);
-            self.follow_explorer_goal(&unit, goal);
             let Some(actor) = self.unit_by_id(id) else {
                 return ExploreResult::Dead;
             };

@@ -4,8 +4,18 @@ use super::{BARBARIANS, Concessions, Pact, Resource, Simulation, Tech, TreatyOff
 use crate::sim::military::war_weariness::is_combat_unit;
 use crate::sim::{Building, City, DealId, PlayerSlot, UnitKind};
 
+mod counter;
 mod expiry;
 mod renew_peace;
+
+// Tradeable resources in conquests.biq GOOD record order.
+const GOODS: [Resource; 16] = {
+    use Resource::*;
+    [
+        Horses, Iron, Saltpeter, Coal, Oil, Rubber, Aluminum, Uranium, Wine, Furs, Dyes, Incense,
+        Spice, Ivory, Silk, Gems,
+    ]
+};
 
 /// A deal cannot be cancelled before it has run this long.
 ///
@@ -485,11 +495,6 @@ impl Simulation {
         }
         // 0x58b6b0 visits GOOD records first, then the receiving leader.
         // Removing the whole package on one failure consumes the reverse leg.
-        use Resource::*;
-        const GOODS: [Resource; 16] = [
-            Horses, Iron, Saltpeter, Coal, Oil, Rubber, Aluminum, Uranium, Wine, Furs, Dyes,
-            Incense, Spice, Ivory, Silk, Gems,
-        ];
         let connected = self.capitals_connected(a, b);
         for resource in GOODS {
             // Parties are stored in ascending order. The second party supplies the first.
@@ -1025,71 +1030,6 @@ impl Simulation {
         } else {
             DealVerdict::Never
         }
-    }
-
-    /// `wanted` with our side filled until they accept, or `None` if nothing
-    /// we have would do.
-    pub(crate) fn asking_price(&self, other: usize, wanted: &TreatyOffer) -> Option<TreatyOffer> {
-        let mut offer = wanted.clone();
-        if self.would_accept(other, &offer) {
-            return Some(offer);
-        }
-        if offer.vassalage.is_some() || !self.computer_answers_for(other) {
-            return None;
-        }
-        offer.terms[0].gold = self.players[self.viewer()].gold.max(0);
-        let mut accepted = self.would_accept(other, &offer);
-        // Someone who broke a deal can only pay once.
-        if !accepted && !self.promise_distrusted(other, self.viewer()) {
-            let income = self.trade_income(self.viewer());
-            if income > offer.terms[0].gold_per_turn && self.capital_of(other).is_some() {
-                offer.terms[0].gold_per_turn = income;
-                accepted = self.would_accept(other, &offer);
-            }
-            if self.capitals_connected(self.viewer(), other) {
-                for resource in self.wanted_spares(self.viewer(), other) {
-                    if accepted {
-                        break;
-                    }
-                    offer.terms[0] = offer.terms[0].add_resource(resource);
-                    accepted = self.would_accept(other, &offer);
-                }
-            }
-        }
-        for tech in self.treaty_trade_technologies(self.viewer(), other) {
-            if accepted {
-                break;
-            }
-            offer.terms[0] = offer.terms[0].add_technology(tech);
-            accepted = self.would_accept(other, &offer);
-        }
-        if !accepted {
-            return None;
-        }
-        offer.terms[0].gold = self.least(other, &offer, |terms| &mut terms.gold);
-        offer.terms[0].gold_per_turn = self.least(other, &offer, |terms| &mut terms.gold_per_turn);
-        Some(offer)
-    }
-
-    /// The smallest value of one of our amounts that is still accepted.
-    fn least(
-        &self,
-        other: usize,
-        accepted: &TreatyOffer,
-        amount: fn(&mut Concessions) -> &mut i32,
-    ) -> i32 {
-        let mut trial = accepted.clone();
-        let (mut low, mut high) = (0, *amount(&mut trial.terms[0]));
-        while low < high {
-            let middle = low + (high - low) / 2;
-            *amount(&mut trial.terms[0]) = middle;
-            if self.would_accept(other, &trial) {
-                high = middle;
-            } else {
-                low = middle + 1;
-            }
-        }
-        high
     }
 }
 

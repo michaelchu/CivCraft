@@ -42,6 +42,37 @@ pub(super) fn clamp_amount(amount: i32, max: i32) -> i32 {
     amount.clamp(0, max.max(0))
 }
 
+// 51FF45–5200E4. Once both lists are occupied, only agreement,
+// alliance and embargo entries (kinds 0..2) allow another price inquiry.
+pub(super) fn price_question(offer: &TreatyOffer) -> Option<&'static str> {
+    if offer.vassalage.is_some() {
+        return None;
+    }
+    let occupied = offer
+        .terms
+        .each_ref()
+        .map(|t| offer.pact.is_some() || *t != Concessions::default());
+    match occupied {
+        [false, true] => Some("USERASKFORCOUNTER"),
+        [true, false] => Some("USERASKFOREXCHANGE"),
+        [true, true]
+            if offer.terms.iter().all(|t| {
+                t.gold == 0
+                    && t.gold_per_turn == 0
+                    && t.technologies().next().is_none()
+                    && t.maps().next().is_none()
+                    && t.resources().is_empty()
+                    && t.contacts().is_empty()
+                    && t.cities().is_empty()
+                    && t.workers().is_empty()
+            }) =>
+        {
+            Some("USERASKFORTREATY")
+        }
+        _ => None,
+    }
+}
+
 /// The groups for `side`: 0 is ours, 1 theirs.
 pub(super) fn groups(
     view: &DiplomacyMeetingView,
@@ -49,6 +80,9 @@ pub(super) fn groups(
     offer: &TreatyOffer,
     vassal_label: impl Fn(VassalTerms) -> String,
 ) -> Vec<Group> {
+    if view.renewing_peace {
+        return Vec::new();
+    }
     let own = &view.sides[side];
     let terms = &offer.terms[side];
     let put = |change: Concessions| {
@@ -267,6 +301,31 @@ mod tests {
             .iter()
             .map(|(label, _)| label.as_str())
             .collect()
+    }
+
+    #[test]
+    fn renewal_has_no_editable_items() {
+        let mut view = view();
+        view.renewing_peace = true;
+        view.offer.pact = Some(Pact::Peace);
+        for side in 0..2 {
+            assert!(groups(&view, side, &view.offer, |_| unreachable!()).is_empty());
+        }
+    }
+
+    #[test]
+    fn two_sided_price_questions_are_only_for_treaties() {
+        let mut offer = TreatyOffer::default();
+        offer.terms[0].gold = 10;
+        assert_eq!(price_question(&offer), Some("USERASKFOREXCHANGE"));
+        offer.terms[1] = offer.terms[1].add_resource(Resource::Wine);
+        assert_eq!(price_question(&offer), None);
+        offer.terms[0].gold = 0;
+        assert_eq!(price_question(&offer), Some("USERASKFORCOUNTER"));
+        let mut offer = TreatyOffer::default().with_mutual_protection();
+        assert_eq!(price_question(&offer), Some("USERASKFORTREATY"));
+        offer.terms[1].gold_per_turn = 5;
+        assert_eq!(price_question(&offer), None);
     }
 
     #[test]

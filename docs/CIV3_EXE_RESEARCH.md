@@ -1,5 +1,8 @@
 # Reading Civ III rules from Civ3Conquests.exe
 
+See [exploration targets, counteroffers and alternate turns](civ3-rules-audit/targets-counters-and-turns.md)
+for the latest paired readings and the limits of the simulation checks.
+
 `conquests.biq` gives numbers. The program shows how they are combined. This
 guide covers static, read-only analysis: never run, patch or commit the exe,
 and do not commit disassembly. Keep the output in a scratch folder.

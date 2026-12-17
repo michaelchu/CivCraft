@@ -148,7 +148,11 @@ impl Simulation {
         let pact = self.pact(self.viewer(), owner);
         let ai_offer = self.treaty_offer(owner);
         let next_pact = self.next_pact(self.viewer(), owner);
-        let offer = draft.or_else(|| ai_offer.clone()).unwrap_or_default();
+        let renewing_peace = self.renewing_peace(owner);
+        let offer = draft
+            .filter(|_| !renewing_peace)
+            .or_else(|| ai_offer.clone())
+            .unwrap_or_default();
         let connected = !self.diplomacy.embargoed(self.viewer(), owner)
             && self.capitals_connected(self.viewer(), owner);
         let sides = [self.viewer(), owner].map(|side| {
@@ -218,7 +222,7 @@ impl Simulation {
         Some(DiplomacyMeetingView {
             can_negotiate: self.can_negotiate(owner),
             ai_offer,
-            renewing_peace: self.renewing_peace(owner),
+            renewing_peace,
             pact,
             next_pact,
             allied: self.allied(self.viewer(), owner),

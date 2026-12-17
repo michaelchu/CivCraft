@@ -157,7 +157,7 @@ impl Simulation {
 
     /// Conquests 43a130. The price falls when other known nations can also
     /// make the introduction. Divide once, after the technology premium.
-    fn contact_worth(&self, receiver: usize, target: usize) -> i64 {
+    pub(super) fn contact_worth(&self, receiver: usize, target: usize) -> i64 {
         let cities = self.cities_owned_by(target).count() as i64;
         let lead = self.players[target]
             .known

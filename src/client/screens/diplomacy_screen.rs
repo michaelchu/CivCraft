@@ -46,6 +46,7 @@ pub(crate) enum Said {
     BrokenWord,
     Price {
         war: bool,
+        inquiry: Box<TreatyOffer>,
     },
     NoPrice {
         war: bool,
@@ -75,8 +76,8 @@ impl Said {
             Self::Short => ("AIWEAKREJECT", "That is not quite enough."),
             Self::Never => ("AITOTALREJECT", "We cannot accept that."),
             Self::BrokenWord => ("AIREJECTBROKENDEAL", "You did not keep your last deal."),
-            Self::Price { war: true } => ("AICOUNTERWAR", "That is what it would take."),
-            Self::Price { war: false } => ("AICOUNTERPEACE", "That is what it would take."),
+            Self::Price { war: true, .. } => ("AICOUNTERWAR", "That is what it would take."),
+            Self::Price { war: false, .. } => ("AICOUNTERPEACE", "That is what it would take."),
             Self::NoPrice { war: true } => ("AINOCOUNTERWAR", "Nothing would persuade us."),
             Self::NoPrice { war: false } => {
                 ("AINOCOUNTERPEACE", "Nothing you have would persuade us.")
@@ -588,17 +589,24 @@ impl Game {
         let art = assets.diplomacy();
         let offer = &view.offer;
         let theirs = view.ai_offer.as_ref() == Some(offer);
-        let editable = view.can_negotiate;
+        // 511A41 sets +EE9 until the player edits this draft.
+        let quoted = matches!(&self.screens.diplomacy.feedback,
+            Some((leader, Said::Price { .. })) if *leader == owner)
+            && !theirs
+            && view.can_negotiate
+            && !view.renewing_peace;
+        // 520293 skips USERCOUNTER in message 6 (mode 2).
+        let editable = view.can_negotiate && !view.renewing_peace;
         let words = format!("\"{}\"", self.leader_words(art, owner, view));
         frame.lines(&words, 366.0, TEAL, 4);
         for side in 0..2 {
             self.draw_column(art, frame, owner, view, side, editable);
         }
 
-        match self.screens.diplomacy.amount {
+        match self.screens.diplomacy.amount.filter(|_| editable) {
             Some(amount) => self.draw_amount(frame, owner, offer, amount),
             None => {
-                let headings = if theirs {
+                let headings = if theirs || quoted {
                     [
                         format!("{} Wants", view.civ_name),
                         format!("{} Offers", view.civ_name),
@@ -654,40 +662,56 @@ impl Game {
             let accepting = UiAction::AcceptOffer(owner, offer.clone());
             frame.reply(&accept, 646.0, accepting);
             frame.reply(&decline, 668.0, UiAction::DeclineOffer(owner));
+        } else if quoted {
+            // The price inquiry lives only in this meeting. A refusal
+            // discards the draft without declining any pending audience.
+            frame.reply(
+                &reply("USERACCEPT", "Very well, we accept."),
+                646.0,
+                UiAction::ProposeTreaty(owner, offer.clone()),
+            );
+            frame.reply(
+                &reply("USERREJECT", "No, we decline."),
+                668.0,
+                UiAction::ClearTable(owner),
+            );
         } else if editable && !empty {
             // Civ III lets us force anything we ask for, whatever they think of it.
             let threaten = offer.pact.is_none()
                 && offer.vassalage.is_none()
                 && offer.terms[1] != Default::default();
-            let ask_price = offer.vassalage.is_none()
-                && (offer.pact.is_some() || offer.terms[1] != Default::default());
+            let question = items::price_question(offer);
             // The replies sit in rows ending just above "Forget it".
-            let rows = 1 + usize::from(ask_price) + usize::from(threaten);
+            let rows = 1 + usize::from(question.is_some()) + usize::from(threaten);
             let mut y = 690.0 - 22.0 * rows as f32;
             let propose = reply("USEROFFER", "Will you accept this deal?");
             let proposing = UiAction::ProposeTreaty(owner, offer.clone());
             frame.reply(&propose, y, proposing);
-            if ask_price {
+            if let Some(tag) = question {
                 y += 22.0;
                 let wanted: Vec<_> = self
                     .term_rows(offer, 1)
                     .into_iter()
                     .map(|(name, _)| name)
                     .collect();
-                // A pact alone is asked for as a treaty, anything else by name.
-                let tag = if offer.terms[1] == Default::default() {
-                    "USERASKFORTREATY"
-                } else {
-                    "USERASKFORCOUNTER"
-                };
                 let mut speaker = speaker(owner, view);
                 speaker.give = match offer.pact {
                     // Civ III's line reads "for a ...", so name the treaty.
                     Some(Pact::Peace) if wanted.len() == 1 => "Peace Treaty".to_owned(),
                     _ => wanted.join(", "),
                 };
+                speaker.get = self
+                    .term_rows(offer, 0)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 let ask = art.speeches.say(tag, &speaker);
-                let ask = ask.as_deref().unwrap_or("What would you need for this?");
+                let ask = if tag == "USERASKFOREXCHANGE" {
+                    ask.as_deref().unwrap_or("What would you give us for this?")
+                } else {
+                    ask.as_deref().unwrap_or("What would you need for this?")
+                };
                 let asking = UiAction::AskPrice(owner, offer.clone());
                 frame.reply(&format!("\"{ask}\""), y, asking);
             }

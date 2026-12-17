@@ -197,11 +197,12 @@ forces removal. Two AIs otherwise consult a predicate at expiry.
 peace and payments as a peace-only proposal. In contrast, failed supply
 in a package with supplier peace diverts to declaration at 50d968–973.
 [Renewal](power-and-renewal.md#dip-06-renewal) now accounts for mixed
-peace. Counteroffers, treaty mask 4, protector exemptions and relocation outside
+peace. The [later review](targets-counters-and-turns.md) covers counteroffers,
+Explore targets and alternate turn schedules. Treaty mask 4, protector exemptions and relocation outside
 the declaration loop remain separate from the ordinary breach fix.
 
 The [baseline list](final-audit.md#estimates-and-unresolved-branches)
 also retains untested map details, scenario variants, specialized
-automation, AI path and target selection, victory ties, alternative
-turn modes and custom-system differences. No claim of full parity follows
+automation, path replay, victory ties, interrupted rounds and
+custom-system differences. No claim of full parity follows
 from these readings or from the count of checked rows.

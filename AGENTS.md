@@ -341,7 +341,12 @@ our own price of peace.
 
 The owner asked on 2026-12-07 for the Civ III clauses the diplomacy screen
 lacked. They live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs` (validation,
-execution; values are in `worth.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
+execution; values are in `worth.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`.
+[Counteroffers](docs/civ3-rules-audit/targets-counters-and-turns.md#counteroffers)
+work in both directions. Recheck an unchanged quote against current terms
+before accepting it. Editing requires an ordinary proposal. Peace-only
+renewal offers accept or reject. Computer pairs review trades during the
+interturn before the power snapshot.
 Right of Passage, Mutual Protection and Trade Embargo are ongoing: they ride
 the per-turn `Deal` record, so they last at least `DEAL_TURNS`, end in war and
 are cancelled on the Active list.
@@ -1147,6 +1152,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   by current region, including spent units. Dedicated explorers bypass
   that quota. Format 0x4C adds active orders, cached power income and
   [mixed peace IDs](docs/civ3-rules-audit/power-and-renewal.md#dip-06-renewal).
+  [Target selection](docs/civ3-rules-audit/targets-counters-and-turns.md#exploration-targets)
+  checks nearby scored tiles before the cheapest visible frontier.
   A failed target search
   exhausts the region for that player across turns and saves (0x4B).
   A warship can retry with a safe depth the previous searches lacked.
@@ -1497,6 +1504,8 @@ order.
     range and needs a move left. A person's order spends the fighter's moves,
     so it first guards after its next turn begins. One interception, a fight to
     the death, ends the mission and the patrol.
+    [Alternate schedules](docs/civ3-rules-audit/targets-counters-and-turns.md#alternate-turns)
+    change when units refresh relative to computer moves.
   - *Recon* (every aircraft but the Bombers, and the Helicopter) shows 5×5
     tiles and is never intercepted. *Rebase* reaches six times the operational
     range.

@@ -30,7 +30,7 @@ fn an_ally_excluded_by_the_war_target_filter_can_sell_for_cash() {
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.ally_for_test(HUMAN, 1);
     let before = [game.players[HUMAN].gold, game.players[1].gold];
-    game.advance_diplomatic_offers_for(HUMAN);
+    game.run_interturn_trades();
     assert!(game.has_tech(HUMAN, writing()));
     assert!(game.players[HUMAN].gold < before[0]);
     assert!(game.players[1].gold > before[1]);
@@ -164,4 +164,16 @@ fn human_private_research_does_not_change_ai_trade_proposals() {
     game.players[HUMAN].last_science = 0;
     let after = serde_json::to_value(game.choose_technology_trade(1, HUMAN)).unwrap();
     assert_eq!(before, after);
+}
+
+#[test]
+fn interturn_rotates_both_trading_seats_before_filtering() {
+    let mut game = fixture();
+    game.civilization_count = 3;
+    game.turn = 1;
+    assert_eq!(game.trade_seats(), vec![0, 1, 2]);
+    game.turn = 3;
+    assert_eq!(game.trade_seats(), vec![2, 0, 1]);
+    game.turn += 1;
+    assert_eq!(game.trade_seats(), vec![0, 1, 2]);
 }

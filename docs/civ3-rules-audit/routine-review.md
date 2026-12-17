@@ -238,6 +238,9 @@ can still change the selected build.
 
 ### Exploration
 
+See the later [target selection review](targets-counters-and-turns.md#exploration-targets)
+for the order of checks, local scoring and fallback search.
+
 Readers one and three traced AI-07 from Explore state 0x1a through
 `0x466820`. Use the tile continent, or the largest adjacent sea for
 a ship in port. On an unsuccessful target search, `0x467aa4–0x467bdc`

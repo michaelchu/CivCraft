@@ -160,7 +160,8 @@ fn native_start_ignore_can_leave_a_forbidden_start_without_entering_forbidden_de
     game.tile_mut(next.0, next.1).known_by.set(HUMAN, true);
     let unit = game.unit_by_id(id).unwrap();
     assert!(!game.explorer_may_visit(unit, 10, 20));
-    assert_eq!(game.explorer_search(unit, None).0, Some(next));
+    let unit = unit.clone();
+    assert_eq!(game.explorer_target(&unit), Some(next));
     assert_eq!(game.run_auto_explorer(id), ExploreResult::Okay);
     let unit = game.unit_by_id(id).unwrap();
     assert_eq!((unit.x, unit.y), next);
@@ -176,10 +177,11 @@ fn explorer_rechecks_entry_when_a_foreign_unit_occupies_the_goal() {
         game.tile_mut(x, y).known_by.set(HUMAN, true);
     }
     game.tile_mut(goal.0, goal.1).hut = true;
-    assert_eq!(game.explorer_search(&explorer, None).0, Some(goal));
+    assert_eq!(game.explorer_target(&explorer), Some(goal));
     game.spawn_unit(1, UnitKind::Warrior, goal.0, goal.1);
-    assert_eq!(game.explorer_search(&explorer, None).0, None);
-    assert_eq!(game.explorer_search(&explorer, Some(goal)).0, None);
+    assert_eq!(game.explorer_target(&explorer), None);
+    let routes = game.explorer_routes(&explorer, Some(goal), i32::MAX);
+    assert!(routes.previous[game.map_wrap.index(goal.0, goal.1)].is_none());
 }
 
 #[test]
@@ -221,39 +223,6 @@ fn unsigned_short_extra_cost_is_preserved() {
 }
 
 #[test]
-fn likely_native_keeps_reference_unknown_center_quirk() {
-    let mut game = world();
-    let point = (10, 20);
-    for (x, y) in game.map_wrap.eight_way_neighbors(point.0, point.1) {
-        game.tile_mut(x, y).known_by.set(HUMAN, true);
-    }
-    assert_eq!(
-        game.explorer_likely_native(HUMAN, UnitKind::Explorer, point.0, point.1),
-        98
-    );
-    game.tile_mut(point.0, point.1).terrain = Terrain::Sea;
-    assert_eq!(
-        game.explorer_likely_native(HUMAN, UnitKind::Explorer, point.0, point.1),
-        2
-    );
-}
-
-#[test]
-fn scoring_requires_unknown_sight_but_known_huts_override_it() {
-    let mut game = world();
-    let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-    let unit = game.unit_by_id(id).unwrap().clone();
-    for tile in &mut game.tiles {
-        tile.known_by.set(HUMAN, true);
-    }
-    assert_eq!(game.explorer_desirable(&unit, 12, 24), 0);
-    game.tile_mut(12, 24).hut = true;
-    assert_eq!(game.explorer_desirable(&unit, 12, 24), 60_902);
-    game.tile_mut(12, 24).known_by.set(HUMAN, false);
-    assert!(game.explorer_desirable(&unit, 12, 24) < HUT_SCORE);
-}
-
-#[test]
 fn first_search_never_targets_unknown_even_for_omniscient_ai() {
     let mut game = world();
     let id = game.spawn_unit(1, UnitKind::Explorer, 10, 20);
@@ -262,10 +231,10 @@ fn first_search_never_targets_unknown_even_for_omniscient_ai() {
         tile.known_by.set(1, false);
     }
     game.tile_mut(10, 20).known_by.set(1, true);
-    assert!(game.explorer_search(&unit, None).0.is_none());
+    assert!(game.explorer_target(&unit).is_none());
     let next = offset_native_by_map(10, 20, 1, 0);
     game.tile_mut(next.0, next.1).known_by.set(1, true);
-    assert_eq!(game.explorer_search(&unit, None).0, Some(next));
+    assert_eq!(game.explorer_target(&unit), Some(next));
 }
 
 #[test]
@@ -298,7 +267,7 @@ fn second_search_avoids_an_expensive_vulnerable_stack() {
     let stacked = offset_native_by_map(10, 20, 1, 0);
     let goal = offset_native_by_map(10, 20, 2, 0);
     game.spawn_unit(HUMAN, UnitKind::Battleship, stacked.0, stacked.1);
-    let (_, routes) = game.explorer_search(&unit, Some(goal));
+    let routes = game.explorer_routes(&unit, Some(goal), i32::MAX);
     let mut cursor = Simulation::idx(goal.0, goal.1);
     while cursor != Simulation::idx(10, 20) {
         assert_ne!(cursor, Simulation::idx(stacked.0, stacked.1));
@@ -399,4 +368,117 @@ fn automated_crusader_explores_and_never_takes_terrain_work() {
     assert_ne!((crusader.x, crusader.y), home, "automation explores");
     assert_eq!(crusader.work_left, 0);
     assert!(crusader.automated);
+}
+
+#[test]
+fn local_score_needs_a_frontier_or_hut_before_bonuses() {
+    let mut game = world();
+    for tile in &mut game.tiles {
+        tile.known_by.set(HUMAN, true);
+    }
+    let scout = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Warrior, 10, 20);
+    let index = game.map_wrap.index(10, 20);
+    let (_, near) = game.tiles_round((10, 20), 9).nth(1).unwrap();
+    game.tiles[index].terrain = Terrain::Hills;
+    game.tiles[near].terrain = Terrain::Coast;
+    assert_eq!(game.frontier_score(&scout, 1, index), 0);
+    game.tiles[index].hut = true;
+    let (_, hut) = game.tiles_round((10, 20), 9).nth(2).unwrap();
+    game.tiles[hut].hut = true;
+    game.tiles[near].known_by.set(HUMAN, false);
+    // Current hut, nearby hut, one unknown, hill, coast, ring and draw.
+    for (order, base) in [(8, 310), (9, 302), (24, 302), (25, 294)] {
+        assert!((base..=base + 3).contains(&game.frontier_score(&scout, order, index)));
+    }
+}
+
+#[test]
+fn exploration_prefers_a_hut_but_avoids_occupied_and_foreign_destinations() {
+    let mut game = world();
+    let scout = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Warrior, 10, 20);
+    let (_, index) = game.tiles_round((10, 20), 9).nth(1).unwrap();
+    let (x, y) = game.map_wrap.position(index);
+    game.tiles[index].hut = true;
+    for (_, i) in game.tiles_round((10, 20), 9) {
+        game.tiles[i].known_by.set(HUMAN, true);
+    }
+    assert_eq!(game.explorer_target(&scout), Some((x, y)));
+    game.tiles[index].owner = Some(1);
+    assert_ne!(game.explorer_target(&scout), Some((x, y)));
+    game.tiles[index].owner = None;
+    game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
+    assert_ne!(game.explorer_target(&scout), Some((x, y)));
+}
+
+#[test]
+fn distant_flat_frontier_uses_cheapest_route_then_map_order() {
+    let mut game = world();
+    for tile in &mut game.tiles {
+        tile.known_by.set(HUMAN, true);
+    }
+    let scout = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Warrior, 10, 20);
+    assert_eq!(game.explorer_target(&scout), None);
+    let far = offset_native_by_map(10, 20, 5, 0);
+    game.tile_mut(far.0, far.1).known_by.set(HUMAN, false);
+    let routes = game.explorer_routes(&scout, None, 9999);
+    let (_, index) = game
+        .tiles_round(far, 9)
+        .skip(1)
+        .map(|(_, i)| (routes.costs[i].0, i))
+        .min()
+        .unwrap();
+    assert_eq!(
+        game.explorer_target(&scout),
+        Some(game.map_wrap.position(index))
+    );
+}
+
+#[test]
+fn attacking_explorer_prefers_an_unguarded_city_to_a_nearer_colony() {
+    let mut game = world();
+    let start = (10, 20);
+    let city = offset_native_by_map(10, 20, 4, 0);
+    let colony = offset_native_by_map(10, 20, -2, 0);
+    game.create_city(HUMAN, city.0, city.1);
+    game.colonies.push(crate::sim::urban::colonies::Colony {
+        x: colony.0,
+        y: colony.1,
+        owner: HUMAN,
+    });
+    game.sign_pact(1, HUMAN, Pact::War);
+    let id = game.spawn_unit(1, UnitKind::Warrior, start.0, start.1);
+    let unit = game.unit_by_id(id).unwrap().clone();
+    let target = |game: &mut Simulation| {
+        game.explorer_priority(&unit).map(|priority| {
+            let targets::Priority::Attack(path) = priority else {
+                panic!("expected attack")
+            };
+            path.into_iter().fold(start, |(x, y), (dx, dy)| {
+                game.map_wrap.eight_way_offset(x, y, dx, dy).unwrap()
+            })
+        })
+    };
+    assert_eq!(target(&mut game), Some(city));
+    game.spawn_unit(HUMAN, UnitKind::Spearman, city.0, city.1);
+    assert_eq!(target(&mut game), Some(colony));
+}
+
+#[test]
+fn exploring_defender_stays_in_a_thin_city_before_accepting_a_settler() {
+    let mut game = world();
+    game.create_city(1, 10, 20);
+    let id = game.spawn_unit(1, UnitKind::Spearman, 10, 20);
+    let guard = game.unit_by_id(id).unwrap().clone();
+    let settler = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    assert!(matches!(
+        game.explorer_priority(&guard),
+        Some(targets::Priority::Guard)
+    ));
+    assert!(!game.has_assigned_escort(settler));
+    game.spawn_unit(1, UnitKind::Spearman, 10, 20);
+    assert!(matches!(
+        game.explorer_priority(&guard),
+        Some(targets::Priority::Escort)
+    ));
+    assert!(game.has_assigned_escort(settler));
 }

@@ -62,5 +62,11 @@ alliance's target inside the term is remembered by the partner.
 
 ## Asking the price
 
-For something you want, the AI can fill in your side of the table with what it
-would accept, or answer that nothing would do.
+Ask what the computer wants for its items or what it will give for yours.
+A quote fills the table. Accept it to trade, reject it, or edit it and
+submit a fresh proposal. Acceptance checks that the original request
+still produces those terms. Peace-only renewal allows accept or reject.
+
+The computer adds a truncated tenth to a deficit. It tries noncash items
+before cash and then per-turn gold. See the [pricing rules](civ3-rules-audit/targets-counters-and-turns.md#counteroffers)
+for the reverse calculation, caps and rounding.

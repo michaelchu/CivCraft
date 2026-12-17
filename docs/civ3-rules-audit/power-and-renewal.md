@@ -100,9 +100,12 @@ This finding does not establish the same outcome for missed gold.
 
 See `politics/diplomacy/deals/expiry.rs`, `renew_peace.rs` and their tests.
 CivCraft's classic AI stands for the computer here. The original preference
-toggle, rejected nonpeace dialog, network message queues, counteroffers,
+toggle, rejected nonpeace dialog, network message queues,
 simultaneous failures and every original button mapping remain outside
 this implementation. CivCraft uses its own valuation and group pact checks.
+
+The [counteroffer follow-up](targets-counters-and-turns.md#counteroffers)
+distinguishes the ordinary price question from the renewal response.
 
 ## AI-07 and LAT-19 exploration
 
@@ -129,9 +132,9 @@ remain separate from unit membership.
 
 `agents/exploration.rs` tracks active AI orders by unit ID. Dispatch,
 attackers, spare defenders, warships and production consult current orders.
-Human non-worker automation still denotes Explore. The existing CivCraft
-frontier pathfinder, region labels, role assignment and AI passes limit
-exact replay of target choices and movement.
+Human non-worker automation still denotes Explore. The [target selection follow-up](targets-counters-and-turns.md#exploration-targets)
+replaces the earlier frontier score. Route costs and role assignment
+can still change the path taken.
 
 ## Campaign compatibility
 

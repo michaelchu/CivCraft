@@ -74,8 +74,11 @@ supplied legal telepads. The Civilopedia Age of Science bonus stays.
 
 Start with the [power, cargo, renewal and exploration review](civ3-rules-audit/power-and-renewal.md).
 Format 0x4C stores live AI exploration orders, culture income and mixed
-peace deal IDs. Older deals have no peace marker. Remaining limits include
-unverified target selection, counteroffers and alternate turn modes.
+peace deal IDs. Older deals have no peace marker. The [paired follow-up](civ3-rules-audit/targets-counters-and-turns.md)
+covers target selection, editable quotes and alternate turn schedules.
+Paths still use CivCraft movement costs and offers use CivCraft valuations.
+Alternate modes cover completed simulation rounds only. Format 0x4C stays
+unchanged. The eight-turn fixture reflects the new exploration and turn order.
 
 Read the [follow-up](civ3-rules-audit/follow-up.md) for earlier findings. It records the
 six independent pairs, additional fixes and remaining evidence limits.
@@ -106,7 +109,8 @@ VIC-02, WON-04, LAT-36 and ENV-03 have regression tests and corrections.
   how computers fly them.
 - War and peace (LAT-42, LAT-43): There is no button to threaten a computer for peace.
 - COM-55 requires moves to intercept. The two readings agree on that condition
-  and trace refresh to normal leader unit processing. Alternate turn modes remain open.
+  and trace refresh to normal leader unit processing. See the
+  [refresh order by mode](civ3-rules-audit/targets-counters-and-turns.md#alternate-turns).
 - COM-17 uses a sixth in the executable regardless of the Academy. CivCraft
   retains the owner's fourth for the benefit promised by the Civilopedia.
   Its exact magnitude remains unknown.

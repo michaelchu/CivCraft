@@ -928,7 +928,13 @@ impl Game {
                 match self.sim.asking_price_view(owner, &wanted) {
                     Some(price) => {
                         self.set_table(owner, price);
-                        self.screens.diplomacy.say(owner, Said::Price { war });
+                        self.screens.diplomacy.say(
+                            owner,
+                            Said::Price {
+                                war,
+                                inquiry: Box::new(wanted),
+                            },
+                        );
                     }
                     None => self.screens.diplomacy.say(owner, Said::NoPrice { war }),
                 }
@@ -1249,9 +1255,22 @@ impl Game {
         let verdict = self.sim.deal_verdict_view(owner, &offer);
         let vassalage = offer.vassalage.is_some();
         let gift = offer.pact.is_none() && offer.terms[1] == Default::default();
-        let outcome = self
-            .sim
-            .apply_with_outcome(Command::ProposeTreaty(owner, offer));
+        let command = match &self.screens.diplomacy.feedback {
+            Some((leader, Said::Price { inquiry, .. }))
+                if *leader == owner
+                    && **inquiry != offer
+                    && self
+                        .screens
+                        .diplomacy
+                        .draft
+                        .as_ref()
+                        .is_some_and(|(to, draft)| *to == owner && *draft == offer) =>
+            {
+                Command::AcceptCounter(owner, Box::new([(**inquiry).clone(), offer]))
+            }
+            _ => Command::ProposeTreaty(owner, offer),
+        };
+        let outcome = self.sim.apply_with_outcome(command);
         let accepted = outcome.accepted;
         let said = if vassalage {
             Said::Words(

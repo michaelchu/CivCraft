@@ -15,6 +15,8 @@ enum Consent {
     /// Demanded, or settled between two computers: the terms are taken
     /// whatever they are worth, and are neither a gift nor a trade.
     Forced,
+    /// Both sides consented to the exact, verified counteroffer.
+    Quoted,
 }
 
 impl Simulation {
@@ -161,6 +163,30 @@ impl Simulation {
             });
         }
         yielded
+    }
+
+    // 5116C6–51170A sends the unchanged quote directly to 520A10.
+    // Recreate it from the inquiry so the caller cannot invent an AI offer.
+    pub(in crate::sim) fn accept_counter(
+        &mut self,
+        other: usize,
+        inquiry: &TreatyOffer,
+        quoted: &TreatyOffer,
+    ) -> bool {
+        let actor = self.actor();
+        if !self.is_viewer(actor)
+            || !self.computer_answers_for(other)
+            || !self.is_classic(other)
+            || inquiry == quoted
+            || inquiry.vassalage.is_some()
+            || self
+                .accepted_gifts_as(actor, other, inquiry, true)
+                .is_none()
+            || self.asking_price(other, inquiry).as_ref() != Some(quoted)
+        {
+            return false;
+        }
+        self.execute_offer_as(actor, other, quoted, Consent::Quoted)
     }
 
     /// The acting seat accepts the offer `other` left for it.
@@ -350,7 +376,8 @@ impl Simulation {
             self.establish_vassalage(a, b, terms, changes);
             return true;
         }
-        let Some(gifts) = self.accepted_gifts_as(a, b, offer, forced) else {
+        let Some(gifts) = self.accepted_gifts_as(a, b, offer, forced || consent == Consent::Quoted)
+        else {
             return false;
         };
         if !self.brains_consent(a, b, offer, consent) {
@@ -412,7 +439,7 @@ impl Simulation {
         offer: &TreatyOffer,
         consent: Consent,
     ) -> bool {
-        if consent == Consent::Forced {
+        if matches!(consent, Consent::Forced | Consent::Quoted) {
             return true;
         }
         [(a, b), (b, a)].into_iter().all(|(owner, from)| {
@@ -679,6 +706,6 @@ impl Simulation {
         self.refresh_demand_budgets(owner);
         self.settle_with_computers(owner);
         self.approach_people(owner);
-        self.advance_proactive_trades_for(owner);
+        self.review_nonclassic_trades(owner);
     }
 }

@@ -74,6 +74,8 @@ pub(super) fn execute(game: &mut Simulation, checks: &mut Checks) {
     let security = risk.diplomatic_technology_value(2, 1, Tech::IRON_WORKING, true)
         == Err("military_security");
     game.advance_diplomatic_offers_for(1);
+    let deferred = !game.has_tech(1, writing) && game.players()[1].gold == 5000;
+    game.run_interturn_trades();
     let purchased =
         game.has_tech(1, writing) && game.players()[1].gold < 5000 && game.players()[2].gold > 0;
     let conserved = game.players()[1].gold + game.players()[2].gold == 5000;
@@ -81,6 +83,11 @@ pub(super) fn execute(game: &mut Simulation, checks: &mut Checks) {
     game.advance_proactive_trades_for(1);
     let no_duplicate = game.players()[1].gold == after;
     checks.extend([
+        (
+            "deferred_until_interturn",
+            deferred,
+            "Computer allies wait for the interturn trade pass".into(),
+        ),
         (
             "allied_cash_purchase",
             purchased,

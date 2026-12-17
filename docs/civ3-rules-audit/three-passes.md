@@ -72,7 +72,7 @@ and an Elite. Only the latter makes a Leader. Aircraft cannot make one.
 5d5c9e–d1 needs air, state F and movement. 5d5faa–b6 spends it and
 clears the order after interception. The normal leader update reaches
 5d6d3c via 56d3a0 and 5d65b0 (4ff115–135, 4ff340–36a). This narrows the
-refresh to unit processing. Exact sequencing across all turn modes is open.
+refresh to unit processing. See [timing by mode](targets-counters-and-turns.md#alternate-turns).
 
 ## Strategy and diplomacy
 

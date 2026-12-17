@@ -486,7 +486,7 @@ impl Simulation {
 
     /// The starting roster is followed by reserved slots, barbarians, and
     /// any civilizations created during play.
-    pub(super) fn campaign_civilizations(&self) -> impl Iterator<Item = usize> + use<> {
+    pub(super) fn campaign_civilizations(&self) -> impl DoubleEndedIterator<Item = usize> + use<> {
         (0..self.civilization_count).chain(BARBARIANS + 1..self.players.len())
     }
     /// Returns the current campaign turn number.

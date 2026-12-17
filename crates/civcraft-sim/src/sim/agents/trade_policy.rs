@@ -367,6 +367,32 @@ impl Simulation {
         decision
     }
 
+    // Both loops in 0x443d00 and 0x441120 rotate before filtering.
+    // CivCraft's first playable turn is one and its first regular seat zero.
+    fn trade_seats(&self) -> Vec<usize> {
+        let mut seats: Vec<_> = self.campaign_civilizations().collect();
+        if !seats.is_empty() {
+            let start = (self.turn - 1).max(0) as usize % seats.len();
+            seats.rotate_left(start);
+        }
+        seats
+    }
+
+    pub(in crate::sim) fn run_interturn_trades(&mut self) {
+        let seats = self.trade_seats();
+        for &owner in &seats {
+            if self.is_classic(owner) && self.player_alive(owner) {
+                for &other in &seats {
+                    if owner != other && self.is_classic(other) && !self.at_war(owner, other) {
+                        self.review_trade_pair(owner, other);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Controlled single-seat review for scenarios.
+    #[cfg(any(test, feature = "scenarios"))]
     pub(in crate::sim) fn advance_proactive_trades_for(&mut self, owner: usize) {
         if !self.is_campaign_civilization(owner)
             || !self.is_classic(owner)
@@ -375,43 +401,54 @@ impl Simulation {
             return;
         }
         for other in self.campaign_civilizations() {
-            if owner == other
-                || !self.player_alive(other)
-                || self.player_has_no_diplomacy(owner)
-                || self.player_has_no_diplomacy(other)
-                || !self.diplomatic_meeting_possible(owner, other)
-                || self.contacted_pact(owner, other).is_none()
-            {
-                continue;
+            self.review_trade_pair(owner, other);
+        }
+    }
+
+    pub(in crate::sim) fn review_nonclassic_trades(&mut self, owner: usize) {
+        for other in self.campaign_civilizations() {
+            if !self.is_classic(other) {
+                self.review_trade_pair(owner, other);
             }
-            let key = Self::relation_key(owner, other);
-            let relation = &self.diplomacy.relations[&key];
-            if relation.offer_after > self.turn || relation.offer.is_some() {
-                continue;
-            }
-            self.schedule_trade_review(key, self.turn.saturating_add(policy().cadence_turns));
-            if self.advance_need_negotiation(owner, other, false) || self.at_war(owner, other) {
-                continue;
-            }
-            let decision = self.choose_technology_trade(owner, other);
-            let selected = decision.selected.clone();
-            self.trace.emit(
-                self.turn,
-                || {
-                    vec![
-                        trace::Entity::Civilization(owner),
-                        trace::Entity::Civilization(other),
-                    ]
-                },
-                || decision,
-            );
-            if let Some(choice) = selected {
-                self.send_ai_negotiated_offer(owner, other, &choice.offer, "proactive_trade");
-            } else if !self.advance_need_negotiation(owner, other, true) && !self.is_classic(other)
-            {
-                // Pacts are raised only when there is no business to do.
-                self.advance_clause_negotiation(owner, other);
-            }
+        }
+    }
+
+    fn review_trade_pair(&mut self, owner: usize, other: usize) {
+        if owner == other
+            || !self.player_alive(other)
+            || self.player_has_no_diplomacy(owner)
+            || self.player_has_no_diplomacy(other)
+            || !self.diplomatic_meeting_possible(owner, other)
+            || self.contacted_pact(owner, other).is_none()
+        {
+            return;
+        }
+        let key = Self::relation_key(owner, other);
+        let relation = &self.diplomacy.relations[&key];
+        if relation.offer_after > self.turn || relation.offer.is_some() {
+            return;
+        }
+        self.schedule_trade_review(key, self.turn.saturating_add(policy().cadence_turns));
+        if self.advance_need_negotiation(owner, other, false) || self.at_war(owner, other) {
+            return;
+        }
+        let decision = self.choose_technology_trade(owner, other);
+        let selected = decision.selected.clone();
+        self.trace.emit(
+            self.turn,
+            || {
+                vec![
+                    trace::Entity::Civilization(owner),
+                    trace::Entity::Civilization(other),
+                ]
+            },
+            || decision,
+        );
+        if let Some(choice) = selected {
+            self.send_ai_negotiated_offer(owner, other, &choice.offer, "proactive_trade");
+        } else if !self.advance_need_negotiation(owner, other, true) && !self.is_classic(other) {
+            // Pacts are raised only when there is no business to do.
+            self.advance_clause_negotiation(owner, other);
         }
     }
 }

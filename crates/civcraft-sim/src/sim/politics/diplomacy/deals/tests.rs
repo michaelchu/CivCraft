@@ -591,21 +591,26 @@ fn meeting_lists_running_deals_with_turns_left() {
     assert_eq!(view.deals[0].turns_left, 0);
 }
 
-/// We want 100 of their gold and hold less than that.
-fn asking_for_gold() -> (Simulation, TreatyOffer) {
-    let mut game = trading_game(1);
+/// We want their spare Wine and have cash and income to offer.
+fn asking_for_wine() -> (Simulation, TreatyOffer) {
+    let mut game = trading_game(0);
+    for x in 13..=14 {
+        road(&mut game, x, 24, Some(1));
+        game.tile_mut(x, 24).resource = Some(Resource::Wine);
+    }
+    game.players[HUMAN].known = game.players[1].known.clone();
     game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 40;
     game.players[1].gold = 500;
     game.diplomacy.deals.income.insert(HUMAN, 20);
     let mut wanted = TreatyOffer::default();
-    wanted.terms[1].gold = 100;
+    wanted.terms[1] = wanted.terms[1].add_resource(Resource::Wine);
     (game, wanted)
 }
 
 #[test]
 fn price_is_enough_to_be_accepted() {
-    let (mut game, wanted) = asking_for_gold();
+    let (mut game, wanted) = asking_for_wine();
     assert_eq!(game.deal_verdict(1, &wanted), DealVerdict::Insufficient);
     let price = game.asking_price(1, &wanted).unwrap();
     assert_eq!(game.deal_verdict(1, &price), DealVerdict::Acceptable);
@@ -613,8 +618,49 @@ fn price_is_enough_to_be_accepted() {
 }
 
 #[test]
+fn only_the_exact_current_counteroffer_can_be_accepted() {
+    let (mut game, wanted) = asking_for_wine();
+    let quoted = game.asking_price(1, &wanted).unwrap();
+    let mut fake = quoted.clone();
+    fake.terms[0] = Concessions::default();
+    let accept = |price| Command::AcceptCounter(1, Box::new([wanted.clone(), price]));
+    assert!(!game.apply(accept(fake)));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    assert!(game.apply(accept(quoted.clone())));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+    assert!(!game.apply(accept(quoted)));
+}
+
+#[test]
+fn quote_keeps_the_lower_seat_first_even_when_the_viewer_is_second() {
+    let mut game = trading_game(2);
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
+    game.players[1].control = crate::sim::ControlMode::Human;
+    game.players[1].gold = 1000;
+    game.players[1].known = game.players[HUMAN].known.clone();
+    assert!(game.set_viewer(1));
+    let mut wanted = TreatyOffer::default();
+    wanted.terms[0] = wanted.terms[0].add_resource(Resource::Wine);
+    let quoted = game.asking_price(HUMAN, &wanted).unwrap();
+    assert_eq!(quoted.terms[0], wanted.terms[0]);
+    let price = quoted.terms[1].gold;
+    assert!(price > 0);
+    assert!(game.apply(Command::AcceptCounter(HUMAN, Box::new([wanted, quoted]))));
+    assert_eq!(game.players[1].gold, 1000 - price);
+}
+
+#[test]
+fn a_quote_cannot_outlive_the_resource_sale() {
+    let (mut game, wanted) = asking_for_wine();
+    let quoted = game.asking_price(1, &wanted).unwrap();
+    game.tile_mut(14, 24).resource = None;
+    assert!(!game.apply(Command::AcceptCounter(1, Box::new([wanted, quoted]))));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}
+
+#[test]
 fn price_asks_for_no_more_than_we_have() {
-    let (game, wanted) = asking_for_gold();
+    let (game, wanted) = asking_for_wine();
     let price = game.asking_price(1, &wanted).unwrap();
     assert!(price.terms[0].gold <= 40);
     assert!(price.terms[0].gold_per_turn <= 20);
@@ -622,18 +668,47 @@ fn price_asks_for_no_more_than_we_have() {
 }
 
 #[test]
-fn price_trims_what_it_does_not_need() {
-    let (mut game, wanted) = asking_for_gold();
+fn price_adds_a_tenth_and_rounds_large_cash_requests_up() {
+    let (mut game, wanted) = asking_for_wine();
     game.players[HUMAN].gold = 1000;
     let price = game.asking_price(1, &wanted).unwrap();
-    let ask = 100 * game.asking_percent(1, HUMAN) / 100;
-    assert_eq!(i64::from(price.terms[0].gold), ask);
+    let cost = game.resource_value(HUMAN, Resource::Wine) * game.asking_percent(1, HUMAN) / 100;
+    let target = cost + cost / 10;
+    let rounded = if target > 25 {
+        (target + 9) / 10 * 10
+    } else {
+        target
+    };
+    assert_eq!(i64::from(price.terms[0].gold), rounded);
     assert_eq!(price.terms[0].gold_per_turn, 0);
 }
 
 #[test]
+fn counter_does_not_exchange_cash_for_gold_per_turn() {
+    let (mut game, _) = asking_for_wine();
+    game.players[HUMAN].gold = 1000;
+    let mut wanted = TreatyOffer::default();
+    wanted.terms[1].gold = 100;
+    assert_eq!(game.asking_price(1, &wanted), None);
+}
+
+#[test]
+fn offering_wine_can_draw_a_counter_from_the_buyer() {
+    let mut game = trading_game(2);
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    game.players[1].gold = 500;
+    game.players[1].known = game.players[HUMAN].known.clone();
+    let mut wanted = TreatyOffer::default();
+    wanted.terms[0] = wanted.terms[0].add_resource(Resource::Wine);
+    let price = game.asking_price(1, &wanted).unwrap();
+    assert!(price.terms[1].gold > 0);
+    assert_eq!(price.terms[0], wanted.terms[0]);
+    assert_eq!(game.players[1].gold, 500);
+}
+
+#[test]
 fn refused_pact_has_no_price() {
-    let (game, _) = asking_for_gold();
+    let (game, _) = asking_for_wine();
     assert!(game.pact_refusal(1, HUMAN, Pact::Peace).is_some());
     let wanted = TreatyOffer {
         pact: Some(Pact::Peace),
@@ -645,7 +720,7 @@ fn refused_pact_has_no_price() {
 
 #[test]
 fn asking_changes_nothing() {
-    let (game, wanted) = asking_for_gold();
+    let (game, wanted) = asking_for_wine();
     let before = game.encode_campaign().unwrap();
     game.asking_price(1, &wanted);
     game.deal_verdict(1, &wanted);

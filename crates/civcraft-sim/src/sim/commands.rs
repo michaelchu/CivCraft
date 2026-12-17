@@ -102,6 +102,8 @@ pub enum Command {
     /// Asks a leader for talks; see `Simulation::request_talks`.
     RequestTalks(usize),
     AcceptOffer(usize, super::TreatyOffer),
+    /// Original inquiry and the exact counteroffer shown by the leader.
+    AcceptCounter(usize, Box<[super::TreatyOffer; 2]>),
     Specialist {
         city_id: CityId,
         index: usize,
@@ -373,6 +375,9 @@ impl Simulation {
             CancelPact(other) => self.cancel_pact(seat, other),
             CancelDeal(id) => self.cancel_deal_for(actor, crate::sim::DealId::new(id)),
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
+            AcceptCounter(other, exchange) => {
+                self.accept_counter(other, &exchange[0], &exchange[1])
+            }
             DeclineOffer(other) => self.decline_offer(other),
             RefuseAudience(other) => self.refuse_audience(other),
             RequestTalks(other) => self.request_talks(other),
