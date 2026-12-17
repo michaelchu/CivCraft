@@ -90,3 +90,23 @@ fn huts_respect_eligibility_and_existing_villages() {
         assert_eq!(generator.within(i, 3).filter(|&j| tiles[j].hut).count(), 1);
     }
 }
+
+#[test]
+fn removing_an_unused_habitat_preserves_other_resource_rolls() {
+    use crate::mapgen::MapRng;
+    let wrap = MapWrap::with_dimensions(32, 32).unwrap();
+    let (g, settings) = placement_fixture(wrap);
+    let mut tiles = vec![tile(Terrain::Plains, None, false); wrap.tile_count()];
+    let mut original = tiles.clone();
+    g.place_map_resources(&mut original, &mut MapRng::new(81), settings);
+    assert!(original.iter().any(|t| t.resource.is_some()));
+    // No deposit needs to move. A smaller candidate list used to shuffle
+    // the entire world again.
+    let empty = original.iter().position(|t| t.resource.is_none()).unwrap();
+    tiles[empty].terrain = Terrain::Ocean;
+    assert!(tiles[empty].terrain.resource_options().is_empty());
+    g.place_map_resources(&mut tiles, &mut MapRng::new(81), settings);
+    for (a, b) in original.iter().zip(tiles) {
+        assert_eq!(a.resource, b.resource);
+    }
+}

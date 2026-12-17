@@ -317,3 +317,19 @@ fn small_landmasses_outer_rows_and_villages() {
     placed.sort_unstable();
     assert_eq!(placed, [islands[0], islands[3]]);
 }
+
+/// The exchange sort swaps each low score to the back. Even a change
+/// below the winning score can reverse two otherwise identical leaders.
+#[test]
+fn lower_scores_can_reverse_tied_starts() {
+    let toy = Toy::new();
+    let mut land = toy.land();
+    land.score[..4].copy_from_slice(&[1, 2, 10, 10]);
+    let mut order = [0, 1, 2, 3];
+    land.sort(&mut order);
+    assert_eq!(order, [2, 3, 1, 0]);
+    land.score[0] = 3;
+    let mut order = [0, 1, 2, 3];
+    land.sort(&mut order);
+    assert_eq!(order, [3, 2, 0, 1]);
+}

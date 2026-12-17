@@ -78,11 +78,15 @@ impl MapRng {
         if limit <= 1 {
             return 0;
         }
+        ((u128::from(self.next_u64()) * u128::from(limit)) >> 64) as u32
+    }
+
+    fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut x = self.state;
         x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        ((u128::from(x ^ (x >> 31)) * u128::from(limit)) >> 64) as u32
+        x ^ (x >> 31)
     }
 
     fn below(&mut self, limit: i32) -> i32 {
@@ -97,7 +101,8 @@ impl MapRng {
 /// same project heuristic. Tiles with a resource keep plain Grassland.
 fn place_bonus_grassland(tiles: &mut [GeneratedTile], rng: &mut MapRng) {
     for tile in tiles {
-        if tile.terrain == Terrain::Grassland && tile.resource.is_none() && rng.below(4) == 0 {
+        // Spend a roll on every coordinate, even if this tile is ineligible.
+        if rng.below(4) == 0 && tile.terrain == Terrain::Grassland && tile.resource.is_none() {
             tile.terrain = Terrain::GrasslandShield;
         }
     }

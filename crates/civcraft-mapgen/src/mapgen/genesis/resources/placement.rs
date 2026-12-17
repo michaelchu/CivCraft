@@ -5,7 +5,8 @@ use crate::mapgen::{
 };
 
 /// Visit each candidate once, with no preference for low map indices.
-fn candidates(rng: &mut impl BoundedRandom, mut sites: Vec<usize>) -> Vec<usize> {
+fn candidates(rng: &mut impl BoundedRandom, count: usize) -> Vec<usize> {
+    let mut sites: Vec<_> = (0..count).collect();
     for i in 0..sites.len() {
         let offset = rng.below((sites.len() - i) as i32) as usize;
         sites.swap(i, i + offset);
@@ -50,22 +51,24 @@ impl Generator {
                 }
             }
         }
-        let sites = (0..tiles.len())
-            .filter(|&i| {
-                let terrain = tiles[i].terrain;
-                !reserved[i]
-                    && !terrain.resource_options().is_empty()
-                    && (!terrain.is_water()
-                        || settings.ocean_resources
-                        || self.near_safe_coast(tiles, i, settings))
-            })
-            .collect();
-        for i in candidates(rng, sites) {
-            if reserved[i] || rng.below(1000) >= settings.specials_per_thousand {
+        // Shuffle the whole grid. The roll belongs to a coordinate even
+        // if another deposit blocks it or its terrain no longer qualifies.
+        for i in candidates(rng, tiles.len()) {
+            let terrain = tiles[i].terrain;
+            let options = terrain.resource_options();
+            let chance = rng.below(1000);
+            // MapRng skips draws with fewer than two outcomes.
+            let choice = rng.below(options.len().max(2) as i32) as usize;
+            if chance >= settings.specials_per_thousand
+                || reserved[i]
+                || options.is_empty()
+                || (terrain.is_water()
+                    && !settings.ocean_resources
+                    && !self.near_safe_coast(tiles, i, settings))
+            {
                 continue;
             }
-            let options = tiles[i].terrain.resource_options();
-            tiles[i].resource = Some(options[rng.below(options.len() as i32) as usize]);
+            tiles[i].resource = Some(options[choice % options.len()]);
             for neighbor in self.resource_neighborhood(i) {
                 reserved[neighbor] = true;
             }
@@ -96,20 +99,17 @@ impl Generator {
         let target = settings.huts_per_thousand * tiles.len() as i32 / 1000;
         let mut reserved = vec![false; tiles.len()];
         let mut placed = 0;
-        let mut sites = Vec::new();
         for (i, tile) in tiles.iter().enumerate() {
             if tile.hut {
                 placed += 1;
                 self.reserve_hut_area(i, &mut reserved);
-            } else if hut_is_eligible(self, i, tile.terrain, settings.hut_placement) {
-                sites.push(i);
             }
         }
-        for i in candidates(rng, sites) {
+        for i in candidates(rng, tiles.len()) {
             if placed >= target {
                 break;
             }
-            if reserved[i] {
+            if reserved[i] || !hut_is_eligible(self, i, tiles[i].terrain, settings.hut_placement) {
                 continue;
             }
             tiles[i].hut = true;

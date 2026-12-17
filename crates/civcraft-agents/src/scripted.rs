@@ -350,9 +350,8 @@ fn borders_the_unknown(view: &SeatView<'_>, position: (i32, i32)) -> bool {
 /// The nearest positions other than the unit's own that pass `wanted` and
 /// that the unit has a route to, nearest first.
 ///
-/// A column past the eastern seam reads like the one it wraps to, but a go-to
-/// there is refused and the seat does not know the map's width, so a few are
-/// returned for the caller to try. Columns west of the seam are left out.
+/// Normalize columns before checking sites or issuing orders. A view
+/// accepts wrapped coordinates, but GoTo needs an in-bounds destination.
 fn nearest_reachable(
     view: &SeatView<'_>,
     unit: &OwnUnit,
@@ -360,9 +359,22 @@ fn nearest_reachable(
 ) -> Vec<(i32, i32)> {
     let mut found = Vec::new();
     let mut unreachable = 0;
+    let map = view.map_size();
     let candidates = (1..=SEARCH_RADIUS)
         .flat_map(|radius| ring((unit.x, unit.y), radius))
-        .filter(|&(x, y)| x >= 0 && wanted((x, y)));
+        .map(|(x, y)| {
+            (
+                if map.wraps_horizontally {
+                    x.rem_euclid(map.width)
+                } else {
+                    x
+                },
+                y,
+            )
+        })
+        .filter(|&(x, y)| {
+            (0..map.width).contains(&x) && (0..map.height).contains(&y) && wanted((x, y))
+        });
     for (x, y) in candidates {
         if view.move_path(unit.id, x, y).is_some() {
             found.push((x, y));
@@ -506,7 +518,6 @@ fn better_site(start: &ImaginedGame, unit: &OwnUnit, sites: Vec<(i32, i32)>) -> 
     let mut scored = Vec::with_capacity(2);
     for site in sites {
         let mut game = start.copy()?;
-        // Refused for a column past the seam (see `nearest_reachable`).
         if site != (unit.x, unit.y) && !game.apply(Command::GoTo(unit.id, site.0, site.1)) {
             continue;
         }

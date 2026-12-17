@@ -92,7 +92,7 @@ pub(super) fn generate(request: MapGenerationRequest, scale: usize) -> Generated
     relief::finish_slopes(&g, &mut tiles, &weather, layout.seed, settings);
     // Finalize transition soils after all relief edits, before placing resources.
     biomes::smooth_lowlands(&g, &mut tiles);
-    populate(&g, &mut tiles, &mut rng);
+    populate(&g, &mut tiles, layout.seed);
     let starts = starts::choose(&g, &tiles, map_seed, sea_quota);
     resources::balance(&g, &mut tiles, &starts);
     GeneratedMap {
@@ -106,12 +106,15 @@ pub(super) fn generate(request: MapGenerationRequest, scale: usize) -> Generated
     }
 }
 
-fn populate(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut MapRng) {
+fn populate(g: &Generator, tiles: &mut [GeneratedTile], seed: u32) {
+    // A changed habitat must not shift the random stream for later layers.
+    let stream =
+        |tag: [u8; 4]| MapRng::new((u64::from(u32::from_be_bytes(tag)) << 32) | u64::from(seed));
     let rules = defaults::default_map_generation_settings();
-    g.place_map_resources(tiles, rng, rules);
-    resources::distribute(g, tiles, rng);
-    g.place_map_huts(tiles, rng, rules);
-    place_bonus_grassland(tiles, rng);
+    g.place_map_resources(tiles, &mut stream(*b"GOOD"), rules);
+    resources::distribute(g, tiles, &mut stream(*b"RARE"));
+    g.place_map_huts(tiles, &mut stream(*b"HUTS"), rules);
+    place_bonus_grassland(tiles, &mut stream(*b"GRAS"));
 }
 
 #[cfg(test)]

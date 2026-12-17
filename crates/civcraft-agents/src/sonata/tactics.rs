@@ -5,7 +5,7 @@ use super::Actor;
 use super::campaigns;
 use super::constants::{PATH_TRIES, SEARCH_RADIUS, WORKER_DANGER_STEPS};
 use super::explore;
-use super::geometry::{Grid, ring};
+use super::geometry::Grid;
 use super::heal;
 use super::memory::{Goal, Memory, PlanId, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
@@ -444,8 +444,7 @@ fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
     let cities = view.cities();
     let seat = view.seat();
     let mut candidates: Vec<(i32, i32)> = (1..=SEARCH_RADIUS)
-        .flat_map(|radius| ring(here, radius))
-        .filter(|&(x, y)| x >= 0 && y >= 0)
+        .flat_map(|radius| grid.ring(here, radius))
         .filter(|&(x, y)| !cities.iter().any(|city| (city.x, city.y) == (x, y)))
         .filter(|&(x, y)| {
             view.tile(x, y).is_some_and(|tile| {

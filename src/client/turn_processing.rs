@@ -514,25 +514,33 @@ mod tests {
 
         let world = WorldSetup::default_for(MapSize::Tiny);
         // Natural Ivory next to the human start after seat assignment.
-        const SEED: u64 = 47;
-        let map = world.generate(SEED);
-        let mut game = Game::from_client_simulation(ClientSimulation::new(map));
-        let unit = |kind| {
-            game.sim
-                .selectable_unit_ids_view()
-                .find(|&id| game.sim.unit_kind_view(id) == Some(kind))
-                .unwrap()
-        };
-        let settler = unit(UnitKind::Settler);
-        let worker = unit(UnitKind::Worker);
-        let (x, y) = game.sim.unit_position_view(settler).unwrap();
-        let (dir, (a, b)) = (0..8)
-            .find_map(|dir| {
-                let (a, b) = game.sim.step_target(worker, dir)?;
-                (game.sim.render_tile_view(a, b).resource == Some(Resource::Ivory))
-                    .then_some((dir, (a, b)))
+        // Find the setup before issuing orders. Placement revisions may
+        // change which seed has the adjacent luxury.
+        let (seed, mut game, settler, worker, dir, (a, b)) = (1..=500)
+            .find_map(|seed| {
+                let sim = ClientSimulation::new(world.generate(seed));
+                let unit = |kind| {
+                    sim.selectable_unit_ids_view()
+                        .find(|&id| sim.unit_kind_view(id) == Some(kind))
+                };
+                let settler = unit(UnitKind::Settler)?;
+                let worker = unit(UnitKind::Worker)?;
+                let (dir, target) = (0..8).find_map(|dir| {
+                    let (a, b) = sim.step_target(worker, dir)?;
+                    (sim.render_tile_view(a, b).resource == Some(Resource::Ivory))
+                        .then_some((dir, (a, b)))
+                })?;
+                Some((
+                    seed,
+                    Game::from_client_simulation(sim),
+                    settler,
+                    worker,
+                    dir,
+                    target,
+                ))
             })
-            .unwrap();
+            .expect("a Genesis start with adjacent Ivory");
+        let (x, y) = game.sim.unit_position_view(settler).unwrap();
         game.activate_unit(settler);
         game.perform_action(UiAction::FoundCity);
         let city = game.sim.human_city_at_view(x, y).unwrap();
@@ -569,7 +577,7 @@ mod tests {
         let mut resumed = load();
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir(folder).unwrap();
-        assert_eq!(resumed.world_seed(), SEED);
+        assert_eq!(resumed.world_seed(), seed);
         assert_eq!(resumed.turn_for_smoke_test(), game.turn_for_smoke_test());
         assert_eq!(
             resumed.sim.unit_work_view(worker),

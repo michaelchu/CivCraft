@@ -122,8 +122,7 @@ pub(in crate::mapgen::genesis) fn vary_plains(
     weather: &Weather,
     seed: u32,
 ) {
-    // Broad interiors have more room for meadows than compact islands.
-    let meadow_threshold = 0.84 + 0.03 * super::compact_scale(g);
+    let compact = super::compact_scale(g) > 0.;
     let mut edits = Vec::new();
     for (i, t) in tiles.iter().enumerate() {
         if t.terrain != Terrain::Plains {
@@ -135,8 +134,21 @@ pub(in crate::mapgen::genesis) fn vary_plains(
             .neighbors(i)
             .filter(|&j| tiles[j].terrain == Terrain::Plains)
             .count();
-        // Local rainfall sets the threshold for continuous meadow patches.
-        let meadow = plains >= 5 && rain > 0.41 && rain.min(0.8) + 0.34 * cover > meadow_threshold;
+        // Keep the ordinary meadow boundary. Only open additional patches
+        // deep inside dry country, where the full two-step ring and all
+        // tiles inside it have dry soil. Leave compact islands alone.
+        let moisture = rain.min(0.8) + 0.34 * cover;
+        let meadow = plains >= 5
+            && rain > 0.41
+            && (moisture > 0.87
+                || (!compact
+                    && moisture > 0.68
+                    && g.within(i, 2).all(|j| {
+                        matches!(
+                            tiles[j].base_terrain,
+                            TerrainBase::Plains | TerrainBase::Desert
+                        )
+                    })));
         // A channel can sustain grass in a dry region. Let it spread onto
         // low banks, with gaps on high ground and in the driest reaches.
         let bank = g
