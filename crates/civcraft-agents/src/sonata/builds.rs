@@ -17,8 +17,8 @@ use super::constants::{
 use super::geometry::Grid;
 use super::memory::Posture;
 use civcraft_sim::agent_api::{
-    Building, CityDetails, Government, GrowthRules, OwnCity, Production, SeatView, Terrain,
-    published_building_effects,
+    Building, CityDetails, Government, GrowthRules, OwnCity, Production, PublishedBuildingEffects,
+    SeatView, Terrain, published_building_effects,
 };
 
 /// E9's categories for buildings.
@@ -204,6 +204,19 @@ pub(crate) struct EmpireState {
     pub(crate) outclassed: bool,
 }
 
+/// Per-turn value of a building's published gold and luxury output bonuses.
+/// Preserves the exact `(pct / 100.0) * trade * (tax + luxury) / 100.0`
+/// floating-point expression when both modifiers are equal, and evaluates tax
+/// and luxury contributions independently when they differ.
+fn trade_bonus_value(effects: PublishedBuildingEffects, trade: f64, tax: f64, luxury: f64) -> f64 {
+    if effects.gold_bonus_pct == effects.luxury_bonus_pct {
+        (f64::from(effects.gold_bonus_pct) / 100.0) * trade * (tax + luxury) / 100.0
+    } else {
+        (f64::from(effects.gold_bonus_pct) / 100.0) * trade * tax / 100.0
+            + (f64::from(effects.luxury_bonus_pct) / 100.0) * trade * luxury / 100.0
+    }
+}
+
 /// Content faces from a building, valued for the city's unrest now and a
 /// little for growth to come.
 fn happiness(city: &CityState, faces: i32) -> f64 {
@@ -234,19 +247,18 @@ pub(crate) fn value(
         }
         Building::MARKETPLACE => (
             Gold,
-            // Published +50% gold/luxury bonus from the effect table, plus Sonata's
+            // Published gold/luxury bonuses from the effect table, plus Sonata's
             // heuristic extra content face when luxury spending is active.
-            (f64::from(effects.gold_bonus_pct) / 100.0) * trade * (tax + luxury) / 100.0
+            trade_bonus_value(effects, trade, tax, luxury)
                 + if luxury > 0.0 {
                     happiness(city, 1)
                 } else {
                     0.0
                 },
         ),
-        Building::BANK | Building::STOCK_EXCHANGE => (
-            Gold,
-            (f64::from(effects.gold_bonus_pct) / 100.0) * trade * (tax + luxury) / 100.0,
-        ),
+        Building::BANK | Building::STOCK_EXCHANGE => {
+            (Gold, trade_bonus_value(effects, trade, tax, luxury))
+        }
         Building::LIBRARY | Building::UNIVERSITY | Building::RESEARCH_LAB => (
             Science,
             (f64::from(effects.science_bonus_pct) / 100.0) * trade * science / 100.0,
@@ -560,5 +572,37 @@ mod tests {
             u_lib > u_bank,
             "Build posture favors Library over Bank at 50/50"
         );
+    }
+
+    #[test]
+    fn trade_bonus_value_handles_equal_and_independent_gold_luxury_modifiers() {
+        let fx = |gold_bonus_pct, luxury_bonus_pct| PublishedBuildingEffects {
+            gold_bonus_pct,
+            luxury_bonus_pct,
+            ..PublishedBuildingEffects::default()
+        };
+
+        // Equal modifiers preserve the exact bit-for-bit expression.
+        for (trade, tax, lux) in [(20.0, 30.0, 20.0), (17.0, 40.0, 10.0), (7.0, 60.0, 40.0)] {
+            let legacy = 0.5 * trade * (tax + lux) / 100.0;
+            assert_eq!(
+                trade_bonus_value(fx(50, 50), trade, tax, lux).to_bits(),
+                legacy.to_bits()
+            );
+        }
+
+        // Unequal modifiers apply gold_bonus_pct to tax and luxury_bonus_pct to luxury.
+        let mixed = trade_bonus_value(fx(50, 25), 20.0, 40.0, 20.0);
+        assert!((mixed - (4.0 + 1.0)).abs() < 1e-12);
+
+        // Zero gold modifier still values luxury spending.
+        assert!((trade_bonus_value(fx(0, 50), 20.0, 40.0, 20.0) - 2.0).abs() < 1e-12);
+        // Zero luxury modifier still values tax spending.
+        assert!((trade_bonus_value(fx(50, 0), 20.0, 40.0, 20.0) - 4.0).abs() < 1e-12);
+        // Zero tax or zero luxury spending.
+        assert!((trade_bonus_value(fx(75, 25), 20.0, 0.0, 20.0) - 1.0).abs() < 1e-12);
+        assert!((trade_bonus_value(fx(75, 25), 20.0, 40.0, 0.0) - 6.0).abs() < 1e-12);
+        // Fractional trade and percentages.
+        assert!((trade_bonus_value(fx(33, 67), 15.0, 30.0, 10.0) - (1.485 + 1.005)).abs() < 1e-12);
     }
 }
