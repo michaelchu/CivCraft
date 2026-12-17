@@ -902,7 +902,6 @@ impl RequirementContext for SimulationRequirementContext<'_> {
             RequirementKind::CityTile if range == Range::Tile => {
                 self.city_tile_present(requirement)
             }
-            RequirementKind::Ai if range == Range::Player => Self::ai_present(requirement),
             RequirementKind::UnitType if range == Range::Local => {
                 self.unit_type_present(requirement)
             }
@@ -1057,17 +1056,6 @@ impl SimulationRequirementContext<'_> {
             // CITYT_CLAIMED as tile ownership being present, including
             // the negated/unclaimed form used by C2C3 paradrop.
             Ok(self.tile_state(tile).owner.is_some())
-        } else {
-            Err(Self::unsupported(requirement))
-        }
-    }
-
-    fn ai_present(requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        // CivCraft has no difficulty tier; the campaign uses the
-        // normal rules and does not enable these Freeciv cheats.
-        if name.eq_ignore_ascii_case("cheating") || name.eq_ignore_ascii_case("restricted") {
-            Ok(false)
         } else {
             Err(Self::unsupported(requirement))
         }
@@ -1984,21 +1972,18 @@ mod tests {
     }
 
     #[test]
-    fn action_requirement_context_applies_recycling_shield_value_effect() {
+    fn only_capture_spends_the_capture_movement_cost() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let id = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, 10, 20);
         let unit = game.unit_by_id(id).unwrap();
-        let context = SimulationRequirementContext::for_unit(&game, unit)
-            .with_action(ActionId::DisbandUnitRecover);
-        assert_eq!(
-            crate::rules::engine_rules::effect_value(
-                &RulesetData::campaign_default().effects,
-                EffectKind::UnitShieldValuePct,
-                &context,
-            )
-            .unwrap(),
-            -50
-        );
+        let cost = |action| {
+            SimulationRequirementContext::for_unit(&game, unit)
+                .with_action(action)
+                .effect(EffectKind::ActionSuccessActorMoveCost)
+        };
+        assert_eq!(cost(ActionId::CaptureUnits), 6);
+        assert_eq!(cost(ActionId::DisbandUnitRecover), 0);
+        assert_eq!(cost(ActionId::Attack), 0);
     }
 
     /// Mirrors Civ III behavior.

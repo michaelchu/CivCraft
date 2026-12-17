@@ -208,7 +208,13 @@ fn shared_effect_evaluator_sums_active_values_and_applies_percent_multiplier() {
 #[test]
 fn campaign_enablers_name_known_actions() {
     let enablers = &RulesetData::campaign_default().action_enablers;
-    assert_eq!(enablers.len(), 80);
+    assert_eq!(enablers.len(), 52);
+    for &action in ActionId::ALL {
+        assert!(
+            enablers.iter().any(|row| row.action == action),
+            "missing enabler for {action}"
+        );
+    }
     for enabler in enablers {
         assert_eq!(
             ActionId::parse(enabler.action.name()),
@@ -220,39 +226,47 @@ fn campaign_enablers_name_known_actions() {
 }
 
 #[test]
+fn retired_freeciv_actions_and_effects_are_unavailable() {
+    for action in [
+        "Spy Attack",
+        "Bribe Unit",
+        "Steal Tech",
+        "Establish Trade Route",
+        "Civil War",
+    ] {
+        assert_eq!(ActionId::parse(action), None, "{action}");
+    }
+    for effect in [
+        "Spy_Resistant",
+        "Unit_Bribe_Cost_Pct",
+        "Max_Trade_Routes",
+        "HP_Regen",
+        "Output_Bonus_2",
+        "Unit_Shield_Value_Pct",
+        "Turn_Years",
+        "Civil_War_Chance",
+    ] {
+        assert_eq!(EffectKind::parse(effect), None, "{effect}");
+    }
+}
+
+#[test]
 fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
-    // C2C3's `city_shield` gave way to the Civ III one-shield minimum.
-    // Civ III has no technology upkeep, so its two Tech_Upkeep_Free effects are gone.
-    // The SAM Battery's two civ2civ3 DefendBonus rows are gone (Civ III SAM).
-    // The evidence-pass wonder and building rows (2026-12-11) removed 14 Freeciv rows.
-    // The Granary's two Freeciv carry-over rows (GrowthFood, ShrinkFood) are
-    // gone: it halves the food box instead (BLDG doublesCityGrowthRate).
-    // The Mausoleum's two Walls/Courthouse rows and Zeus's two rows became one
-    // 3-content Mausoleum row.
-    // The three inert Health_Pct rows (aqueduct_1, unit_recover_medicine,
-    // cure_for_cancer_health) are gone: disease follows the terrain (2026-12-12).
-    // The Factory and power plant rework (2026-12-12) dropped the Manufacturing Plant
-    // duplicate rows (each plant now applies once, to the Factory) and the two
-    // city_build_slots rows.
-    // Communism's free 1-gold buildings are gone: Conquests charges them (2026-12-15).
-    // So are Smith's and Shakespeare's specialist bonuses: no wonder adds to a
-    // specialist in Conquests (2026-12-15).
-    // The Freeciv technology cost and leakage rows are gone with the linear
-    // cost rule they fed: Conquests' own price is the only one (2026-12-15).
-    // So are the Coastal Fortress's two unit-defense rows (2026-12-15).
-    // The Barricade adds its 50 over the Fortress (2026-12-15).
-    // So are the Airstrip's bonus against aircraft and the SDI's against
-    // missiles, which Conquests does not have (2026-12-15).
-    // One Airfield replaced the Airstrip and the Airbase, whose defense
-    // Conquests does not have (2026-12-16).
-    // Republic and Democracy have one trade bonus, even during celebration.
-    // Satellites reveals the map (2026-12-16).
-    // Helicopters heal at an Airport like every aircraft (2026-12-16).
-    // Offshore Platform no longer loses its Ocean shield (2026-12-17).
-    // So are the Farmland, Oil Well and Fort rows (2026-12-17).
-    assert_eq!(effects.len(), 266);
-    assert_eq!(effects[0].rule_name, "ai_cheat_food");
+    assert_eq!(effects.len(), 102);
+    for &kind in EffectKind::ALL {
+        let from_table = effects
+            .iter()
+            .filter(|row| row.kind == kind)
+            .map(|row| &row.rule_name);
+        assert!(
+            effects
+                .of_kind(kind)
+                .map(|row| &row.rule_name)
+                .eq(from_table),
+            "{kind}"
+        );
+    }
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
 

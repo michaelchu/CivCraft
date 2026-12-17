@@ -7,12 +7,11 @@
 use super::{ActionEnabler, Requirement, RequirementKind, RequirementRange, RequirementValue};
 use super::{ActionId, LoadError, ResolvedRequirementValue, RuleSourceLocation};
 use RequirementKind::{
-    Activity, Building, BuildingGenus, CityTile, DiplRel, DiplRelTileOther, Extra, ExtraFlag,
-    MaxUnitsOnTile, MinHitPoints, MinMoveFrags, MinSize, Nation, NationGroup, PlayerState, Tech,
-    TerrainAlter, TerrainClass, TerrainFlag, UnitClass, UnitClassFlag, UnitState, UnitType,
-    UnitTypeFlag,
+    Activity, BuildingGenus, CityTile, DiplRel, DiplRelTileOther, Extra, ExtraFlag, MaxUnitsOnTile,
+    MinMoveFrags, Nation, PlayerState, Tech, TerrainAlter, TerrainClass, TerrainFlag, UnitClass,
+    UnitClassFlag, UnitState, UnitTypeFlag,
 };
-use RequirementRange::{City, Local, Player, Tile};
+use RequirementRange::{Local, Player, Tile};
 
 /// A requirement as written in the table.
 #[derive(Clone, Copy)]
@@ -21,9 +20,6 @@ pub(super) struct Req {
     pub(super) name: &'static str,
     pub(super) range: RequirementRange,
     pub(super) present: bool,
-    /// The requirement is still met after the source (a building or
-    /// technology) is gone.
-    pub(super) survives: bool,
     /// The requirement is omitted from help text.
     pub(super) quiet: bool,
 }
@@ -35,7 +31,6 @@ pub(super) const fn is(kind: RequirementKind, name: &'static str, range: Require
         name,
         range,
         present: true,
-        survives: false,
         quiet: false,
     }
 }
@@ -47,17 +42,11 @@ pub(super) const fn not(kind: RequirementKind, name: &'static str, range: Requir
         name,
         range,
         present: false,
-        survives: false,
         quiet: false,
     }
 }
 
 impl Req {
-    pub(super) const fn surviving(mut self) -> Self {
-        self.survives = true;
-        self
-    }
-
     pub(super) const fn quietly(mut self) -> Self {
         self.quiet = true;
         self
@@ -86,252 +75,6 @@ const fn enabler(
 }
 
 static ENABLERS: &[Enabler] = &[
-    enabler(
-        "sabotage_city",
-        "Sabotage City",
-        &[
-            is(UnitTypeFlag, "Diplomat", Local),
-            is(DiplRel, "War", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-            not(UnitTypeFlag, "Spy", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "sabotage_city_spy",
-        "Sabotage City Escape",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            is(DiplRel, "War", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "sabotage_city_target",
-        "Targeted Sabotage City Escape",
-        &[
-            is(DiplRel, "War", Local),
-            is(UnitTypeFlag, "Spy", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "sabotage_city_production",
-        "Sabotage City Production Escape",
-        &[
-            is(DiplRel, "War", Local),
-            is(UnitTypeFlag, "Spy", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "establish_embassy",
-        "Establish Embassy Stay",
-        &[
-            is(UnitTypeFlag, "Diplomat", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-            not(DiplRel, "Has real embassy", Local),
-            not(UnitTypeFlag, "Spy", Local),
-        ],
-        &[not(NationGroup, "Barbarian", Player)],
-    ),
-    enabler(
-        "establish_embassy_spy",
-        "Establish Embassy",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-            not(DiplRel, "Has real embassy", Local),
-        ],
-        &[not(NationGroup, "Barbarian", Player)],
-    ),
-    enabler(
-        "establish_embassy_explorer",
-        "Establish Embassy Stay",
-        &[
-            is(UnitType, "Explorer", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-            not(DiplRel, "Has real embassy", Local),
-        ],
-        &[not(NationGroup, "Barbarian", Player)],
-    ),
-    enabler(
-        "investigate_city",
-        "Investigate City",
-        &[
-            is(UnitTypeFlag, "Diplomat", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-            not(UnitTypeFlag, "Spy", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "investigate_city_spy",
-        "Investigate City",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "investigate_city_explorer",
-        "Investigate City",
-        &[
-            is(UnitType, "Explorer", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "steal_tech_random",
-        "Steal Tech",
-        &[
-            not(UnitTypeFlag, "Spy", Local),
-            is(UnitTypeFlag, "Diplomat", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-        ],
-        &[not(NationGroup, "Barbarian", Player)],
-    ),
-    enabler(
-        "steal_tech_random_esc",
-        "Steal Tech Escape Expected",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-        ],
-        &[not(NationGroup, "Barbarian", Player)],
-    ),
-    enabler(
-        "steal_tech_target",
-        "Targeted Steal Tech Escape Expected",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-        ],
-        &[not(NationGroup, "Barbarian", Player)],
-    ),
-    enabler(
-        "poison_city",
-        "Poison City Escape",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            is(DiplRel, "War", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-        ],
-        &[is(MinSize, "2", City)],
-    ),
-    enabler(
-        "incite_city",
-        "Incite City",
-        &[
-            is(UnitTypeFlag, "Diplomat", Local),
-            not(DiplRel, "Alliance", Local),
-            not(DiplRel, "Team", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-            not(UnitTypeFlag, "Spy", Local),
-        ],
-        &[
-            not(Building, "Courthouse", City),
-            not(Building, "Palace", City),
-            not(Building, "Forbidden Palace", City),
-        ],
-    ),
-    enabler(
-        "incite_city_spy",
-        "Incite City Escape",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            not(DiplRel, "Alliance", Local),
-            not(DiplRel, "Team", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-        ],
-        &[
-            not(Building, "Courthouse", City),
-            not(Building, "Palace", City),
-            not(Building, "Forbidden Palace", City),
-        ],
-    ),
-    enabler(
-        "bribe_unit",
-        "Bribe Unit",
-        &[
-            is(UnitTypeFlag, "Diplomat", Local),
-            is(UnitState, "HasHomeCity", Local),
-            not(DiplRel, "Alliance", Local),
-            not(DiplRel, "Team", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-            is(DiplRel, "Foreign", Local),
-        ],
-        &[
-            not(UnitTypeFlag, "Unbribable", Local),
-            not(CityTile, "Center", Tile),
-            is(MaxUnitsOnTile, "1", Tile),
-        ],
-    ),
-    enabler(
-        "sabotage_unit",
-        "Sabotage Unit Escape",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            is(DiplRel, "War", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-        ],
-        &[
-            not(CityTile, "Center", Tile),
-            is(MinHitPoints, "2", Local),
-            is(MaxUnitsOnTile, "1", Tile),
-        ],
-    ),
-    enabler(
-        "eliminate_spy",
-        "Spy Attack",
-        &[
-            is(UnitTypeFlag, "Spy", Local),
-            is(UnitState, "OnLivableTile", Local),
-            is(MinMoveFrags, "1", Local),
-            not(DiplRel, "Alliance", Local),
-            not(DiplRel, "Team", Local),
-            is(DiplRel, "Foreign", Local),
-        ],
-        &[not(CityTile, "Center", Tile)],
-    ),
-    enabler(
-        "trade_route",
-        "Establish Trade Route",
-        &[
-            is(UnitTypeFlag, "TradeRoute", Local),
-            is(MinMoveFrags, "1", Local),
-            is(UnitState, "HasHomeCity", Local),
-        ],
-        &[],
-    ),
     enabler(
         "help_build_wonder",
         "Help Wonder",
@@ -586,15 +329,6 @@ static ENABLERS: &[Enabler] = &[
         &[],
     ),
     enabler(
-        "change_home_city_diplo",
-        "Home City",
-        &[
-            is(UnitTypeFlag, "Diplomat", Local),
-            not(DiplRel, "Foreign", Local),
-        ],
-        &[],
-    ),
-    enabler(
         "paradrop_base_to_claimed",
         "Paradrop Unit Enter",
         &[
@@ -691,16 +425,6 @@ static ENABLERS: &[Enabler] = &[
             is(UnitClassFlag, "Airliftable", Local),
             not(UnitState, "Transporting", Local),
             is(MinMoveFrags, "1", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "transform_terrain",
-        "Transform Terrain",
-        &[
-            is(Tech, "Nuclear Power", Player),
-            is(UnitTypeFlag, "Transform", Local),
-            is(UnitTypeFlag, "Workers", Local),
         ],
         &[],
     ),
@@ -902,55 +626,11 @@ static ENABLERS: &[Enabler] = &[
         &[],
     ),
     enabler(
-        "hut_enter_from_non_native",
-        "Enter Hut 2",
-        &[
-            is(MinMoveFrags, "1", Local),
-            not(UnitState, "OnNativeTile", Local),
-            not(CityTile, "Center", Tile),
-            not(UnitClassFlag, "HutFrighten", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "hut_frighten_from_native_tile",
-        "Frighten Hut",
-        &[
-            is(MinMoveFrags, "1", Local),
-            is(UnitState, "OnNativeTile", Local),
-            is(UnitClassFlag, "HutFrighten", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "hut_frighten_from_native_city",
-        "Frighten Hut",
-        &[
-            is(MinMoveFrags, "1", Local),
-            is(CityTile, "Center", Tile),
-            is(UnitClassFlag, "HutFrighten", Local),
-        ],
-        &[],
-    ),
-    enabler(
-        "hut_frighten_from_non_native",
-        "Frighten Hut 2",
-        &[
-            is(MinMoveFrags, "1", Local),
-            not(UnitState, "OnNativeTile", Local),
-            not(CityTile, "Center", Tile),
-            is(UnitClassFlag, "HutFrighten", Local),
-        ],
-        &[],
-    ),
-    enabler(
         "gain_veterancy",
         "Gain Veterancy",
         &[not(UnitTypeFlag, "NoVeteran", Local)],
         &[],
     ),
-    enabler("finish_unit", "Finish Unit", &[], &[]),
-    enabler("finish_building", "Finish Building", &[], &[]),
 ];
 
 pub(super) fn requirements(label: &str, key: &str, reqs: &[Req]) -> Vec<Requirement> {
@@ -962,7 +642,7 @@ pub(super) fn requirements(label: &str, key: &str, reqs: &[Req]) -> Vec<Requirem
             resolved: None::<ResolvedRequirementValue>,
             range: req.range,
             present: req.present,
-            survives: req.survives,
+            survives: false,
             quiet: req.quiet,
             source: RuleSourceLocation {
                 file: "action_enablers.rs".into(),

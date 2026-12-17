@@ -501,29 +501,17 @@ impl Simulation {
         government: Government,
         granted_tech: Option<Tech>,
     ) -> i32 {
-        let first = 100_i64
-            + i64::from(self.city_rule_effect(
-                city,
-                EffectKind::OutputBonus,
-                None,
-                Some(output_type),
-                None,
-                false,
-                government,
-                granted_tech,
-            ));
-        let second = 100_i64
-            + i64::from(self.city_rule_effect(
-                city,
-                EffectKind::OutputBonus2,
-                None,
-                Some(output_type),
-                None,
-                false,
-                government,
-                granted_tech,
-            ));
-        ((first * second / 100).max(0)).min(i64::from(i32::MAX)) as i32
+        let bonus = self.city_rule_effect(
+            city,
+            EffectKind::OutputBonus,
+            None,
+            Some(output_type),
+            None,
+            false,
+            government,
+            granted_tech,
+        );
+        bonus.saturating_add(100).max(0)
     }
 
     /// The city's food, shields and trade from what its tiles and routes make.

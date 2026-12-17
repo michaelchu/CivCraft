@@ -170,9 +170,6 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
         }
         RequirementKind::Tech => Tech::from_name(&name).is_some(),
         RequirementKind::Age => integer_value(&name).is_some_and(|value| value > 0),
-        RequirementKind::Ai => {
-            super::identifiers::contains_case_insensitive(super::identifiers::AI_LEVEL_NAMES, &name)
-        }
         RequirementKind::CityStatus => super::identifiers::contains_case_insensitive(
             super::identifiers::CITY_STATUS_NAMES,
             &name,
@@ -219,20 +216,12 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
         }
         RequirementKind::MinCalFrag => integer_value(&name).is_some_and(|value| value >= 0),
         RequirementKind::MinCities
-        | RequirementKind::MinCulture
         | RequirementKind::MinForeignPct
         | RequirementKind::MinHitPoints
         | RequirementKind::MinMoveFrags
         | RequirementKind::MinSize
         | RequirementKind::MinTechs
-        | RequirementKind::MinVeteran
-        | RequirementKind::MinYear => integer_value(&name).is_some_and(|value| {
-            if requirement.kind == RequirementKind::MinYear {
-                true
-            } else {
-                value > 0
-            }
-        }),
+        | RequirementKind::MinVeteran => integer_value(&name).is_some_and(|value| value > 0),
         RequirementKind::Nation | RequirementKind::Nationality | RequirementKind::OriginalOwner => {
             name.eq_ignore_ascii_case("Animal Kingdom")
         }

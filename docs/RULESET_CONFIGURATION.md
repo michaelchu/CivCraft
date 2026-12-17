@@ -58,24 +58,22 @@ Unknown capabilities and roles fail validation. No raw PRTO masks or imported AI
 profiles are decoded. Frozen native capability and strategy expectations live in
 the test fixtures.
 
-`enslave_result` retains a native unit ID for the unfinished enslave mechanic;
-its presence does not promise execution support. Unused import bytes and indices
+`enslave_result` names the unit created on successful enslavement in
+`crates/civcraft-sim/src/sim/military/enslave.rs`. Unused import bytes and indices
 have been removed. `UnitKind` is a data-driven index handle backed by
 `content/units.toml`.
 
 ## Engine-owned bindings
 
-Values that tie a record to artwork, to saved-game identity or to presentation
-are not tuning knobs and are not in the TOML files. They live in
+Most artwork and save identity bindings live in
 `crates/civcraft-rules/src/rules/native/bindings.rs`: unit art folders and installation labels,
 which units play bombardment impact effects, each technology's persistent
 `Tech` save index, and each civilization's palette colors, city style and
 culture group. Unit art defaults to the unit's display name under the `base`
 installation, so only exceptions are listed. The loaders reject TOML that
 still contains these keys, and reject a technology or civilization with no
-binding. Technology save indices must never change or be reused. Unit
-icon indices, Civilopedia keys, technology-tree coordinates and the unused
-crater flag have been removed; nothing read them.
+binding. Technology save indices must never change or be reused. The research screen reads `position` and optional `card` from
+`technologies.toml` to align the cards with the arrows in the background art.
 
 ## Buildings
 
@@ -156,12 +154,25 @@ worth is in `politics/diplomacy/worth.rs` (DIP-06), their validation and executi
 and the deal term `DEAL_TURNS` in `deals.rs`, as the AGENTS.md exception
 "Civ III treaty clauses and espionage unlock" records.
 
+## Campaign actions and effects
+
+The engine tables contain 52 enablers for 38 actions and 102 effect rows.
+Each action needs an enabler. Effect queries can also return zero when the
+campaign has no matching rows. The indexes use enum positions internally
+and are rebuilt from the tables. Keep gameplay references typed.
+
+Espionage missions and vassal agreements live in the simulation's
+`politics/diplomacy/` modules. They operate independently of the retired
+Freeciv spy, diplomat and caravan actions. City output uses one additive
+percentage bonus. Government unit support and healing use their own
+simulation rules. The Freeciv AI difficulty modifiers are gone.
+
 ## Supported states
 
 Unit activity execution remains in Rust. Whether a unit can fortify, found a
 city, or perform another supported action comes from its capabilities and engine
-action requirements. State modifiers use the existing effect graph: for example,
-`Fortify_Defense_Bonus` and healing effects can require `Activity = Fortified`.
+action requirements. The engine table applies `Fortify_Defense_Bonus` to fortified
+units. Healing is handled by `crates/civcraft-sim/src/sim/unit/unit_recovery.rs`.
 Building prerequisites and obsolescence are editable in the building catalog;
 building-dependent effects remain in the engine effect graph.
 
