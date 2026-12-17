@@ -164,7 +164,8 @@ impl Simulation {
         }
         // The first playable turn has zero elapsed years.
         let years = (self.turn.max(1)..=TURN_LIMIT)
-            .map(crate::sim::model::years_for_turn)
+            .map(crate::sim::calendar::Turn::from_counter)
+            .map(crate::sim::calendar::Turn::years)
             .sum::<i32>();
         years * (self.game_rules.difficulty as i32 + 1)
     }

@@ -4,6 +4,7 @@ use super::{
     Command, HUMAN, Pact, ReviewFixture, Terrain, UnitKind, VisualEvent, offset_native_by_map,
 };
 use crate::sim::UnitId;
+use crate::world::topology::TilePos;
 
 impl ReviewFixture<'_> {
     pub fn clear_animation_events(&mut self) {
@@ -163,7 +164,7 @@ impl ReviewFixture<'_> {
                 let mut probe = sim.clone();
                 probe.random.legacy = seed;
                 probe.enable_visual_events();
-                let _ = probe.apply(Command::Bombard(bomber, target.0, target.1));
+                let _ = probe.apply(Command::Bombard(bomber, TilePos::new(target.0, target.1)));
                 if probe.take_visual_events().into_iter().any(|event| {
                     matches!(
                         event,

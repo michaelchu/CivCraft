@@ -4,7 +4,7 @@
 use super::turn;
 use crate::rules::Tech;
 use crate::sim::Brain;
-use crate::sim::{CityId, Production, Simulation, TreatyOffer};
+use crate::sim::{CaptureResponse, CityId, Production, Simulation, TreatyOffer};
 
 pub(in crate::sim) struct ClassicBrain;
 
@@ -63,8 +63,13 @@ impl Brain for ClassicBrain {
         true
     }
 
-    fn raze_captured(&self, sim: &mut Simulation, owner: usize, city: CityId) -> bool {
-        sim.classic_razes(city, owner)
+    fn capture_response(
+        &self,
+        sim: &mut Simulation,
+        owner: usize,
+        city: CityId,
+    ) -> CaptureResponse {
+        sim.classic_capture_response(city, owner)
     }
 
     fn hold_election(&self, sim: &mut Simulation, owner: usize) -> bool {

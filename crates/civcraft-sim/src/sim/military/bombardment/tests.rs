@@ -5,6 +5,7 @@ use super::*;
 use crate::sim::diplomacy::record::Deed;
 use crate::sim::mobility::aviation::anti_air_odds;
 use crate::sim::{Base, Command, HUMAN, MoveResult, Pact, Terrain, UnitId, UnitOrder, UnitState};
+use crate::world::topology::TilePos;
 
 const GUN: (i32, i32) = (10, 20);
 
@@ -204,7 +205,7 @@ fn bombardments_do_what_the_forecast_says() {
     for seed in 1..=runs {
         let mut probe = game.clone();
         probe.set_random_seed(seed);
-        assert!(probe.apply(Command::Bombard(bomber, there.0, there.1)));
+        assert!(probe.apply(Command::Bombard(bomber, TilePos::new(there.0, there.1))));
         lost += hp - probe.unit_by_id(spearman).map_or(0, |unit| unit.hp);
         let city = probe.city_at(there.0, there.1).unwrap();
         citizens += 5 - city.size;
@@ -353,7 +354,7 @@ fn half_the_bombers_fly_past_a_fighter_on_patrol() {
     for seed in 1..=runs {
         let mut probe = game.clone();
         probe.set_random_seed(seed);
-        assert!(probe.apply(Command::Bombard(bomber, there.0, there.1)));
+        assert!(probe.apply(Command::Bombard(bomber, TilePos::new(there.0, there.1))));
         bomber_lost += i32::from(probe.unit_by_id(bomber).is_none());
         fighter_lost += i32::from(probe.unit_by_id(fighter).is_none());
     }
@@ -383,12 +384,12 @@ fn a_bombardment_costs_one_move_and_the_turns_attack() {
     game.tile_mut(there.0, there.1).road = true;
     game.refresh_visibility();
     let before = game.unit_by_id(ship).unwrap().moves_left;
-    assert!(game.apply(Command::Bombard(ship, there.0, there.1)));
+    assert!(game.apply(Command::Bombard(ship, TilePos::new(there.0, there.1))));
     let unit = game.unit_by_id(ship).unwrap();
     assert_eq!(unit.moves_left, before - crate::sim::MOVE_FRAGMENTS);
     assert!(unit.attacked && unit.moves_left > 0);
     game.tile_mut(there.0, there.1).road = true;
-    assert!(!game.apply(Command::Bombard(ship, there.0, there.1)));
+    assert!(!game.apply(Command::Bombard(ship, TilePos::new(there.0, there.1))));
 }
 
 /// One hit clears a tile's road and works together, and a Fortress raises

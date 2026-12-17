@@ -38,13 +38,14 @@ mod upgrades;
 #[cfg(test)]
 mod tests;
 
+pub use crate::sim::calendar::{Turn, TurnDuration};
 pub use cities::{
     BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules, UnitSupport,
     allocate_trade,
 };
 pub use combat::{BombardCityOdds, BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
-pub use map::{Departure, ImprovementYield, MapSize, TilePos, TileYield, Turn, TurnDuration};
+pub use map::{Departure, ImprovementYield, MapSize, TilePos, TileYield};
 pub use sea::SeaSafety;
 
 /// One of the seat's own cities.
@@ -276,11 +277,11 @@ impl<'a> SeatView<'a> {
     }
 
     pub fn campaign_turn(&self) -> Turn {
-        Turn::new(self.turn())
+        Turn::from_counter(self.sim.turn)
     }
 
     pub fn turn(&self) -> u32 {
-        u32::try_from(self.sim.turn).unwrap_or(0)
+        self.campaign_turn().get()
     }
 
     /// The last turn of the game, after which the score decides it (the

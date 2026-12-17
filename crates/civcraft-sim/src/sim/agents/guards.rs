@@ -3,6 +3,7 @@
 use super::advisors;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::movement::MoveFragments;
 use crate::sim::normal_paths::GotoTask;
 use crate::sim::{
     BARBARIANS, Base, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, search_queue,
@@ -646,8 +647,13 @@ impl Simulation {
                 .iter()
                 .map(|enemy| self.map_wrap.index(enemy.x, enemy.y))
                 .collect();
-            let (_, previous, expanded) =
-                self.search_route_graph_map(&actor, &goals, actor.moves_left, None, true);
+            let (_, previous, expanded) = self.search_route_graph_map(
+                &actor,
+                &goals,
+                Some(MoveFragments::new(actor.moves_left)),
+                None,
+                true,
+            );
             let previous = previous.expect("rampage search requests paths");
             self.trace.count_operation("rampage.searches", 1);
             self.trace

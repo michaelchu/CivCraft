@@ -3,7 +3,7 @@
 
 use crate::rules::Building;
 use crate::rules::engine_rules::VictoryCondition;
-use crate::sim::{Attitude, BARBARIANS, Simulation};
+use crate::sim::{Attitude, BARBARIANS, PlayerSlot, Simulation};
 
 /// Turns from one chance to hold an election to the next.
 const INTERVAL: i32 = 11;
@@ -47,6 +47,23 @@ pub struct Election {
     pub winner: Option<usize>,
 }
 
+/// A valid answer to a ballot. A rejected answer cannot close the poll.
+#[derive(Clone, Copy)]
+pub(in crate::sim) enum BallotChoice {
+    Abstain,
+    Candidate(PlayerSlot),
+}
+
+impl BallotChoice {
+    /// Election records and the brain interface use the original slot indices.
+    pub(in crate::sim) fn candidate(self) -> Option<usize> {
+        match self {
+            Self::Abstain => None,
+            Self::Candidate(slot) => Some(slot.index()),
+        }
+    }
+}
+
 impl Simulation {
     /// Who holds the United Nations.
     pub(in crate::sim) fn united_nations_owner(&self) -> Option<usize> {
@@ -80,7 +97,9 @@ impl Simulation {
     pub(in crate::sim) fn advance_united_nations(&mut self) {
         // A question left unanswered is a refusal or an abstention.
         match self.diplomacy.united_nations.waiting.take() {
-            Some(ElectionQuestion::Ballot(candidates)) => self.hold_election(&candidates, None),
+            Some(ElectionQuestion::Ballot(candidates)) => {
+                self.hold_election(&candidates, BallotChoice::Abstain)
+            }
             Some(ElectionQuestion::Hold) | None => {}
         }
         if self.game_over.is_some() || !self.victory_enabled(VictoryCondition::Diplomatic) {
@@ -114,7 +133,7 @@ impl Simulation {
         if human {
             self.diplomacy.united_nations.waiting = Some(ElectionQuestion::Ballot(candidates));
         } else {
-            self.hold_election(&candidates, None);
+            self.hold_election(&candidates, BallotChoice::Abstain);
         }
     }
 
@@ -136,6 +155,21 @@ impl Simulation {
         true
     }
 
+    /// Check the live roster independently of the (possibly saved) ballot.
+    pub(in crate::sim) fn checked_vote(
+        &self,
+        candidates: &[usize],
+        choice: Option<usize>,
+    ) -> Option<BallotChoice> {
+        let Some(index) = choice else {
+            return Some(BallotChoice::Abstain);
+        };
+        let slot = self.player_slot(index)?;
+        candidates
+            .contains(&slot.index())
+            .then_some(BallotChoice::Candidate(slot))
+    }
+
     /// The human's vote, which closes the ballot. Only the person at the
     /// screen is asked, so another seat's command is refused.
     pub(in crate::sim) fn cast_vote(&mut self, choice: Option<usize>) -> bool {
@@ -147,9 +181,9 @@ impl Simulation {
         else {
             return false;
         };
-        if choice.is_some_and(|choice| !candidates.contains(&choice)) {
+        let Some(choice) = self.checked_vote(&candidates, choice) else {
             return false;
-        }
+        };
         self.diplomacy.united_nations.waiting = None;
         self.hold_election(&candidates, choice);
         true
@@ -226,19 +260,19 @@ impl Simulation {
             .map(|(_, candidate)| candidate)
     }
 
-    fn hold_election(&mut self, candidates: &[usize], human_choice: Option<usize>) {
+    fn hold_election(&mut self, candidates: &[usize], human_choice: BallotChoice) {
         let voters: Vec<_> = self.voters().collect();
         let mut votes = Vec::with_capacity(voters.len());
         for voter in voters {
             let choice = if self.is_interactive_viewer(voter) {
-                human_choice
+                human_choice.candidate()
             } else if self.is_agent(voter)
                 && let Some(brain) = self.brain(voter)
             {
                 // A vote for someone not standing is an abstention.
-                brain
-                    .vote(self, voter, candidates)
-                    .filter(|choice| candidates.contains(choice))
+                let answer = brain.vote(self, voter, candidates);
+                self.checked_vote(candidates, answer)
+                    .and_then(BallotChoice::candidate)
             } else {
                 self.computer_vote(voter, candidates)
             };
@@ -308,6 +342,26 @@ mod tests {
         let candidates = game.election_candidates(HUMAN);
         assert!((2..=MAX_CANDIDATES).contains(&candidates.len()));
         assert_eq!(candidates[0], HUMAN);
+    }
+
+    #[test]
+    fn an_invalid_slot_never_counts_as_an_abstention_or_closes_the_ballot() {
+        use crate::sim::Command;
+        let mut game = game();
+        game.advance_united_nations();
+        assert!(game.answer_election_offer(true));
+        let ballot = game.election_question().cloned();
+        let outside = game.players.len();
+        // Even an out-of-date candidate list cannot confer roster membership.
+        assert!(game.checked_vote(&[outside], Some(outside)).is_none());
+        for index in [BARBARIANS, outside, usize::MAX] {
+            assert!(!game.apply(Command::Vote(Some(index))));
+            assert_eq!(game.election_question(), ballot.as_ref());
+            assert!(game.last_election().is_none());
+        }
+        assert!(game.apply(Command::Vote(None)));
+        assert!(game.election_question().is_none());
+        assert!(game.last_election().unwrap().votes.contains(&(HUMAN, None)));
     }
 
     #[test]

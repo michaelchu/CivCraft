@@ -439,7 +439,10 @@ fn an_answer_of_the_wrong_kind_takes_the_default_and_is_traced() {
     assert!(!brain.consents(&mut sim, SEAT, RIVAL, &TreatyOffer::default()));
     assert!(!brain.hold_election(&mut sim, SEAT));
     assert_eq!(brain.vote(&mut sim, SEAT, &[HUMAN, RIVAL]), None);
-    assert!(!brain.raze_captured(&mut sim, SEAT, city), "kept");
+    assert_eq!(
+        brain.capture_response(&mut sim, SEAT, city),
+        CaptureResponse::Keep
+    );
 
     // Anarchy over with no government chosen: the first it may adopt.
     sim.players[SEAT].known.push(Tech::MONARCHY);

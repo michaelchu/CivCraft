@@ -5,6 +5,7 @@ use crate::sim::{
     AgentId, Command, ControlMode, HUMAN, Pact, Resource, Simulation, Tech, Terrain, UnitId,
     UnitKind, UnitState, WorkKind,
 };
+use crate::world::topology::TilePos;
 
 /// The agent seat; the viewer stays `HUMAN`.
 const SEAT: usize = 1;
@@ -64,7 +65,10 @@ fn unit_commands_work_for_a_seat_off_screen() {
     // The agent aims at what it sees now.
     game.refresh_visibility();
     let moves = game.unit_by_id(catapult).unwrap().moves_left;
-    assert!(game.apply_for(SEAT, Command::Bombard(catapult, target.0, target.1)));
+    assert!(game.apply_for(
+        SEAT,
+        Command::Bombard(catapult, TilePos::new(target.0, target.1))
+    ));
     assert!(game.unit_by_id(catapult).unwrap().moves_left < moves);
 
     let spare = game.spawn_unit(SEAT, UnitKind::Warrior, 22, 28);
@@ -281,7 +285,10 @@ fn an_agent_cannot_bombard_a_remembered_tile_out_of_sight() {
         game.refresh_visibility();
         assert!(!game.seat_sees_at(SEAT, target.0, target.1));
         assert!(
-            !game.apply_for(SEAT, Command::Bombard(gun, target.0, target.1)),
+            !game.apply_for(
+                SEAT,
+                Command::Bombard(gun, TilePos::new(target.0, target.1))
+            ),
             "enemy there: {enemy_there}"
         );
         assert!(!game.apply_for(SEAT, Command::AutoBombard(gun, target.0, target.1)));
@@ -292,7 +299,10 @@ fn an_agent_cannot_bombard_a_remembered_tile_out_of_sight() {
         game.refresh_visibility();
         assert!(game.seat_sees_at(SEAT, target.0, target.1));
         let _ = scout;
-        assert!(game.apply_for(SEAT, Command::Bombard(gun, target.0, target.1)));
+        assert!(game.apply_for(
+            SEAT,
+            Command::Bombard(gun, TilePos::new(target.0, target.1))
+        ));
     }
 }
 

@@ -155,7 +155,7 @@ impl Game {
         if playing && !held && quiet && !open {
             // A unit picked from a city's screen meanwhile keeps the focus.
             if let Some(unit) = self.presentation.turn_flow.opening_unit.take()
-                && self.play.selection.unit.is_none()
+                && self.play.selection.active_unit().is_none()
             {
                 self.activate_unit(unit);
             }
@@ -343,16 +343,20 @@ mod tests {
         game.skip_events();
         game.follow_up(4.0);
         assert_eq!(game.screens.overlay, Overlay::Celebration);
-        assert_eq!(game.play.selection.unit, None, "not active yet");
+        assert_eq!(game.play.selection.active_unit(), None, "not active yet");
 
         game.follow_up(5.0);
         game.perform_action(UiAction::CloseCelebration);
         game.follow_up(5.1);
         assert!(game.controls_locked());
-        assert_eq!(game.play.selection.unit, None, "not active while locked");
+        assert_eq!(
+            game.play.selection.active_unit(),
+            None,
+            "not active while locked"
+        );
         game.follow_up(5.4);
         assert!(!game.controls_locked());
-        assert_eq!(game.play.selection.unit, Some(unit));
+        assert_eq!(game.play.selection.active_unit(), Some(unit));
     }
 
     #[test]
@@ -370,7 +374,7 @@ mod tests {
         game.presentation.turn_flow.opening_unit = Some(unit);
         game.follow_up(5.01);
         assert!(!game.controls_locked());
-        assert_eq!(game.play.selection.unit, Some(unit));
+        assert_eq!(game.play.selection.active_unit(), Some(unit));
     }
 
     #[test]

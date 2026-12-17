@@ -18,7 +18,7 @@ impl Game {
     ) {
         let mut entries: Vec<(String, UiAction, bool)> = Vec::new();
         let mut automate_explores = false;
-        if let Some(unit_id) = self.play.selection.unit {
+        if let Some(unit_id) = self.play.selection.active_unit() {
             if let Some(view) = self.sim.unit_action_view(unit_id) {
                 if let Some((target, price, affordable)) = view.upgrade {
                     entries.push((

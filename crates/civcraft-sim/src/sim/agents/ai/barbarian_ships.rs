@@ -2,6 +2,7 @@
 //! nearest beach beside an enemy city.
 
 use super::Simulation;
+use crate::sim::movement::MoveFragments;
 use crate::sim::normal_paths::GotoTask;
 use crate::sim::{EIGHT_WAY_DIRS, MoveResult, Unit, UnitId};
 
@@ -75,14 +76,12 @@ impl Simulation {
             })
             .collect();
         let waters: Vec<(i32, i32)> = landings.iter().map(|&(water, _)| water).collect();
-        let allowance = self.unit_move_rate(boat).max(1);
+        let allowance = self.movement_allowance(boat);
+        let first = MoveFragments::new(boat.moves_left);
         self.route_costs_to_many(boat, &waters)
             .into_iter()
             .zip(landings)
-            .filter_map(|(cost, landing)| {
-                let turns = ((cost? - boat.moves_left).max(0) + allowance - 1) / allowance;
-                Some((turns, landing))
-            })
+            .filter_map(|(cost, landing)| Some((cost?.additional_turns(first, allowance), landing)))
             .min_by_key(|&(turns, _)| turns)
             .map(|(_, landing)| landing)
     }

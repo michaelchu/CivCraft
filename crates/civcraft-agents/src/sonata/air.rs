@@ -49,7 +49,7 @@ use super::memory::{Goal, Memory, Posture, SamSuspect};
 use super::plans::Survey;
 use civcraft_sim::agent_api::{
     Building, CityId, Command, OwnCity, OwnUnit, Pact, Production, SeatView, SeenCity, SeenUnit,
-    UnitId, UnitKind,
+    TilePos, UnitId, UnitKind,
 };
 use std::collections::BTreeSet;
 
@@ -902,7 +902,10 @@ fn strike(
                     && board.grid.distance((unit.x, unit.y), run.tile)
                         <= unit.kind.air_stats().operational_range / 2)
         });
-        if !actor.apply(Command::Bombard(plane.id, run.tile.0, run.tile.1)) {
+        if !actor.apply(Command::Bombard(
+            plane.id,
+            TilePos::new(run.tile.0, run.tile.1),
+        )) {
             continue;
         }
         let turn = actor.view().turn();

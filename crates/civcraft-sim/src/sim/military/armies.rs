@@ -215,6 +215,7 @@ mod tests {
     use crate::rules::engine_rules::ActionId;
     use crate::sim::UnitId;
     use crate::sim::{Command, HUMAN, MOVE_FRAGMENTS, Pact};
+    use crate::world::topology::TilePos;
 
     fn world() -> Simulation {
         let mut game = Simulation::empty_grassland_world();
@@ -497,7 +498,7 @@ mod tests {
         let gun = game.spawn_unit(HUMAN, UnitKind::Artillery, at.0, at.1);
         game.refresh_visibility();
         let before = game.unit_by_id(army).unwrap().hp;
-        assert!(game.apply(Command::Bombard(gun, 10, 20)));
+        assert!(game.apply(Command::Bombard(gun, TilePos::new(10, 20))));
         let after = game.unit_by_id(army).unwrap().hp;
         assert!(after < before && after > 0);
         assert_eq!(
