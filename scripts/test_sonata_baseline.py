@@ -315,6 +315,16 @@ class SonataBaselineTests(unittest.TestCase):
         strict = self.run_compare("--strict", base=b, new=n)
         self.assertEqual(strict.returncode, 2, strict.stdout + strict.stderr)
 
+        allow_ok = self.tmp / "allow-ok.txt"
+        allow_ok.write_text("sonata-outclassed\n")
+        res_allow = self.run_compare("--expected-failures", str(allow_ok), base=b, new=n)
+        self.assertEqual(res_allow.returncode, 0, res_allow.stdout + res_allow.stderr)
+
+        allow_empty = self.tmp / "allow-empty.txt"
+        allow_empty.write_text("# none\n")
+        res_unack = self.run_compare("--expected-failures", str(allow_empty), base=b, new=n)
+        self.assertEqual(res_unack.returncode, 1, res_unack.stdout + res_unack.stderr)
+
     # --- Negative tests: manifest & workload ---
 
     def test_missing_or_malformed_manifest_fails(self):
