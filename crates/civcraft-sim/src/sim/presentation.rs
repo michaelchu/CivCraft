@@ -421,6 +421,7 @@ mod tests {
     use super::views::{CombatPresentationView, PresentationEventView};
     use super::*;
     use crate::sim::UnitId;
+    use crate::world::topology::TilePos;
 
     fn combat_view_for(sim: &Simulation, attacker: Unit, defender: Unit) -> CombatPresentationView {
         let event = VisualEvent::Combat(Box::new(CombatVisual {
@@ -670,7 +671,10 @@ mod tests {
 
         // 3. Bombard against terrain improvement (no defenders) emits AirMission::Bombard.
         let terrain_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-        assert!(sim.apply(Command::Bombard(terrain_bomber, road_tile.0, road_tile.1)));
+        assert!(sim.apply(Command::Bombard(
+            terrain_bomber,
+            TilePos::new(road_tile.0, road_tile.1)
+        )));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -685,7 +689,10 @@ mod tests {
 
         // 4. Bombard against empty enemy city (population/building) emits AirMission::Bombard.
         let city_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-        assert!(sim.apply(Command::Bombard(city_bomber, target.0, target.1)));
+        assert!(sim.apply(Command::Bombard(
+            city_bomber,
+            TilePos::new(target.0, target.1)
+        )));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -710,7 +717,10 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let sam_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(sam_bomber, target.0, target.1));
+            let _ = sim.apply(Command::Bombard(
+                sam_bomber,
+                TilePos::new(target.0, target.1),
+            ));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,
@@ -740,7 +750,10 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let aa_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(aa_bomber, target.0, target.1));
+            let _ = sim.apply(Command::Bombard(
+                aa_bomber,
+                TilePos::new(target.0, target.1),
+            ));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,
@@ -777,7 +790,7 @@ mod tests {
                 u.hp = u.max_hit_points();
             }
             let incoming = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(incoming, target.0, target.1));
+            let _ = sim.apply(Command::Bombard(incoming, TilePos::new(target.0, target.1)));
             for event in sim.take_visual_events() {
                 if let VisualEvent::Combat(combat) = event
                     && combat.attacker.id == cap_fighter
@@ -810,7 +823,7 @@ mod tests {
         //    both for detonation and SDI Defense interception.
         let cruise = sim.spawn_unit(HUMAN, UnitKind::CruiseMissile, alt_base.0, alt_base.1);
         sim.spawn_unit(1, UnitKind::Infantry, target.0, target.1);
-        assert!(sim.apply(Command::Bombard(cruise, target.0, target.1)));
+        assert!(sim.apply(Command::Bombard(cruise, TilePos::new(target.0, target.1))));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))

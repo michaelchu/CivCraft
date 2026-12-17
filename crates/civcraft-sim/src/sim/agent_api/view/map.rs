@@ -6,7 +6,7 @@
 //! yields and travel times are worked out over that record by the game's own
 //! code, never over the real map.
 
-use super::{SeatView, SeenTile};
+use super::{SeatView, SeenTile, TurnDuration};
 use crate::sim::movement::MoveFragments;
 pub use crate::world::topology::TilePos;
 
@@ -15,35 +15,6 @@ pub use crate::world::topology::TilePos;
 pub enum Departure {
     CurrentTurn,
     NextTurn,
-}
-
-/// Absolute campaign date. Adding a duration produces another date.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Turn(u32);
-
-impl Turn {
-    pub const fn new(number: u32) -> Self {
-        Self(number)
-    }
-    pub const fn get(self) -> u32 {
-        self.0
-    }
-    pub fn saturating_add(self, duration: TurnDuration) -> Self {
-        Self(self.0.saturating_add(duration.get()))
-    }
-}
-
-/// An elapsed number of turns, distinct from the campaign turn number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct TurnDuration(u32);
-
-impl TurnDuration {
-    pub const fn new(turns: u32) -> Self {
-        Self(turns)
-    }
-    pub const fn get(self) -> u32 {
-        self.0
-    }
 }
 
 use crate::sim::{City, CityId, Tile, Unit, UnitId, UnitKind, WorkKind};

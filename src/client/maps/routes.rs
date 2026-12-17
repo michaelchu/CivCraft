@@ -23,7 +23,7 @@ impl Game {
             self.play
                 .pointer
                 .goto_drag_unit
-                .or(self.play.selection.unit)?,
+                .or(self.play.selection.active_unit())?,
             x,
             y,
         )

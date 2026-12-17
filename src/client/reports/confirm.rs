@@ -472,9 +472,10 @@ impl Game {
         let on_yes = match &command {
             Command::Work(_, kind) if *kind == job => return Some(command),
             Command::Work(..) => Yes::Sequence(vec![Command::StopWork(unit), command]),
-            Command::MoveByDirection(..) | Command::GoTo(..) | Command::GoToGroup(..) => {
-                Yes::Move { unit, command }
-            }
+            Command::MoveByDirection(..)
+            | Command::InvalidMoveOffset(_)
+            | Command::GoTo(..)
+            | Command::GoToGroup(..) => Yes::Move { unit, command },
             _ => return Some(command),
         };
         let question = Confirmation {

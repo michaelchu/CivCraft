@@ -218,8 +218,10 @@ pub(super) struct TurnFlow {
 
 /// Which units and city the player has selected, and which are set aside.
 pub(super) struct Selection {
-    pub(super) unit: Option<UnitId>,
-    pub(super) units: Vec<UnitId>,
+    unit: Option<UnitId>,
+    units: Vec<UnitId>,
+    // The deferred city view after founding keeps the next unit selected.
+    // Opening a city manually clears the unit group instead.
     pub(super) city: Option<CityId>,
     /// The city the arrows above the info box last showed.
     pub(super) viewed_city: Option<CityId>,
@@ -228,6 +230,58 @@ pub(super) struct Selection {
     pub(super) skipped: std::collections::BTreeSet<UnitId>,
     /// Whether a unit was waiting for orders when last looked at.
     pub(super) had_units_to_order: bool,
+}
+
+impl Selection {
+    pub(super) fn active_unit(&self) -> Option<UnitId> {
+        self.unit
+    }
+
+    pub(super) fn units(&self) -> &[UnitId] {
+        &self.units
+    }
+
+    pub(super) fn replace_units(
+        &mut self,
+        ids: Vec<UnitId>,
+        active: Option<UnitId>,
+        mut is_human: impl FnMut(UnitId) -> bool,
+    ) {
+        self.units.clear();
+        for id in ids {
+            if !self.units.contains(&id) && is_human(id) {
+                self.units.push(id);
+            }
+        }
+        self.unit = active
+            .filter(|id| self.units.contains(id))
+            .or_else(|| self.units.first().copied());
+    }
+
+    pub(super) fn resume_group(&mut self) {
+        for id in &self.units {
+            self.waiting.remove(id);
+            self.skipped.remove(id);
+        }
+    }
+
+    /// Clicking away suspends the active unit until a replacement is selected
+    /// or the next sync restores the first surviving group member.
+    pub(super) fn wait_active(&mut self) -> bool {
+        if let Some(id) = self.unit.take() {
+            self.waiting.insert(id);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn reconcile_units(&mut self, mut is_human: impl FnMut(UnitId) -> bool) {
+        self.units.retain(|id| is_human(*id));
+        if self.unit.is_none_or(|id| !self.units.contains(&id)) {
+            self.unit = self.units.first().copied();
+        }
+    }
 }
 
 /// City-screen paging and the sale, worklist and governor drafts in progress.

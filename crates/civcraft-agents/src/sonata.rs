@@ -51,8 +51,8 @@ pub use memory::TurnStats;
 pub use plans::Fault;
 
 use civcraft_sim::agent_api::{
-    AgentMemory, Building, Command, Pending, Production, Prompt, SeatAgent, SeatTurn, SeatView,
-    UnitId,
+    AgentMemory, Building, CaptureResponse, Command, Pending, Production, Prompt, SeatAgent,
+    SeatTurn, SeatView, UnitId,
 };
 use memory::Memory;
 use plans::Survey;
@@ -240,7 +240,7 @@ impl SeatAgent for Sonata {
             Prompt::DealOffered { from, offer } => {
                 diplomacy::answer_deal(view, &notes, *from, offer)
             }
-            Prompt::CaptureCity { .. } => Command::AnswerCapture(false),
+            Prompt::CaptureCity { .. } => Command::answer_capture(CaptureResponse::Keep),
             Prompt::FreeAdvance => Command::ChooseFreeAdvance(
                 strategy::pending_free_advance(view, &notes).unwrap_or_else(|| view.researching()),
             ),
@@ -259,7 +259,7 @@ fn settle_pending(actor: &mut Actor<'_, '_>, memory: &Memory) {
     for pending in actor.view().pending() {
         match pending {
             Pending::Capture(_) => {
-                actor.apply(Command::AnswerCapture(false));
+                actor.apply(Command::answer_capture(CaptureResponse::Keep));
             }
             Pending::FreeAdvance(choices) => {
                 let choice = strategy::free_advance(&actor.view(), memory, &choices);

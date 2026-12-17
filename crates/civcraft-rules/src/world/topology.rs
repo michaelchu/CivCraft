@@ -62,6 +62,29 @@ pub const EIGHT_WAY_DIRS: [(i32, i32); 8] = [
     (-1, -1),
 ];
 
+/// A checked index into the staggered grid, clockwise from north.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EightWayDirection(usize);
+
+impl EightWayDirection {
+    pub fn new(index: usize) -> Option<Self> {
+        (index < EIGHT_WAY_DIRS.len()).then_some(Self(index))
+    }
+
+    pub fn index(self) -> usize {
+        self.0
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..EIGHT_WAY_DIRS.len()).map(Self)
+    }
+
+    /// Civ III FLIC rows in N, NE, E, SE, S, SW, W, NW order.
+    pub fn flic_row(self) -> u8 {
+        [5, 4, 3, 2, 1, 0, 7, 6][self.0]
+    }
+}
+
 pub fn isohex_vector_distance(dx: i32, dy: i32) -> i32 {
     let abs_dx = dx.abs();
     let abs_dy = dy.abs();
@@ -356,17 +379,7 @@ impl MapWrap {
     }
     /// Civ III FLIC animation row order.
     pub fn flic_direction_index(self, direction: usize) -> Option<u8> {
-        match direction {
-            0 => Some(5), // N
-            1 => Some(4), // NE
-            2 => Some(3), // E
-            3 => Some(2), // SE
-            4 => Some(1), // S
-            5 => Some(0), // SW
-            6 => Some(7), // W
-            7 => Some(6), // NW
-            _ => None,
-        }
+        EightWayDirection::new(direction).map(EightWayDirection::flic_row)
     }
     /// Neighbors in Civ III direction order, across the staggered-grid adapter.
     ///
@@ -609,7 +622,17 @@ impl MapWrap {
     ///
     /// Civ III's eight-direction grid.
     pub fn eight_way_neighbor(self, x: i32, y: i32, direction: usize) -> Option<(i32, i32)> {
-        let (dx, dy) = *EIGHT_WAY_DIRS.get(direction)?;
+        self.neighbor_in_direction(x, y, EightWayDirection::new(direction)?)
+    }
+
+    /// Step from a native tile, wrapping horizontally and rejecting a step past a pole.
+    pub fn neighbor_in_direction(
+        self,
+        x: i32,
+        y: i32,
+        direction: EightWayDirection,
+    ) -> Option<(i32, i32)> {
+        let (dx, dy) = EIGHT_WAY_DIRS[direction.index()];
         let grid_x = 2 * x + y.rem_euclid(2) + dx;
         let neighbor_y = y + dy;
         let neighbor_y = if (0..self.height()).contains(&neighbor_y) {

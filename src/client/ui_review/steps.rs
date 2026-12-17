@@ -11,6 +11,7 @@ use super::{
     Said, TILE_H, TargetingMode, UiAction, UiReviewSequence, UnitKind, Vec2, ZOOMED_OUT, map_view,
     offset_native_by_map, set_review_pointer, vec2,
 };
+use crate::world::topology::TilePos;
 
 /// What a handler is told about the frame being reviewed.
 #[derive(Clone, Copy)]
@@ -321,7 +322,7 @@ impl Game {
     ) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             let view = self.sim.unit_context_view_by_id(id).unwrap();
             sequence.check(
                 "pentagon_capacity_in_context",
@@ -344,7 +345,7 @@ impl Game {
     fn review_form_army(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, buttons, .. } = step;
         if phase == 6 {
-            let leader = self.play.selection.unit.unwrap();
+            let leader = self.play.selection.active_unit().unwrap();
             sequence.click(self, buttons, "form_army_action", |action| {
                 matches!(action, UiAction::FormArmy)
             })?;
@@ -356,7 +357,7 @@ impl Game {
                 "formed_army_selected",
                 self.play
                     .selection
-                    .unit
+                    .active_unit()
                     .and_then(|id| self.sim.unit_kind_view(id))
                     == Some(UnitKind::Army),
             )?;
@@ -689,7 +690,7 @@ impl Game {
     fn review_wrap_seam(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             let moved = self.move_selected(self.sim.review_state().move_command(id, 0, -1), id);
             sequence.check("movement_stops_at_polar_edge", !moved)?;
             let unit = self.sim.review_state().unit(id).unwrap();
@@ -857,7 +858,7 @@ impl Game {
             sequence.check("goto_uses_observed_simulation_route", preview.is_some())?;
         }
         if phase == 6 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             let target = offset_native_by_map(20, 24, 3, 0);
             sequence.check(
                 "goto_preview_executes_real_command",
@@ -898,7 +899,7 @@ impl Game {
         }
         if phase == 6 {
             let before = visibility(self);
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "fog_move_uses_real_command",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -912,7 +913,7 @@ impl Game {
     fn review_nuclear(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "nuclear_strike_real_command",
                 self.move_selected(Command::NuclearStrike(id, 22, 24), id),
@@ -980,10 +981,10 @@ impl Game {
     ) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "air_mission_real_command",
-                self.move_selected(Command::Bombard(id, 22, 24), id),
+                self.move_selected(Command::Bombard(id, TilePos::new(22, 24)), id),
             )?;
         }
         if phase == 6 {
@@ -1010,7 +1011,7 @@ impl Game {
     ) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "army_battle_real_command",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -1045,7 +1046,7 @@ impl Game {
     fn review_animations(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "real_move_command_accepted",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -1096,10 +1097,10 @@ impl Game {
             sequence.check(
                 "expected_unit_focus",
                 if scene == CITY_GARRISON_IDLE {
-                    self.play.selection.unit.is_none()
+                    self.play.selection.active_unit().is_none()
                 } else {
                     self.sim.review_state().units().iter().any(|u| {
-                        Some(u.unit_id()) == self.play.selection.unit
+                        Some(u.unit_id()) == self.play.selection.active_unit()
                             && (u.x, u.y) == (city.x, city.y)
                     })
                 },
@@ -1204,12 +1205,19 @@ impl Game {
                 return Ok(true);
             }
         }
-        if phase == 7 && scene == CAMPAIGN_AFTER_TURN && self.selected_city_index().is_some() {
+        if phase == 7 && scene == CAMPAIGN_AFTER_TURN && self.has_selected_city() {
             sequence.check("city_view_opened_after_build", true)?;
+            let active = self.play.selection.active_unit();
+            let group = self.play.selection.units().to_vec();
             sequence.click(self, buttons, "close_city_control", |action| {
                 matches!(action, UiAction::CloseCity)
             })?;
-            sequence.check("city_view_closed", self.play.selection.city.is_none())?;
+            sequence.check(
+                "city_view_closed",
+                self.play.selection.city.is_none()
+                    && self.play.selection.active_unit() == active
+                    && self.play.selection.units() == group.as_slice(),
+            )?;
             return Ok(true);
         }
         if phase == 8 && scene == CAMPAIGN_AFTER_TURN && self.play.selection.city.is_none() {

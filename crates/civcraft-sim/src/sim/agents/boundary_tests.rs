@@ -30,11 +30,7 @@ const WORLD_FIELDS: &[&str] = &[
     "diplomacy",
     "goto_orders",
     "completed_wonders",
-    "built_units_for_human",
-    "built_wonders_for_human",
-    "built_improvements_for_human",
-    "population_limits_for_human",
-    "advances_gained_for_human",
+    "human_notifications",
     "order_threats",
     "human_build_preferences",
     "space_race",
@@ -331,6 +327,8 @@ fn the_scan_flags_each_kind_of_direct_write() {
         "sim.diplomacy\n    .relations\n    .get_mut(&key)\n    .unwrap()\n    .offer = None;",
         "self.tiles[i].road = true;",
         "self.cities.push(city);",
+        "sim.human_notifications.built_units.push(unit);",
+        "std::mem::take(&mut self.human_notifications.gained_advances);",
     ];
     for case in cases {
         assert_eq!(world_writes(case).len(), 1, "should flag: {case}");

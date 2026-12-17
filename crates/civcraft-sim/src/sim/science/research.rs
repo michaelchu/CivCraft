@@ -451,7 +451,8 @@ impl Simulation {
                     | Source::FreeAdvance
                     | Source::FirstDiscoveryBonus
             ) {
-                self.advances_gained_for_human
+                self.human_notifications
+                    .gained_advances
                     .push(crate::sim::GainedAdvance {
                         tech,
                         from: other_owner.into_iter().collect(),
@@ -650,7 +651,7 @@ impl Simulation {
             // Civ III names the two civilizations the Great Library learned
             // it from (`TECH_ACQUIRED_TWO_SOURCES`).
             let ours = self.is_viewer(owner);
-            if let Some(gained) = self.advances_gained_for_human.last_mut()
+            if let Some(gained) = self.human_notifications.gained_advances.last_mut()
                 && gained.tech == tech
                 && ours
             {

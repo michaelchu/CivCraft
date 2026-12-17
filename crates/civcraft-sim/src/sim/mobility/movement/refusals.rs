@@ -5,6 +5,7 @@
 
 use super::Simulation;
 use crate::sim::UnitId;
+use crate::world::topology::EightWayDirection;
 
 impl Simulation {
     /// The Civ III section that says why our unit's step in `direction`
@@ -12,12 +13,12 @@ impl Simulation {
     pub(in crate::sim) fn move_refusal(
         &self,
         unit_id: UnitId,
-        direction: usize,
+        direction: EightWayDirection,
     ) -> Option<&'static str> {
         let unit = self.unit_by_id(unit_id)?;
         let (x, y) = self
             .map_wrap
-            .eight_way_neighbor(unit.x, unit.y, direction)?;
+            .neighbor_in_direction(unit.x, unit.y, direction)?;
         let us = unit.owner;
         if unit.moves_left <= 0 {
             return Some("ALREADYMOVED");
@@ -55,7 +56,11 @@ impl Simulation {
     /// Our step in `direction` was refused: says why, when Civ III would.
     /// Only the viewer's units are explained; another seat's refusal is not
     /// news for the screen.
-    pub(in crate::sim) fn explain_refused_move(&mut self, unit_id: UnitId, direction: usize) {
+    pub(in crate::sim) fn explain_refused_move(
+        &mut self,
+        unit_id: UnitId,
+        direction: EightWayDirection,
+    ) {
         if !self
             .unit_by_id(unit_id)
             .is_some_and(|unit| self.is_viewer(unit.owner))

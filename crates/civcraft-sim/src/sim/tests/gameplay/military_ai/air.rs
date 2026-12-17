@@ -1,6 +1,7 @@
 //! Unit checks and fixtures for private simulation behavior.
 
 use super::super::*;
+use crate::world::topology::TilePos;
 
 use crate::sim::fixtures::give_unit_full_movement;
 
@@ -80,7 +81,7 @@ impl Simulation {
         // Have the enemy bomber launch an observable air raid against player 1
         // so the AI reacts to real observed air threats rather than fog-peeking.
         self.set_viewer_visible_at(home.0, home.1, true);
-        self.apply(Command::Bombard(enemy_bomber, home.0, home.1));
+        self.apply(Command::Bombard(enemy_bomber, TilePos::new(home.0, home.1)));
         self.run_ai_player(1);
         // Under Civ III Conquests rules, an AI Fighter defending a threatened
         // city against an enemy with fixed-wing aircraft enters Air Superiority

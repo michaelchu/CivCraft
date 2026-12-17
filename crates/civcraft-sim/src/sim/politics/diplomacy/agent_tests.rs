@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::sim::{
-    AgentId, Brain, BrainTable, Building, CityId, Command, ControlMode, EspionageMission,
-    EspionageRisk, Government, Production, StubBrain, VassalKind, VassalTerms,
+    AgentId, Brain, BrainTable, Building, CaptureResponse, CityId, Command, ControlMode,
+    EspionageMission, EspionageRisk, Government, Production, StubBrain, VassalKind, VassalTerms,
 };
 
 const AGENT: usize = 1;
@@ -64,8 +64,13 @@ impl Brain for Agreeable {
     fn consents(&self, _: &mut Simulation, _: usize, _: usize, _: &TreatyOffer) -> bool {
         true
     }
-    fn raze_captured(&self, sim: &mut Simulation, owner: usize, city: CityId) -> bool {
-        StubBrain.raze_captured(sim, owner, city)
+    fn capture_response(
+        &self,
+        sim: &mut Simulation,
+        owner: usize,
+        city: CityId,
+    ) -> CaptureResponse {
+        StubBrain.capture_response(sim, owner, city)
     }
     fn hold_election(&self, _: &mut Simulation, _: usize) -> bool {
         true

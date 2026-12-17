@@ -300,8 +300,8 @@ impl Game {
         let unit_zoom = zoom * WORLD_ART_SCALE;
         let unit_w = 58.0 * unit_zoom;
         let unit_h = 44.0 * unit_zoom;
-        let is_selected = self.play.selection.unit == Some(unit.id);
-        let is_group_selected = self.play.selection.units.contains(&unit.id);
+        let is_selected = self.play.selection.active_unit() == Some(unit.id);
+        let is_group_selected = self.play.selection.units().contains(&unit.id);
         if is_selected {
             assets.art_tileset.draw_unit_cursor(center, zoom);
         } else if is_group_selected {

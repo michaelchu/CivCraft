@@ -46,7 +46,8 @@ impl Simulation {
         if let Production::Building(building) = target
             && self.is_viewer(owner)
         {
-            self.built_improvements_for_human
+            self.human_notifications
+                .built_improvements
                 .push(crate::sim::BuiltImprovement {
                     city: city_id,
                     building: building.data().name,
@@ -208,7 +209,8 @@ impl Simulation {
             && city.food + surplus >= rules.food_box(city.size)
             && let Some(building) = population_cap_building(rules.size_limit)
         {
-            self.population_limits_for_human
+            self.human_notifications
+                .population_limits
                 .push(crate::sim::PopulationLimit {
                     city: city_id,
                     building,
@@ -528,10 +530,12 @@ impl Simulation {
                     }
                     match target {
                         Production::Unit(_) => {
-                            self.built_units_for_human.push(crate::sim::BuiltUnit {
-                                city: city_id,
-                                unit: built_unit,
-                            });
+                            self.human_notifications
+                                .built_units
+                                .push(crate::sim::BuiltUnit {
+                                    city: city_id,
+                                    unit: built_unit,
+                                });
                         }
                         Production::Building(building)
                             if matches!(
@@ -539,10 +543,12 @@ impl Simulation {
                                 crate::rules::Genus::GreatWonder | crate::rules::Genus::SmallWonder
                             ) =>
                         {
-                            self.built_wonders_for_human.push(crate::sim::BuiltWonder {
-                                city: city_id,
-                                wonder: building.data().name,
-                            });
+                            self.human_notifications
+                                .built_wonders
+                                .push(crate::sim::BuiltWonder {
+                                    city: city_id,
+                                    wonder: building.data().name,
+                                });
                         }
                         Production::Building(_) => {}
                     }
@@ -659,14 +665,14 @@ mod upkeep_tests {
         game.cities[0].production = wealth;
         game.advance_after_completion(0, wealth);
         assert_eq!(game.cities[0].production, wealth);
-        assert!(game.built_improvements_for_human.is_empty());
+        assert!(game.human_notifications.built_improvements.is_empty());
 
         let warrior = Production::Unit(UnitKind::Warrior);
         game.cities[0].worklist.push(warrior);
         game.advance_after_completion(0, wealth);
         assert_eq!(game.cities[0].production, warrior);
         assert!(game.cities[0].worklist.is_empty());
-        assert!(game.built_improvements_for_human.is_empty());
+        assert!(game.human_notifications.built_improvements.is_empty());
     }
 
     fn add_supported_unit(game: &mut Simulation, city_id: CityId, kind: UnitKind) -> UnitId {
@@ -886,7 +892,7 @@ mod upkeep_tests {
             game.process_player_cities(HUMAN);
             assert!(game.cities[0].buildings.contains(&building), "{building:?}");
         }
-        let built = std::mem::take(&mut game.built_wonders_for_human);
+        let built = std::mem::take(&mut game.human_notifications.built_wonders);
         assert_eq!(
             built,
             [
@@ -918,7 +924,7 @@ mod upkeep_tests {
         game.process_player_cities(HUMAN);
         assert!(game.cities[0].buildings.contains(&Building::BARRACKS));
         assert_eq!(
-            std::mem::take(&mut game.built_improvements_for_human),
+            std::mem::take(&mut game.human_notifications.built_improvements),
             [crate::sim::BuiltImprovement {
                 city: city_id,
                 building: Building::GRANARY.data().name,
@@ -960,7 +966,7 @@ mod upkeep_tests {
         assert_eq!(game.cities[0].size, cap);
         let needed = population_cap_building(cap).expect("a capped flat city");
         assert_eq!(
-            std::mem::take(&mut game.population_limits_for_human),
+            std::mem::take(&mut game.human_notifications.population_limits),
             [crate::sim::PopulationLimit {
                 city: city_id,
                 building: needed,
@@ -970,6 +976,6 @@ mod upkeep_tests {
         game.cities[0].size = cap - 1;
         game.cities[0].food = 10_000;
         game.process_player_cities(HUMAN);
-        assert!(game.population_limits_for_human.is_empty());
+        assert!(game.human_notifications.population_limits.is_empty());
     }
 }
