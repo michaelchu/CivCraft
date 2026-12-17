@@ -106,7 +106,13 @@ def require_authoritative_simulator(headless_bin: Path | None) -> Path:
     return headless_bin
 
 
-def decode_save_with_headless(headless_bin: Path, save_path: Path, expected_final_turn: int, sonata_seat: int):
+def decode_save_with_headless(
+    headless_bin: Path,
+    save_path: Path,
+    expected_final_turn: int,
+    sonata_seat: int,
+    expected_seed: int,
+):
     headless_bin = require_authoritative_simulator(headless_bin)
     with tempfile.TemporaryDirectory() as td:
         report_path = Path(td) / "save-verify.json"
@@ -138,6 +144,13 @@ def decode_save_with_headless(headless_bin: Path, save_path: Path, expected_fina
         run = doc["run"]
         require(run.get("status") == "completed", f"decoded save {save_path.name} did not complete 1 turn (status={run.get('status')!r})")
         require(run.get("turns_simulated") == 1, f"decoded save {save_path.name} simulated {run.get('turns_simulated')!r} turns (expected 1)")
+        config = run.get("configuration")
+        require(isinstance(config, dict), f"missing decoded campaign configuration for {save_path.name}")
+        actual_seed = config.get("seed")
+        require(
+            isinstance(actual_seed, int) and not isinstance(actual_seed, bool) and actual_seed == expected_seed,
+            f"decoded save {save_path.name} seed mismatch: expected {expected_seed}, got {actual_seed!r}",
+        )
         agents = run.get("scenario", {}).get("agents", {})
         require(
             isinstance(agents, dict) and agents.get(str(sonata_seat)) == "sonata",
@@ -309,7 +322,7 @@ def validate_directory(
         save_path = root / "campaigns" / f"{prefix}.save"
         validate_save_header(save_path)
         if not skip_save_decode:
-            decode_save_with_headless(headless_bin, save_path, final_turn, sonata_seat)
+            decode_save_with_headless(headless_bin, save_path, final_turn, sonata_seat, seed)
 
     # Validate resumed campaign
     resumed_prefix = f"sonata-seed{EXPECTED_RESUME_SEED}-resumed"
@@ -324,6 +337,11 @@ def validate_directory(
     require(status_entries[("resume", f"seed{EXPECTED_RESUME_SEED}")] == "PASS", "status.txt did not record PASS for resume")
     require(run.get("git_commit") == git_commit, f"git_commit mismatch in {resumed_prefix}")
     require(config.get("report_detail") == "lean", f"expected lean report_detail in {resumed_prefix}")
+    resumed_seed = config.get("seed")
+    require(
+        isinstance(resumed_seed, int) and not isinstance(resumed_seed, bool) and resumed_seed == EXPECTED_RESUME_SEED,
+        f"unexpected seed in {resumed_prefix}: {resumed_seed!r}",
+    )
     require(config.get("requested_turns") == EXPECTED_RESUME_TURNS, f"wrong requested_turns in {resumed_prefix}")
     expected_base_save = f"sonata-seed{EXPECTED_RESUME_SEED}.save"
     load_cfg = config.get("load_campaign")
@@ -352,7 +370,7 @@ def validate_directory(
     resumed_save = root / "campaigns" / f"{resumed_prefix}.save"
     validate_save_header(resumed_save)
     if not skip_save_decode:
-        decode_save_with_headless(headless_bin, resumed_save, resumed_final_turn, sonata_seat)
+        decode_save_with_headless(headless_bin, resumed_save, resumed_final_turn, sonata_seat, EXPECTED_RESUME_SEED)
 
     return {
         "manifest": manifest,

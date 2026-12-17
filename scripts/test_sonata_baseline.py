@@ -80,12 +80,13 @@ final_turn = final_turn_overrides.get(name, base_turn + 1)
 agent = agent_overrides.get(name, "sonata")
 status = "running" if mode == "nonterminal" else "completed"
 
+cfg = {{}} if seed == "__MISSING__" else {{"seed": seed}}
 doc = {{
     "run": {{
         "status": status,
         "turns_simulated": 1,
         "final_turn": final_turn,
-        "configuration": {{"seed": seed}},
+        "configuration": cfg,
         "scenario": {{"agents": {{"1": agent}}}},
     }}
 }}
@@ -615,6 +616,73 @@ class SonataBaselineTests(unittest.TestCase):
         n2 = build_sonata_fixture(self.tmp / "chgfail-new", failed_scenarios={"sonata-outclassed": ["check_b"]})
         res3 = self.run_compare(base=b2, new=n2)
         self.assertNotEqual(res3.returncode, 0, res3.stdout + res3.stderr)
+
+    def test_decoded_save_seed_substitution_and_identity_checks(self):
+        good_sim = write_fake_simulator(self.tmp / "seed_sim.py")
+
+        def run_with_sim(sim: Path, b: Path, n: Path):
+            return subprocess.run(
+                [sys.executable, "-I", str(VALIDATOR), "compare", "--expected-scenarios", str(self.expected_scenarios_file), "--headless-bin", str(sim), str(b), str(n)],
+                capture_output=True, text=True,
+            )
+
+        # Baseline sanity: valid seeds, seats, and final turns pass.
+        ok = run_with_sim(good_sim, self.base, self.new)
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+        # 1. Seed-99 save substituted for seed-7 (base-only, new-only, and both identically).
+        for mode in ("base", "new", "both"):
+            with self.subTest(sub_seed99_for_7=mode):
+                work = self.tmp / f"sub7-{mode}"
+                b, n = work / "b", work / "n"
+                shutil.copytree(self.base, b)
+                shutil.copytree(self.new, n)
+                for target in ([b] if mode == "base" else [n] if mode == "new" else [b, n]):
+                    shutil.copyfile(target / "campaigns" / "sonata-seed99.save", target / "campaigns" / "sonata-seed7.save")
+                res = run_with_sim(good_sim, b, n)
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("seed mismatch", res.stderr)
+
+        # 2. Seed-7 save substituted for seed-42 on both sides.
+        work42 = self.tmp / "sub42"
+        b42, n42 = work42 / "b", work42 / "n"
+        shutil.copytree(self.base, b42)
+        shutil.copytree(self.new, n42)
+        for target in (b42, n42):
+            shutil.copyfile(target / "campaigns" / "sonata-seed7.save", target / "campaigns" / "sonata-seed42.save")
+        res42 = run_with_sim(good_sim, b42, n42)
+        self.assertNotEqual(res42.returncode, 0, res42.stdout + res42.stderr)
+
+        # 3. Wrong-seed resumed save & wrong resumed report seed.
+        bad_resumed_sim = write_fake_simulator(self.tmp / "bad_resumed_seed.py", seed_overrides={"sonata-seed42-resumed.save": 99})
+        res_rs = run_with_sim(bad_resumed_sim, self.base, self.new)
+        self.assertNotEqual(res_rs.returncode, 0, res_rs.stdout + res_rs.stderr)
+
+        work_rr = self.tmp / "bad_resumed_report"
+        brr, nrr = work_rr / "b", work_rr / "n"
+        shutil.copytree(self.base, brr)
+        shutil.copytree(self.new, nrr)
+        for target in (brr, nrr):
+            p = target / "campaigns" / "sonata-seed42-resumed.json"
+            doc = json.loads(p.read_text())
+            doc["run"]["configuration"]["seed"] = 99
+            p.write_text(json.dumps(doc))
+        res_rr = run_with_sim(good_sim, brr, nrr)
+        self.assertNotEqual(res_rr.returncode, 0, res_rr.stdout + res_rr.stderr)
+
+        # 4. Malformed decoded seeds (missing, null, string, bool), wrong final turn, wrong seat.
+        for label, kwargs in [
+            ("missing_seed", {"seed_overrides": {"sonata-seed7.save": "__MISSING__"}}),
+            ("null_seed", {"seed_overrides": {"sonata-seed7.save": None}}),
+            ("string_seed", {"seed_overrides": {"sonata-seed7.save": "7"}}),
+            ("bool_seed", {"seed_overrides": {"sonata-seed7.save": True}}),
+            ("wrong_final_turn", {"final_turn_overrides": {"sonata-seed7.save": 99}}),
+            ("wrong_seat_agent", {"agent_overrides": {"sonata-seed7.save": "scripted"}}),
+        ]:
+            with self.subTest(decoded_case=label):
+                sim = write_fake_simulator(self.tmp / f"sim_{label}.py", **kwargs)
+                res = run_with_sim(sim, self.base, self.new)
+                self.assertNotEqual(res.returncode, 0, f"{label} unexpectedly passed:\n{res.stdout}\n{res.stderr}")
 
 
 if __name__ == "__main__":
