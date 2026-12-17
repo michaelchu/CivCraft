@@ -1,0 +1,686 @@
+//! Campaign reinforcement, production demand, and peacetime strike-force buildup.
+
+use super::forecast::{Attacker, Defender, Frozen, chance, defenders_of, kills, rival_strength};
+use super::targeting::{Target, appraise, free_force};
+use super::{Land, can_take, is_attacker, is_force, is_siege, land_military, own_strength};
+use crate::sonata::Actor;
+use crate::sonata::constants::{
+    ASSAULT_FLOOR_ODDS, COMMITTED_FLOOR_ODDS, DECLARE_AT, DEMAND_STAGES, ETA_SCALE, LOSING_WEIGHT,
+    MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, OPP_WEIGHT, SIEGE_MIN_ODDS, STRIKE_DESIRE_MARGIN,
+    STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD, STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS, TRUST_EMPTY_ETA,
+    WAR_MIN_SCORE, WAR_RATIO,
+};
+use crate::sonata::economy::{spare_gold, support};
+use crate::sonata::geometry::Grid;
+use crate::sonata::memory::{CampaignNote, Goal, Memory, Role, Status, StrikeNote};
+use crate::sonata::naval;
+use crate::sonata::rivals;
+use crate::sonata::war;
+use civcraft_sim::agent_api::{
+    CityId, OwnCity, OwnUnit, Pact, Production, SeatView, SeenCity, UnitKind,
+};
+use std::collections::BTreeSet;
+
+/// Whether a running campaign whose target is in sight falls short of the
+/// defenders it sees (wave 7A): `K` of its members not healing below
+/// `margin` times their number. `None` while the target is out of sight.
+pub(super) fn shortfall(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Option<f64> {
+    let plan = memory.plan(note.plan)?;
+    let Goal::City(target) = plan.goal else {
+        return None;
+    };
+    let city = view
+        .known_cities()
+        .into_iter()
+        .find(|city| city.id == target && city.in_sight)?;
+    let units = view.units();
+    let present: Vec<Attacker<'_>> = units
+        .iter()
+        .filter(|unit| plan.units.contains(&unit.id))
+        .filter(|unit| {
+            memory
+                .assignment(unit.id)
+                .is_none_or(|job| job.status != Status::Healing)
+        })
+        .map(Attacker::Own)
+        .collect();
+    let defenders = defenders_of(
+        view,
+        memory,
+        &city,
+        usize::from(note.rival),
+        Some(Frozen::of(note)),
+        true,
+    );
+    let k = kills(view, &present, &defenders, &city, COMMITTED_FLOOR_ODDS);
+    Some(k - defenders.len() as f64)
+}
+
+/// Wave 7A: a running campaign that sees more defenders than its force can
+/// take is sent the reserve's free attackers and siege units, the nearest
+/// first, until its `K` reaches `UNSEEN_MARGIN` times the defenders it
+/// sees; meanwhile it holds (see [`execute`]) rather than abort.
+pub(super) fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    let view = actor.view();
+    let units = view.units();
+    let grid = Grid::new(&view);
+    let mut traces = Vec::new();
+    for note in memory.campaigns.notes.clone() {
+        // Wave 10: no reinforcement walks to a force across the sea.
+        if naval::is_amphibious(memory, note.plan) {
+            continue;
+        }
+        let Some(short) = shortfall(&view, memory, &note) else {
+            continue;
+        };
+        if short >= 0.0 {
+            continue;
+        }
+        let Some(plan) = memory.plan(note.plan) else {
+            continue;
+        };
+        let Goal::City(target) = plan.goal else {
+            continue;
+        };
+        let Some(city) = view
+            .known_cities()
+            .into_iter()
+            .find(|city| city.id == target)
+        else {
+            continue;
+        };
+        let defenders = defenders_of(
+            &view,
+            memory,
+            &city,
+            usize::from(note.rival),
+            Some(Frozen::of(&note)),
+            true,
+        );
+        let wanted = memory.profile.campaign.launch_margin * defenders.len() as f64;
+        let mut members: Vec<&OwnUnit> = units
+            .iter()
+            .filter(|unit| plan.units.contains(&unit.id))
+            .collect();
+        let mut free: Vec<&OwnUnit> = free_force(grid, memory, &units, false)
+            .into_iter()
+            .filter(|unit| is_strike_kind(unit.kind) || is_siege(unit.kind))
+            .collect();
+        free.sort_by_key(|unit| (grid.distance((unit.x, unit.y), note.target), unit.id));
+        let mut sent = Vec::new();
+        for unit in free {
+            let attackers: Vec<Attacker<'_>> =
+                members.iter().map(|&unit| Attacker::Own(unit)).collect();
+            if kills(&view, &attackers, &defenders, &city, COMMITTED_FLOOR_ODDS) >= wanted {
+                break;
+            }
+            members.push(unit);
+            sent.push(unit.id);
+        }
+        if sent.is_empty() {
+            continue;
+        }
+        for &id in &sent {
+            memory.assign(id, Role::Campaign, Some(note.plan));
+        }
+        traces.push(format!(
+            "plan {} {} units against {} seen defenders, turn {}",
+            note.plan,
+            sent.len(),
+            defenders.len(),
+            view.turn()
+        ));
+    }
+    for detail in traces {
+        actor.turn.trace("campaign_reinforced", &detail);
+    }
+}
+
+/// A defender from the reserve to guard a campaign's siege units (E18):
+/// the best defence among free land soldiers not yet chosen, when it
+/// defends better than every attacker chosen.
+pub(super) fn escort_from_reserve<'u>(
+    memory: &Memory,
+    units: &'u [OwnUnit],
+    chosen: &[&OwnUnit],
+) -> Option<&'u OwnUnit> {
+    let best_chosen = chosen
+        .iter()
+        .filter(|unit| !is_siege(unit.kind))
+        .map(|unit| unit.kind.stats().defense)
+        .max()
+        .unwrap_or(0);
+    units
+        .iter()
+        .filter(|unit| land_military(unit.kind) && unit.kind.can_fortify())
+        .filter(|unit| !chosen.iter().any(|other| other.id == unit.id))
+        .filter(|unit| unit.kind.stats().defense > best_chosen)
+        .filter(|unit| {
+            memory
+                .assignment(unit.id)
+                .is_some_and(|job| job.role == Role::Reserve && job.status != Status::Healing)
+        })
+        .max_by_key(|unit| {
+            let stats = unit.kind.stats();
+            (
+                stats.defense,
+                std::cmp::Reverse(stats.moves),
+                std::cmp::Reverse(unit.id),
+            )
+        })
+}
+
+/// The cheapest units to build, attackers of `attacker` and siege units of
+/// `siege` (at most `MAX_SIEGE_BUILD`), for `force` with them to reach
+/// `needed` expected kills against `defenders` and hold a unit that can
+/// take the city, at most `most` attackers. Cheapest by shield cost (wave 6A,
+/// owner decision 2026-12-13), a siege unit charged `SIEGE_COST_SHARE` of
+/// its shields since it survives to serve again; the more kills on a tie,
+/// then the fewer units. `(0, 0)` when the force already does; `None` when
+/// `most` attackers are not enough.
+#[allow(clippy::too_many_arguments)]
+fn to_build(
+    siege_cost_share: f64,
+    view: &SeatView<'_>,
+    force: &[&OwnUnit],
+    attacker: Option<UnitKind>,
+    siege: Option<UnitKind>,
+    defenders: &[Defender],
+    city: &SeenCity,
+    needed: f64,
+    most: usize,
+) -> Option<(usize, usize)> {
+    let mut base: Vec<Attacker<'_>> = force.iter().map(|&unit| Attacker::Own(unit)).collect();
+    base.retain(|unit| is_force(unit.kind()));
+    let cost = |kind: Option<UnitKind>| kind.map_or(0.0, |kind| f64::from(kind.stats().cost));
+    let guns_most = if siege.is_some() { MAX_SIEGE_BUILD } else { 0 };
+    let fresh_most = if attacker.is_some() { most } else { 0 };
+    // (shields, -kills, units, fresh, guns), the least first.
+    let mut best: Option<(f64, f64, usize, usize, usize)> = None;
+    for guns in 0..=guns_most {
+        for fresh in 0..=fresh_most {
+            let shields =
+                fresh as f64 * cost(attacker) + guns as f64 * cost(siege) * siege_cost_share;
+            if best.is_some_and(|best| shields > best.0 + 1e-9) {
+                continue;
+            }
+            let mut attackers = base.clone();
+            attackers.extend(
+                attacker
+                    .into_iter()
+                    .flat_map(|kind| std::iter::repeat_n(Attacker::Fresh(kind), fresh)),
+            );
+            attackers.extend(
+                siege
+                    .into_iter()
+                    .flat_map(|kind| std::iter::repeat_n(Attacker::Fresh(kind), guns)),
+            );
+            if !attackers.iter().any(|unit| can_take(unit.kind())) {
+                continue;
+            }
+            let k = if defenders.is_empty() {
+                needed
+            } else {
+                kills(view, &attackers, defenders, city, ASSAULT_FLOOR_ODDS)
+            };
+            if k + 1e-9 < needed {
+                continue;
+            }
+            let entry = (shields, -k, fresh + guns, fresh, guns);
+            let better = best.is_none_or(|old| {
+                entry
+                    .0
+                    .total_cmp(&old.0)
+                    .then(entry.1.total_cmp(&old.1))
+                    .then(entry.2.cmp(&old.2))
+                    .is_lt()
+            });
+            if better {
+                best = Some(entry);
+            }
+            // More attackers of this split only cost more.
+            break;
+        }
+    }
+    best.map(|(_, _, _, fresh, guns)| (fresh, guns))
+}
+
+/// The attackers and siege units of our best buildable kinds the target
+/// still needs for K to clear the launch margin, at most
+/// `MUSTER_MAX_BUILD` attackers and `MAX_SIEGE_BUILD` siege units at a
+/// time; `None` when `DEMAND_STAGES` such batches are not enough (wave 7A;
+/// one batch before) or nothing can be built.
+pub(super) fn demand(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    force: &[&OwnUnit],
+    rival: usize,
+    target: &Target,
+) -> Option<(CityId, u8, u8)> {
+    let cities = view.cities();
+    let attacker = empire_attacker(&cities);
+    let siege = empire_siege(&cities);
+    let trust_empty = target.eta <= TRUST_EMPTY_ETA;
+    let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
+    let needed = memory.profile.campaign.launch_margin * defenders.len() as f64;
+    // Wave 7A: a target that needs more than the cap still gets the cap
+    // built towards it, while `DEMAND_STAGES` caps reach it; the units
+    // wait in the reserve until the force is enough.
+    let (fresh, guns) = (1..=DEMAND_STAGES).find_map(|stage| {
+        to_build(
+            memory.profile.campaign.siege_cost_share,
+            view,
+            force,
+            attacker,
+            siege,
+            &defenders,
+            &target.city,
+            needed,
+            MUSTER_MAX_BUILD * stage,
+        )
+    })?;
+    let fresh = fresh.min(MUSTER_MAX_BUILD);
+    (fresh + guns > 0).then_some((target.city.id, fresh as u8, guns as u8))
+}
+
+/// The best attacker the city can build: the most attack, the cheaper on a
+/// tie.
+pub(crate) fn best_attacker(city: &OwnCity) -> Option<UnitKind> {
+    city.build_choices
+        .iter()
+        .filter_map(|choice| match *choice {
+            Production::Unit(kind) if is_attacker(kind) => Some(kind),
+            _ => None,
+        })
+        .filter(|kind| kind.stats().attack > kind.stats().defense)
+        .max_by_key(|kind| {
+            (
+                kind.stats().attack,
+                -kind.stats().cost,
+                std::cmp::Reverse(kind.index()),
+            )
+        })
+}
+
+/// The best siege unit the city can build: the most bombard per run, the
+/// cheaper on a tie.
+pub(crate) fn best_siege(city: &OwnCity) -> Option<UnitKind> {
+    city.build_choices
+        .iter()
+        .filter_map(|choice| match *choice {
+            Production::Unit(kind) if is_siege(kind) => Some(kind),
+            _ => None,
+        })
+        .max_by_key(|kind| {
+            let stats = kind.stats();
+            (
+                stats.bombard * stats.rate_of_fire,
+                -stats.cost,
+                std::cmp::Reverse(kind.index()),
+            )
+        })
+}
+
+/// The best siege unit any of our cities can build.
+fn empire_siege(cities: &[OwnCity]) -> Option<UnitKind> {
+    cities.iter().filter_map(best_siege).max_by_key(|kind| {
+        let stats = kind.stats();
+        (stats.bombard * stats.rate_of_fire, -stats.cost)
+    })
+}
+
+/// Units of each kind under way in cities other than `city`: attackers
+/// (stronger in attack than defence) and siege units.
+fn under_way(cities: &[OwnCity], city: &OwnCity) -> (usize, usize) {
+    let others = || cities.iter().filter(|other| other.id != city.id);
+    let attackers = others()
+        .filter(|other| matches!(other.production, Production::Unit(kind) if is_strike_kind(kind)))
+        .count();
+    let guns = others()
+        .filter(|other| matches!(other.production, Production::Unit(kind) if is_siege(kind)))
+        .count();
+    (attackers, guns)
+}
+
+/// What a city builds for `attackers` attackers and `guns` siege units
+/// wanted, given what is under way elsewhere: a siege unit while those are
+/// short (they take longest to matter, bombarding before every assault),
+/// else an attacker.
+fn wanted_kind(
+    cities: &[OwnCity],
+    city: &OwnCity,
+    attackers: usize,
+    guns: usize,
+) -> Option<UnitKind> {
+    let (building, building_guns) = under_way(cities, city);
+    if building_guns < guns
+        && let Some(kind) = best_siege(city)
+    {
+        return Some(kind);
+    }
+    if building < attackers {
+        return best_attacker(city);
+    }
+    None
+}
+
+/// What a city builds for the campaign demand, if it should: the demand is
+/// not yet met by attackers and siege units under way elsewhere and
+/// `spare_gold` (E9) has room for one more unit's upkeep beyond them.
+pub(crate) fn wanted_attacker(
+    memory: &Memory,
+    cities: &[OwnCity],
+    city: &OwnCity,
+    spare_gold: i32,
+) -> Option<UnitKind> {
+    let (_, wanted) = memory.campaigns.demand?;
+    let (building, building_guns) = under_way(cities, city);
+    if spare_gold <= (building + building_guns) as i32 {
+        return None;
+    }
+    wanted_kind(
+        cities,
+        city,
+        usize::from(wanted),
+        usize::from(memory.siege.demand),
+    )
+}
+
+// --- The peacetime strike force (wave 4A) ---
+
+/// An attacker a strike force is built of: stronger in attack than in
+/// defence. Siege units ([`is_siege`]) join it beside these.
+pub(crate) fn is_strike_kind(kind: UnitKind) -> bool {
+    is_attacker(kind) && kind.stats().attack > kind.stats().defense
+}
+
+/// The best attacker any of our cities can build.
+fn empire_attacker(cities: &[OwnCity]) -> Option<UnitKind> {
+    cities
+        .iter()
+        .filter_map(best_attacker)
+        .max_by_key(|kind| (kind.stats().attack, -kind.stats().cost))
+}
+
+/// How many more units the treasury carries: the most (up to
+/// `STRIKE_MAX_BUILD`) whose added unit upkeep stays within
+/// `STRIKE_GOLD_SHARE` of E9's spare gold.
+fn affordable_units(view: &SeatView<'_>, memory: &Memory) -> usize {
+    let spare = (f64::from(spare_gold(view, memory)) * STRIKE_GOLD_SHARE).floor() as i32;
+    let slots = support(view);
+    let now = slots.gold_with(0);
+    (0..=STRIKE_MAX_BUILD)
+        .take_while(|&extra| slots.gold_with(extra as i32) - now <= spare)
+        .last()
+        .unwrap_or(0)
+}
+
+/// A target appraised for a strike force.
+struct Strike {
+    note: StrikeNote,
+    /// Siege units to build beside the note's attackers.
+    guns: usize,
+    /// Units to build beyond the reserve's for the launch test.
+    needed: usize,
+    desire: f64,
+}
+
+/// Plans the strike force while we are at peace with everyone (wave 4A):
+/// the rival city that a force we can afford would make worth a war, by
+/// E13's own desire with that force counted, and the attackers still to
+/// build for it. The reserve's attackers wait in the staging city, and once
+/// they stand ready `opportunity` lets E13 declare. With no such target the
+/// note is cleared, or records that our best attacker is outmatched so that
+/// research leans towards the next one.
+pub(super) fn prepare(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    let planned = strike_plan(&actor.view(), memory);
+    let plan = planned.map(|(note, _)| note);
+    let guns = planned.map_or(0, |(_, guns)| guns);
+    let before = (memory.strike, memory.siege.strike);
+    memory.strike = plan;
+    memory.siege.strike = guns;
+    if (plan, guns) == before {
+        return;
+    }
+    // A force that has just become ready calls a review, so E13 decides on
+    // it without waiting for the next one.
+    let ready = |(note, guns): (Option<StrikeNote>, u8)| {
+        note.filter(|note| note.wanted == 0 && guns == 0 && !note.outmatched)
+            .map(|note| (note.rival, note.target))
+    };
+    if ready((plan, guns)).is_some() && ready((plan, guns)) != ready(before) {
+        memory.review_due = true;
+    }
+    let detail = plan.map_or_else(
+        || "none".to_string(),
+        |note| {
+            format!(
+                "target {} of {} staging ({}, {}) wanted {} siege {guns}{} afford {} turn {}",
+                note.target.get(),
+                note.rival,
+                note.staging.0,
+                note.staging.1,
+                note.wanted,
+                if note.outmatched { " outmatched" } else { "" },
+                note.afford,
+                actor.view().turn()
+            )
+        },
+    );
+    actor.turn.trace("strike_plan", &detail);
+}
+
+/// The strike note and the siege units to build beside its attackers.
+fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)> {
+    let cities = view.cities();
+    if cities.len() < memory.profile.campaign.strike_min_cities {
+        return None;
+    }
+    let seat = view.seat();
+    let units = view.units();
+    let force = free_force(Grid::new(view), memory, &units, false);
+    let kind = empire_attacker(&cities);
+    let siege = empire_siege(&cities);
+    let affordable = affordable_units(view, memory);
+    let turn = view.turn();
+    let barred: BTreeSet<CityId> = memory
+        .campaigns
+        .barred
+        .iter()
+        .filter(|&&(_, until)| until > turn)
+        .map(|&(city, _)| city)
+        .collect();
+    let ours: f64 = units
+        .iter()
+        .filter(|unit| unit.kind.is_military())
+        .map(own_strength)
+        .sum();
+    let land = Land::new(view);
+    let mut best: Option<Strike> = None;
+    let mut outmatched: Option<Strike> = None;
+    for relation in view.relations() {
+        if relation.pact != Pact::Peace || relation.master == Some(seat) {
+            continue;
+        }
+        let rival = relation.rival;
+        let Ok(rival_seat) = u8::try_from(rival) else {
+            continue;
+        };
+        let parts = war::desire(view, memory, rival);
+        // E13's desire without the opportunity the force would bring.
+        let base = parts.total() - OPP_WEIGHT * parts.opportunity;
+        let theirs = rival_strength(view, memory, rival).max(1e-6);
+        let ratio_now = rivals::ratio(view, memory, rival);
+        for target in appraise(view, memory, &land, rival, &force, &barred) {
+            let trust_empty = target.eta <= TRUST_EMPTY_ETA;
+            let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
+            let needed =
+                memory.profile.campaign.launch_margin * defenders.len() as f64 + STRIKE_SPARE_KILLS;
+            let fresh = to_build(
+                memory.profile.campaign.siege_cost_share,
+                view,
+                &force,
+                kind,
+                siege,
+                &defenders,
+                &target.city,
+                needed,
+                STRIKE_MAX_BUILD,
+            );
+            // The force will set out from the staging city: E5's score
+            // with the travel from there, whatever the reserve's place now.
+            let moves = kind.map_or(1, |kind| kind.stats().moves).max(1);
+            let steps = land.grid().distance(target.staging, target.assault);
+            let eta = (steps + moves - 1) / moves;
+            let hold = if target.value > 0.0 {
+                target.score * (1.0 + f64::from(target.eta) / ETA_SCALE) / target.value
+            } else {
+                0.0
+            };
+            let score = target.value / (1.0 + f64::from(eta) / ETA_SCALE) * hold;
+            let added = |extra: usize| {
+                kind.map_or(0.0, |kind| extra as f64 * f64::from(kind.stats().attack))
+            };
+            // E13's desire with `extra` more attackers: the opportunity at
+            // the stronger ratio, and less of the losing term.
+            let projected = |extra: usize| {
+                let m = (ours + added(extra)) / theirs;
+                let opportunity = score / WAR_MIN_SCORE * (m / WAR_RATIO).min(2.0);
+                let ratio = ratio_now * (ours + added(extra)) / ours.max(1e-6);
+                let relief = (1.0 - ratio_now).max(0.0) - (1.0 - ratio).max(0.0);
+                base + LOSING_WEIGHT * relief + OPP_WEIGHT * opportunity
+            };
+            let note = |wanted: usize, outmatched: bool| StrikeNote {
+                rival: rival_seat,
+                target: target.city.id,
+                staging: target.staging,
+                wanted: wanted.min(usize::from(u8::MAX)) as u8,
+                afford: affordable.min(usize::from(u8::MAX)) as u8,
+                outmatched,
+            };
+            match fresh {
+                Some((extra, guns)) => {
+                    let desire = projected(extra);
+                    if desire <= DECLARE_AT + STRIKE_DESIRE_MARGIN {
+                        continue;
+                    }
+                    // The fewer to build, the sooner the war; then the
+                    // stronger desire. The target already planned counts
+                    // one attacker fewer, so that the plan does not swap
+                    // between near-equal targets from turn to turn.
+                    let held = memory
+                        .strike
+                        .is_some_and(|old| old.target == target.city.id && !old.outmatched);
+                    let total = extra + guns;
+                    let rank = if held { total.saturating_sub(1) } else { total };
+                    let better = best
+                        .as_ref()
+                        .is_none_or(|old| (rank, -desire) < (old.needed, -old.desire));
+                    if better {
+                        best = Some(Strike {
+                            note: note(extra, false),
+                            guns,
+                            needed: rank,
+                            desire,
+                        });
+                    }
+                }
+                None => {
+                    // Our best attacker below `SIEGE_MIN_ODDS` against the
+                    // first defender, at a target worth a war otherwise.
+                    let weak = defenders.first().is_some_and(|defender| {
+                        let best_chance = kind
+                            .map(Attacker::Fresh)
+                            .into_iter()
+                            .chain(force.iter().map(|&unit| Attacker::Own(unit)))
+                            .map(|attacker| chance(view, attacker, defender, &target.city, 0.0))
+                            .fold(0.0, f64::max);
+                        best_chance < SIEGE_MIN_ODDS
+                    });
+                    let desire = projected(STRIKE_MAX_BUILD);
+                    if weak
+                        && desire > DECLARE_AT + STRIKE_DESIRE_MARGIN
+                        && outmatched.as_ref().is_none_or(|old| desire > old.desire)
+                    {
+                        outmatched = Some(Strike {
+                            note: note(0, true),
+                            guns: 0,
+                            needed: 0,
+                            desire,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    best.or(outmatched)
+        .map(|strike| (strike.note, strike.guns.min(usize::from(u8::MAX)) as u8))
+}
+
+/// What a city builds for the strike force, if it should: attackers still
+/// wanted beyond those under way elsewhere, in at most
+/// `STRIKE_CITY_SHARE` of our cities at once when `capped` (a city with
+/// nothing better to build is not held to it), and only in a city that
+/// makes `STRIKE_MIN_SHIELDS` and finishes the unit within
+/// `STRIKE_MAX_BUILD_TURNS`.
+pub(crate) fn strike_unit(
+    memory: &Memory,
+    cities: &[OwnCity],
+    city: &OwnCity,
+    shields: i32,
+    stored: i32,
+    capped: bool,
+) -> Option<UnitKind> {
+    let note = memory.strike?;
+    if note.outmatched
+        || (note.wanted == 0 && memory.siege.strike == 0)
+        || note.afford == 0
+        || shields < STRIKE_MIN_SHIELDS
+    {
+        return None;
+    }
+    let (attackers, guns) = under_way(cities, city);
+    let cap =
+        ((cities.len() as f64 * memory.profile.campaign.strike_city_share).floor() as usize).max(1);
+    // The cities build what the treasury carries now; the rest waits for
+    // the income to grow.
+    let afford = usize::from(note.afford);
+    let guns_wanted = usize::from(memory.siege.strike).min(afford);
+    let wanted = usize::from(note.wanted).min(afford - guns_wanted);
+    if attackers + guns >= wanted + guns_wanted || (capped && attackers + guns >= cap) {
+        return None;
+    }
+    let kind = wanted_kind(cities, city, wanted, guns_wanted)?;
+    let turns = ((kind.stats().cost - stored).max(0) + shields - 1) / shields;
+    (turns <= memory.profile.campaign.strike_max_build_turns).then_some(kind)
+}
+
+/// Where the reserve's strike units wait: the strike note's staging tile,
+/// while one of our cities stands there.
+pub(crate) fn strike_staging(view: &SeatView<'_>, memory: &Memory) -> Option<(i32, i32)> {
+    let staging = memory.strike?.staging;
+    view.cities()
+        .iter()
+        .any(|city| (city.x, city.y) == staging)
+        .then_some(staging)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_strike_force_is_attackers() {
+        for kind in [UnitKind::Archer, UnitKind::Swordsman, UnitKind::Knight] {
+            assert!(is_strike_kind(kind), "{kind:?}");
+        }
+        for kind in [
+            UnitKind::Spearman,
+            UnitKind::Pikeman,
+            UnitKind::Worker,
+            UnitKind::Catapult,
+        ] {
+            assert!(!is_strike_kind(kind), "{kind:?}");
+        }
+    }
+}
