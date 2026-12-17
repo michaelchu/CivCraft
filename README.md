@@ -40,30 +40,29 @@ Some rules and AI decisions still differ from the original. See the [rules compa
 
 Genesis is the default map generator. Mountain ranges follow plate boundaries, and river paths depend on elevation and rainfall. World age, climate and ocean coverage are configurable during setup.
 
-![River valleys on a Genesis map with CivCraft terrain](docs/screenshots/genesis.jpg)
+![Coastline, rivers and hills on a Genesis map with the CivCraft tileset](docs/screenshots/genesis.jpg)
 
-### Terrain styles
+### Tilesets
 
-All map screenshots use the CivCraft tileset. You can switch tilesets without starting a new campaign.
+All map screenshots in this guide use the **CivCraft** tileset. You can switch terrain styles without starting a new campaign.
 
-- **Snoopy’s terrain mods** use artwork from the *Play the World* scenarios folder in your Civ III installation.
-- **CivCraft’s AI-generated tileset** includes alternative terrain, resource and irrigation graphics. No separate download is required.
-
-| Terrain | Launch command |
+| Tileset | Launch command |
 | --- | --- |
-| Original | `cargo play` |
+| Original Civilization III (default) | `cargo play` |
+| CivCraft | `cargo play --tileset civcraft` |
 | Snoopy’s Standard | `cargo play --tileset snoopy-standard` |
 | Snoopy’s Greener | `cargo play --tileset snoopy-greener` |
 | Snoopy’s Extended | `cargo play --tileset snoopy-extended` |
-| CivCraft | `cargo play --tileset civcraft` |
+
+The CivCraft tileset includes AI-generated terrain and irrigation artwork. Snoopy’s tilesets require the corresponding artwork in the `civ3PTW/Scenarios` folder of your *Civilization III* installation.
 
 ### Diplomacy and espionage
 
 CivCraft includes a custom espionage system and vassal agreements inspired by *Civilization IV*. Once either side discovers Feudalism, an AI rival can submit peacefully or capitulate during a war. Vassals retain control of cities, units, gold and research.
 
-| At the negotiating table | Planning an espionage mission |
+| Reviewing a treaty | Planning an espionage mission |
 | --- | --- |
-| ![Diplomacy with a rival leader](docs/screenshots/diplomacy.jpg) | ![Espionage mission options](docs/screenshots/espionage.jpg) |
+| ![Treaty terms with a rival leader](docs/screenshots/diplomacy.jpg) | ![Espionage mission options](docs/screenshots/espionage.jpg) |
 
 ## Screenshots
 
