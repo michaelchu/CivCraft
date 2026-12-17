@@ -7,16 +7,93 @@ Uses synthetic fixtures in temporary directories without building the game.
 """
 
 import json
+import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 
 
 SCRIPT = Path(__file__).with_name("sonata-baseline.sh").resolve()
+VALIDATOR = Path(__file__).with_name("validate-sonata-baseline.py").resolve()
 PNG_HEADER = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 VALID_SAVE = b"CIVCRAFT\x00\x4A" + b"\x01" * 128
+
+
+def write_fake_simulator(
+    path: Path,
+    *,
+    mode: str = "ok",
+    executable: bool = True,
+    seed_overrides: dict | None = None,
+    final_turn_overrides: dict | None = None,
+    agent_overrides: dict | None = None,
+) -> Path:
+    """Create a lightweight fake headless_sim for save-decode unit tests."""
+    if mode == "bad_shebang":
+        path.write_text("#!/nonexistent/interpreter\n")
+        path.chmod(0o755)
+        return path
+    script = f"""#!{sys.executable}
+import json, pathlib, sys
+args = sys.argv[1:]
+if "--list-scenarios" in args:
+    print("\\n".join({SYNTH_SCENARIOS!r}))
+    sys.exit(0)
+save = pathlib.Path(args[args.index("--load-campaign") + 1])
+report = pathlib.Path(args[args.index("--report") + 1])
+mode = {mode!r}
+seed_overrides = {seed_overrides or {}!r}
+final_turn_overrides = {final_turn_overrides or {}!r}
+agent_overrides = {agent_overrides or {}!r}
+
+if mode == "nonzero":
+    sys.stderr.write("decode failed\\n")
+    sys.exit(1)
+if mode == "no_report":
+    sys.exit(0)
+if mode == "malformed_json":
+    report.write_text("{{not-json")
+    sys.exit(0)
+
+raw = save.read_bytes()
+if b"TRUNCATED" in raw or len(raw) < 130:
+    sys.stderr.write("truncated save payload\\n")
+    sys.exit(1)
+
+# Infer seed and final_turn from the synthetic save trailer (e.g. "seed42" / "seed42-resumed").
+trailer = raw[138:].decode("utf-8", errors="ignore")
+if trailer == "seed42-resumed":
+    seed, base_turn = 42, 71
+elif trailer.startswith("seed"):
+    seed = int(trailer[4:])
+    base_turn = 61
+else:
+    seed, base_turn = 42, 61
+
+name = save.name
+seed = seed_overrides.get(name, seed)
+final_turn = final_turn_overrides.get(name, base_turn + 1)
+agent = agent_overrides.get(name, "sonata")
+status = "running" if mode == "nonterminal" else "completed"
+
+doc = {{
+    "run": {{
+        "status": status,
+        "turns_simulated": 1,
+        "final_turn": final_turn,
+        "configuration": {{"seed": seed}},
+        "scenario": {{"agents": {{"1": agent}}}},
+    }}
+}}
+report.write_text(json.dumps(doc))
+"""
+    path.write_text(script)
+    path.chmod(0o755 if executable else 0o644)
+    return path
 
 # Representative synthetic scenario inventory (small enough for fast unit tests;
 # passed via --expected-scenarios so the independent workload contract is exercised).
@@ -291,8 +368,71 @@ class SonataBaselineTests(unittest.TestCase):
     def test_valid_identical_evidence_with_different_revisions_and_timings_passes(self):
         result = self.run_compare()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Evidence integrity: PASS", result.stdout)
+        self.assertIn("WARNING: --skip-save-decode enabled", result.stdout)
+        self.assertIn("Evidence integrity: PASS (reduced: save decode skipped)", result.stdout)
         self.assertIn("Behavioral equivalence: PASS", result.stdout)
+
+    def test_authoritative_save_decoding_is_required_by_default(self):
+        # 1. Working fake simulator succeeds for both validate and compare without --skip-save-decode.
+        good_sim = write_fake_simulator(self.tmp / "good_sim.py")
+        val_ok = subprocess.run(
+            [sys.executable, "-I", str(VALIDATOR), "validate", "--expected-scenarios", str(self.expected_scenarios_file), "--headless-bin", str(good_sim), str(self.base)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(val_ok.returncode, 0, val_ok.stdout + val_ok.stderr)
+        self.assertIn("Evidence integrity: PASS (", val_ok.stdout)
+        self.assertNotIn("reduced", val_ok.stdout)
+
+        cmp_ok = subprocess.run(
+            [sys.executable, "-I", str(VALIDATOR), "compare", "--expected-scenarios", str(self.expected_scenarios_file), "--headless-bin", str(good_sim), str(self.base), str(self.new)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(cmp_ok.returncode, 0, cmp_ok.stdout + cmp_ok.stderr)
+        self.assertIn("Evidence integrity: PASS\n", cmp_ok.stdout)
+
+        # 2. Invalid simulator configurations must fail for both validate and compare.
+        non_exec = write_fake_simulator(self.tmp / "non_exec.py", executable=False)
+        bad_shebang = write_fake_simulator(self.tmp / "bad_shebang.py", mode="bad_shebang")
+        nonzero = write_fake_simulator(self.tmp / "nonzero.py", mode="nonzero")
+        no_report = write_fake_simulator(self.tmp / "no_report.py", mode="no_report")
+        malformed = write_fake_simulator(self.tmp / "malformed.py", mode="malformed_json")
+        nonterminal = write_fake_simulator(self.tmp / "nonterminal.py", mode="nonterminal")
+        dir_path = self.tmp / "sim_dir"
+        dir_path.mkdir()
+
+        bad_cases = [
+            ("missing_flag", []),
+            ("nonexistent", ["--headless-bin", str(self.tmp / "does-not-exist")]),
+            ("directory", ["--headless-bin", str(dir_path)]),
+            ("non_executable", ["--headless-bin", str(non_exec)]),
+            ("bad_shebang", ["--headless-bin", str(bad_shebang)]),
+            ("nonzero_exit", ["--headless-bin", str(nonzero)]),
+            ("no_report", ["--headless-bin", str(no_report)]),
+            ("malformed_json", ["--headless-bin", str(malformed)]),
+            ("nonterminal_report", ["--headless-bin", str(nonterminal)]),
+        ]
+        for label, sim_args in bad_cases:
+            for subcmd, dirs in [("validate", [str(self.base)]), ("compare", [str(self.base), str(self.new)])]:
+                with self.subTest(case=label, subcmd=subcmd):
+                    res = subprocess.run(
+                        [sys.executable, "-I", str(VALIDATOR), subcmd, "--expected-scenarios", str(self.expected_scenarios_file), *sim_args, *dirs],
+                        capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(res.returncode, 0, f"{label}/{subcmd} unexpectedly passed:\n{res.stdout}\n{res.stderr}")
+
+        # 3. Identically truncated saves with valid headers fail with both missing and available simulator.
+        for root in (self.base, self.new):
+            (root / "campaigns" / "sonata-seed7.save").write_bytes(b"CIVCRAFT\x00\x4A" + b"TRUNCATED" + b"\x00" * 100)
+        for label, sim_args in [
+            ("missing_sim", ["--headless-bin", str(self.tmp / "missing")]),
+            ("available_sim", ["--headless-bin", str(good_sim)]),
+        ]:
+            with self.subTest(truncated=label):
+                res = subprocess.run(
+                    [sys.executable, "-I", str(VALIDATOR), "compare", "--expected-scenarios", str(self.expected_scenarios_file), *sim_args, str(self.base), str(self.new)],
+                    capture_output=True, text=True,
+                )
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
 
     def test_legitimate_early_game_over_and_minimap_pass(self):
         b = build_sonata_fixture(self.tmp / "go-base", game_over_seed=7, include_minimap=True)

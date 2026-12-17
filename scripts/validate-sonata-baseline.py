@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -93,40 +94,58 @@ def resolve_expected_scenarios(args) -> list[str]:
     return list(DEFAULT_SONATA_SCENARIOS)
 
 
+def require_authoritative_simulator(headless_bin: Path | None) -> Path:
+    require(
+        headless_bin is not None
+        and headless_bin.is_file()
+        and os.access(headless_bin, os.X_OK),
+        "an executable headless_sim is required for authoritative campaign save validation "
+        "(build with: cargo build --offline --release --no-default-features --features scenarios --bin headless_sim; "
+        "or pass --skip-save-decode for explicit reduced validation)",
+    )
+    return headless_bin
+
+
 def decode_save_with_headless(headless_bin: Path, save_path: Path, expected_final_turn: int, sonata_seat: int):
+    headless_bin = require_authoritative_simulator(headless_bin)
     with tempfile.TemporaryDirectory() as td:
         report_path = Path(td) / "save-verify.json"
-        res = subprocess.run(
-            [
-                str(headless_bin),
-                "--load-campaign",
-                str(save_path),
-                "--turns",
-                "1",
-                "--report-detail",
-                "lean",
-                "--report",
-                str(report_path),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            res = subprocess.run(
+                [
+                    str(headless_bin),
+                    "--load-campaign",
+                    str(save_path),
+                    "--turns",
+                    "1",
+                    "--report-detail",
+                    "lean",
+                    "--report",
+                    str(report_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError as exc:
+            raise ValueError(f"failed to execute simulator {headless_bin}: {exc}") from exc
         require(
             res.returncode == 0 and report_path.is_file(),
             f"authoritative save decode failed for {save_path.name}: {res.stderr.strip() or res.stdout.strip()}",
         )
         doc = json.loads(report_path.read_bytes())
+        require(isinstance(doc, dict) and isinstance(doc.get("run"), dict), f"malformed decode report for {save_path.name}")
         run = doc["run"]
-        require(run["status"] == "completed", f"decoded save {save_path.name} did not complete 1 turn")
+        require(run.get("status") == "completed", f"decoded save {save_path.name} did not complete 1 turn (status={run.get('status')!r})")
+        require(run.get("turns_simulated") == 1, f"decoded save {save_path.name} simulated {run.get('turns_simulated')!r} turns (expected 1)")
         agents = run.get("scenario", {}).get("agents", {})
         require(
-            agents.get(str(sonata_seat)) == "sonata",
+            isinstance(agents, dict) and agents.get(str(sonata_seat)) == "sonata",
             f"decoded save {save_path.name} missing sonata on seat {sonata_seat}: {agents}",
         )
         require(
-            run["final_turn"] == expected_final_turn + 1,
-            f"decoded save {save_path.name} final_turn mismatch: expected {expected_final_turn + 1}, got {run['final_turn']}",
+            run.get("final_turn") == expected_final_turn + 1,
+            f"decoded save {save_path.name} final_turn mismatch: expected {expected_final_turn + 1}, got {run.get('final_turn')}",
         )
 
 
@@ -157,6 +176,8 @@ def validate_directory(
 ) -> dict:
     root = root.resolve()
     require(root.is_dir(), f"not a directory: {root}")
+    if not skip_save_decode:
+        require_authoritative_simulator(headless_bin)
 
     manifest_path = root / "manifest.json"
     require(manifest_path.is_file(), "missing manifest.json")
@@ -287,7 +308,7 @@ def validate_directory(
 
         save_path = root / "campaigns" / f"{prefix}.save"
         validate_save_header(save_path)
-        if not skip_save_decode and headless_bin and headless_bin.is_file():
+        if not skip_save_decode:
             decode_save_with_headless(headless_bin, save_path, final_turn, sonata_seat)
 
     # Validate resumed campaign
@@ -330,7 +351,7 @@ def validate_directory(
 
     resumed_save = root / "campaigns" / f"{resumed_prefix}.save"
     validate_save_header(resumed_save)
-    if not skip_save_decode and headless_bin and headless_bin.is_file():
+    if not skip_save_decode:
         decode_save_with_headless(headless_bin, resumed_save, resumed_final_turn, sonata_seat)
 
     return {
@@ -411,7 +432,11 @@ def cmd_validate(args) -> int:
 
     failed = [name for name, out in sorted(info["scenario_outcomes"].items()) if not out["passed"]]
     total = len(info["scenario_outcomes"])
-    print(f"Evidence integrity: PASS ({args.directory})")
+    if args.skip_save_decode:
+        print("WARNING: --skip-save-decode enabled; authoritative campaign save decoding was skipped (reduced validation only).")
+        print(f"Evidence integrity: PASS (reduced: save decode skipped) ({args.directory})")
+    else:
+        print(f"Evidence integrity: PASS ({args.directory})")
     print(f"Revision: {info['manifest']['git_commit'][:8]}")
     print(f"Registered scenarios: {total}")
     print(f"Campaign runs: {info['campaign_runs']}")
@@ -520,7 +545,11 @@ def cmd_compare(args) -> int:
                 unacknowledged.append(name)
 
     total_scenarios = len(expected_scenarios)
-    print("Evidence integrity: PASS")
+    if args.skip_save_decode:
+        print("WARNING: --skip-save-decode enabled; authoritative campaign save decoding was skipped (reduced validation only).")
+        print("Evidence integrity: PASS (reduced: save decode skipped)")
+    else:
+        print("Evidence integrity: PASS")
     print(f"Reference revision: {base_info['manifest']['git_commit'][:8]}")
     print(f"Candidate revision: {new_info['manifest']['git_commit'][:8]}")
     print(f"Registered scenarios: {total_scenarios}")
