@@ -6,6 +6,10 @@ Addresses are for the exe identified in
 [`CIV3_EXE_RESEARCH.md`](../CIV3_EXE_RESEARCH.md). Two agents read each topic
 independently on 2026-12-15. The running game was not observed.
 
+The early worked examples compare against CivCraft at the time of
+research. See the [implementation audit](final-audit.md) for current
+differences and the [inventory](../CIV3_RULES_AUDIT.md) for build status.
+
 ## Odds and defense (COM-01 to COM-18)
 
 `0x4a7a90` (odds), `0x4ac060` (battle), `0x579700` and `0x579830` (defense bonuses),

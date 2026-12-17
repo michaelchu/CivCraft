@@ -573,7 +573,8 @@ Not settled:
 - In single player the program compares culture with the wrong memory (`0x5aea1b`). Ours is the
   meant rule, as in its multiplayer code and in the Civilopedia (lines 1185-1186).
 - That linked starts are on by default, and the centre tile under an overlay: both medium.
-- Which unit types a first city gets. Ours are unchanged.
+- [First-city combat grants](follow-up.md#added-after-independent-readings)
+  now use the two buildable-unit selectors. Empty candidate behavior remains open.
 
 This replaces Freeciv's start scoring, the moving of cramped starts and the sites held back
 when villages are placed.
@@ -779,11 +780,11 @@ most wins (`0x44d840`); one held by another nation is worth 0. With a city to ma
 1024 over the distance, and 1 for each tile around without a fighter. To it is added 1, with 16 for
 a railroad, 8 for a road, 8 for irrigation, 64 for a mine, 32 for an Airfield or Radar Tower, 64
 for a colony and 256 for a luxury, all over 8 off enemy land. Example: a mined road tile on enemy
-land, with no city marched on, is worth 73.
+land, with no city marched on, is worth 73 outside a work area and 146 inside.
 
 The strategic resource bonus on an empty tile remains unclear. [Bit 17](production-and-academy.md#demand-and-city-surroundings)
 marks city work areas and doubles the improvement subtotal before resources.
-The drop scorer still omits both. This replaces our drops into own cities and
+The shared drop scorer now applies this multiplier once and omits the unresolved empty-tile bonus. This replaces our drops into own cities and
 Freeciv's choice of an empty enemy one.
 
 ## Commerce in Anarchy (LAT-37)
@@ -827,7 +828,9 @@ Example: a mined road tile with a Worker on it is worth 288, the same tile empty
 A gun that rests in a city is given no escort (LAT-28), and it rests whenever it has none. So
 guns built in a city mostly defend it, as in the original.
 
-Not settled: one tile flag that doubles what can be wrecked (ours leaves it out).
+[LAT-38](follow-up.md#added-after-independent-readings) now doubles works
+inside any city work area before road and resource multipliers. The 288
+example above is outside all city work areas.
 
 ## Cruise Missiles of computer nations (LAT-39)
 

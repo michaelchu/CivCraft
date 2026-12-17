@@ -51,7 +51,7 @@ raids and government risk roll. Tests cover the thresholds above, global
 land limit, two entrants and the 20/21 water boundary. High confidence
 on arithmetic. Trigger interpretation and placement have medium confidence.
 The setup mapping uses inactive None and Sedentary, then 1/2/3 for Roaming,
-Restless and Raging. Label mapping remains unverified. CivCraft also rules
+Restless and Raging. The [follow-up](follow-up.md#what-the-readings-settle-without-a-gameplay-change) checks label order and the remaining setup limits. CivCraft also rules
 out impassable land. Tribe naming uses the village helper.
 Ship direction, blocked spawns, movement timing and the city chosen for
 the viewer's single uprising notice remain uncertain.

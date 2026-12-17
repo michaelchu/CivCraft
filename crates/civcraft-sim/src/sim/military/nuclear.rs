@@ -317,7 +317,7 @@ impl Simulation {
         (casualties, cities_hit, fallout_tiles)
     }
 
-    /// Conquests `0x4bb970` (ENV-03): a Nuclear Plant in a city in disorder
+    /// Conquests `0x4bb970` (ENV-03): a Nuclear Plant in a city already in disorder
     /// has one chance in ten each turn of melting down. The city loses half its
     /// citizens, rounded down, and the land around it is polluted. Buildings,
     /// units and improvements are spared.
@@ -330,7 +330,7 @@ impl Simulation {
             return false;
         };
         let city = &self.cities[index];
-        if !city.has_building(Building::NUCLEAR_PLANT) || !self.city_forecast(city).disorder {
+        if !city.has_building(Building::NUCLEAR_PLANT) || city.anarchy == 0 {
             return false;
         }
         let (x, y, owner, name) = (city.x, city.y, city.owner, city.name.clone());
@@ -872,6 +872,7 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 12, 24);
         game.cities[0].size = 5;
+        game.cities[0].anarchy = 1;
         game.cities[0].specialists = [0; 3];
         game.players[HUMAN].government = crate::sim::Government::REPUBLIC;
         game.players[HUMAN].known.push(Tech::THE_REPUBLIC);
@@ -885,16 +886,25 @@ mod tests {
         (game, id)
     }
 
-    /// conquests.biq BLDG "Nuclear Plant" `mayExplodeOrMeltdown`: the plant
-    /// melts down only while its city is in disorder.
     #[test]
-    fn a_nuclear_plant_melts_down_only_in_disorder() {
+    fn meltdown_uses_prior_disorder_on_entry_and_exit() {
         let (mut game, id) = meltdown_city();
+        game.cities[0].anarchy = 0;
+        assert!(game.city_forecast(&game.cities[0]).disorder);
+        assert!(!game.check_nuclear_meltdown_at(id, 100));
+        game.update_city_disorder_revolution(id);
+        assert_eq!(game.cities[0].anarchy, 1);
+
+        // Today's Entertainers will restore order, but the plant still rolls.
         game.cities[0].specialists = [0, 0, 3];
         assert!(!game.city_forecast(&game.cities[0]).disorder);
+        assert!(game.check_nuclear_meltdown_at(id, 100));
+        assert_eq!(game.cities[0].size, 3);
+        // Keep order after the population loss reassigns workers.
+        game.cities[0].specialists = [0, 0, 3];
+        game.update_city_disorder_revolution(id);
+        assert_eq!(game.cities[0].anarchy, 0);
         assert!(!game.check_nuclear_meltdown_at(id, 100));
-        assert_eq!(game.cities[0].size, 5);
-        assert!(game.cities[0].has_building(Building::TEMPLE));
     }
 
     #[test]

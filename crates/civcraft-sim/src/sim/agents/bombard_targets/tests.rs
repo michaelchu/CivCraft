@@ -83,7 +83,9 @@ fn works_are_wrecked_only_under_units_that_cannot_be_hurt() {
     tile.mine = true;
     assert_eq!(best(&game, gun), None);
     game.spawn_unit(HUMAN, UnitKind::Worker, NEAR.0, NEAR.1);
-    assert_eq!(worth(&game, gun, NEAR), 288.0);
+    assert_eq!(worth(&game, gun, NEAR), 576.0);
+    game.tile_mut(NEAR.0, NEAR.1).road = false;
+    assert_eq!(worth(&game, gun, NEAR), 512.0);
     assert_eq!(best(&game, gun), Some(NEAR));
 }
 

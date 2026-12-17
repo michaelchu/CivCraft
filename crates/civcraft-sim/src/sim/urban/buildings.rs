@@ -1859,7 +1859,20 @@ mod civ3_wonders {
         built(&mut game, Building::TEMPLE, -3000);
         assert_eq!(trade(&game), 0);
         built(&mut game, Building::PYRAMIDS, 300);
-        assert_eq!(trade(&game), 0, "1000 years are not enough");
+        for (first_age, commerce) in [
+            (1000, 2),
+            (1501, 4),
+            (1751, 6),
+            (1876, 8),
+            (2001, 10),
+            (2251, 12),
+            (2501, 14),
+        ] {
+            game.year = 300 + first_age - 1;
+            assert_eq!(trade(&game), commerce - 2, "before age {first_age}");
+            game.year += 1;
+            assert_eq!(trade(&game), commerce, "at age {first_age}");
+        }
         game.year = 1301;
         assert_eq!(trade(&game), 2);
         built(&mut game, Building::ORACLE, -500);

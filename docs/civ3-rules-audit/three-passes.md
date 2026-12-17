@@ -101,7 +101,8 @@ resource bonus, so 9 with that bit and strategic goods gives 530.
 44dad8–af8 compares occupier and dropper resource results. For occupier
 −1, 5e9710 still forms an address. 56d5a0 accepts no prerequisite
 directly, otherwise the bit index can come from A735D0. Its runtime
-contents and bit 17's meaning remain unknown. Keep current approximations.
+contents remain unknown. The [later readings](production-and-academy.md#demand-and-city-surroundings)
+identify bit 17 as city work area coverage. The shared landing scorer now applies it.
 
 **Pacts and declarations.** 5c402e checks a caller flag, often victim
 owns the tile (5c7e79–94), sometimes supplied true. 50aa00–aac9 also
@@ -173,8 +174,9 @@ handles eligible shields and removes the building. Starting with zero,
 two bills of 3 and a sale of 8 can leave 5 and save the unit, or cost
 both and leave 8. 448043 is a separate AI disband path. CivCraft uses
 the same bill priority on shortfall, but skips the order draw when
-solvent and draws a building start only for an eligible city. Exact
-slot replay, selector and sale divisor remain unverified.
+solvent and draws a building start only for an eligible city. The [next pair](follow-up.md#added-after-independent-readings)
+confirmed the sale divisor and adjusted cost. Exact slot replay and
+some selector inputs remain open.
 
 **Culture.** 4c2741–62 and 4b2e20 require a valid living enemy origin
 for initial resistance. 5023c0 uses rounded 100 × owner/origin culture.

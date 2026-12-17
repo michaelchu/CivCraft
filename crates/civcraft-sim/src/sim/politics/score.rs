@@ -10,11 +10,11 @@ fn counted_territory(terrain: crate::sim::Terrain) -> bool {
     !terrain.is_water() || terrain == crate::sim::Terrain::Coast
 }
 
-fn citizen_points(size: i32, (happy, unhappy, rebels): (i32, i32, i32)) -> (i64, i64) {
+fn citizen_points(size: i32, happy: i32, unhappy: i32, resisters: i32) -> (i64, i64) {
     let pleased = happy.clamp(0, size);
     (
         2 * i64::from(pleased),
-        i64::from((size - pleased - unhappy - rebels).max(0)),
+        i64::from((size - pleased - unhappy - resisters).max(0)),
     )
 }
 
@@ -86,7 +86,9 @@ impl Simulation {
         let (mut happy, mut others) = (0, 0);
         for city in self.cities_owned_by(owner) {
             let luxury = self.city_forecast(city).luxury;
-            let (pleased, content) = citizen_points(city.size, self.city_feelings(city, luxury));
+            // Resisters have no mood. The third feelings count is anger, not resistance.
+            let (cheerful, unhappy, _) = self.city_feelings(city, luxury);
+            let (pleased, content) = citizen_points(city.size, cheerful, unhappy, city.resisting());
             happy += pleased;
             others += content;
         }
@@ -354,11 +356,26 @@ mod tests {
     #[test]
     fn happy_people_and_coast_count_but_unhappy_people_and_deep_water_do_not() {
         use crate::sim::Terrain;
-        let (happy, others) = citizen_points(6, (2, 1, 1));
+        let (happy, others) = citizen_points(6, 2, 1, 1);
         assert_eq!((happy + others + 10 + 2 + 1) * 3, 57);
         assert!(counted_territory(Terrain::Coast));
         assert!(!counted_territory(Terrain::Sea));
         assert!(!counted_territory(Terrain::Ocean));
+    }
+
+    #[test]
+    fn turn_score_counts_specialists_once_and_resisters_never() {
+        let mut game = Simulation::empty_grassland_world();
+        game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Regent;
+        game.create_city(HUMAN, 10, 20);
+        let city = &mut game.cities[0];
+        city.size = 2;
+        city.specialists = [0, 0, 1];
+        city.foreign_citizens = vec![(1, 1)];
+        city.resisters = vec![(1, 1)];
+
+        let [happy, others, _, _] = game.turn_score_parts(HUMAN);
+        assert_eq!((happy, others), (0, 3));
     }
 
     #[test]

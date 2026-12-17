@@ -290,6 +290,26 @@ fn lost_resource_ends_the_newest_deal_and_blames_the_exporter() {
 }
 
 #[test]
+fn a_broken_exchange_blames_the_first_missing_good_once() {
+    for (goods, seller) in [
+        ([Resource::Wine, Resource::Iron], 1),
+        ([Resource::Horses, Resource::Iron], HUMAN),
+        ([Resource::Gems, Resource::Wine], 1),
+    ] {
+        let mut game = trading_game(2);
+        exporting(&mut game, vec![Resource::Wine]);
+        game.diplomacy.deals.deals[0].resources = goods.map(|r| vec![r]);
+        for (x, y) in route_between_capitals(&game) {
+            game.tile_mut(x, y).road = false;
+        }
+        game.advance_deals_for(HUMAN);
+        let recipient = 1 - seller;
+        assert_eq!(breaches(&game, recipient, seller), 1);
+        assert_eq!(breaches(&game, seller, recipient), 0);
+    }
+}
+
+#[test]
 fn broken_connection_ends_resource_deals_only() {
     let mut game = trading_game(2);
     paying_five(&mut game);

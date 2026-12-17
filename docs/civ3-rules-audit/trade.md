@@ -39,6 +39,8 @@ the earlier disagreement. The city receives local resources before the
 capital test for national accounting. This agrees with the Civilopedia.
 Imports arrive through the capital.
 
-## Not settled
+## Barbarian ships and Privateers
 
-Whether barbarian ships blockade. Ours do not.
+[TRD-04](follow-up.md#added-after-independent-readings) includes barbarian
+combat ships and lone foreign Privateers. A regular combatant in the same
+stack takes precedence. Visibility is not required.

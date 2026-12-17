@@ -160,6 +160,14 @@ impl SiteScores {
 }
 
 impl Simulation {
+    /// Tile bit 17 marks coverage by any city's work area, including its center.
+    pub(in crate::sim) fn in_city_work_area(&self, at: (i32, i32)) -> bool {
+        self.tiles_round(at, CITY_AREA).any(|(_, nearby)| {
+            let (x, y) = self.map_wrap.position(nearby);
+            self.any_city_at_cached(x, y)
+        })
+    }
+
     /// The first `count` places round a tile in Civ III's order, with the
     /// tile index of each that is on the map.
     pub(in crate::sim) fn tiles_round(

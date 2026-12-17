@@ -28,7 +28,8 @@ independently on 2026-12-15 and got the same flip odds. The running game was not
 9. `D = 2000 × distance to the rival's capital / distance to the owner's`, between 500 and
    8000, or 2000 if either has no capital.
 10. If the owner's capital was captured since its last roll, `x × 1.4`, for that one roll.
-11. The chance is `x / D`. The highest possible is 32%, or 44.8% after losing the capital.
+11. The chance is `x / D`. The highest ordinary chance is 32%. After capital loss,
+    CivCraft truncates just below 1.4 times 160 to 223, giving 223/500 or 44.6%.
 
 **Worked example.** Size 8 city, 5 citizens and 6 of the 20 tiles are the rival's, national
 culture 1,000 against 2,000, 4 garrison units, capitals 12 (owner) and 6 (rival) away.
@@ -50,9 +51,9 @@ small wonders are lost. Food, shields and production are cleared. Nobody resists
 **Civilopedia.** `GCON_Conversion` lists the same factors without numbers. It also lists
 propaganda, which in the program is a separate mission.
 
-**CivCraft.** Missing. It needs, saved: each nation's culture in each city, immunity, and a
-lost-capital flag. It also needs a separate transfer path, messages and a warning, the game
-option, and AI garrisons that consider the risk.
+**CivCraft.** `urban/conversion.rs` implements the roll, acceptance
+and separate transfer path. See the [culture follow-up](three-passes.md#economy-units-and-map)
+for refusal and resistance checks.
 
 ## Resistance (CUL-07 to CUL-09)
 

@@ -572,8 +572,9 @@ impl Simulation {
                 let city = self.cities[index].clone();
                 self.check_city_pollution(&city);
             }
-            self.update_city_disorder_revolution(city_id);
+            // ENV-03 reads the previous disorder flag before this turn updates it.
             self.check_nuclear_meltdown(city_id);
+            self.update_city_disorder_revolution(city_id);
             if let Some(index) = self.city_index_by_id(city_id)
                 && self.cities[index].owner == owner
             {

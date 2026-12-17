@@ -16,7 +16,9 @@ reading plus a definite BIQ or Civilopedia statement.
   (`0x4b76c0`): over 1000 years 2, from 1500 4, 1750 6, 1875 8, 2000 10, 2250 12,
   2500 14. It joins the city's commerce before corruption (`0x4b77ae`) and does not
   ask whether the wonder is obsolete. Civilopedia `GCON_Tourist_Attraction` gives
-  the same sums with edges one year off. Built in 500 BC, it earns 6 in AD 1300.
+  the same sums with edges one year off. CivCraft follows the chart
+  (lines 2170–76). Ages 1000–1500 give 2, then 4, 6, 8, 10, 12 and 14
+  begin at 1501, 1751, 1876, 2001, 2251 and 2501 respectively. Built in 500 BC, it earns 6 in AD 1300.
 
 ## Free advances (WON-05, WON-06)
 

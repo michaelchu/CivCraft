@@ -481,7 +481,9 @@ impl Simulation {
         self.recycle_building(index, building);
         self.ai.advisor_cache.memos().clear_connected_resources();
         let before = self.players[owner].gold;
-        self.players[owner].gold += (building.data().cost / 4).max(1);
+        // 0x4c8c62 calls 0x4ba270 with the owner's adjusted cost.
+        let refund = self.production_cost(owner, Production::Building(building)) / 4;
+        self.players[owner].gold += refund;
         if owner == self.viewer() {
             let (city_name, improvement) = (self.cities[index].name.clone(), building.data().name);
             let message = format!("{city_name} sold its {improvement} to cover upkeep.");

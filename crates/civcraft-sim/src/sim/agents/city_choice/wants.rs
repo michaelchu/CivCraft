@@ -452,13 +452,7 @@ impl Simulation {
                     return false;
                 }
                 let at = self.map_wrap.position(index);
-                self.landmass(at.0, at.1) == land
-                    && !self
-                        .tiles_round(at, crate::world::city_site::CITY_AREA)
-                        .any(|(_, nearby)| {
-                            let (x, y) = self.map_wrap.position(nearby);
-                            self.city_at_cached(x, y).is_some()
-                        })
+                self.landmass(at.0, at.1) == land && !self.in_city_work_area(at)
             })
             .count() as i32
     }

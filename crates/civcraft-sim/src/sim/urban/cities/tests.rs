@@ -1223,6 +1223,30 @@ fn completed_item_finishes_at_turn_end() {
 }
 
 #[test]
+fn propaganda_halves_resentment_once_and_trade_keeps_it() {
+    use lifecycle::TransferReason::{Conversion, Propaganda, Trade};
+    for (reason, expected) in [(Propaganda, (4, 0)), (Conversion, (4, 0)), (Trade, (9, 1))] {
+        let (mut game, _) = leader_test_game();
+        game.cities[0].draft_turns = 9;
+        game.cities[0].whip_turns = 1;
+        game.transfer_city_because(0, 1, reason);
+        let city = &game.cities[0];
+        assert_eq!((city.draft_turns, city.whip_turns), expected);
+    }
+}
+
+#[test]
+fn first_city_bonus_uses_the_best_buildable_fighters() {
+    let mut game = Simulation::empty_grassland_world();
+    game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Monarch;
+    game.players[1].known = vec![Tech::BRONZE_WORKING, Tech::WARRIOR_CODE];
+    game.create_city(1, 20, 24);
+    let count = |kind| game.units_owned_by(1).filter(|u| u.kind == kind).count();
+    assert_eq!(count(UnitKind::Spearman), 2);
+    assert_eq!(count(UnitKind::Archer), 1);
+}
+
+#[test]
 fn leader_in_a_traded_city_is_lost_not_handed_over() {
     let (mut game, _) = leader_test_game();
     let inside = game.spawn_unit(HUMAN, UnitKind::Leader, 20, 24);

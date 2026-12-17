@@ -78,8 +78,8 @@ availability bit (0xfdffffff and 0xffff7fff). These non-wheeled land
 units require Ancient era. Sumeria lacks Warrior and Iroquois lack
 Horseman. Starting at 7 checks Horseman first. Three copies in one
 nation qualify among three living nations. Each nation without a copy
-contributes one if able to build it. We use actual city buildability
-as a proxy for the leader check. No candidate means reroll. No
+contributes one if able to build it. The [leader check](follow-up.md#added-after-independent-readings)
+now uses national eligibility even without a local supply of Horses. No candidate means reroll. No
 Civilopedia entry supplies a conflicting distribution.
 
 The table and exhaustive count test are in `civcraft-rules/src/rules/native`

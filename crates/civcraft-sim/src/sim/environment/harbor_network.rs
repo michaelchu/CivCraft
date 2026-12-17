@@ -8,7 +8,8 @@
 //! nation at war with the owner, and free of its ships
 //! (docs/civ3-rules-audit/trade.md).
 
-use crate::sim::{Building, Pact, Simulation, Tech, Terrain};
+use crate::rules::unit_capabilities::Capability;
+use crate::sim::{BARBARIANS, Building, Pact, Simulation, Tech, Terrain};
 
 /// The lowest tier whose Harbors may link across `terrain`, or `None` for
 /// land.
@@ -56,12 +57,25 @@ impl Simulation {
     /// and neither owned nor blockaded by a nation at war with it.
     pub(in crate::sim) fn trade_water_labels(&self, owner: usize) -> Vec<Option<u32>> {
         let tier = self.harbor_water_tier(owner);
-        let blockaded: std::collections::BTreeSet<usize> = self
-            .units
-            .iter()
-            .filter(|unit| self.trade_closed(owner, unit.owner) && unit.kind.keeps_order())
-            .map(|unit| self.map_wrap.index(unit.x, unit.y))
-            .collect();
+        // 0x579cc0 returns the first ordinary combat owner on a tile.
+        // A foreign privateer or barbarian is a fallback if none is found.
+        let mut occupants = std::collections::BTreeMap::new();
+        for unit in self.units.iter().filter(|unit| unit.kind.keeps_order()) {
+            let index = self.map_wrap.index(unit.x, unit.y);
+            if !self.tiles[index].terrain.is_water() {
+                continue;
+            }
+            let apparent = occupants.entry(index).or_insert(BARBARIANS);
+            if *apparent == BARBARIANS
+                && (unit.owner == owner
+                    || !unit
+                        .kind
+                        .conquests_rule()
+                        .has_capability(Capability::HiddenNationality))
+            {
+                *apparent = unit.owner;
+            }
+        }
         self.water_labels(|index| {
             let tile = &self.tiles[index];
             harbor_water_tier_of(tile.terrain).is_some_and(|needed| needed <= tier)
@@ -69,7 +83,13 @@ impl Simulation {
                 && !tile
                     .owner
                     .is_some_and(|other| self.trade_closed(owner, other))
-                && !blockaded.contains(&index)
+                && !occupants.get(&index).is_some_and(|&other| {
+                    if other == BARBARIANS {
+                        owner != BARBARIANS
+                    } else {
+                        self.trade_closed(owner, other)
+                    }
+                })
         })
     }
 
@@ -207,6 +227,25 @@ mod tests {
         let (x, y) = offset_native_by_map(game.cities[0].x, game.cities[0].y, 2, 0);
         game.tile_mut(x, y).known_by.set(HUMAN, false);
         assert!(!network_links(&game));
+    }
+
+    #[test]
+    fn foreign_privateers_and_barbarians_block_the_sea_without_a_declared_war() {
+        for (owner, kind, open) in [
+            (BARBARIANS, UnitKind::Galley, false),
+            (1, UnitKind::Privateer, false),
+            (HUMAN, UnitKind::Privateer, true),
+        ] {
+            let mut game = channel(Terrain::Coast, [HUMAN, HUMAN]);
+            game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [0; 2]);
+            let (x, y) = offset_native_by_map(game.cities[0].x, game.cities[0].y, 2, 0);
+            game.spawn_unit(owner, kind, x, y);
+            assert_eq!(network_links(&game), open);
+            if owner == 1 {
+                game.spawn_unit(1, UnitKind::Galley, x, y);
+                assert!(network_links(&game));
+            }
+        }
     }
 
     #[test]

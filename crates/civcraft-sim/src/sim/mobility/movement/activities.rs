@@ -107,9 +107,13 @@ impl Simulation {
         if turns <= 0 {
             return false;
         }
+        let required = Self::installation_points(kind, tile.terrain)
+            .map_or(turns * ACTIVITY_FACTOR, |points| {
+                points * (ACTIVITY_FACTOR / 2)
+            });
         let worker = &mut self.units[index];
         worker.work_kind = Some(kind);
-        worker.work_left = turns * ACTIVITY_FACTOR;
+        worker.work_left = required;
         worker.work_done = 0;
         worker.state = UnitState::Idle;
         self.publish_visual_event(VisualEvent::WorkStarted {

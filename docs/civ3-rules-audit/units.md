@@ -50,4 +50,5 @@ adjacent tile. At 0x5c2fc0–3199 skip nuclear types and Army members.
 Zero defense or one remaining land or sea hit point gives no survival.
 Otherwise one result of three keeps the unit with half its current
 health rounded down, minimum one. See `military/nuclear.rs`. Airfield
-and cargo exceptions and independent meltdown behavior remain open.
+and cargo exceptions remain open. [Meltdown](environment.md#nuclear-plant-meltdown-env-03)
+has separate effects and uses the prior disorder flag.

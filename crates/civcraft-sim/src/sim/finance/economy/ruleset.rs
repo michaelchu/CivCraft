@@ -737,16 +737,18 @@ fn corruption_class(government: Government) -> CorruptionClass {
         .corruption
 }
 
+/// Use the inclusive ages in Civilopedia GCON_Tourist_Attraction.
+/// The executable at 0x4b76c0 differs at each exact boundary year.
 fn tourist_draw(years: i32) -> i32 {
     match years {
-        i32::MIN..=1000 => 0,
-        1001..=1499 => 2,
-        1500..=1749 => 4,
-        1750..=1874 => 6,
-        1875..=1999 => 8,
-        2000..=2249 => 10,
-        2250..=2499 => 12,
-        2500.. => 14,
+        ..=999 => 0,
+        1000..=1500 => 2,
+        1501..=1750 => 4,
+        1751..=1875 => 6,
+        1876..=2000 => 8,
+        2001..=2250 => 10,
+        2251..=2500 => 12,
+        2501.. => 14,
     }
 }
 

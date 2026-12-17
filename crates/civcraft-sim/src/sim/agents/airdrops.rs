@@ -69,6 +69,10 @@ impl Simulation {
                 works += worth;
             }
         }
+        // 0x44dac0 doubles the improvements subtotal once, before resources.
+        if self.in_city_work_area((x, y)) {
+            works *= 2;
+        }
         let resource = tile
             .resource
             .filter(|&resource| self.resource_visible_to(unit.owner, resource));

@@ -219,9 +219,21 @@ impl Simulation {
         let index = self.cities.len() - 1;
         self.settle_allegiance(index, SETTLED_IMMUNITY);
         // Before the city chooses its first order (0x4b58af, 0x4b5a7b).
-        if first_city {
-            for (name, count) in self.first_city_units(owner) {
-                let kind = UnitKind::from_catalog_name(name).expect("a known unit");
+        if first_city && let Some(bonus) = self.ai_handicaps(owner) {
+            for (defend, count) in [(true, bonus.ai_defenders), (false, bonus.ai_attackers)] {
+                for _ in 0..count {
+                    if let Some(kind) = self.free_city_fighter(&self.cities[index], defend) {
+                        let unit = self.spawn_unit(owner, kind, x, y);
+                        if defend {
+                            self.note_free_defender(unit, kind);
+                        }
+                    }
+                }
+            }
+            for (kind, count) in [
+                (UnitKind::Settler, bonus.ai_settlers),
+                (UnitKind::Worker, bonus.ai_workers),
+            ] {
                 for _ in 0..count {
                     self.spawn_unit(owner, kind, x, y);
                 }
@@ -233,6 +245,35 @@ impl Simulation {
             self.cities[index].production = crate::sim::Production::Unit(kind);
         }
         id
+    }
+
+    /// First-city grants and the defender after a conversion (0x436740, 0x436840).
+    /// Attack ties keep the first prototype. A tied defensive record replaces it.
+    pub(super) fn free_city_fighter(&self, city: &City, defend: bool) -> Option<UnitKind> {
+        use crate::sim::unit_catalog::UnitAiStrategy::{Defense, Offense};
+        let candidates = UnitKind::all().filter(|&kind| {
+            kind.has_ai_strategy(Offense) || (defend && kind.has_ai_strategy(Defense))
+        });
+        let units = self.buildable_units(city, candidates);
+        let rank = |kind: UnitKind| {
+            let stat = if defend {
+                kind.stats().defense
+            } else {
+                kind.stats().attack
+            };
+            (
+                stat,
+                -self.production_cost(city.owner, crate::sim::Production::Unit(kind)),
+            )
+        };
+        units.into_iter().reduce(|best, next| {
+            let better = rank(next).cmp(&rank(best));
+            if better.is_gt() || (better.is_eq() && defend && next.has_ai_strategy(Defense)) {
+                next
+            } else {
+                best
+            }
+        })
     }
 
     /// Founding and completed builds with an empty queue (0x438c98).
@@ -492,6 +533,15 @@ impl Simulation {
         self.governors.cities.remove(&id);
         self.governors.production.remove(&id);
         self.cities[index].transfer_citizens(buyer, self.turn);
+        // Propaganda and conversion enter the same involuntary transfer path
+        // (0x5324a3, 0x570b93, 0x571329). A negotiated handover keeps both clocks.
+        if matches!(
+            reason,
+            lifecycle::TransferReason::Propaganda | lifecycle::TransferReason::Conversion
+        ) && !(self.is_human_controlled(original) && self.is_human_controlled(buyer))
+        {
+            self.cities[index].halve_resentment();
+        }
         // 0x5714c8 checks the receiving government for every transfer.
         self.force_resettlement(index);
         self.list_order.city(&self.cities[index]);

@@ -795,28 +795,6 @@ impl Simulation {
         }
     }
 
-    /// Units higher difficulties give a computer nation with its first city.
-    /// Which kinds Civ III picks is not known; these are ours.
-    pub(super) fn first_city_units(&self, owner: usize) -> Vec<(&'static str, usize)> {
-        let Some(handicaps) = self.ai_handicaps(owner) else {
-            return Vec::new();
-        };
-        let attacker = if self.has_tech(owner, Tech::WARRIOR_CODE) {
-            "Archer"
-        } else {
-            "Warrior"
-        };
-        [
-            ("Warrior", handicaps.ai_defenders),
-            (attacker, handicaps.ai_attackers),
-            ("Settler", handicaps.ai_settlers),
-            ("Worker", handicaps.ai_workers),
-        ]
-        .into_iter()
-        .filter(|&(_, count)| count > 0)
-        .collect()
-    }
-
     #[cfg(test)]
     pub(super) fn idx(x: i32, y: i32) -> usize {
         let wx = x.rem_euclid(MAP_W);

@@ -71,3 +71,27 @@ fn what_stands_on_enemy_land_draws_it_and_a_foreign_unit_bars_the_tile() {
     game.spawn_unit(HUMAN, UnitKind::Worker, at.0, at.1);
     assert_eq!(game.landing_value(&paratrooper, at), 0);
 }
+
+#[test]
+fn any_city_work_area_doubles_works_once_before_resources() {
+    let (mut game, troop) = airport();
+    let far = game.east_by(HOME, 14);
+    game.create_city(HUMAN, far.0, far.1);
+    let paratrooper = unit(&game, troop);
+    let inside = game.east_by(HOME, 1);
+    let outside = game.east_by(HOME, 4);
+    for (x, y) in [inside, outside] {
+        let tile = game.tile_mut(x, y);
+        tile.owner = Some(HUMAN);
+        tile.road = true;
+    }
+    assert_eq!(game.landing_value(&paratrooper, outside), 9);
+    assert_eq!(game.landing_value(&paratrooper, inside), 18);
+
+    let town = game.east_by(HOME, 2);
+    game.create_city(HUMAN, town.0, town.1);
+    let tile = game.tile_mut(inside.0, inside.1);
+    tile.owner = Some(HUMAN);
+    tile.resource = Some(crate::sim::Resource::Furs);
+    assert_eq!(game.landing_value(&paratrooper, inside), 18 + 256);
+}

@@ -1,5 +1,5 @@
 use super::*;
-use crate::sim::{Command, Government, HUMAN, Pact, Terrain};
+use crate::sim::{Command, Government, HUMAN, Pact, Terrain, UnitKind};
 
 /// The worked examples: 1,000 national culture against 2,000, and capitals 12
 /// and 6 tiles away.

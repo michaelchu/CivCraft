@@ -3,8 +3,7 @@
 
 use crate::rules::{Building, Genus};
 use crate::sim::state::deeds::Deed;
-use crate::sim::state::unit_catalog_data::UnitAiStrategy;
-use crate::sim::{City, CityId, Simulation, UnitId, UnitKind, lifecycle, notifications};
+use crate::sim::{City, CityId, Simulation, UnitId, lifecycle, notifications};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -259,11 +258,7 @@ impl Simulation {
         self.remove_units_with_cargo_because(inside, lifecycle::UnitRemoval::CityLost);
         self.transfer_city_because(city_index, rival, lifecycle::TransferReason::Conversion);
 
-        let both_human = self.is_human_controlled(from) && self.is_human_controlled(rival);
         let city = &mut self.cities[city_index];
-        if !both_human {
-            city.halve_resentment();
-        }
         city.shields = 0;
         city.food = 0;
         city.worklist.clear();
@@ -304,28 +299,14 @@ impl Simulation {
     /// best, then the cheapest, then a defensive one.
     fn station_free_defender(&mut self, city_index: usize) {
         let city = &self.cities[city_index];
-        let rank = |kind: UnitKind| {
-            let cost = self.production_cost(city.owner, crate::sim::Production::Unit(kind));
-            (
-                kind.stats().defense,
-                -cost,
-                kind.has_ai_strategy(UnitAiStrategy::Defense),
-            )
-        };
-        let defender = UnitKind::all()
-            .filter(|&kind| {
-                kind.unit_class().is_ground()
-                    && (kind.has_ai_strategy(UnitAiStrategy::Offense)
-                        || kind.has_ai_strategy(UnitAiStrategy::Defense))
-                    && self.unit_buildable(city, kind)
-            })
-            .max_by_key(|&kind| rank(kind));
+        let defender = self.free_city_fighter(city, true);
         let (owner, x, y, id) = (city.owner, city.x, city.y, city.id);
         let Some(kind) = defender else {
             return;
         };
         let unit_id =
             self.spawn_unit_with_origin(owner, kind, x, y, lifecycle::UnitOrigin::Spawned);
+        self.note_free_defender(unit_id, kind);
         let unit = self
             .units
             .iter_mut()

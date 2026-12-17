@@ -674,6 +674,16 @@ impl Simulation {
         }
     }
 
+    /// Consumable installations have a one-point TFRM record. Keep the
+    /// half-turn component until the actual worker rate is applied.
+    pub(in crate::sim) fn installation_points(kind: WorkKind, terrain: Terrain) -> Option<i32> {
+        matches!(
+            kind,
+            WorkKind::BuildBase(Base::Airfield | Base::RadarTower | Base::Outpost)
+        )
+        .then(|| terrain.movement_cost())
+    }
+
     /// Baseline turns for a native Worker producing two points per turn.
     /// Preserve the action adapter's unavailable jobs and non-Conquests extras.
     pub(crate) fn work_activity_time(
@@ -684,6 +694,9 @@ impl Simulation {
         let fallback = self.extra_activity_time(kind, terrain)?;
         if fallback <= 0 || terrain.is_water() {
             return Ok(fallback);
+        }
+        if let Some(points) = Self::installation_points(kind, terrain) {
+            return Ok((points + 1) / 2);
         }
         // Conquests TFRM points multiplied by the current TERR movement cost.
         let points = match kind {

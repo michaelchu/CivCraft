@@ -243,7 +243,7 @@ Evidence: [`civ3-rules-audit/leaders.md`](civ3-rules-audit/leaders.md)
 | LEA-01 | Military Leader: odds | 1 in 16, 1 in 12 with the Heroic Epic, half when defending | Same | high | yes | – | – | closed (matches) |
 | LEA-02 | Military Leader: weak victims | None from a loser under half the winner's strength (owner decision) | Strength does not matter | high | yes | medium | match | built |
 | LEA-03 | Military Leader: other Leaders | Only a living Military Leader blocks | Any living Leader blocks | high | yes | low | match | built |
-| LEA-04 | Military Leader: where | The winner's tile | The loser's tile after an attack, if nearly empty | medium | yes | low | match | built |
+| LEA-04 | Military Leader: where | The winner's tile | Victim tile after an attack with at most one defender of the matching class | medium | yes | low | match | built |
 | LEA-05 | Scientific Leader: odds | 3%, 5% with the trait, first in the world | Same | high | yes | – | – | closed (matches) |
 | LEA-06 | Scientific Leader: limit | One at a time (owner decision) | None | high | yes | low | match | built |
 | LEA-07 | Scientific Leader: no capital | Appears in another city | None | high | yes | low | match | built |
@@ -461,7 +461,7 @@ Evidence: [`civ3-rules-audit/trade.md`](civ3-rules-audit/trade.md)
 | TRD-01 | Roads in foreign land | Cut everywhere but at home and in unowned land | Cut only in the land of a nation at war with us | high | yes | high | match | built |
 | TRD-02 | Foreign cities, Harbors and Airports | Never links | Links unless at war with us | high | yes | medium | match | built |
 | TRD-03 | Sea routes | Any water the advances allow | Also explored and outside enemy waters | high | yes | medium | match | built |
-| TRD-04 | Blockade | Missing | An enemy combat unit closes its water tile | high | yes | high | match | built |
+| TRD-04 | Blockade | Missing | An enemy combat unit closes its water tile, including barbarian ships and lone foreign Privateers | high | yes | high | match | built |
 | TRD-05 | Great Lighthouse and Harbors | No effect | Opens Sea to trade | high | yes | low | match | built |
 | TRD-06 | Capitals joined for a deal | One shared map of links, with both nations' advances | Either nation's own network | high | yes | medium | match | built |
 | TRD-07 | Cut-off city with its own resource | Keeps it | Keeps it (Civilopedia and paired local resource pass) | high | yes | low | keep ours | closed |
@@ -558,10 +558,19 @@ Built describes the listed decision, including the provisional COM-17.
 
 ## Next areas
 
+Start with the [six paired investigations](civ3-rules-audit/follow-up.md)
+that supersede the [implementation audit](civ3-rules-audit/final-audit.md).
+They also correct MAP-03 first-city units, LAT-38 bombardment, LAT-19
+role counts, installation work, ECO-57 propaganda, ECO-39 forced sales,
+DIP-06 breach order, TRD-04 blockades and VIL-05 mercenaries.
+The follow-up fixes VIC-02 resister scoring, WON-04 tourism boundaries,
+LAT-36 work-area doubling and ENV-03 disorder timing. The table above records the original scope of each
+change. Its CivCraft column often describes behavior before implementation.
+
 | Follow-up | Evidence and next check |
 | --- | --- |
 | Military Academy | [COM-17](civ3-rules-audit/production-and-academy.md#com-17-military-academy). Revisit only with evidence of a different effect or a number for the Civilopedia benefit. |
-| Production | [LAT-19 limits](civ3-rules-audit/production-and-academy.md#limits-of-the-check). Exact replay of transient exploration, multi-role counts and multiple plant sales remains unverified. |
-| Diplomacy and AI | [Strategy and diplomacy](civ3-rules-audit/three-passes.md#strategy-and-diplomacy). Compare mixed renewals, two-way supply failures, protector exemptions and movement outside the declaration scan. Apply the identified city work area flag to airdrops and check empty occupier visibility. |
+| Production | [LAT-19 limits](civ3-rules-audit/production-and-academy.md#limits-of-the-check). Exact replay of transient exploration, role changes on upgrade and multiple plant sales remains unverified. |
+| Diplomacy and AI | [Strategy and diplomacy](civ3-rules-audit/three-passes.md#strategy-and-diplomacy). Compare mixed renewals, simultaneous failures across multiple packages, protector exemptions and movement outside the declaration scan. Check empty occupier visibility for airdrops. |
 | Turn and terrain checks | [Economy, units and map](civ3-rules-audit/three-passes.md#economy-units-and-map). Trace first worker dispatch, upgrade cargo eligibility, interception order across modes, Anarchy UI, trade flags, structure cleanup and insolvency selection. |
 | Remaining research | [Early batches](civ3-rules-audit/archive-01-29.md), [later batches](civ3-rules-audit/archive-30-42.md) and [entry points](civ3-rules-audit/exe-inventory.md#additional-entry-points) track other branches. Keep unconfirmed branches undetermined until stronger evidence resolves them. |

@@ -509,6 +509,19 @@ fn mercenaries_follow_prto_order_and_world_counts_without_local_research() {
         game.village_mercenary(HUMAN, x, y, 7),
         Some(UnitKind::Warrior)
     );
+    // Each eligible nation contributes one even without a connected Horse.
+    let romans = game.players[HUMAN].civilization_id.clone();
+    for player in &mut game.players {
+        player.civilization_id = romans.clone();
+        player.known.push(crate::sim::Tech::HORSEBACK_RIDING);
+    }
+    for tile in &mut game.tiles {
+        tile.resource = None;
+    }
+    assert_eq!(
+        game.village_mercenary(HUMAN, x, y, 7),
+        Some(UnitKind::Horseman)
+    );
     game.tile_mut(x, y).terrain = Terrain::Sea;
     assert_eq!(game.village_mercenary(HUMAN, x, y, 7), None);
 }

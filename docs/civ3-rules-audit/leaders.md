@@ -15,7 +15,8 @@ independently on 2026-12-15. The running game was not observed.
 2. Chance 1 in 16, or 1 in 12 with the Heroic Epic. Half that when the winner was defending
    or scored a [lethal bombardment kill](three-passes.md#combat-changes).
 3. He appears on the loser's tile if the attacker won, otherwise on the winner's. With more than
-   one counted unit on the loser's tile, it is the winner's (medium: what counts was not read).
+   one defender on the loser's tile, use the winner's tile. [Filter 6](follow-up.md#what-the-readings-settle-without-a-gameplay-change)
+   counts positive defense of the matching land or sea class.
 4. **Scientific.** The first nation in the world to research a technology has 3%, or 5% with the
    Scientific trait. He appears in the capital. Without a capital there is none. No limit.
 5. Names come from the nation's own list in order.
@@ -69,5 +70,5 @@ refuses it for everyone.
 
 **Our code.** `crates/civcraft-sim/src/sim/urban/golden_age.rs`.
 
-**Not settled.** Pillage by an Army after it attacked, and whether lethal bombardment can make a
-Leader.
+[COM-64 and COM-66](three-passes.md#combat-changes) resolve pillage
+after attacking and Leader eligibility after lethal bombardment.

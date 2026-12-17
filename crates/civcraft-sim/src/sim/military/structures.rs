@@ -390,6 +390,32 @@ mod tests {
     /// after Flight and Masonry. An Airfield shares its tile with roads only,
     /// an Outpost with mines and irrigation too.
     #[test]
+    fn an_outpost_needs_one_point_per_terrain_move() {
+        for (terrain, points) in [
+            (Terrain::Grassland, 1),
+            (Terrain::Hills, 2),
+            (Terrain::Mountains, 3),
+        ] {
+            let mut game = game();
+            let (x, y) = TOWER;
+            game.tile_mut(x, y).terrain = terrain;
+            game.players[HUMAN].known = vec![Tech::MASONRY];
+            let id = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
+            assert!(game.apply(Command::Work(id, WorkKind::BuildBase(Base::Outpost))));
+            let worker = game.unit_by_id(id).unwrap();
+            assert_eq!(worker.work_left, points * (crate::sim::ACTIVITY_FACTOR / 2));
+            let ticks = game.work_turns_left(worker);
+            for _ in 1..ticks {
+                game.update_activities_and_restore();
+                assert!(game.unit_by_id(id).is_some());
+            }
+            game.update_activities_and_restore();
+            assert!(game.unit_by_id(id).is_none());
+            assert_eq!(game.tile(x, y).base, Some(Base::Outpost));
+        }
+    }
+
+    #[test]
     fn airfields_and_outposts_use_up_their_worker_on_neutral_or_own_land() {
         for (base, tech, beside_mine, on_marsh) in [
             (Base::Airfield, Tech::FLIGHT, false, false),

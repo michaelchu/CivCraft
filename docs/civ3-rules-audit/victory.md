@@ -29,8 +29,10 @@ At 0x542974–aa2 population minus unhappy and resisting citizens plus
 happy citizens is added to land, Coast and future advances, then multiplied
 by the difficulty index plus one. Six people including two happy, one
 unhappy and one resisting, ten land, two Coast and one advance give 57
-on Regent. The simulation uses its own mood calculation, which does not
-yet expose a distinct rebel count. Specialists count once.
+on Regent. The [implementation audit](final-audit.md#findings-to-address-first)
+found that scoring counted the resister as content, giving 60 here.
+`turn_score_parts` now subtracts actual resisters separately from mood.
+Specialists count once.
 
 The running average at 0x542b27 and comparison at 0x4fc5a4 rank 58.5
 above 58 even when both display 58. Civilopedia 1016–23 confirms equal

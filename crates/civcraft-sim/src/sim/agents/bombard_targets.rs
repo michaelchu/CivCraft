@@ -198,6 +198,10 @@ impl Simulation {
         .into_iter()
         .filter_map(|(there, worth)| there.then_some(worth))
         .sum();
+        // 0x44e271 doubles once for any city radius, even without a road.
+        if self.in_city_work_area((x, y)) {
+            worth *= 2;
+        }
         if !tile.road {
             return worth;
         }

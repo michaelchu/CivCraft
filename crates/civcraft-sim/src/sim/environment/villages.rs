@@ -241,11 +241,8 @@ impl Simulation {
                 total += if count > 0 {
                     count
                 } else {
-                    usize::from(
-                        self.cities
-                            .iter()
-                            .any(|city| city.owner == player && self.unit_buildable(city, kind)),
-                    )
+                    // 0x576c60 checks the nation, independent of city resources.
+                    usize::from(self.unit_available(player, kind))
                 };
             }
             (total >= living.len()).then_some(kind)

@@ -72,6 +72,12 @@ supplied legal telepads. The Civilopedia Age of Science bonus stays.
 
 ## Known problems
 
+Read the [follow-up](civ3-rules-audit/follow-up.md) first. It records the
+six independent pairs, additional fixes and remaining evidence limits.
+The earlier [implementation audit](civ3-rules-audit/final-audit.md) lists
+specific regression cases, estimates and intentional differences.
+VIC-02, WON-04, LAT-36 and ENV-03 have regression tests and corrections.
+
 - In Anarchy the program lets Scientists go on working, the Civilopedia says research stops.
   We follow the Civilopedia (LAT-37). The [advisor handlers](civ3-rules-audit/coverage-review.md#research-and-anarchy)
   have no explicit veto. Upstream control availability remains unverified. Ours locks the rates.
@@ -89,8 +95,7 @@ supplied legal telepads. The Civilopedia Age of Science bonus stays.
 - Sonata, our own agent, was warned of wars prepared against it. No rule warns it now.
 - Computer nations in Republic often cannot pay for their units and lose some. The program does not
   hold back attackers, defenders or Settlers for their cost either (LAT-31).
-- Airdrops (LAT-36) still omit the multiplier for city work areas (bit 17,
-  identified during LAT-19). The empty-tile strategic bonus remains unclear. No long game has yet reached
+- Airdrops (LAT-36) now double improvements in city work areas (bit 17). The empty-tile strategic bonus remains unclear. No long game has yet reached
   drops or nuclear strikes by computers; tests and the scenario `ai-paradrops` cover them.
 - Helicopters (LAT-41): no computer built one in 450 turns on seeds 7 and 42, so only tests cover
   how computers fly them.

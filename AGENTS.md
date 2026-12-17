@@ -583,9 +583,9 @@ an improvement that adds output. Grassland with Shield is Grassland plus one
 shield (Conquests Civilopedia mine table). Lake uses the Coast record.
 Glacier is not a Civ III terrain and keeps its C2C3 record. The Harbor adds
 a food on every water tile, Coast and Lake included (Civilopedia
-`BLDG_Harbor`). Civ III stores no per-terrain work times, so times stay on
-C2C3; Grassland and Plains mines, new under these rules, provisionally take
-Desert's time. Freeciv still supplies nativity, the remaining terrain flags and climate.
+`BLDG_Harbor`). For supported land jobs, WRK-01 and WRK-02 use TFRM
+points times terrain movement cost. Grassland and Plains mines use 12
+points before terrain scaling. Freeciv still supplies nativity, the remaining terrain flags and climate.
 Validate with the `civ3_terrain`, `terrain_catalog` and `terrain_work` tests.
 
 **Terrain, founding and ships (2026-12-17).** As in Conquests:
@@ -794,7 +794,11 @@ but give no numbers. The research is in
     city is spared if its ring touches a nation that is not an enemy, ours included.
   - `agents/ai/great_leader.rs`: a Leader finishes what the nearest own city builds, and is
     disbanded on a landmass without one.
+  - LAT-38 doubles improvement value within any city work area before
+    road connectivity and resource multipliers.
   - `agents/airdrops.rs`: Paratroopers drop beside the city marched on, or on what the enemy built.
+    Paratroopers and helicopters double the improvement subtotal once
+    inside any city work area before adding resource value.
 - **Ships, transports and landings (LAT-30, 2026-12-16).** `agents/ships.rs` and
   `agents/transports.rs`. A ship of a type with two naval roles has the one it was built for
   (kept in `AiMemory`). Computer ships pass through the waters of a nation at peace (`0x58caf3`);
@@ -914,8 +918,11 @@ but give no numbers. The research is in
     points a quarter of the city is happy, under any government.
   - Code that kills, captures, bombards or pillages must call
     `record_war_damage` once per event.
-  - A city that is captured or changes sides keeps half of its draft and forced
-    labor timers, or all of them when both sides are human.
+  - Capture, conversion and propaganda halve draft and forced labor timers
+    unless both sides are human. Trade keeps both timers.
+  - TRD-04 treats a lone foreign Privateer as a barbarian combat ship
+    for blockades. When both directions of one resource exchange fail,
+    process the first failed GOOD record before removing the bundle.
   - A city tile has a road, and a railroad while its owner knows Steam Power
     (`lay_city_road`).
 - **Pollution (Civ III model).** Pollution follows the Civ III model, not
@@ -955,7 +962,8 @@ but give no numbers. The research is in
 - **Airfields and Outposts (ENV-08, 2026-12-16).** One Airfield replaced the
   Airstrip and the Airbase, with no defense bonus. Airfields, Radar Towers and
   Outposts share `military/structures.rs`: each uses up its Worker and belongs to
-  one civilization. Only its owner's aircraft use an Airfield (the Civilopedia's
+  one civilization. Their work costs one TFRM point times terrain movement
+  cost. Only its owner's aircraft use an Airfield (the Civilopedia's
   "solely useable"), so ask `refuel_site`, never the tile's base. Airfields and
   Outposts go on neutral or own land. A rival's unit or border takes an Airfield
   when that nation knows Flight; otherwise, and for the other two, it is destroyed.
@@ -1027,7 +1035,7 @@ Further owner decisions (2026-12-10, after waves 1–4):
   bombard and reaches any of the nation's cities, seen or not.
 - **Wonders (WON-01 to 12).** SETI doubles its city's science and the Iron Works its
   shields. A Great Wonder flagged `tourist_attraction` adds commerce to its city from
-  its 1001st year (`tourist_commerce`). The Theory of Evolution gives the advance under
+  age 1000 under the Civilopedia tourism chart (`tourist_commerce`). The Theory of Evolution gives the advance under
   research and the next one in the list (`grant_current_advance`); the Great Library
   gives only what its owner could research now. The Forbidden Palace needs half the
   map's optimal number of cities, the Secret Police HQ Communism, the Strategic Missile
@@ -1143,7 +1151,9 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   then alternate PRTO rows. Later equal scores win. Count unescorted Settlers
   separately and test land outside all city work areas for expansion.
   The Oracle and Sistine Chapel value existing Temples and Cathedrals.
-  Only an automatic plant supplies the stock sale benchmark. See
+  AI orders and completed units count only the selected PRTO strategy,
+  using the existing alternate-role sets. Only an automatic plant supplies
+  the stock sale benchmark. See
   [production checks](docs/civ3-rules-audit/production-and-academy.md). This
   replaces the Freeciv production advice, the custom pop-rush policy, and the gold
   reserves and Coinage funding of city spending. Scores read the editor's AI tables
@@ -1293,6 +1303,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   share the culture group of a nation on their landmass where one is free, and
   Seafaring nations swap to a free coast. A nation without a place is left out of
   the game. Difficulty units come with a computer nation's first city, on its tile.
+  Select the strongest buildable defender and attacker for their respective
+  grants, then the cheapest on ties. See the [paired readings](docs/civ3-rules-audit/follow-up.md).
   MAP-03 replaces three earlier decisions: Freeciv's start-site scoring, moving a
   cramped start on its landmass, and holding back sites for the roster when placing
   villages. The land round a start is never changed for it.
@@ -1548,7 +1560,8 @@ order.
     (`Simulation::pay_upkeep`): buildings first three times in four, else units.
     A bill the treasury cannot cover empties it and the rest is forgiven
     (`treasury_writeoff`); a short building bill also sells one building, whose
-    price is kept, and a short unit bill disbands one unit. A human on
+    price is a quarter of the seller's adjusted shield cost, rounded down.
+    A short unit bill disbands one unit. A human on
     Chieftain loses only the gold.
   - The building: from a random city, the first with a sellable one, then from a
     random type, the first that qualifies. Never a wonder, Aqueduct, Hospital or
@@ -1567,7 +1580,8 @@ order.
   table, adjusted for Expansionist, with ineligible rewards rerolled.
   Gold is 25 before turn 50 and 50 thereafter. Hostile villages spawn
   at most three Warriors and leave no aggressive camp. Mercenaries use
-  PRTO availability and global counts (VIL-05). Only Warrior and Horseman
+  PRTO availability and global counts (VIL-05). A nation without a copy
+  counts once if eligible regardless of local resources. Only Warrior and Horseman
   qualify in stock Conquests. Advances go at most four levels deep except
   for the current research fallback. Apply the technology value plus a roll below 100.
 - **Map size buckets.** The tech rate (`WSIZ` `tech_rate`) and the
@@ -1650,15 +1664,15 @@ order.
   in civil disorder it has a 10% chance of a meltdown, which replaces the 50%
   and full blast of 2026-12-12. It loses half its citizens, rounded down, and the
   land around it is polluted. Buildings, units and improvements are spared. The
-  owner, and anyone seeing the city, gets a notice. Checked after the city's
-  disorder update in `production.rs`; tests `a_*meltdown*` in `nuclear.rs`.
+  owner, and anyone seeing the city, gets a notice. Checked against the previous disorder
+  flag before the update in `production.rs`. See the meltdown tests in `nuclear.rs`.
 - **Disease (ENV-04).** Each worked Flood Plain (until Sanitation), Jungle or
   Marsh tile strikes a city above size 1 with (size + 1)/512 a turn. A second
   citizen dies the next turn, and the sickness then goes on with (size + 1)/128.
   Military units fortified there outside a city die with one chance in 1,000.
 - **Victory and score** (VIC-01–07). Apply the Civilopedia threshold of
   70 percent of land including Coast and 70 percent of people. Count happy
-  citizens twice and content citizens and specialists once. Rank by the
+  citizens twice and content citizens and specialists once. Exclude resisters. Rank by the
   unrounded average. The UN interval is eleven turns with up to three candidates.
   For standard contests the winner of an early victory earns remaining
   calendar years times the difficulty multiplier once. Titles advance

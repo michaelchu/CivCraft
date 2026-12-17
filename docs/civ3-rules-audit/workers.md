@@ -36,8 +36,9 @@ finishing a flat road in two turns. Civilopedia 615–617, 6629 and
 land jobs. Five simulation progress units represent one point. This replaces
 fixed six-turn roads and twelve-turn railroads, and corrects rounding for
 foreign Workers. Existing job availability stays in force. Airfield,
-Radar Tower and Outpost each have a one-point record. Their special
-dispatch needs separate verification before changing their timing.
+Radar Tower and Outpost each have a one-point record. The [construction trace](follow-up.md#added-after-independent-readings)
+confirms terrain scaling and consumption of the completing Worker.
+Command scheduling remains open.
 
 ## Improvements and clearing (WRK-03 and WRK-04)
 
@@ -57,8 +58,8 @@ program checks that forest was removed and the tile's prior clearing bit
 is unset. It searches wrapped neighbor indices 1–20 in order, takes the
 first owned city passing `0x4bc030`, credits up to cost and marks the tile
 even without a recipient. A box at 18 of 25 reaches 25. Another cut while
-marked gives nothing. The simulation now searches its wrapped work radius in distance order,
-skipping ineligible builds. Equal-distance ordering remains unverified.
+marked gives nothing. The simulation uses the
+[native tile order](three-passes.md#economy-units-and-map) for ties and skips ineligible builds.
 Campaign 0x42 saves spent sites and the terrain under planted forests.
 Older campaigns start with empty history. Generated forests use the tile's
 stored Grassland, Plains or Tundra base. Other legacy bases fall back to
@@ -92,8 +93,8 @@ At `0x4fe0bc–0x4fe1de` require a tradable resource, colony or land owner,
 reveal tech and a valid owner network field (inferred). No mine check
 appears. A nonzero GOOD disappearance value N gives one chance in N per
 scan. Iron and Saltpeter use 800, Coal and Aluminum 400, Oil 200 and
-Uranium 100. The owner reveal decision agrees. The simulation rolls every
-turn in `urban/resource_depletion.rs`, about five times as often.
+Uranium 100. The owner reveal decision agrees. The simulation checks every
+fifth turn before incrementing the counter in `urban/resource_depletion.rs`.
 
 WRK-08. Exhaustion clears the colony immediately (0x5e51aa–51f0,
 0x5ea000). The same shuffled order serves three passes for one random

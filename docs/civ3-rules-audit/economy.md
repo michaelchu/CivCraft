@@ -7,6 +7,10 @@ Addresses are for the exe identified in
 table says which parts had a second, independent reading. The running game was
 not observed.
 
+The early worked examples compare against CivCraft at the time of
+research. See the [implementation audit](final-audit.md) for current
+differences and the [inventory](../CIV3_RULES_AUDIT.md) for build status.
+
 ## Corruption and waste (ECO-01 to ECO-10, ECO-19, ECO-20)
 
 `0x4b8140` (one city) and `0x573ab0` (a nation's optimal cities). All divisions

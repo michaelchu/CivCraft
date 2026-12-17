@@ -472,16 +472,24 @@ impl Simulation {
         if deal.resources.iter().all(Vec::is_empty) {
             return None;
         }
-        if !self.capitals_connected(a, b) {
-            let exporter = [a, b]
-                .into_iter()
-                .zip(&deal.resources)
-                .find(|(_, resources)| !resources.is_empty());
-            return Some((DealEnd::Disconnected, exporter.map(|(party, _)| party)));
-        }
-        // Older deals keep first claim on the copies that are left.
-        [a, b].into_iter().enumerate().find_map(|(side, seller)| {
-            deal.resources[side].iter().find_map(|&resource| {
+        // 0x58b6b0 visits GOOD records first, then the receiving leader.
+        // Removing the whole package on one failure consumes the reverse leg.
+        use Resource::*;
+        const GOODS: [Resource; 16] = [
+            Horses, Iron, Saltpeter, Coal, Oil, Rubber, Aluminum, Uranium, Wine, Furs, Dyes,
+            Incense, Spice, Ivory, Silk, Gems,
+        ];
+        let connected = self.capitals_connected(a, b);
+        for resource in GOODS {
+            // Parties are stored in ascending order. The second party supplies the first.
+            for (side, seller) in [(1, b), (0, a)] {
+                if !deal.resources[side].contains(&resource) {
+                    continue;
+                }
+                if !connected {
+                    return Some((DealEnd::Disconnected, Some(seller)));
+                }
+                // Older deals keep first claim on the copies that are left.
                 let claimed = self
                     .diplomacy
                     .deals
@@ -495,10 +503,12 @@ impl Simulation {
                                     && other.resources[1].contains(&resource)))
                     })
                     .count() as i32;
-                (self.resource_copies(seller, resource) <= claimed)
-                    .then_some((DealEnd::ResourceLost, Some(seller)))
-            })
-        })
+                if self.resource_copies(seller, resource) <= claimed {
+                    return Some((DealEnd::ResourceLost, Some(seller)));
+                }
+            }
+        }
+        None
     }
 
     /// Runs `owner`'s deals at the start of their turn: drops the ones that

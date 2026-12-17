@@ -19,24 +19,16 @@ pub(super) const SHIP_ROLES: [Role; 4] = [
 /// A port to recover in is sought first among this many of the nearest tiles.
 const CLOSE: usize = 81;
 
-fn second_ship_role(kind: UnitKind) -> Option<Role> {
-    SHIP_ROLES
-        .into_iter()
-        .filter(|&role| kind.has_ai_strategy(role))
-        .nth(1)
-}
-
-/// The roles of a type, less the naval one it was not built for.
+/// Stock alternate PRTO records have one strategy each. The catalog
+/// merges at most two, with the primary in the lower bit (0x575c0e).
 fn roles_as_built(kind: UnitKind, second: bool) -> u32 {
     let roles = kind.metadata().ai_strategies;
-    let Some(other) = second_ship_role(kind) else {
-        return roles;
-    };
-    let naval = SHIP_ROLES
-        .iter()
-        .fold(0, |mask, &role| mask | 1u32 << role as u8);
-    let others = roles & naval & !(1 << other as u8);
-    roles & !if second { others } else { 1 << other as u8 }
+    let primary = roles.isolate_lowest_one();
+    if second && roles != primary {
+        roles ^ primary
+    } else {
+        primary
+    }
 }
 
 /// How far every tile is for one ship.
@@ -80,12 +72,15 @@ impl Simulation {
                 .any(|cargo| kind.can_carry(cargo))
     }
 
-    /// A unit's roles as a mask, a ship's as it was built.
+    /// The active prototype's strategy mask, distinct from the catalog capabilities.
     pub(in crate::sim) fn unit_roles(&self, unit: &Unit) -> u32 {
-        roles_as_built(
-            unit.kind,
-            self.ai.memory.second_role_ships.contains(&unit.id),
-        )
+        let second = if self.is_human_controlled(unit.owner) {
+            // Human creation prefers defense, air defense or missile transport.
+            roles_as_built(unit.kind, true) & 0x20082 != 0
+        } else {
+            self.ai.memory.second_role_ships.contains(&unit.id)
+        };
+        roles_as_built(unit.kind, second)
     }
 
     pub(in crate::sim) fn unit_has_role(&self, unit: &Unit, role: Role) -> bool {
@@ -107,7 +102,7 @@ impl Simulation {
     /// Remembers for which of its roles a computer's city builds a unit.
     pub(super) fn order_for_role(&mut self, city: CityId, order: Production, role: Option<Role>) {
         let second = matches!(order, Production::Unit(kind)
-            if role.is_some() && second_ship_role(kind) == role);
+            if role.is_some_and(|r| (1 << r as u8) != roles_as_built(kind, false) && kind.has_ai_strategy(r)));
         if second {
             self.ai.memory.second_role_orders.insert(city);
         } else {
@@ -115,10 +110,22 @@ impl Simulation {
         }
     }
 
-    /// A finished ship keeps the role it was ordered for.
+    /// A free defender can use an alternate prototype without a production order.
+    pub(in crate::sim) fn note_free_defender(&mut self, id: UnitId, kind: UnitKind) {
+        if kind.has_ai_strategy(Role::Offense)
+            && kind.has_ai_strategy(Role::Defense)
+            && self
+                .unit_by_id(id)
+                .is_some_and(|u| self.is_classic(u.owner))
+        {
+            self.ai.memory.second_role_ships.insert(id);
+        }
+    }
+
+    /// A finished unit keeps the role it was ordered for.
     pub(in crate::sim) fn note_built_role(&mut self, city: CityId, id: UnitId, kind: UnitKind) {
         if self.ai.memory.second_role_orders.remove(&city)
-            && second_ship_role(kind).is_some()
+            && kind.metadata().ai_strategies.count_ones() == 2
             && self
                 .unit_by_id(id)
                 .is_some_and(|unit| self.is_classic(unit.owner))

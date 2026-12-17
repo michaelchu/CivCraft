@@ -110,7 +110,7 @@ CivCraft retains its fallback for impossible orders.
   0–20 (4b5472–550b). Razing clears it and restores surviving city
   coverage (4b6031–3a, 4b6311–63a0). A claimed tile outside every work
   radius counts. An unowned tile inside one does not. This also identifies
-  the LAT-36 flag at 44dac0. The drop scorer remains a separate follow-up.
+  the LAT-36 flag at 44dac0. The landing scorer now uses the same coverage test.
 - 42f77a–952 initializes nine maxima to one and compares buildable
   attack, defence and bombard separately within land, sea and air.
   42f989–fd83 takes the greater of field defence and garrison deficit.
@@ -174,7 +174,7 @@ The independent results establish the contest and the corrections above.
 They do not guarantee identical campaigns, exact random streams, every
 rare unit ability, or equivalence of helper inputs such as candidate sites
 and projected income. Human governor history and overrides, regicide,
-capture variants and telepads are outside this stock AI decision. CivCraft
-merges some multi-role unit identities after production. Exact replay of
-those counts, transient exploration state, and multiple same-turn plant
-sales remains unverified.
+capture variants and telepads are outside this stock AI decision. The [follow-up](follow-up.md#added-after-independent-readings)
+preserves alternate strategies on orders and built units. Role changes on
+upgrade, transient exploration state and multiple same-turn plant sales
+remain unverified.

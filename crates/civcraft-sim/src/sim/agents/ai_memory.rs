@@ -29,8 +29,8 @@ pub(in crate::sim) struct AiMemory {
     /// Units that go for the enemy's resources.
     pub(in crate::sim) raiders: std::collections::BTreeSet<UnitId>,
     pub(in crate::sim) worker_tasks: std::collections::BTreeSet<UnitId>,
-    /// Cities that build a ship for the second of its two roles, and the
-    /// ships built so. Any other ship has the first.
+    /// Orders and units using an alternate PRTO. Keep the original ship
+    /// field name and save layout when recording land and air units too.
     pub(in crate::sim) second_role_orders: std::collections::BTreeSet<CityId>,
     pub(in crate::sim) second_role_ships: std::collections::BTreeSet<UnitId>,
     pub(in crate::sim) government_cache:

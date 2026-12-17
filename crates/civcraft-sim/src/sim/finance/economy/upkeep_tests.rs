@@ -93,6 +93,16 @@ fn a_wonders_gift_costs_nothing_on_its_landmass() {
     assert_eq!(costs(&game), [2, 2, 2], "obsolete");
 }
 
+#[test]
+fn a_forced_sale_uses_the_sellers_discounted_cost() {
+    let mut game = nation(1, &[4]);
+    game.game_rules.difficulty = Difficulty::Sid;
+    game.cities[0].buildings.push(Building::GRANARY);
+    game.players[1].gold = 0;
+    game.sell_building_for_upkeep(0, Building::GRANARY);
+    assert_eq!(game.players[1].gold, 6); // 60 shields at 40%, divided by four
+}
+
 /// Treasury 10, buildings 14, units 8: the buildings cannot be paid, whichever
 /// comes first, and one Temple is sold for 15.
 #[test]
@@ -161,14 +171,15 @@ fn only_a_human_on_chieftain_loses_nothing_but_gold() {
         game.cities[0].buildings = vec![Building::TEMPLE, Building::LIBRARY];
         game.players[owner].government = Government::DEMOCRACY;
         game.game_rules.difficulty = Difficulty::Chieftain;
-        for _ in 0..40 {
+        // Keep the unit bill above even a Chieftain AI Library sale (160 / 4).
+        for _ in 0..41 {
             game.spawn_unit(owner, UnitKind::Warrior, 6, 24);
         }
         game.players[owner].gold = 1;
         game.pay_upkeep(owner);
         let lost = usize::from(owner != HUMAN);
         assert_eq!(game.cities[0].buildings.len(), 2 - lost);
-        assert_eq!(game.units.len(), 40 - lost);
+        assert_eq!(game.units.len(), 41 - lost);
         if owner == HUMAN {
             assert_eq!(game.players[owner].gold, 0);
         }

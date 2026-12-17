@@ -155,6 +155,28 @@ fn units_walk_to_the_port_with_a_ship() {
 }
 
 #[test]
+fn a_rifleman_has_one_role_on_order_and_after_completion() {
+    let mut game = port();
+    let city = game.cities[0].id;
+    let kind = UnitKind::Rifleman;
+    for role in [Role::Defense, Role::Offense] {
+        game.order_for_role(city, Production::Unit(kind), Some(role));
+        assert_eq!(game.ordered_roles(city, kind), 1 << role as u8);
+        let id = game.spawn_unit(1, kind, PORT.0, PORT.1);
+        game.note_built_role(city, id, kind);
+        assert_eq!(
+            game.unit_roles(game.unit_by_id(id).unwrap()),
+            1 << role as u8
+        );
+    }
+    let human = game.spawn_unit(HUMAN, kind, 30, 24);
+    assert_eq!(
+        game.unit_roles(game.unit_by_id(human).unwrap()),
+        1 << Role::Defense as u8
+    );
+}
+
+#[test]
 fn a_type_with_two_naval_roles_is_built_for_one_of_them() {
     let mut game = port();
     let city = game.cities[0].id;

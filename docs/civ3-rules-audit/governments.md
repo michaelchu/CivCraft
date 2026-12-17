@@ -120,8 +120,8 @@ and at least one citizen of the owner's nationality, who is the one to go
 (`0x4bbff0`). The unit (`0x436840`) has the PRTO draft ability and is buildable in
 the city: highest defense, then cheapest. With none there is no draft.
 
-Not settled: both readers saw no step that spends the Conscript's moves, with
-medium confidence, so ours still waits a turn.
+The [follow-up](three-passes.md#economy-units-and-map) confirmed that
+a newly drafted Conscript starts with full movement, as now implemented.
 
 ## Martial law (GOV-12)
 

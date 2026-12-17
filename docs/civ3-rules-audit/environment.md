@@ -45,8 +45,9 @@ other works. Civilopedia 412–423 agrees on the uncertain warning and the pollu
 `0x4bb970`. One chance in ten each turn while the city is in disorder
 (`0x4bb9fa`). It loses half its citizens, rounded down, and the land on its
 neighbouring tiles is polluted. No building, unit or improvement is lost. Example:
-size 13 becomes 7. The program tests the disorder flag before that turn's mood is
-worked out; we use the mood after the city's turn. Civilopedia 4557 gives no odds.
+size 13 becomes 7. Both the program and CivCraft use the prior
+disorder flag. A city entering disorder gets no roll yet. A city leaving
+it is still eligible. See `military/nuclear.rs` and `urban/cities/production.rs`. Civilopedia 4557 gives no odds.
 
 ## Disease (ENV-04)
 
@@ -114,7 +115,7 @@ an Airbase had no Civ III source and are gone.
 ## ENV-08: Airfields and Outposts
 
 Read twice from the program. A Worker builds an Airfield (Flight) or an Outpost
-(Masonry) in one turn times the terrain's cost and is used up (`0x5c20e0`,
+(Masonry) for one work point times the terrain's movement cost and is used up (`0x5c20e0`,
 `0x5c2240`), on neutral or own land (`0x56b030`). An Outpost may stand on Marsh,
 neither on Volcano. The owner is stored with the structure.
 
@@ -132,5 +133,5 @@ the new owner knows Flight it has an Airfield, and your Fighter is in your neare
 city. The Civilopedia lets an Airfield share its tile with roads only, where the
 program replaces what is there after asking; the Civilopedia outranks.
 
-Not settled: land that falls to nobody. One reader found it destroys these
-structures and the other that it changes nothing, so ours stand.
+The [paired follow-up](follow-up.md#what-the-readings-settle-without-a-gameplay-change)
+confirms a neutral owner skips local cleanup. Later cleanup is unverified.
