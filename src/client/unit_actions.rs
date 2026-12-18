@@ -9,6 +9,19 @@ use super::{
 };
 use crate::client::ui::sprite;
 
+fn pyramid_row_counts(mut remaining: usize, caps: &[usize]) -> Vec<usize> {
+    let mut rows = Vec::new();
+    for &cap in caps {
+        if remaining == 0 {
+            break;
+        }
+        let take = remaining.min(cap);
+        rows.push(take);
+        remaining -= take;
+    }
+    rows
+}
+
 fn base_hotkey(base: Base) -> &'static str {
     match base {
         _ if base.has_fortress() => " [Ctrl-F]",
@@ -288,7 +301,13 @@ impl Game {
         let width = 32.0;
         let gap = 0.0;
         let step = width + gap;
-        let capacity = (((available_width + gap) / step).floor() as usize).max(2);
+        let max_bottom = (((available_width + gap) / step).floor() as usize).clamp(2, 9);
+        let row_caps = [
+            max_bottom,
+            max_bottom.saturating_sub(2).max(2),
+            max_bottom.saturating_sub(4).max(2),
+        ];
+        let capacity: usize = row_caps.iter().sum();
         let paginated = entries.len() > capacity;
         let page_size = capacity - usize::from(paginated);
         let pages = entries.len().div_ceil(page_size);
@@ -305,41 +324,49 @@ impl Game {
                 true,
             ));
         }
-        let row_width = visible.len() as f32 * step - gap;
-        let x = (screen_width() - row_width) * 0.5;
-        let y = screen_height() - HUD_MARGIN - 32.0;
+        let counts = pyramid_row_counts(visible.len(), &row_caps);
+        let base_y = screen_height() - HUD_MARGIN - 32.0;
         let mut tooltip = None;
-        for (column, (label, action, enabled)) in visible.into_iter().enumerate() {
-            let rect = Rect::new((x + column as f32 * step).floor(), y, width, 32.0);
-            let cell = order_cell(&action, automate_explores);
-            let sheet = &art.orders[if enabled { button_state(rect) } else { 0 }];
-            let at = cell.unwrap_or(BLANK_CELL);
-            let source = Rect::new((at % 8) as f32 * 32.0, (at / 8) as f32 * 32.0, 32.0, 32.0);
-            sprite(sheet, source, rect.point());
-            // An order Civ III has no picture for keeps ours on a plain one.
-            if cell.is_none() {
-                let ink = Color::from_rgba(60, 34, 6, 255);
-                draw_hud_icon(unit_action_icon(action.clone()), rect.center(), 19.0, ink);
+        let mut iter = visible.into_iter();
+        for (row, count) in counts.into_iter().enumerate() {
+            let row_width = count as f32 * step - gap;
+            let x = (screen_width() - row_width) * 0.5;
+            let y = base_y - row as f32 * step;
+            for column in 0..count {
+                let Some((label, action, enabled)) = iter.next() else {
+                    break;
+                };
+                let rect = Rect::new((x + column as f32 * step).floor(), y, width, 32.0);
+                let cell = order_cell(&action, automate_explores);
+                let sheet = &art.orders[if enabled { button_state(rect) } else { 0 }];
+                let at = cell.unwrap_or(BLANK_CELL);
+                let source = Rect::new((at % 8) as f32 * 32.0, (at / 8) as f32 * 32.0, 32.0, 32.0);
+                sprite(sheet, source, rect.point());
+                // An order Civ III has no picture for keeps ours on a plain one.
+                if cell.is_none() {
+                    let ink = Color::from_rgba(60, 34, 6, 255);
+                    draw_hud_icon(unit_action_icon(action.clone()), rect.center(), 19.0, ink);
+                }
+                if !enabled {
+                    draw_circle(
+                        rect.center().x,
+                        rect.center().y,
+                        15.0,
+                        Color::new(0.0, 0.0, 0.0, 0.45),
+                    );
+                }
+                if rect.contains(ui_pointer()) {
+                    tooltip = Some((rect, label));
+                }
+                actions.push((
+                    rect,
+                    if enabled {
+                        action
+                    } else {
+                        UiAction::BlockMapClick
+                    },
+                ));
             }
-            if !enabled {
-                draw_circle(
-                    rect.center().x,
-                    rect.center().y,
-                    15.0,
-                    Color::new(0.0, 0.0, 0.0, 0.45),
-                );
-            }
-            if rect.contains(ui_pointer()) {
-                tooltip = Some((rect, label));
-            }
-            actions.push((
-                rect,
-                if enabled {
-                    action
-                } else {
-                    UiAction::BlockMapClick
-                },
-            ));
         }
         if let Some((button, label)) = tooltip {
             let label = fit_text(
@@ -453,6 +480,14 @@ mod tests {
     fn skip_turn_and_wait_take_the_first_two_pictures() {
         assert_eq!(order_cell(&UiAction::Skip, false), Some(0));
         assert_eq!(order_cell(&UiAction::Wait, false), Some(1));
+    }
+
+    #[test]
+    fn action_buttons_stack_into_a_pyramid_above_nine() {
+        assert_eq!(super::pyramid_row_counts(7, &[9, 7, 5]), vec![7]);
+        assert_eq!(super::pyramid_row_counts(9, &[9, 7, 5]), vec![9]);
+        assert_eq!(super::pyramid_row_counts(13, &[9, 7, 5]), vec![9, 4]);
+        assert_eq!(super::pyramid_row_counts(18, &[9, 7, 5]), vec![9, 7, 2]);
     }
 
     #[test]

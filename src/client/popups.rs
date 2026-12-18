@@ -58,6 +58,10 @@ impl Game {
     /// Opens the most pressing screen that is due, if nothing else is open and
     /// no turn is running. The order here is the priority order.
     pub(super) fn open_due_popup(&mut self, now: f64) {
+        self.queue_news();
+        if self.has_urgent_news_prompt() {
+            self.open_advisor_prompt();
+        }
         self.open_era_splash(now);
         self.open_wonder_splash();
         self.open_celebration();

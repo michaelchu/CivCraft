@@ -370,7 +370,7 @@ impl Game {
     /// Queues a notice for each advance gained without research since the
     /// last look: by trade or conquest, from the Great Library, or for free.
     /// Queues an advisor's popup for each new notice Civ III has one speak.
-    fn queue_news(&mut self) {
+    pub(in crate::client) fn queue_news(&mut self) {
         let newest = self.sim.last_notification_id();
         let Some(seen) = self.presentation.ceremonies.news_seen.replace(newest) else {
             return;
@@ -379,21 +379,104 @@ impl Game {
             .shell
             .preferences
             .is_on(crate::client::Toggle::WonderPopup);
-        let news: Vec<u64> = self
-            .sim
-            .campaign_notifications_view()
+        let notifications = self.sim.campaign_notifications_view();
+        let razed_cities: Vec<String> = notifications
             .iter()
-            .filter(|notice| {
-                notice.id > seen
-                    && notice.script.as_ref().is_some_and(|line| {
-                        super::notices::popup_enabled(&line.tag, show_wonder_starts)
-                    })
+            .filter(|notice| notice.id > seen)
+            .filter_map(|notice| {
+                let line = notice.script.as_ref()?;
+                super::notices::is_city_raze_tag(&line.tag).then(|| {
+                    line.values
+                        .iter()
+                        .find(|(k, _)| k == "$CITY1")
+                        .map(|(_, v)| v.clone())
+                })?
             })
-            .map(|notice| notice.id)
             .collect();
-        for id in news {
+
+        let mut urgent = Vec::new();
+        let mut normal = Vec::new();
+        for notice in notifications {
+            if notice.id <= seen {
+                continue;
+            }
+            let Some(line) = notice.script.as_ref() else {
+                continue;
+            };
+            if !super::notices::popup_enabled(&line.tag, show_wonder_starts) {
+                continue;
+            }
+            if super::notices::is_city_capture_tag(&line.tag)
+                && line
+                    .values
+                    .iter()
+                    .find(|(k, _)| k == "$CITY1")
+                    .is_some_and(|(_, name)| razed_cities.contains(name))
+            {
+                continue;
+            }
+            if super::notices::is_urgent_news_tag(&line.tag) {
+                urgent.push(notice.id);
+            } else {
+                normal.push(notice.id);
+            }
+        }
+        // Urgent military/diplomatic news goes to the front of the queue in
+        // chronological order, ahead of domestic production/research prompts.
+        for id in urgent.into_iter().rev() {
+            let prompt = Prompt::News { id };
+            if !self.presentation.ceremonies.prompts.contains(&prompt) {
+                self.presentation.ceremonies.prompts.push_front(prompt);
+            }
+        }
+        for id in normal {
             self.queue_prompt(Prompt::News { id });
         }
+    }
+
+    fn news_tag(&self, id: u64) -> Option<String> {
+        self.sim
+            .campaign_notifications_view()
+            .iter()
+            .find(|notice| notice.id == id)
+            .and_then(|notice| notice.script.as_ref())
+            .map(|line| line.tag.clone())
+    }
+
+    pub(in crate::client) fn has_urgent_news_prompt(&self) -> bool {
+        matches!(
+            self.presentation.ceremonies.prompts.front(),
+            Some(Prompt::News { id })
+                if self
+                    .news_tag(*id)
+                    .is_some_and(|tag| super::notices::is_urgent_news_tag(&tag))
+        )
+    }
+
+    pub(in crate::client) fn has_urgent_city_loss_news(&mut self) -> bool {
+        self.queue_news();
+        self.presentation.ceremonies.prompts.iter().any(|prompt| {
+            matches!(
+                prompt,
+                Prompt::News { id }
+                    if self
+                        .news_tag(*id)
+                        .is_some_and(|tag| super::notices::is_city_loss_tag(&tag))
+            )
+        })
+    }
+
+    pub(in crate::client) fn has_immediate_feedback_news(&mut self) -> bool {
+        self.queue_news();
+        self.presentation.ceremonies.prompts.iter().any(|prompt| {
+            matches!(
+                prompt,
+                Prompt::News { id }
+                    if self
+                        .news_tag(*id)
+                        .is_some_and(|tag| super::notices::is_immediate_feedback_tag(&tag))
+            )
+        })
     }
 
     fn queue_gained_advances(&mut self) {
@@ -408,12 +491,14 @@ impl Game {
     /// Brings up the next question once nothing else holds the screen.
     pub(in crate::client) fn open_advisor_prompt(&mut self) {
         self.queue_gained_advances();
-        self.queue_news();
+        let urgent_city_loss = self.has_urgent_city_loss_news();
+        let urgent_news = self.has_urgent_news_prompt();
         if self.screens.overlay != Overlay::None
             || self.play.selection.city.is_some()
             || self.turn_busy()
-            || self.presentation.playback.pending()
-            || !self.presentation.ceremonies.city_notices.is_empty()
+            || (self.presentation.playback.pending()
+                && (!urgent_city_loss || self.presentation.playback.has_pending_rival_capture()))
+            || (!urgent_news && !self.presentation.ceremonies.city_notices.is_empty())
         {
             return;
         }

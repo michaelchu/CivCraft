@@ -141,7 +141,13 @@ impl Game {
         let quiet = now - self.presentation.turn_flow.quiet_since >= self.popup_gap()
             || self.play.city_panel.pending_city_view.is_some();
         self.presentation.turn_flow.unsettled = held || !quiet;
-        if !held && (quiet || city_open) {
+        let urgent_now = !city_open
+            && !self.turn_busy()
+            && self.screens.overlay == Overlay::None
+            && ((self.has_urgent_city_loss_news()
+                && !self.presentation.playback.has_pending_rival_capture())
+                || (!showing && self.has_immediate_feedback_news()));
+        if urgent_now || (!held && (quiet || city_open)) {
             self.open_due_popup(now);
             if self.screens.overlay == Overlay::None {
                 self.show_new_spaceship_parts();

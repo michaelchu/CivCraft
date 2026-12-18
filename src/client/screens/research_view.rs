@@ -168,16 +168,16 @@ impl Game {
                 format!("{} ({turns})", tech.name())
             });
             let name = timed
-                .filter(|label| measure_cached(label, 13).width <= width)
+                .filter(|label| measure_cached(label, 12).width <= width)
                 .unwrap_or_else(|| tech.name().to_owned());
-            let mut size: u16 = 13;
-            while size > 11 && measure_cached(&name, size).width > width {
+            let mut size: u16 = 12;
+            while size > 10 && measure_cached(&name, size).width > width {
                 size -= 1;
             }
             text_in(
                 &name,
                 rect.x + 8.0,
-                rect.y + 16.0,
+                rect.y + 19.0,
                 f32::from(size),
                 width,
                 INK,

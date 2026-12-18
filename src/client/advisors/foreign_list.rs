@@ -6,8 +6,8 @@ use super::media::MediaResolver;
 use super::script_text::RACES;
 use super::script_text::{self, HAPPY};
 use super::{
-    Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE, YELLOW,
-    clear_background, draw_circle, draw_line, draw_rectangle, draw_text, draw_texture,
+    Assets, Color, DrawTextureParams, Game, HUMAN, Overlay, Rect, Texture2D, UiAction, Vec2, WHITE,
+    YELLOW, clear_background, draw_circle, draw_line, draw_rectangle, draw_text, draw_texture,
     draw_texture_ex, measure_cached, mouse_position, vec2,
 };
 use crate::client::reports::notices::advisor_says;
@@ -424,9 +424,10 @@ impl Game {
                 .any(|rival| rival.owner == owner && rival.treaty_offer.is_some());
         if willing {
             self.perform_action(UiAction::OpenDiplomacyWith(owner));
-        } else {
+        } else if self.sim.apply(Command::RequestTalks(owner)) {
             // Civ III: the leader will not see our envoy.
-            self.sim.apply(Command::RequestTalks(owner));
+            self.screens.overlay = Overlay::None;
+            self.open_advisor_prompt();
         }
     }
 

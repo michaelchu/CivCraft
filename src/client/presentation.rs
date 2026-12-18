@@ -488,6 +488,16 @@ impl Playback {
     pub(super) fn pending(&self) -> bool {
         !self.events.is_empty()
     }
+
+    /// Whether a rival city-capture animation is still queued to play.
+    pub(super) fn has_pending_rival_capture(&self) -> bool {
+        self.events.iter().chain(&self.held).any(|event| {
+            matches!(
+                event,
+                PresentationEventView::Capture { unit, .. } if unit.owner != super::HUMAN
+            )
+        })
+    }
     fn rebuild_overrides(&mut self) {
         self.unit_overrides.clear();
         self.city_overrides.clear();

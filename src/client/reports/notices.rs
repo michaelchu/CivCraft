@@ -102,6 +102,64 @@ pub(in crate::client) fn popup_enabled(tag: &str, show_wonder_starts: bool) -> b
     NEWS_TAGS.contains(&tag) && (show_wonder_starts || tag != "SUMMARY_TRAVELERS_REPORT")
 }
 
+/// Tags for an enemy taking, razing, or converting one of our cities.
+pub(in crate::client) fn is_city_loss_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "THEY_CAPTURE_CITY_GOLD"
+            | "CITY_LOST_WITH_WONDER"
+            | "THEY_DESTROY_CITY_GOLD"
+            | "THEY_RAZE_CITY_GOLD"
+            | "CITY_RAZED_WITH_WONDER"
+            | "BARBARIAN_CAPTURE_CITY_PRODUCTION"
+            | "BARBARIAN_CAPTURE_CITY_POPULATION"
+            | "BARBARIAN_CAPTURE_CITY_GOLD"
+            | "THEY_CONVERT_CITY"
+            | "THEY_CONVERT_CITY_WITH_WONDER"
+    )
+}
+
+/// Tags for a razed city, which supersede a capture notice for the same city.
+pub(in crate::client) fn is_city_raze_tag(tag: &str) -> bool {
+    matches!(tag, "THEY_RAZE_CITY_GOLD" | "CITY_RAZED_WITH_WONDER")
+}
+
+/// Tags for a non-razed capture notice that a same-turn raze supersedes.
+pub(in crate::client) fn is_city_capture_tag(tag: &str) -> bool {
+    matches!(tag, "THEY_CAPTURE_CITY_GOLD" | "CITY_LOST_WITH_WONDER")
+}
+
+/// Immediate feedback to a player action (refused diplomacy or unit order).
+pub(in crate::client) fn is_immediate_feedback_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "NODIPLOMACY"
+            | "ALREADYMOVED"
+            | "NONCOMBATANT"
+            | "NOTAMPHIB"
+            | "COMBATCONQUER"
+            | "NOALLIANCE_AGGRESSION"
+            | "SETTLEMENTTOONEAR"
+    )
+}
+
+/// Urgent military and diplomatic news that should surface ahead of domestic
+/// popups such as celebrations, city notices, production, and research.
+pub(in crate::client) fn is_urgent_news_tag(tag: &str) -> bool {
+    is_city_loss_tag(tag)
+        || is_immediate_feedback_tag(tag)
+        || matches!(
+            tag,
+            "SUMMARY_THEY_DECLARE_WAR_ON_US"
+                | "MILITARYALLIANCEWARONUS"
+                | "MUTUALPROTECTIONWARONUS"
+                | "MILITARYALLIANCEAGAINSTUS"
+                | "CIV_DESTROYED_BY_PLAYER"
+                | "VERBOSE_CIV_DESTROYED"
+                | "VERBOSE_CIV_DESTROYED_BY_CIV"
+        )
+}
+
 /// Picks each `$<#n:one:many>` by `$NUMn`, as in `$NUM0 $<#0:shield:shields>`.
 pub(in crate::client) fn plurals(words: &str, line: &ScriptLine) -> String {
     let mut text = String::with_capacity(words.len());
