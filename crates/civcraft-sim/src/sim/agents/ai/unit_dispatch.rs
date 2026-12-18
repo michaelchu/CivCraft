@@ -4,18 +4,15 @@ use super::{BARBARIANS, GotoTask, Simulation, Unit, UnitKind, UnitOrder, militar
 use crate::sim::UnitId;
 use crate::sim::attackers::AttackersTurn;
 use crate::sim::escorts::{Charge, EscortCall};
-use crate::sim::offense::OffensiveTarget;
 use crate::sim::transports::WeakestCities;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::warships::FleetTurn;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 /// What the role-assignment stages decided before units are dispatched.
 pub(super) struct UnitPass {
     /// Defenders their city keeps; they only fortify.
     pub(super) held: HashSet<UnitId>,
-    pub(super) ground_missions: HashMap<UnitId, OffensiveTarget>,
-    pub(super) claimed_targets: HashSet<UnitId>,
     pub(super) attackers: AttackersTurn,
     pub(super) weakest_cities: WeakestCities,
     pub(super) fleet: FleetTurn,
@@ -160,7 +157,7 @@ impl Simulation {
                 return "idle";
             }
         }
-        if unit.kind.fuel_capacity() == 0
+        if !unit.kind.is_air_type()
             && unit
                 .transport
                 .and_then(|boat| self.unit_by_id(boat))
@@ -276,12 +273,6 @@ impl Simulation {
             self.run_barbarian_ship(unit);
             return "barbarian_ship";
         }
-        if owner != BARBARIANS && crate::sim::action_rules::unit_has_role(unit.kind, "Hunter") {
-            let _profile = profiler.scope("ai.units.hunter");
-            if self.run_existing_hunter(unit, &mut pass.claimed_targets) {
-                return "hunter";
-            }
-        }
         if self.escort_a_charge(unit, EscortCall::Second) {
             return "guard";
         }
@@ -305,21 +296,14 @@ impl Simulation {
                     && !unit.kind.is_naval()
                     && owner != BARBARIANS
                 {
-                    let _profile = profiler.scope("ai.fallback.ground_mission");
-                    if !pass
-                        .ground_missions
-                        .get(&id)
-                        .is_some_and(|target| self.run_ground_mission(unit, target))
-                    {
-                        self.ai.memory.ground_targets.remove(&id);
-                        self.cancel_goto_order(id);
-                        if self.escort_a_charge(unit, EscortCall::Last) {
-                            return "guard";
-                        }
-                        self.dispatch_explorer(unit);
-                        return "fallback_explore";
+                    // Attackers have already taken their Conquests turn.
+                    // Unassigned support units can still escort or explore.
+                    self.cancel_goto_order(id);
+                    if self.escort_a_charge(unit, EscortCall::Last) {
+                        return "guard";
                     }
-                    return "ground_invasion";
+                    self.dispatch_explorer(unit);
+                    return "fallback_explore";
                 }
                 let _profile = profiler.scope("ai.fallback.enemy_city_response");
                 if let Some(target) = self

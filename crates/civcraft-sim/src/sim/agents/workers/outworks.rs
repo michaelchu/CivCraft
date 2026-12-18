@@ -205,8 +205,7 @@ impl Simulation {
         }
         let tile = self.tile(x, y);
         let river = if tile.river {
-            crate::rules::engine_rules::extra_by_name("River")
-                .map_or(0, |river| river.defense_bonus)
+            crate::rules::engine_rules::RIVER_DEFENSE
         } else {
             0
         };

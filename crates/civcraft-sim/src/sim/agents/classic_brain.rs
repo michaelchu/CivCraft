@@ -19,8 +19,8 @@ impl Brain for ClassicBrain {
         turn::plan_player(sim, owner)
     }
 
-    fn last_activities(&self, sim: &mut Simulation, owner: usize) {
-        turn::run_last_activities(sim, owner);
+    fn after_workers(&self, sim: &mut Simulation, owner: usize) {
+        turn::review_government(sim, owner);
     }
 
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production {

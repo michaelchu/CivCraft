@@ -1,7 +1,7 @@
 //! Technology exchange rules in diplomacy.
 
 use super::diplomacy;
-use crate::sim::{BARBARIANS, Pact, Simulation, Tech, research_observation};
+use crate::sim::{Pact, Simulation, Tech, research_observation};
 
 impl Simulation {
     pub(in crate::sim) fn transfer_treaty_technology(
@@ -35,46 +35,11 @@ impl Simulation {
         buyer: usize,
         tech: Tech,
     ) -> Option<i32> {
-        self.tech_trade_quote(seller, buyer, tech)
-            .and_then(|(price, danger)| (!danger).then_some(price))
+        (self.has_tech(seller, tech) && self.technology_trade_receivable(buyer, tech))
+            .then(|| self.advance_value(buyer, tech))
     }
 
-    pub(in crate::sim) fn tech_trade_quote(
-        &self,
-        seller: usize,
-        buyer: usize,
-        tech: Tech,
-    ) -> Option<(i32, bool)> {
-        let dangerous = self.tech_trade_danger(seller, buyer, tech)?;
-        Some((self.advance_value(buyer, tech), dangerous))
-    }
-
-    pub(in crate::sim) fn tech_trade_danger(
-        &self,
-        seller: usize,
-        buyer: usize,
-        tech: Tech,
-    ) -> Option<bool> {
-        if !self.has_tech(seller, tech) || !self.technology_trade_receivable(buyer, tech) {
-            return None;
-        }
-        let mut dangerous = false;
-        for third in 0..self.players.len() {
-            if third == seller
-                || third == buyer
-                || third == BARBARIANS
-                || !self.player_alive(third)
-                || self.has_tech(third, tech)
-                || !self.allied(buyer, third)
-            {
-                continue;
-            }
-            dangerous |= self.tech_trade_partner_is_dangerous(seller, third);
-        }
-        Some(dangerous)
-    }
-
-    fn technology_trade_receivable(&self, receiver: usize, tech: Tech) -> bool {
+    pub(in crate::sim) fn technology_trade_receivable(&self, receiver: usize, tech: Tech) -> bool {
         tech.is_researchable_advance() && self.tech_available(receiver, tech)
     }
 
@@ -90,12 +55,12 @@ impl Simulation {
             let value = self.table_value(owner, other, give, receive, after).ok()?;
             return Some((value.gain - value.price, value.gift));
         }
-        self.policy_treaty_clause_balance(owner, other, give, receive, after)
+        self.proposal_balance(owner, other, give, receive, after)
     }
 
-    // Keep proactive trade selection and computer-to-computer policy
-    // separate from the leader's evaluation of a player's terms.
-    fn policy_treaty_clause_balance(
+    // Use the same treaty rules for computer proposals. Strategic technology
+    // bids use only public information about the other party.
+    fn proposal_balance(
         &self,
         owner: usize,
         other: usize,
@@ -103,94 +68,33 @@ impl Simulation {
         receive: &diplomacy::Concessions,
         after: Pact,
     ) -> Option<(i64, bool)> {
-        // Native daidiplomacy.c treats city clauses as more than gifts, even
-        // when a city is offered for free. Its at-war filter rejects them
-        // unless a peace clause moves the resulting state out of war.
-        if after == Pact::War
-            && (!give.cities().is_empty()
-                || !receive.cities().is_empty()
-                // C2C3 uses Linear tech costs, so the default AI does not
-                // classify advance clauses as harmless gifts while at war.
-                || give.technologies().next().is_some()
-                || receive.technologies().next().is_some())
-        {
-            return None;
-        }
-        let owner_city_count = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == owner)
-            .count();
-        if !give.cities().is_empty() && owner_city_count.saturating_sub(give.cities().len()) <= 2 {
-            // daidiplomacy.c::dai_treaty_evaluate always keeps at least two
-            // cities when the AI is the giver.
-            return None;
-        }
         if give.gold > receive.gold
             && i64::from(self.players[owner].gold) - i64::from(give.gold) + i64::from(receive.gold)
                 < i64::from(self.diplomatic_trade_reserve(owner))
         {
             return None;
         }
-        let mut clauses = vec![-i64::from(give.gold), i64::from(receive.gold)];
+        if self.plans_war_on(owner, other)
+            && (give.passage()
+                || give.protection()
+                || !give.alliances().is_empty()
+                || !give.contacts().is_empty())
+        {
+            return None;
+        }
+        let value = self
+            .price_terms(owner, other, give, receive, after, true)
+            .ok()?;
         if after == Pact::Peace
             && self.allied(owner, other)
+            && give.gold > 0
             && give == &diplomacy::Concessions::default().set_gold(give.gold)
             && receive == &diplomacy::Concessions::default()
             && give.gold <= self.diplomatic_aid_allowance(owner, other)
         {
-            // A bounded contribution to an ally's verified need has strategic
-            // utility. This is not a general willingness to give away gold.
-            clauses.push(i64::from(give.gold));
+            return Some((0, false));
         }
-        clauses.extend(self.per_turn_clause_values(owner, other, give, receive, after)?);
-        clauses.extend(self.relational_clause_values(owner, other, give, receive)?);
-        // TreatyMap::ALL puts World first. It subsumes Territory.
-        if let Some(map) = give.maps().next() {
-            clauses.push(self.diplomatic_map_value(owner, other, map, true, after)?);
-        }
-        if let Some(map) = receive.maps().next() {
-            clauses.push(self.diplomatic_map_value(owner, other, map, false, after)?);
-        }
-        for &id in give.cities() {
-            let city = self
-                .cities
-                .iter()
-                .find(|city| city.id == id && city.owner == owner)?;
-            clauses.push(-i64::from(self.city_clause_value(city, other)));
-        }
-        for &id in receive.cities() {
-            let city = self
-                .cities
-                .iter()
-                .find(|city| city.id == id && city.owner == other)?;
-            clauses.push(i64::from(self.city_clause_value(city, owner)));
-        }
-        for tech in give.technologies() {
-            clauses.push(
-                -self
-                    .diplomatic_technology_value(owner, other, tech, true)
-                    .ok()?,
-            );
-        }
-        for tech in receive.technologies() {
-            let price = self
-                .diplomatic_technology_value(owner, other, tech, false)
-                .ok()?;
-            clauses.push(price);
-        }
-        let gift = clauses.iter().all(|&value| value >= 0);
-        let (gain, loss): (Vec<i64>, Vec<i64>) = clauses.iter().partition(|&&value| value > 0);
-        let (gain, cost) = (gain.iter().sum::<i64>(), -loss.iter().sum::<i64>());
-        // A treaty that ends a war is judged on its plain worth.
-        let price = if after == self.pact(owner, other) {
-            let over_time =
-                self.worth_over_time(receive, owner) > self.worth_over_time(give, other);
-            self.full_price(owner, other, cost, over_time)?
-        } else {
-            cost
-        };
-        Some((gain - price, gift))
+        Some((value.gain - value.price, value.gift))
     }
 
     pub(in crate::sim) fn ai_accepts_treaty_exchange(
@@ -206,14 +110,8 @@ impl Simulation {
             .all(|(side, (owner, other))| {
                 !self.is_classic(owner)
                     || self
-                        .policy_treaty_clause_balance(
-                            owner,
-                            other,
-                            &terms[side],
-                            &terms[1 - side],
-                            after,
-                        )
-                        .is_some_and(|(value, _)| value >= 0)
+                        .proposal_balance(owner, other, &terms[side], &terms[1 - side], after)
+                        .is_some_and(|(balance, _)| balance >= 0)
             })
     }
 }
@@ -281,7 +179,7 @@ mod tests {
         sim.players[HUMAN].known.clear();
         sim.players[1].known = vec![Tech::INVENTION];
         let before = sim.random_snapshot();
-        assert!(sim.tech_trade_quote(1, HUMAN, Tech::INVENTION).is_none());
+        assert!(sim.tech_sell_price(1, HUMAN, Tech::INVENTION).is_none());
         assert!(!sim.transfer_treaty_technology(1, HUMAN, Tech::INVENTION));
         assert!(!sim.has_tech(HUMAN, Tech::INVENTION));
         assert!(sim.has_tech(1, Tech::INVENTION));

@@ -1,12 +1,13 @@
 //! A small fixed opponent for tests and comparisons. It is predictable, not
 //! good, and draws no random numbers.
 //!
-//! - Cities build a Settler while the empire is under its city target, then a
-//!   Spearman or Warrior if nothing guards them, then a second one, a Temple,
+//! - Cities build a Spearman or Warrior if unguarded, then a Settler while
+//!   under the city target, then a second guard, a Temple,
 //!   a Granary, a Library and Coinage.
 //! - It researches the cheapest advance and takes the first government of
 //!   [`GOVERNMENTS`] it may, never again one its people overthrew.
-//! - Settlers found at the nearest legal site, or walk to the edge of the
+//! - The first Settler prefers nearby food over a barren start. Other
+//!   Settlers found at the nearest legal site, or walk to the edge of the
 //!   known land to find one. Once a game, for its second city, it instead
 //!   plays its two nearest sites forward in an imagined game and heads for the
 //!   one that comes out ahead; when it cannot imagine it keeps the usual rule.
@@ -305,11 +306,13 @@ fn production_for(view: &SeatView<'_>, city: &OwnCity, target: usize) -> Product
     let guards = guards(&view.units(), city.x, city.y);
     let soldiers = [UnitKind::Spearman, UnitKind::Warrior].map(Production::Unit);
     let settler = (view.cities().len() < target).then_some(Production::Unit(UnitKind::Settler));
+    // An undefended town can lose population before it can pay for a Settler.
     let first_guard = (guards == 0).then_some(soldiers);
     let second_guard = (guards < 2).then_some(soldiers);
-    settler
+    first_guard
         .into_iter()
-        .chain(first_guard.into_iter().flatten())
+        .flatten()
+        .chain(settler)
         .chain(second_guard.into_iter().flatten())
         .chain([Building::TEMPLE, Building::GRANARY, Building::LIBRARY].map(Production::Building))
         .find(|choice| city.build_choices.contains(choice))
@@ -347,9 +350,8 @@ fn borders_the_unknown(view: &SeatView<'_>, position: (i32, i32)) -> bool {
 /// The nearest positions other than the unit's own that pass `wanted` and
 /// that the unit has a route to, nearest first.
 ///
-/// A column past the eastern seam reads like the one it wraps to, but a go-to
-/// there is refused and the seat does not know the map's width, so a few are
-/// returned for the caller to try. Columns west of the seam are left out.
+/// Normalize columns before checking sites or issuing orders. A view
+/// accepts wrapped coordinates, but GoTo needs an in-bounds destination.
 fn nearest_reachable(
     view: &SeatView<'_>,
     unit: &OwnUnit,
@@ -357,9 +359,22 @@ fn nearest_reachable(
 ) -> Vec<(i32, i32)> {
     let mut found = Vec::new();
     let mut unreachable = 0;
+    let map = view.map_size();
     let candidates = (1..=SEARCH_RADIUS)
         .flat_map(|radius| ring((unit.x, unit.y), radius))
-        .filter(|&(x, y)| x >= 0 && wanted((x, y)));
+        .map(|(x, y)| {
+            (
+                if map.wraps_horizontally {
+                    x.rem_euclid(map.width)
+                } else {
+                    x
+                },
+                y,
+            )
+        })
+        .filter(|&(x, y)| {
+            (0..map.width).contains(&x) && (0..map.height).contains(&y) && wanted((x, y))
+        });
     for (x, y) in candidates {
         if view.move_path(unit.id, x, y).is_some() {
             found.push((x, y));
@@ -503,7 +518,6 @@ fn better_site(start: &ImaginedGame, unit: &OwnUnit, sites: Vec<(i32, i32)>) -> 
     let mut scored = Vec::with_capacity(2);
     for site in sites {
         let mut game = start.copy()?;
-        // Refused for a column past the seam (see `nearest_reachable`).
         if site != (unit.x, unit.y) && !game.apply(Command::GoTo(unit.id, site.0, site.1)) {
             continue;
         }
@@ -553,6 +567,27 @@ fn head_for_chosen_site(turn: &mut SeatTurn<'_>, unit: &OwnUnit, notes: &mut Not
 fn order_settler(turn: &mut SeatTurn<'_>, unit: &OwnUnit, notes: &mut Notes) {
     if unit.moves_left <= 0 {
         return;
+    }
+    let view = turn.view();
+    if view.cities().is_empty()
+        && view
+            .tile_yield(unit.x, unit.y)
+            .is_some_and(|y| y.now.0 == 0)
+    {
+        // Bound the detour to nearby known land. Fall back to founding
+        // here when there is no short route to a better site.
+        let sites = nearest_reachable(&view, unit, |(x, y)| {
+            !notes.refused.contains(&(x, y))
+                && view.can_found_at(x, y)
+                && view.tile_yield(x, y).is_some_and(|t| t.now.0 > 0)
+                && view
+                    .travel_turns(unit.id, x, y)
+                    .is_some_and(|turns| turns <= 2)
+        });
+        if let Some(site) = go_to_first(turn, unit, sites) {
+            found_on_arrival(turn, unit.id, site, notes);
+            return;
+        }
     }
     if turn.view().cities().len() == 1 && head_for_chosen_site(turn, unit, notes) {
         return;
@@ -606,7 +641,11 @@ fn improves(view: &SeatView<'_>, unit: &OwnUnit, job: &WorkOption) -> bool {
         return false;
     };
     match job.kind {
-        WorkKind::Mine => !tile.irrigation,
+        // The worker preview omits the city center food adjustment.
+        // A mine can cost the town its only food surplus.
+        WorkKind::Mine => {
+            !tile.irrigation && !view.cities().iter().any(|c| (c.x, c.y) == (unit.x, unit.y))
+        }
         WorkKind::Irrigation => !tile.mine,
         WorkKind::Colony | WorkKind::Plant | WorkKind::BuildBase(_) => false,
         _ => true,

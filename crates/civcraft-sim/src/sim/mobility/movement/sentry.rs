@@ -1,4 +1,4 @@
-//! Sentry wake-up when a non-allied unit comes into sight.
+//! Sentry wake-up when a visible foreign unit comes into sight.
 
 use super::{Simulation, UnitState};
 use crate::sim::UnitId;
@@ -34,41 +34,30 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn wake_neighbor_sentries(&mut self, unit_id: UnitId) {
-        let Some(moving) = self.unit_by_id(unit_id).cloned() else {
+        let Some(contact) = self.unit_by_id(unit_id) else {
             return;
         };
-        let alone_in_city = self.city_at(moving.x, moving.y).is_some()
-            && self
-                .units
-                .iter()
-                .filter(|unit| (unit.x, unit.y) == (moving.x, moving.y) && unit.transport.is_none())
-                .count()
-                == 1;
-        let candidates: Vec<_> = self
-            .units
-            .iter()
-            .filter(|unit| {
-                unit.id != unit_id
-                    && unit.state == UnitState::Sentry
-                    && unit.transport.is_none()
-                    && moving.owner != unit.owner
-                    && self.map_distance(moving.x, moving.y, unit.x, unit.y) <= 3
-            })
-            .map(|unit| unit.id)
-            .collect();
-
-        for sentry_id in candidates {
-            let Some(sentry) = self.unit_by_id(sentry_id).cloned() else {
-                continue;
-            };
-            if !self.unit_sees(&sentry, (moving.x, moving.y))
-                || (!alone_in_city && !self.unit_is_visible_from_sources(sentry.owner, &moving))
+        if contact.transport.is_some() {
+            return;
+        }
+        // A watch uses its own line of sight and its owner's detection.
+        // Never consult the computer player's strategic knowledge.
+        let mut visibility = std::collections::BTreeMap::new();
+        let mut alerts = Vec::new();
+        for (index, watch) in self.units.iter().enumerate() {
+            if watch.state == UnitState::Sentry
+                && watch.transport.is_none()
+                && watch.owner != contact.owner
+                && self.unit_sees(watch, (contact.x, contact.y))
+                && *visibility
+                    .entry(watch.owner)
+                    .or_insert_with(|| self.unit_visible_to(watch.owner, contact))
             {
-                continue;
+                alerts.push(index);
             }
-            if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == sentry_id) {
-                unit.state = UnitState::Idle;
-            }
+        }
+        for index in alerts {
+            self.units[index].state = UnitState::Idle;
         }
     }
 }
@@ -140,6 +129,39 @@ mod tests {
 
         assert_ne!(game.try_move_unit(mover, direction), MoveResult::Blocked);
         assert_eq!(game.unit_by_id(sentry).unwrap().state, UnitState::Idle);
+    }
+
+    #[test]
+    fn foreign_city_hides_even_a_single_arrival() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        let sentry = place_sentry(&mut game, (11, 20));
+        let visitor = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+        game.wake_neighbor_sentries(visitor);
+        assert_eq!(game.unit_by_id(sentry).unwrap().state, UnitState::Sentry);
+    }
+
+    #[test]
+    fn resting_ship_wakes_at_three_water_steps_but_needs_detection() {
+        let mut game = Simulation::flat_world(Terrain::Sea);
+        let ship = game.spawn_unit(1, UnitKind::Galley, 10, 20);
+        assert!(game.set_unit_sentry(ship));
+        game.spawn_unit(HUMAN, UnitKind::Submarine, 11, 20);
+        assert_eq!(game.unit_by_id(ship).unwrap().state, UnitState::Sentry);
+        game.spawn_unit(HUMAN, UnitKind::Galley, 13, 20);
+        assert_eq!(game.unit_by_id(ship).unwrap().state, UnitState::Idle);
+    }
+
+    #[test]
+    fn cargo_cannot_trigger_a_watch() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let carrier = game.spawn_unit(HUMAN, UnitKind::Transport, 10, 20);
+        let passenger = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+        let index = game.unit_index_by_id(passenger).unwrap();
+        game.set_transport(index, Some(carrier));
+        let sentry = place_sentry(&mut game, (11, 20));
+        game.wake_neighbor_sentries(passenger);
+        assert_eq!(game.unit_by_id(sentry).unwrap().state, UnitState::Sentry);
     }
 
     #[test]

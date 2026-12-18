@@ -1,10 +1,10 @@
-//! Shared default PF action policy from common/aicore/pf_tools.c. Planning
-//! capabilities deliberately differ from legal action execution.
+//! Route edges use campaign movement costs, observer contacts and combat
+//! eligibility. Execution checks the actual occupants when the unit arrives.
 mod cache;
 pub(in crate::sim) use cache::MovementCache;
 
 use crate::sim::mobility::aviation::missile_hits_place;
-use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
+use crate::sim::movement_rules::{MovementRules, MovementTile};
 use crate::sim::{Simulation, Tile, Unit, UnitKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,13 +23,7 @@ impl Simulation {
         MovementCache.native_to_class(tile, class)
     }
 
-    fn pf_class_can_occupy_city(kind: UnitKind) -> bool {
-        MovementRules::campaign_unit_movement_data(kind)
-            .1
-            .can_occupy_city
-    }
-
-    // tile_move_cost_ptrs: cost only; scopes/action callbacks decide legality.
+    // Entry and attack checks run separately from movement pricing.
     pub(in crate::sim) fn raw_move_cost_for(&self, unit: &Unit, x: i32, y: i32) -> i32 {
         let kind = unit.kind;
         let class = MovementRules::campaign_unit_class(kind);
@@ -109,27 +103,11 @@ impl Simulation {
         )
     }
 
-    // Unit-on-tile nativity has exactly two entry points, both answered from
-    // the precomputed `MovementCache` table (campaign C2C3 data; invalid data
-    // panics once, when the table is built):
-    //
-    // - movement semantics, `pf_movement_native_to_class` /
-    //   `pf_movement_native_tile`: Civ III Volcano borrows Mountains
-    //   nativity (`MovementRules::movement_tile_native_to_class`). Movement,
-    //   PF scope, existence, combat defense and attack destinations use it.
-    // - action semantics, `pf_native_tile` / `pf_native_tile_data`: Volcano
-    //   has no C2C3 terrain identity, so action and requirement nativity
-    //   (`MovementRules::tile_native_to_class`) keep rejecting it, whatever
-    //   extras the tile carries. Every other terrain answers exactly as the
-    //   movement table does.
-
-    /// Action-semantics nativity of `kind` at `(x, y)`; see the note above.
+    /// Actions exclude Volcano even when a unit can cross it.
     pub(in crate::sim) fn pf_native_tile(&self, kind: UnitKind, x: i32, y: i32) -> bool {
         self.pf_native_tile_data(kind, self.tile(x, y))
     }
 
-    /// Action-semantics nativity of `kind` on `tile`: the movement table with
-    /// Volcano excluded (the Mountains adaptation is movement-only).
     pub(in crate::sim) fn pf_native_tile_data(&self, kind: UnitKind, tile: &Tile) -> bool {
         tile.terrain != crate::sim::Terrain::Volcano
             && self.cached_movement_native_to_class(
@@ -153,66 +131,52 @@ impl Simulation {
         self.cached_movement_native_to_class(MovementTile::from(self.tile(x, y)), class)
     }
 
-    /// Whether the base on `(x, y)`, if any, is native to `kind`'s class
-    /// (the base extra's `native_to`). A native base is a port for the
-    /// transport and a reachable target for attackers that cannot otherwise
-    /// target the class.
-    pub(in crate::sim) fn base_native_to(&self, kind: UnitKind, x: i32, y: i32) -> bool {
-        self.tile(x, y).base.is_some_and(|base| {
-            MovementRules::campaign()
-                .extra_is_native_to_class(
-                    base.extra_rule_name(),
-                    MovementRules::campaign_unit_class(kind),
-                )
-                .expect("campaign C2C3 base extra nativity")
-        })
-    }
-
-    /// The city clause of Freeciv `common/movement.c::can_exist_at_tile`
-    /// (and the PF city scope built on it): a city on `(x, y)` admits a class
-    /// that is BuildAnywhere or native on one of the eight adjacent tiles.
-    /// `native_near` is the caller's nativity test for those neighbors.
-    /// Callers check the city tile itself: existence ORs in its own
-    /// nativity, while PF scope records it separately as NATIVE.
-    pub(in crate::sim) fn city_admits_class(
+    /// Decide from the same movement class and combat permissions as an
+    /// executed step. Only observed targets may force an attack stop.
+    fn approach_action(
         &self,
-        build_anywhere: bool,
-        x: i32,
-        y: i32,
-        mut native_near: impl FnMut(i32, i32) -> bool,
-    ) -> bool {
-        build_anywhere
-            || self
-                .map_wrap
-                .eight_way_neighbors(x, y)
-                .any(|(nx, ny)| native_near(nx, ny))
-    }
-
-    pub(in crate::sim) fn pf_main_sight(&self, observer: usize, x: i32, y: i32) -> bool {
-        self.has_main_sight_at(observer, x, y)
-    }
-
-    /// Freeciv `pf_attack_possible` adapted to the executor's destination
-    /// and stack checks. Unseen tiles reveal no defenders to the planner.
-    fn pf_attack_possible(&self, kind: UnitKind, owner: usize, x: i32, y: i32, seen: bool) -> bool {
-        if !self.pf_movement_native_tile(kind, x, y) {
-            return false;
+        kind: UnitKind,
+        owner: usize,
+        at: (i32, i32),
+        seen: bool,
+        city_attack: bool,
+    ) -> PfAction {
+        let (x, y) = at;
+        if kind.is_civilian() {
+            return PfAction::None;
         }
-        if !seen {
-            return true;
+        let city = self.city_at_cached(x, y).is_some_and(|c| c.owner != owner);
+        if city && kind == UnitKind::Explorer {
+            return PfAction::None;
         }
-        if self.any_unit_at(x, y, |unit| !self.may_fight((owner, kind), unit)) {
-            return false;
+        let contact = |unit: &Unit| unit.owner != owner && self.spots(owner, unit);
+        if !self.any_unit_at(x, y, contact) {
+            if !city || !city_attack {
+                return PfAction::None;
+            }
+            return if kind.can_occupy_city() || self.pf_movement_native_tile(kind, x, y) {
+                PfAction::Attack
+            } else {
+                PfAction::Impossible
+            };
         }
-        if !kind.is_aircraft()
-            && !kind.is_missile()
-            && !self.any_unit_at(x, y, |unit| self.guards_its_tile(unit))
+        if !self.pf_movement_native_tile(kind, x, y)
+            || self.any_unit_at(x, y, |u| contact(u) && !self.may_fight((owner, kind), u))
         {
-            // Nothing there to fight: it is taken by walking in.
-            return self.pf_movement_native_tile(kind, x, y)
-                && (!self.any_city_at(x, y, |_| true) || Self::pf_class_can_occupy_city(kind));
+            return PfAction::Impossible;
         }
-        self.physical_attack_stack_allowed_for_kind(kind, x, y)
+        let defended = self.any_unit_at(x, y, |u| contact(u) && self.guards_its_tile(u));
+        if !defended && !kind.is_aircraft() && !kind.is_missile() {
+            if city && !kind.can_occupy_city() {
+                return PfAction::Impossible;
+            }
+        } else if seen
+            && (kind.is_aircraft() || kind.is_missile())
+            && !self.bombard_contact_at(kind, x, y, contact)
+        {
+            return PfAction::Impossible;
+        }
+        PfAction::Attack
     }
 
     pub(in crate::sim) fn pf_default_action(
@@ -243,31 +207,7 @@ impl Simulation {
             self.trace.count_operation("pf_actions.cache_hits", 1);
             return action;
         }
-        let city = self
-            .city_at_cached(x, y)
-            .is_some_and(|city| owner != city.owner);
-        let action = if city && kind == UnitKind::Explorer {
-            PfAction::None
-        } else {
-            let units = self.any_unit_at(x, y, |unit| owner != unit.owner);
-            if units && !kind.is_civilian() {
-                if self.pf_attack_possible(kind, owner, x, y, seen) {
-                    PfAction::Attack
-                } else {
-                    PfAction::Impossible
-                }
-            } else if city && city_attack && !kind.is_civilian() {
-                if Self::pf_class_can_occupy_city(kind)
-                    || self.pf_attack_possible(kind, owner, x, y, false)
-                {
-                    PfAction::Attack
-                } else {
-                    PfAction::Impossible
-                }
-            } else {
-                PfAction::None
-            }
-        };
+        let action = self.approach_action(kind, owner, position, seen, city_attack);
         if self.ai.advisor_cache.active() {
             self.ai
                 .advisor_cache
@@ -286,7 +226,7 @@ impl Simulation {
             // Units can act from transport scope; native/city scope also permits actions.
             self.pf_native_tile(actor.kind, actor.x, actor.y)
                 || self.any_city_at(actor.x, actor.y, |city| {
-                    actor.owner == city.owner || Self::pf_class_can_occupy_city(actor.kind)
+                    actor.owner == city.owner || actor.kind.can_occupy_city()
                 })
                 || actor.transport.is_some()
                 || self.boarding_target(actor, actor.x, actor.y).is_some()
@@ -294,7 +234,7 @@ impl Simulation {
     }
 
     /// Whether `enemy` can physically attack a `target` unit at `(x, y)`, as
-    /// AI danger and hunting predict it: the enemy can launch an attack from
+    /// the threat assessment predicts it: the enemy can launch an attack from
     /// where it stands, and the executor's per-defender rule
     /// (`attack_physically_possible`) allows the target. A target without a
     /// defense is taken by walking in, so only where the enemy can enter; a
@@ -315,21 +255,6 @@ impl Simulation {
             } else {
                 self.pf_movement_native_tile(enemy.kind, x, y)
             }
-    }
-
-    pub(in crate::sim) fn pf_action_move_cost(kind: UnitKind, action: PfAction, rate: i32) -> i32 {
-        let fragments = campaign_move_fragments();
-        let (_, class) = MovementRules::campaign_unit_movement_data(kind);
-        let one_attack = crate::sim::native_unit_rules::get(kind).one_attack;
-        // C2C3's Attack consumes the full move rate for OneAttack units and
-        // Missile-class units (the latter can use Suicide Attack). Bombard is
-        // a separate C2C3 action with its own move-cost effect; CivCraft PF
-        // does not model that action yet.
-        if action == PfAction::Attack && (one_attack || class.missile) {
-            rate
-        } else {
-            fragments
-        }
     }
 }
 
@@ -439,12 +364,17 @@ mod tests {
                         && game.pf_default_action(attacker, HUMAN, target, true, true, true)
                             == PfAction::Attack;
                     let danger = game.pf_physical_attack(&actor, defender, target.0, target.1);
-                    let offense = game.offensive_can_attack(attacker, target.0, target.1);
+                    let offense = attacker.attack_strength() > 0
+                        && game.pf_movement_native_tile(attacker, target.0, target.1);
+                    let visible = matches!(destination, Destination::City)
+                        || game.spots(HUMAN, game.unit_by_id(defender_id).unwrap());
                     let result = game.try_move_unit(attacker_id, direction);
                     let executed = result == MoveResult::Fought
                         || (result == MoveResult::Moved && game.unit_by_id(defender_id).is_none());
                     outcomes.insert((attacker, defender, format!("{destination:?}")), executed);
-                    if pf != executed || danger != executed || (executed && !offense) {
+                    // A hidden submarine can be encountered during a step,
+                    // but pathfinding must not disclose it as an attack.
+                    if pf != (executed && visible) || danger != executed || (executed && !offense) {
                         disagreements.push(format!(
                             "{} vs {} on {destination:?}: executor {result:?}, pf {pf}, \
                              danger {danger}, offense {offense}",
@@ -479,10 +409,7 @@ mod tests {
     }
 
     #[test]
-    fn zoc_exemptions_follow_unit_class_and_native_extras() {
-        assert!(!Simulation::unit_ignores_zoc(UnitKind::Chariot));
-        assert!(!Simulation::unit_ignores_zoc(UnitKind::Guerilla));
-        assert!(Simulation::unit_ignores_zoc(UnitKind::Carrier));
+    fn wheeled_units_need_roads_on_restricted_ground() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         for terrain in [Terrain::Jungle, Terrain::Mountains, Terrain::Marsh] {
             let tile = sim.tile_mut(10, 20);
@@ -501,12 +428,8 @@ mod tests {
         }
     }
 
-    /// The cached action-semantics nativity answers exactly what the
-    /// uncached `tile_native_to_class` does, with Volcano (no C2C3 terrain
-    /// identity, `UnsupportedTerrain`) non-native whatever its extras.
     #[test]
-    fn action_nativity_matches_uncached_rules_and_rejects_volcano() {
-        let rules = MovementRules::campaign();
+    fn action_access_uses_the_unit_domain_and_rejects_volcano() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         let bases = [
@@ -516,7 +439,6 @@ mod tests {
             Some(Base::Airfield),
         ];
         for kind in UnitKind::all() {
-            let class = MovementRules::campaign_unit_class(kind);
             for terrain in Terrain::ALL {
                 for (road, railroad, river) in [
                     (false, false, false),
@@ -532,20 +454,16 @@ mod tests {
                         tile.railroad = railroad;
                         tile.river = river;
                         tile.base = base;
-                        let expected = match rules
-                            .tile_native_to_class(terrain, road, railroad, river, base, class)
-                        {
-                            Ok(native) => native,
-                            Err(
-                                crate::sim::movement_rules::MovementRulesError::UnsupportedTerrain(
-                                    unsupported,
-                                ),
-                            ) => {
-                                assert_eq!(unsupported, Terrain::Volcano);
-                                false
-                            }
-                            Err(error) => panic!("{error:?}"),
-                        };
+                        use crate::rules::unit_capabilities::Capability;
+                        let wheels = kind.conquests_rule().has_capability(Capability::Wheeled);
+                        let rough = matches!(
+                            terrain,
+                            Terrain::Jungle | Terrain::Mountains | Terrain::Marsh
+                        );
+                        let expected = terrain != Terrain::Volcano
+                            && (kind.is_air_domain()
+                                || (kind.is_naval() == terrain.is_water()
+                                    && (!wheels || !rough || road || railroad)));
                         assert_eq!(
                             sim.pf_native_tile(kind, x, y),
                             expected,
@@ -564,6 +482,8 @@ mod tests {
         sim.cities.clear();
         sim.tile_mut(10, 20).terrain = Terrain::Grassland;
         sim.spawn_unit(1, UnitKind::Warrior, 10, 20);
+        sim.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
+        sim.sign_pact(HUMAN, 1, crate::sim::Pact::War);
         {
             let kind = UnitKind::Settler;
             assert_eq!(
@@ -582,6 +502,7 @@ mod tests {
         sim.tile_mut(10, 20).terrain = Terrain::Sea;
         sim.units.clear();
         sim.spawn_unit(1, UnitKind::Caravel, 10, 20);
+        sim.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
         assert_eq!(
             sim.pf_default_action(UnitKind::Carrier, HUMAN, (10, 20), true, true, true),
             PfAction::Attack
@@ -621,7 +542,7 @@ mod tests {
         ] {
             clear_movement_tile(&mut sim, from, Terrain::Grassland);
             clear_movement_tile(&mut sim, to, terrain);
-            let expected = rules.terrain_movement_cost(terrain).unwrap() * fragments;
+            let expected = rules.terrain_movement_cost(terrain) * fragments;
             assert_eq!(
                 sim.raw_move_cost_for(&actor, to.0, to.1),
                 expected,
@@ -631,13 +552,13 @@ mod tests {
         assert_eq!(fragments, 6);
         // The explicit Volcano movement adapter borrows Mountain movement
         // cost/nativity, while generic native/action requirements stay unsupported.
-        assert_eq!(rules.terrain_movement_cost(Terrain::Volcano).unwrap(), 3);
+        assert_eq!(rules.terrain_movement_cost(Terrain::Volcano), 3);
         clear_movement_tile(&mut sim, to, Terrain::Volcano);
         assert!(!sim.pf_native_tile(UnitKind::Warrior, to.0, to.1));
         assert!(sim.pf_movement_native_tile(UnitKind::Warrior, to.0, to.1));
         assert_eq!(
             sim.raw_move_cost_for(&actor, to.0, to.1),
-            rules.terrain_movement_cost(Terrain::Volcano).unwrap() * fragments
+            rules.terrain_movement_cost(Terrain::Volcano) * fragments
         );
     }
 
@@ -652,10 +573,8 @@ mod tests {
         let diagonal = sim.map_wrap.eight_way_neighbor(from.0, from.1, 2).unwrap();
         sim.spawn_unit(HUMAN, UnitKind::Warrior, from.0, from.1);
         let actor = sim.units[0].clone();
-        let base_cost =
-            rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments();
-        let river_cost = rules.road_move_cost(RoadType::River).unwrap();
-        let road_cost = rules.road_move_cost(RoadType::Road).unwrap();
+        let base_cost = rules.terrain_movement_cost(Terrain::Grassland) * rules.move_fragments();
+        let road_cost = rules.road_move_cost(RoadType::Road);
         clear_movement_tile(&mut sim, from, Terrain::Grassland);
         clear_movement_tile(&mut sim, cardinal, Terrain::Grassland);
         sim.tile_mut(from.0, from.1).river = true;
@@ -664,7 +583,6 @@ mod tests {
         // every exit crosses water and consumes the Chariot's full move.
         sim.tile_mut(from.0, from.1).river_edges = 1 << 7;
         assert!(sim.movement_is_cardinal(from, cardinal));
-        assert_eq!(river_cost, -1);
         assert_eq!(
             sim.raw_move_cost_for(&actor, cardinal.0, cardinal.1),
             base_cost
@@ -674,7 +592,7 @@ mod tests {
         assert_eq!(
             sim.raw_move_cost_for(&big_land_actor, cardinal.0, cardinal.1),
             base_cost,
-            "C2C3 River native_to excludes Big Land units"
+            "Following a river gives wheeled units no road discount"
         );
 
         clear_movement_tile(&mut sim, diagonal, Terrain::Grassland);
@@ -712,10 +630,10 @@ mod tests {
         assert!(sim.map_wrap.eight_way_neighbor(10, 0, 0).is_none());
     }
 
-    /// Freeciv `common/map.c::is_cardinal_dir`: a cardinal step crosses a
+    /// A cardinal step crosses a
     /// shared edge. On the staggered Civ III grid that is a neighbour one
     /// column and one row away; the (0, ±2) and (±2, 0) neighbours touch only
-    /// a corner. The earlier six-way rule was civ2civ3's ISO|HEX default.
+    /// a corner.
     #[test]
     fn cardinal_steps_are_the_four_edge_sharing_neighbors() {
         let sim = Simulation::new(crate::test_support::seeded_map());
@@ -738,30 +656,5 @@ mod tests {
             }
         }
         assert_eq!(cardinal, [1, 3, 5, 7]);
-    }
-
-    /// Mirrors the civ2civ3 ruleset behavior.
-    #[test]
-    fn attack_move_cost_uses_ruleset_one_attack_and_missile_rules() {
-        let fragments = MovementRules::campaign().move_fragments();
-        let rate = 3 * fragments;
-        assert_eq!(
-            Simulation::pf_action_move_cost(UnitKind::Warrior, PfAction::Attack, rate),
-            fragments
-        );
-        assert_eq!(
-            Simulation::pf_action_move_cost(UnitKind::Catapult, PfAction::Attack, rate),
-            fragments,
-            "Bombarder is a separate action and does not change PF Attack cost"
-        );
-        assert_eq!(
-            Simulation::pf_action_move_cost(UnitKind::CruiseMissile, PfAction::Attack, rate),
-            rate,
-            "the selected Missile class can perform Suicide Attack"
-        );
-        assert_eq!(
-            Simulation::pf_action_move_cost(UnitKind::Warrior, PfAction::None, rate),
-            fragments
-        );
     }
 }

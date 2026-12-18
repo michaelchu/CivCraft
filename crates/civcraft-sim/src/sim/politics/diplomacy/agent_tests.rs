@@ -46,8 +46,8 @@ impl Brain for Agreeable {
     fn plan_turn(&self, sim: &mut Simulation, owner: usize) -> bool {
         StubBrain.plan_turn(sim, owner)
     }
-    fn last_activities(&self, sim: &mut Simulation, owner: usize) {
-        StubBrain.last_activities(sim, owner);
+    fn after_workers(&self, sim: &mut Simulation, owner: usize) {
+        StubBrain.after_workers(sim, owner);
     }
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production {
         StubBrain.choose_production(sim, owner, city)

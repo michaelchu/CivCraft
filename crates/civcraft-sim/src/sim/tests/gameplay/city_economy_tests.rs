@@ -30,7 +30,7 @@ impl Simulation {
         let center = self.city_tile_yields(&city, 12, 24, true, None) == (2, 1, 1);
         self.tile_mut(12, 24).terrain = Terrain::Forest;
         // The center's road adds a commerce on Conquests Forest.
-        let minimum = self.city_tile_yields(&city, 12, 24, true, None) == (1, 2, 1);
+        let minimum = self.city_tile_yields(&city, 12, 24, true, None) == (2, 2, 1);
         self.tile_mut(12, 24).terrain = Terrain::Plains;
         let neighbor = offset_native_by_map(12, 24, 1, 0);
         self.tile_mut(neighbor.0, neighbor.1).terrain = Terrain::Sea;
@@ -47,9 +47,8 @@ impl Simulation {
             Building::BANK,
             Building::STOCK_EXCHANGE,
         ]);
-        // Keep this fixture on the three city commerce bonuses. The separate
-        // output-effects regression covers Super Highways' additional bonus.
-        let commerce = self.split_city_trade(&city, 4, [0, 50, 50]) == [0, 5, 5];
+        // Each improvement adds 50% to taxes. Luxury spending stays at two.
+        let commerce = self.split_city_trade(&city, 4, [0, 50, 50]) == [0, 5, 2];
         self.players[1].government = Government::FEUDALISM;
         // Feudalism is a Conquests government; it adds no trade by itself.
         let feudalism_has_no_extra_trade =
@@ -144,6 +143,8 @@ impl Simulation {
         game.units.clear();
         game.cities.clear();
         game.flatten_terrain(Terrain::Mountains);
+        // A three-food center lets a one-food hill meet the growth target.
+        game.players[HUMAN].civilization_id = Some("inca".into());
         game.players[HUMAN].government = Government::COMMUNISM;
         game.players[HUMAN].known = vec![Tech::COMMUNISM];
         let center = (12, 24);
@@ -159,21 +160,24 @@ impl Simulation {
             game.tile_mut(x, y).resource = Some(Resource::Coal);
         }
         game.create_city(HUMAN, center.0, center.1);
-        let founded =
-            game.cities[0].worked_tiles == vec![grass] && game.cities[0].specialists == [0; 3];
+        // The center covers most of the growth target at size one.
+        // Prefer a productive hill, then add grass when food demand rises.
+        let hill = game.cities[0].worked_tiles[0];
+        let founded = coal.contains(&hill)
+            && game.cities[0].worked_tiles.len() == 1
+            && game.cities[0].specialists == [0; 3];
         game.cities[0].food = Self::growth_box(1) - 1;
         game.process_cities();
         let grew = game.cities[0].size == 2
-            && coal
-                .into_iter()
-                .all(|tile| game.cities[0].worked_tiles.contains(&tile))
-            && !game.cities[0].worked_tiles.contains(&grass)
+            && game.cities[0].worked_tiles.len() == 2
+            && game.cities[0].worked_tiles.contains(&hill)
+            && game.cities[0].worked_tiles.contains(&grass)
             && game.cities[0].specialists == [0; 3];
         let id = game.cities[0].id;
         game.reduce_city_population(0);
         let reduced = game.cities[0].id == id
             && game.cities[0].size == 1
-            && game.cities[0].worked_tiles == vec![grass]
+            && game.cities[0].worked_tiles == vec![hill]
             && game.cities[0].specialists == [0; 3];
         (founded, grew, reduced)
     }

@@ -115,11 +115,22 @@ impl Simulation {
         }
     }
 
-    /// Whether `owner` holds a city or a unit. An imagined game also takes
-    /// a rival its seat has met as alive, though it sees nothing of it.
+    /// Whether `owner` holds a city or a city-founding unit (Settler),
+    /// matching Conquests `0x574d60` (`0x574daf`–`0x574e4f`, which checks
+    /// `Cities_Count > 0` or any owned unit with `Worker_Actions` bit 1 = Build
+    /// City; Barbarians are excluded at `0x574d6e` and stay active while they
+    /// hold any unit). An imagined game also takes a rival its seat has met as
+    /// alive.
     pub(in crate::sim) fn player_alive(&self, owner: usize) -> bool {
+        if owner == BARBARIANS {
+            return self.cities.iter().any(|city| city.owner == BARBARIANS)
+                || self.units.iter().any(|unit| unit.owner == BARBARIANS);
+        }
         self.cities.iter().any(|city| city.owner == owner)
-            || self.units.iter().any(|unit| unit.owner == owner)
+            || self
+                .units
+                .iter()
+                .any(|unit| unit.owner == owner && unit.kind.stats().can_found)
             || self.imagining.assumes_alive(owner)
     }
 

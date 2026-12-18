@@ -1,9 +1,8 @@
 //! Government selection and government-dependent rules.
-use crate::sim::CityId;
 pub mod observation;
 
 use crate::sim::Government;
-use crate::sim::{BARBARIANS, Building, EffectKind, Simulation, Tech};
+use crate::sim::{BARBARIANS, Building, Simulation, Tech};
 
 /// When a computer nation may review its government again after a revolution.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -283,39 +282,18 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn update_city_disorder_revolution(&mut self, city_id: CityId) {
-        let Some(index) = self.city_index_by_id(city_id) else {
-            return;
-        };
-        let city = self.cities[index].clone();
-        let government = self.players[city.owner].government;
-        let disorder = self.city_forecast(&city).disorder;
-        let turns = self.city_rule_effect(
-            &city,
-            EffectKind::RevolutionUnhappiness,
-            None,
-            None,
-            None,
-            government,
-            None,
-        );
-        let anarchy = if disorder {
-            self.cities[index].anarchy.saturating_add(1)
-        } else {
-            0
-        };
-        self.cities[index].anarchy = anarchy;
-        if anarchy > 1 {
-            self.mob_attacks_buildings(index);
-        }
-        if turns > 0
-            && anarchy > turns
-            && government != Government::during_revolution()
-            && self.government_requirements_met(city.owner, government)
+    /// GOV-09. The Civilopedia allows overthrow after prolonged disorder.
+    /// CivCraft sets the duration and affected governments. A forced fall
+    /// depends on the government in office, not the tech needed to adopt it.
+    pub(in crate::sim) fn check_disorder_overthrow(&mut self, owner: usize, streak: i32) {
+        const PROLONGED_DISORDER: i32 = 3;
+        if streak >= PROLONGED_DISORDER
+            && matches!(
+                self.players[owner].government,
+                Government::REPUBLIC | Government::DEMOCRACY
+            )
         {
-            // The people overthrow the government; as in Civ III its
-            // successor is chosen once the anarchy is over.
-            self.enter_anarchy(city.owner);
+            self.enter_anarchy(owner);
         }
     }
 
@@ -349,10 +327,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn finish_revolutions(&mut self) {
-        // city_refresh_for_player() has no cached-output equivalent here:
-        // city forecasts read government and rates directly. Freeciv's worker
-        // auto-arrangement is conditional on a city-radius tile-count change,
-        // which the selected C2C3 governments do not cause.
+        // City forecasts read government and rates directly. The city radius stays fixed.
         let viewer = self.viewer();
         for owner in 0..self.players.len() {
             if owner == BARBARIANS || !self.player_alive(owner) {

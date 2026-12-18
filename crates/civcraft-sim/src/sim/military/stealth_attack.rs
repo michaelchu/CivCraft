@@ -107,7 +107,10 @@ mod tests {
 
     #[test]
     fn a_person_picks_the_ship_and_otherwise_meets_the_escort() {
-        let (game, submarine, there, ships) = at_sea(&[UnitKind::Transport, UnitKind::Destroyer]);
+        let (mut game, submarine, there, ships) =
+            at_sea(&[UnitKind::Transport, UnitKind::Destroyer]);
+        game.spawn_unit(HUMAN, UnitKind::Settler, 2, 2);
+        game.spawn_unit(1, UnitKind::Settler, 4, 2);
         let attacker = game.unit_by_id(submarine).unwrap();
         let listed: Vec<_> = game
             .stealth_targets(attacker, there.0, there.1)

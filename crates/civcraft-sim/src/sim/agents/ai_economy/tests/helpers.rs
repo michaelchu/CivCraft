@@ -16,7 +16,7 @@ impl Simulation {
         self.diplomacy.relations.clear();
         self.ai.memory.war_plans.clear();
         self.ai.memory.guard_targets.clear();
-        self.ai.memory.unit_guards.clear();
+        self.ai.memory.guard_requests.clear();
         self.goto_orders.cancel_all();
         self.city_records.clear_rapture();
         self.players[1].government = Government::DESPOTISM;

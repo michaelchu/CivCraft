@@ -11,7 +11,7 @@
 //!   Conquests Civilopedia mine table lists it at "1 shields, 2 if mined".
 //! - Lake has no Civ III terrain (inland water is Coast terrain), so it uses
 //!   the Coast record.
-//! - Glacier is not a Civ III terrain; it keeps its Freeciv C2C3 record.
+//! - Glacier is a CivCraft map extension with explicit fallback values.
 
 use crate::world::Terrain;
 

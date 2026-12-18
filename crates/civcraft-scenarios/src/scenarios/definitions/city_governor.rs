@@ -141,7 +141,7 @@ fn food_shock(map: GeneratedMap, governed: bool) -> (Simulation, Box<dyn Scenari
             city_id: id,
             state: CityGovernor {
                 active: true,
-                settings: GovernorSettings::PRESETS[0].1,
+                settings: GovernorSettings::FOUNDING,
             },
         });
     }

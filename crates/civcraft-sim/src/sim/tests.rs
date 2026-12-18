@@ -49,7 +49,7 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
 }
 
 use super::*;
-use crate::world::topology::{MAP_LINEAR_SCALE, MAP_TARGET_TILES, wrapped_map_vector};
+use crate::world::topology::{MAP_LINEAR_SCALE, MAP_TARGET_TILES};
 
 /// Mirrors Civ III behavior.
 #[test]
@@ -145,22 +145,13 @@ fn native_and_map_coordinates_round_trip() {
     }
 }
 
-/// Mirrors Freeciv and Civ III behavior.
 #[test]
-fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
+fn new_game_draws_for_research_and_keeps_native_assignments() {
     let map = crate::test_support::seeded_map();
     let starts = map.starts.clone();
     let civilization_count = map.civilization_count;
     let mut expected_random = map.game_random.clone();
 
-    // srv_main.c::shuffle_players() calls array_shuffle() for all 512 slots.
-    for bound in (2..=PLAYER_SLOTS).rev() {
-        expected_random.draw(bound as u32);
-    }
-    // techtools.c::init_tech selects an initial research target for each
-    // player without a goal by reservoir-sampling its currently available
-    // advances. Only players assigned to starts are active. fc_rand() does
-    // not draw for a bound of one. Freeciv does this before init_new_game().
     let game = Simulation::new(map);
     let nation = |owner: usize| {
         let id = game.players[owner].civilization_id.as_deref().unwrap();
@@ -172,7 +163,7 @@ fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
         for tech in Tech::all().filter(|tech| tech.is_researchable_advance()) {
             // Fresh campaign players start in the Ancient era. Mirror
             // tech_available()'s era gate as well as its known/prerequisite
-            // checks so the expected reservoir-sampling draws stay aligned.
+            // checks so the candidate count stays aligned.
             if tech.era() > crate::rules::TechEra::Ancient || known.contains(&tech) {
                 continue;
             }
@@ -182,18 +173,10 @@ fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
                 .all(|required| known.contains(required))
             {
                 available_count += 1;
-                if available_count > 1 {
-                    expected_random.draw(available_count as u32);
-                }
             }
         }
+        expected_random.draw(available_count as u32);
     }
-    // gamehand.c::init_new_game() generates a 32-character identifier from
-    // the 64-character base64url alphabet.
-    for _ in 0..32 {
-        expected_random.draw(64);
-    }
-
     assert_eq!(game.random.native.as_ref(), Some(&expected_random));
     assert_eq!(starts.len(), game.civilization_count);
     assert_eq!(nation(HUMAN).id, "rome");
@@ -217,7 +200,7 @@ fn rivals_share_the_landmass_of_their_culture_group() {
     let mut linked = 0;
     for seed in 1..=10 {
         let game = Simulation::new(generate_for_map_size(seed, MapSize::Standard));
-        let continents = game.advisor_continent_labels();
+        let continents = game.continent_labels();
         let nation = |owner: usize| {
             let start = game.units_owned_by(owner).next().unwrap();
             let id = game.players[owner].civilization_id.as_deref().unwrap();
@@ -262,7 +245,8 @@ fn civilization_ai_plans_after_begin_phase_restores_movement_points() {
     for index in 0..game.tiles.len() {
         game.set_viewer_visible(index, false);
     }
-    game.spawn_unit(HUMAN, UnitKind::Warrior, 0, 0);
+    game.spawn_unit(HUMAN, UnitKind::Settler, 0, 0);
+    game.spawn_unit(1, UnitKind::Settler, 2, 2);
     let explorer = game.spawn_unit(1, UnitKind::Explorer, 10, 20);
     game.units
         .iter_mut()
@@ -274,32 +258,6 @@ fn civilization_ai_plans_after_begin_phase_restores_movement_points() {
 
     let explorer = game.unit_by_id(explorer).expect("AI explorer survives");
     assert_ne!((explorer.x, explorer.y), (10, 20));
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn isohex_neighbors_and_wrapping_match_reference_distance() {
-    for &(start_x, start_y) in &[
-        (0, 0),
-        (MAP_W - 1, MAP_H - 1),
-        crate::test_support::seeded_map().starts[0],
-    ] {
-        let mut neighbors = Vec::new();
-        for (dx, dy) in ISOHEX_DIRS {
-            let neighbor = offset_native_by_map(start_x, start_y, dx, dy);
-            assert_eq!(
-                isohex_vector_distance(
-                    wrapped_map_vector(start_x, start_y, neighbor.0, neighbor.1).0,
-                    wrapped_map_vector(start_x, start_y, neighbor.0, neighbor.1).1,
-                ),
-                1
-            );
-            neighbors.push(neighbor);
-        }
-        neighbors.sort_unstable();
-        neighbors.dedup();
-        assert_eq!(neighbors.len(), 6);
-    }
 }
 
 #[test]
@@ -452,7 +410,6 @@ fn player_restore_wires_selected_aircraft_recovery_and_fuel_sites() {
     }
 }
 
-/// Mirrors the civ2civ3 ruleset and Civ III behavior.
 #[test]
 fn defense_stages_and_research_costs_match_ruleset() {
     let mut game = Simulation::new(crate::test_support::seeded_map());

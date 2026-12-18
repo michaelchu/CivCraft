@@ -1,478 +1,51 @@
-//! Advisor scoring for city buildings and wonders.
-
-use super::{Building, City, Production, Requirement, SHIELD_WEIGHT, Simulation, Tech, UnitKind};
-use crate::sim::Government;
-
-pub(super) struct DefenseEffectContext {
-    pub(super) capital: bool,
-    pub(super) ocean_city: bool,
-    pub(super) coastal: bool,
-    pub(super) continent_threat: bool,
-    pub(super) ocean_threat: bool,
-    pub(super) invasions: bool,
-}
+//! City defense forecasts use the same attack and interception rules as combat.
+use super::{Building, City, Simulation};
+use crate::sim::Unit;
 
 impl Simulation {
-    pub(super) fn building_happiness_want_with_luxury(
+    /// Incoming pressure and the portion removed by adding one improvement.
+    pub(super) fn defense_savings(
         &self,
         city: &City,
         building: Building,
-        luxury: i32,
-    ) -> f64 {
-        // daieffects.c evaluates each active effect separately using the
-        // candidate city's happiness, with its requirement range supplying c.
-        let count = self.cities_owned_by(city.owner).count() as i32;
-        let government = self.players[city.owner].government;
-        let owns = |wonder| self.has_active_wonder(city.owner, wonder);
-        let has = |other| city.has_building(other);
-        let mut effects: Vec<(i32, i32, bool, i32)> = Vec::new();
-        let mut content = |amount, cities| effects.push((amount, cities, false, 1));
-        match building {
-            Building::TEMPLE => {
-                content(1, 1);
-                if owns(Building::ORACLE) {
-                    content(1, 1);
-                }
-            }
-            Building::CATHEDRAL => {
-                content(3, 1);
-                if owns(Building::SISTINE_CHAPEL) {
-                    content(3, 1);
-                }
-            }
-            Building::HANGING_GARDENS | Building::CURE_FOR_CANCER => content(1, count),
-            Building::SISTINE_CHAPEL if has(Building::CATHEDRAL) => content(3, count),
-            // Civ III (owner decision 2026-12-11): 3 content in its own city.
-            Building::MAUSOLEUM_OF_MAUSOLOS => content(3, 1),
-            _ => {}
-        }
-        if building == Building::POLICE_STATION {
-            effects.push((1, 1, true, 1));
-            if government == Government::DEMOCRACY && !owns(Building::UNIVERSAL_SUFFRAGE) {
-                effects.push((1, 1, true, 1));
-            }
-        }
-        if building == Building::UNIVERSAL_SUFFRAGE {
-            effects.push((1, count, true, 1));
-            if building == Building::UNIVERSAL_SUFFRAGE
-                && government == Government::DEMOCRACY
-                && has(Building::POLICE_STATION)
-            {
-                effects.push((1, count, true, -1));
-            }
-        }
-        if effects.is_empty() {
-            return 0.0;
-        }
-        let (_, final_unhappy, _) = self.city_feelings(city, luxury);
-        let max_converted = final_unhappy;
-        let entertainers = city.entertainers();
-        let supported = self
-            .units
-            .iter()
-            .filter(|u| u.owner == city.owner && u.home_city == Some(city.id))
-            .count() as i32;
-        let basis = government.empire_size();
-        let mut empire_factor = 2;
-        if count > basis {
-            if basis > 0 {
-                empire_factor += count / basis;
-            }
-            empire_factor += 2;
-        }
-        effects
-            .into_iter()
-            .map(|(amount, c, military, sign)| {
-                let value = if military {
-                    final_unhappy * amount * supported * 2 + c * (amount + 2).max(1)
-                } else {
-                    amount.min(max_converted + entertainers) * 35
-                        + if c > 1 { empire_factor * c * amount } else { 0 }
-                };
-                f64::from(sign * value)
-            })
-            .sum()
-    }
-
-    pub(super) fn defense_effect_context(&self, city: &City) -> DefenseEffectContext {
-        // advdata.c labels land AND ocean components, then records hostile
-        // cities on continents and offensive sea-capable units on oceans.
-        let continents = self.advisor_continent_labels();
-        let oceans = self.ocean_labels();
-        let city_index = self.map_wrap.index(city.x, city.y);
-        let continent = continents[city_index];
-        let ocean = oceans[city_index];
-        let mut threatened_oceans = std::collections::BTreeSet::new();
-        let continent_threat = continent > 0
-            && self.cities.iter().any(|other| {
-                self.advisor_player_dangerous(city.owner, other.owner)
-                    && continents[self.map_wrap.index(other.x, other.y)] == continent
-            });
-        let mut invasions = false;
-        for unit in self
-            .units
-            .iter()
-            .filter(|unit| self.advisor_player_dangerous(city.owner, unit.owner))
-        {
-            // advruleset derives move domains from native terrain. Air,
-            // and Missile are native on both land and ocean.
-            if !unit.kind.is_naval() && !unit.kind.is_aircraft() {
-                continue;
-            }
-            if unit.kind.can_occupy_city()
-                || unit.kind.can_carry(UnitKind::Warrior)
-                || unit.kind.can_carry(UnitKind::Guerilla)
-            {
-                invasions = true;
-            }
-            if unit.kind.stats().attack > 1 {
-                let label = oceans[self.map_wrap.index(unit.x, unit.y)];
-                if label > 0 {
-                    threatened_oceans.insert(label);
-                } else {
-                    for (x, y) in self.map_wrap.eight_way_neighbors(unit.x, unit.y) {
-                        let label = oceans[self.map_wrap.index(x, y)];
-                        if label > 0 {
-                            threatened_oceans.insert(label);
-                        }
-                    }
-                }
-            }
-        }
-        let coastal = self
-            .map_wrap
-            .eight_way_neighbors(city.x, city.y)
-            .any(|(x, y)| oceans[self.map_wrap.index(x, y)] > 0);
-        let ocean_threat = if ocean > 0 {
-            threatened_oceans.contains(&ocean)
+        enemy: &Unit,
+        turns: i32,
+        guns: &mut Option<Vec<i32>>,
+    ) -> (i64, i64) {
+        let current = self.advisor_city_defend_bonus(city, enemy.kind);
+        let before = self.city_attack_pressure(city, enemy, current, guns);
+        let after = if building == Building::SAM_BATTERY {
+            let mut protected = city.clone();
+            protected.buildings.push(building);
+            self.city_attack_pressure(&protected, enemy, current, guns)
         } else {
-            self.map_wrap
-                .eight_way_neighbors(city.x, city.y)
-                .any(|(x, y)| {
-                    let label = oceans[self.map_wrap.index(x, y)];
-                    label > 0 && threatened_oceans.contains(&label)
-                })
+            let bonus =
+                self.defend_bonus_against(city.owner, enemy.kind, city.x, city.y, Some(building));
+            self.city_attack_pressure(city, enemy, bonus, guns)
         };
-        DefenseEffectContext {
-            capital: city.has_building(Building::PALACE)
-                || city.has_building(Building::FORBIDDEN_PALACE),
-            ocean_city: ocean > 0,
-            coastal,
-            continent_threat,
-            ocean_threat,
-            invasions,
-        }
+        let delay = i64::from(turns.max(1));
+        let weighted = |value: i32| (i64::from(value) + delay - 1) / delay;
+        let pressure = weighted(before);
+        (pressure, (pressure - weighted(after)).max(0))
     }
 
-    /// daieffects.c `dai_effect_value` for one `Defend_Bonus` row of
-    /// `amount` percent, whose unit-class requirements admit land-capable
-    /// (`land`) and/or sea-capable (`sea`) classes.
-    pub(super) fn native_defense_effect_value(
-        context: &DefenseEffectContext,
-        amount: i32,
-        land: bool,
-        sea: bool,
-    ) -> f32 {
-        // Each row supplies its own amount and city range c1. Keep integer
-        // divisions before each adv_want (float) addition.
-        let mut value = 0.0_f32;
-        if sea {
-            if context.ocean_city {
-                value += if context.ocean_threat {
-                    amount / 6
-                } else {
-                    amount / 25
-                } as f32;
-            } else if context.ocean_threat {
-                value += (amount / 6) as f32;
-            }
-        }
-        value += (amount / 25 + i32::from(context.invasions) - 1) as f32;
-        if (context.capital || land)
-            && (context.continent_threat || context.capital || context.invasions && context.coastal)
-        {
-            value += if context.continent_threat {
-                amount * 4 / 5
-            } else {
-                amount / (18 - i32::from(context.capital) * 6)
-            } as f32;
-        }
-        // advruleset.c's igwall is false for every supported type: each
-        // fails at least one mutually exclusive positive class-defense row.
-        value
-    }
-
-    /// The `Defend_Bonus` rows of the selected ruleset that `building` turns
-    /// on (or, for a negated requirement, off) in `city`, each as
-    /// `(amount, land, sea, present)`.
-    ///
-    /// daicity.c `adjust_improvement_wants_by_effects` values every effect
-    /// that names the building, skipping one whose other requirements are not
-    /// active (`is_req_active(.., RPT_POSSIBLE)`) and cannot be met by
-    /// research; a row the building switches off (`present == false`)
-    /// counts against it. The city context carries no unit type, so unit
-    /// requirements stay possible there; they only decide, as in
-    /// daieffects.c, whether the row reaches land- or sea-capable classes.
-    ///
-    /// Reading the rows instead of a fixed per-building tuple keeps the want
-    /// on what the building does here: City Walls add +50% only for a Town
-    /// (Conquests Civilopedia BLDG_Walls; conquests.biq BLDG "Walls"
-    /// defence_bonus 50, `city_walls_0`), so a size 7+ city, or a town the
-    /// Great Wall already covers, gains nothing; Coastal Defense has no row.
-    fn defend_bonus_rows(&self, city: &City, building: Building) -> Vec<(i32, bool, bool, bool)> {
-        use crate::rules::engine_rules::{
-            RequirementContext, RequirementKind, RequirementRange, RulesetData,
-        };
-        use crate::sim::unit_catalog::UnitClass;
-        let unit_scoped = |requirement: &crate::rules::engine_rules::Requirement| {
-            requirement.range == RequirementRange::Local
-                && matches!(
-                    requirement.kind,
-                    RequirementKind::UnitClass
-                        | RequirementKind::UnitClassFlag
-                        | RequirementKind::UnitType
-                        | RequirementKind::UnitTypeFlag
-                )
-        };
-        let names_building = |requirement: &crate::rules::engine_rules::Requirement| {
-            requirement.kind == RequirementKind::Building
-                && requirement.range == RequirementRange::City
-                && Self::ai_requirement_names_building(requirement, building)
-        };
-        let city_context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
-            self,
-            city,
-            Some((city.x, city.y)),
-        );
-        let mut rows = Vec::new();
-        for effect in RulesetData::campaign_default()
-            .effects
-            .of_kind(crate::sim::EffectKind::DefendBonus)
-        {
-            let Some(source) = effect.requirements.iter().find(|req| names_building(req)) else {
-                continue;
-            };
-            let active = effect
-                .requirements
-                .iter()
-                .filter(|req| !names_building(req) && !unit_scoped(req))
-                .all(|req| {
-                    city_context
-                        .is_present(req)
-                        .is_ok_and(|present| present == req.present)
-                });
-            if !active {
-                continue;
-            }
-            // daieffects.c: a row affects sea-capable units when a class
-            // with sea moves meets it, and land-capable units likewise.
-            // Air and Missile move over both land and ocean.
-            let (mut land, mut sea) = (false, false);
-            for &kind in UnitKind::all_slice() {
-                let class = kind.unit_class();
-                let class_sea = matches!(
-                    class,
-                    UnitClass::Sea | UnitClass::Trireme | UnitClass::Air | UnitClass::Missile
-                );
-                let class_land = !matches!(class, UnitClass::Sea | UnitClass::Trireme);
-                if (land || !class_land) && (sea || !class_sea) {
-                    continue;
-                }
-                let unit = crate::sim::Unit::new(
-                    crate::sim::UnitId::VIRTUAL,
-                    city.owner,
-                    kind,
-                    city.x,
-                    city.y,
-                );
-                let unit_context = city_context.with_unit_preserving_owner(&unit);
-                let fits = effect
-                    .requirements
-                    .iter()
-                    .filter(|req| unit_scoped(req))
-                    .all(|req| {
-                        unit_context
-                            .is_present(req)
-                            .is_ok_and(|present| present == req.present)
-                    });
-                if fits {
-                    land |= class_land;
-                    sea |= class_sea;
-                }
-            }
-            let amount = i32::try_from(effect.value).expect("Defend_Bonus amount fits in i32");
-            rows.push((amount, land, sea, source.present));
-        }
-        rows
-    }
-
-    /// The SAM Battery has no DefendBonus row (AGENTS.md aircraft
-    /// exception, Civ III); its one effect is the anti-air shot in
-    /// `try_anti_aircraft_defense`, which Freeciv's AI has no effect type
-    /// for. Value it as daieffects.c would value the Defend_Bonus that
-    /// stops as many fixed-wing raids: the battery fires at (and so aborts)
-    /// SAM_BATTERY_FIRE_PERCENT of runs, while a bonus of B percent leaves
-    /// an attacker about 100 / (100 + B) of its odds, so the equivalent B is
-    /// 100 * p / (100 - p), +100 for the 50% fire chance. That is one row,
-    /// for the Air class only: the shot never touches Helicopters or
-    /// missiles. Air units move over land and sea, so it reaches both.
-    pub(super) fn sam_battery_defend_equivalent() -> i32 {
-        use crate::sim::mobility::aviation::SAM_BATTERY_FIRE_PERCENT as FIRE;
-        100 * FIRE / (100 - FIRE)
-    }
-
+    /// Isolate one improvement from build eligibility and competing orders.
     pub(in crate::sim) fn defensive_building_effect_want(
         &self,
         city: &City,
         building: Building,
     ) -> f64 {
-        // Civil Defense's one row (`civil_defense`, +50, conquests.biq BLDG
-        // "Civil Defense" defence_bonus 50; Civilopedia BLDG_Civil_Defense)
-        // names no city size, so it reaches land- and sea-capable attackers
-        // alike, in a city of any size.
-        if !matches!(
-            building,
-            Building::CITY_WALLS
-                | Building::CIVIL_DEFENSE
-                | Building::COASTAL_DEFENSE
-                | Building::SAM_BATTERY
-        ) {
+        if city.has_building(building) {
             return 0.0;
         }
-        // Freeciv only weighs improvements the city can build at some point
-        // (can_city_build_improvement_later); its AI never changes terrain,
-        // so a missing coast or river (dai_cant_help_req) rules a building
-        // out for good. Coastal Defense is worth nothing to an inland city.
-        if building
-            .data()
-            .requirements
-            .iter()
-            .any(|&(requirement, present)| {
-                present
-                    && matches!(
-                        requirement,
-                        Requirement::River
-                            | Requirement::FreshWater
-                            | Requirement::Sea
-                            | Requirement::Water
-                    )
-                    && !self.building_requirement_met(city, requirement, present, None)
-            })
-        {
-            return 0.0;
+        let mut guns = None;
+        let (mut pressure, mut saved) = (0, 0);
+        for (enemy, _, turns) in self.city_threat_arrivals(city) {
+            let (incoming, reduction) =
+                self.defense_savings(city, building, enemy, turns, &mut guns);
+            pressure += incoming;
+            saved += reduction;
         }
-        let context = self.defense_effect_context(city);
-        let mut value = 0.0_f32;
-        if building == Building::SAM_BATTERY {
-            value += Self::native_defense_effect_value(
-                &context,
-                Self::sam_battery_defend_equivalent(),
-                true,
-                true,
-            );
-        }
-        for (amount, land, sea, present) in self.defend_bonus_rows(city, building) {
-            let row = Self::native_defense_effect_value(&context, amount, land, sea);
-            // A building that removes an effect is worth its negative value.
-            value += if present { row } else { -row };
-        }
-        f64::from(value)
-    }
-
-    pub(in crate::sim) fn domestic_improvement_want(&self, city: &City, building: Building) -> f64 {
-        let forecast = self.city_forecast(city);
-        let base_output = self.advisor_city_output_from_forecast(city, &forecast);
-        self.domestic_improvement_want_with_forecast(city, building, &forecast, base_output)
-    }
-
-    pub(super) fn domestic_improvement_want_with_forecast(
-        &self,
-        city: &City,
-        building: Building,
-        forecast: &crate::sim::economy::CityForecast,
-        base_output: f64,
-    ) -> f64 {
-        let mut improved = city.clone();
-        improved.buildings.push(building);
-        // daicity.c: base_want measures weighted output with the building added.
-        // Happiness is valued separately, rather than valuing all disorder losses.
-        let mut want = self.advisor_city_output_exact(&improved, None) - base_output
-            + f64::from(self.building_growth_value(
-                city,
-                &improved,
-                forecast.food - city.food_eaten(),
-            ))
-            + self.building_happiness_want_with_luxury(city, building, forecast.luxury)
-            + if building == Building::SAM_BATTERY
-                && !self
-                    .units
-                    .iter()
-                    .any(|u| u.owner != city.owner && u.kind.is_aircraft() && city.owner != u.owner)
-            {
-                0.0
-            } else {
-                self.defensive_building_effect_want(city, building)
-            };
-        // daieffects.c values veteran construction as (3*c + affected)
-        // and full healing as (5*c + affected), once per class effect.
-        want += f64::from(match building {
-            Building::BARRACKS => {
-                let land = self
-                    .units_owned_by(city.owner)
-                    .filter(|unit| !unit.kind.is_naval() && !unit.kind.is_aircraft())
-                    .count() as i32;
-                8 + 2 * land
-            }
-            // Sea and Trireme each have distinct veteran/healing effects.
-            Building::HARBOR => {
-                let naval = self
-                    .units_owned_by(city.owner)
-                    .filter(|unit| unit.kind.is_naval())
-                    .count() as i32;
-                16 + 2 * naval
-            }
-            // Air, Helicopter, Missile veteran; Air/Helicopter healing; airlift.
-            Building::AIRPORT => {
-                let mut land = 0;
-                let mut aircraft = 0;
-                let mut missiles = 0;
-                for unit in self.units_owned_by(city.owner) {
-                    land += i32::from(!unit.kind.is_naval() && !unit.kind.is_aircraft());
-                    aircraft += i32::from(unit.kind.is_aircraft());
-                    missiles += i32::from(matches!(
-                        unit.kind,
-                        UnitKind::CruiseMissile | UnitKind::TacticalNuke | UnitKind::ICBM
-                    ));
-                }
-                19 + 2 * aircraft - missiles + 1 + land.min(13)
-            }
-            _ => 0,
-        });
-        self.adjust_building_want_with_surplus(city, building, want, forecast.shield_surplus())
-    }
-
-    fn adjust_building_want_with_surplus(
-        &self,
-        city: &City,
-        building: Building,
-        mut want: f64,
-        surplus: i32,
-    ) -> f64 {
-        let surplus = surplus.max(0) + city.engineer_output();
-        let cost = self.trait_production_cost(city.owner, Production::Building(building));
-        want -= f64::from(cost / (surplus * 10 + 1));
-        if city.production.class() != Production::Building(building).class() {
-            want -= f64::from(city.shields * SHIELD_WEIGHT) / 15.0;
-        }
-        for &(requirement, present) in building.data().obsolete {
-            if let (Requirement::Tech(index), true) = (requirement, present) {
-                let remaining = self
-                    .shared_research_path(city.owner, Tech(index))
-                    .len()
-                    .max(1);
-                want -= want / remaining as f64;
-            }
-        }
-        want
+        100.0 * saved as f64 / pressure.max(1) as f64
     }
 }

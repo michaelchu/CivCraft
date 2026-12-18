@@ -208,7 +208,8 @@ fn sweep(seeds: &[u64]) {
 
 #[test]
 fn genesis_quality_sample() {
-    sweep(&SEEDS[..3]);
+    // Use six default worlds per preset to reduce single-map sampling noise.
+    sweep(&SEEDS[..6]);
 }
 
 #[test]

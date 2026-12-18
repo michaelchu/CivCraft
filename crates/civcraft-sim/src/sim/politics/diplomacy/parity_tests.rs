@@ -7,7 +7,7 @@ fn peaceful_fixture() -> Simulation {
     game
 }
 
-/// The Conquests information price replaces Freeciv's war multiplier.
+/// Use the Conquests information price even during war.
 #[test]
 fn worldmap_price_in_war_counts_the_same_information_once() {
     let mut game = peaceful_fixture();
@@ -30,7 +30,6 @@ fn worldmap_price_in_war_counts_the_same_information_once() {
     );
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
 fn audit_reference_city_offer_can_reveal_an_unknown_owned_city() {
     let mut game = peaceful_fixture();
@@ -45,7 +44,7 @@ fn audit_reference_city_offer_can_reveal_an_unknown_owned_city() {
     game.tile_mut(city.x, city.y).known_by.set(1, false);
     assert!(
         game.treaty_trade_cities(HUMAN, 1).contains(&city.id),
-        "Freeciv permits offering an unknown owned city and shares its city map"
+        "The seller can offer a city the buyer has not seen"
     );
 }
 

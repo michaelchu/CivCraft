@@ -23,10 +23,7 @@ impl Simulation {
             Building::COPERNICUS_OBSERVATORY,
         ];
         self.cities[0].buildings.extend(wonders);
-        // In these records the final FALSE is `survives`, while the
-        // requirement's `present` defaults to TRUE. The selected C2C3
-        // wonders are therefore active until their owner learns the listed
-        // technology.
+        // These wonders remain active until their owner learns the specified advance.
         let active_before_discoveries = naval_speed(self) == base_speed + MOVE_FRAGMENTS
             && science(self) > base_science
             && self.has_active_wonder(HUMAN, Building::GREAT_WALL);

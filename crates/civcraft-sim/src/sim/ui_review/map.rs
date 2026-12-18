@@ -14,6 +14,20 @@ fn lost_city_sites() -> [((i32, i32), &'static str, i32); 2] {
 }
 
 impl ReviewFixture<'_> {
+    /// Leave the starting units in place so both sides survive the turn.
+    pub fn turn_route(&mut self) -> (UnitId, (i32, i32)) {
+        let sim = &mut *self.0;
+        for step in 0..=5 {
+            let (x, y) = offset_native_by_map(20, 24, step, 0);
+            let tile = sim.tile_mut(x, y);
+            tile.terrain = Terrain::Grassland;
+            tile.base_terrain = TerrainBase::Grassland;
+            tile.known_by.set(HUMAN, true);
+        }
+        let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
+        (id, offset_native_by_map(20, 24, 5, 0))
+    }
+
     /// Gallery scenario: a city and its road are remembered while changes to
     /// the live tile and city remain hidden until the scout returns.
     pub fn observed_map(&mut self) -> (UnitId, (i32, i32)) {

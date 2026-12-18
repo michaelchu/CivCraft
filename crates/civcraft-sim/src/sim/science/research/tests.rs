@@ -69,24 +69,18 @@ fn actual_human_science_completion_clears_goal_and_retains_valid_automatic_targe
     assert!(sim.tech_available(HUMAN, sim.players[HUMAN].researching));
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn goal_less_research_matches_reference_random_frontier_and_draw_order() {
+fn goal_less_research_uses_one_index_into_available_advances() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].research_goal = Tech::UNSET;
     game.players[HUMAN].researching = Tech::UNSET;
 
     let mut expected = game.clone();
-    let mut expected_choice = Tech::FUTURE;
-    let mut count = 0;
-    for tech in Tech::all() {
-        if expected.tech_available(HUMAN, tech) {
-            count += 1;
-            if expected.rand_below(count) == 0 {
-                expected_choice = tech;
-            }
-        }
-    }
+    let available: Vec<_> = Tech::all()
+        .filter(|&tech| expected.tech_available(HUMAN, tech))
+        .collect();
+    assert!(available.len() > 1);
+    let expected_choice = available[expected.rand_below(available.len() as i32) as usize];
 
     let actual = game.choose_research_target(HUMAN);
 
@@ -771,10 +765,18 @@ fn the_human_chooses_philosophys_free_advance_among_the_eras_available_advances(
 #[test]
 fn an_unmade_free_advance_choice_is_picked_automatically_next_research_turn() {
     let mut sim = philosophy_first(HUMAN);
+    let choices = sim.free_advance_choices(HUMAN);
+    let mut probe = sim.clone();
+    let best = probe.rank_research(HUMAN, |tech| choices.contains(&tech));
+    assert!(choices.contains(&best));
+    // Taking the project for free must also advance the research queue.
+    sim.players[HUMAN].researching = best;
     let known = sim.players[HUMAN].known.len();
     sim.resolve_research_turn(HUMAN, 0);
     assert_eq!(sim.players[HUMAN].pending_free_advance, None);
     assert_eq!(sim.players[HUMAN].known.len(), known + 1);
+    assert!(sim.has_tech(HUMAN, best));
+    assert_ne!(sim.players[HUMAN].researching, best);
 }
 
 #[test]

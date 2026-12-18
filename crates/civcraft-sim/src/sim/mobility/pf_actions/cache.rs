@@ -1,23 +1,20 @@
 //! Pure movement facts keyed by complete tile, class and policy descriptors.
 //! Rule data is immutable; static tables are initialized once per process.
 use crate::sim::{
-    Base, Terrain,
+    Terrain,
     movement_rules::{MovementRules, MovementTile, RoadType},
     unit_catalog::UnitClass,
 };
 use std::sync::OnceLock;
 
-const CLASS_COUNT: usize = UnitClass::Missile as usize + 1;
 const TERRAIN_COUNT: usize = Terrain::ALL.len();
 
 struct StaticStepCostTables {
     move_fragments: i32,
     igter_cost: i32,
-    terrain_speed: [bool; CLASS_COUNT],
     terrain_cost: [i32; TERRAIN_COUNT],
-    railroad_cost: [i32; CLASS_COUNT],
-    road_cost: [i32; CLASS_COUNT],
-    river_cost: [i32; CLASS_COUNT],
+    railroad_cost: i32,
+    road_cost: i32,
 }
 
 impl StaticStepCostTables {
@@ -27,32 +24,19 @@ impl StaticStepCostTables {
             let rules = MovementRules::campaign();
             let move_fragments = rules.move_fragments();
             let igter_cost = rules.igter_cost();
-            let mut terrain_speed = [false; CLASS_COUNT];
-            let mut railroad_cost = [i32::MAX; CLASS_COUNT];
-            let mut road_cost = [i32::MAX; CLASS_COUNT];
-            let mut river_cost = [i32::MAX; CLASS_COUNT];
-            for (class, _) in UnitClass::RULE_NAMES {
-                let c = class as usize;
-                terrain_speed[c] = rules.unit_class_movement_data(class).terrain_speed;
-                railroad_cost[c] = rules.effective_road_move_cost(RoadType::Railroad, class);
-                road_cost[c] = rules.effective_road_move_cost(RoadType::Road, class);
-                river_cost[c] = rules.effective_road_move_cost(RoadType::River, class);
-            }
+            let railroad_cost = rules.road_move_cost(RoadType::Railroad);
+            let road_cost = rules.road_move_cost(RoadType::Road);
             let mut terrain_cost = [0; TERRAIN_COUNT];
             for terrain in Terrain::ALL {
-                terrain_cost[terrain as usize] = rules
-                    .terrain_movement_cost(terrain)
-                    .expect("campaign C2C3 terrain movement cost")
-                    * move_fragments;
+                terrain_cost[terrain as usize] =
+                    rules.terrain_movement_cost(terrain) * move_fragments;
             }
             Self {
                 move_fragments,
                 igter_cost,
-                terrain_speed,
                 terrain_cost,
                 railroad_cost,
                 road_cost,
-                river_cost,
             }
         })
     }
@@ -65,37 +49,25 @@ pub(in crate::sim) struct MovementCache;
 
 impl MovementCache {
     pub(super) fn native_to_class(&self, tile: MovementTile, class: UnitClass) -> bool {
-        static TABLE: OnceLock<Box<[bool]>> = OnceLock::new();
-        let table = TABLE.get_or_init(|| {
-            let cache_len = CLASS_COUNT << MovementTile::CACHE_BITS;
-            let mut entries = vec![false; cache_len].into_boxed_slice();
-            let rules = MovementRules::campaign();
-            let bases = || std::iter::once(None).chain(Base::ALL.map(Some));
-            for (class, _) in UnitClass::RULE_NAMES {
-                for terrain in Terrain::ALL {
-                    for road in [false, true] {
-                        for railroad in [false, true] {
-                            for river in [false, true] {
-                                for base in bases() {
-                                    let mt =
-                                        MovementTile::new(terrain, road, railroad, river, base);
-                                    let index = ((class as usize) << MovementTile::CACHE_BITS)
-                                        | mt.cache_index() as usize;
-                                    entries[index] = rules
-                                        .movement_tile_native_to_class(
-                                            terrain, road, railroad, river, base, class,
-                                        )
-                                        .expect("campaign C2C3 movement native_to data");
-                                }
-                            }
-                        }
-                    }
-                }
+        // MOV-07. A road admits wheels on rough ground. The edge
+        // check separately requires a connection from the source.
+        match class {
+            UnitClass::Sea | UnitClass::Trireme => tile.terrain.is_water(),
+            UnitClass::Air => true,
+            UnitClass::BigLand => {
+                !tile.terrain.is_water()
+                    && (tile.road
+                        || tile.railroad
+                        || !matches!(
+                            tile.terrain,
+                            Terrain::Mountains
+                                | Terrain::Volcano
+                                | Terrain::Jungle
+                                | Terrain::Marsh
+                        ))
             }
-            entries
-        });
-        let index = ((class as usize) << MovementTile::CACHE_BITS) | tile.cache_index() as usize;
-        table[index]
+            UnitClass::Land | UnitClass::SmallLand | UnitClass::Missile => !tile.terrain.is_water(),
+        }
     }
 
     #[inline]
@@ -108,8 +80,7 @@ impl MovementCache {
         ignores: bool,
     ) -> i32 {
         let t = StaticStepCostTables::get();
-        let c = class as usize;
-        if !t.terrain_speed[c] {
+        if !class.is_ground() && class != UnitClass::Missile {
             return t.move_fragments;
         }
         if !self.native_to_class(source_movement, class)
@@ -124,13 +95,10 @@ impl MovementCache {
         let mut cost = t.terrain_cost[destination_movement.terrain as usize];
         if !restricted {
             if source_movement.railroad && destination_movement.railroad {
-                cost = cost.min(t.railroad_cost[c]);
+                cost = cost.min(t.railroad_cost);
             }
             if source_movement.road && destination_movement.road {
-                cost = cost.min(t.road_cost[c]);
-            }
-            if source_movement.river && destination_movement.river {
-                cost = cost.min(t.river_cost[c]);
+                cost = cost.min(t.road_cost);
             }
         }
         if ignores {
@@ -144,52 +112,27 @@ impl MovementCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::Base;
 
-    /// Combat defense, existence and PF scope read nativity and class data
-    /// through these caches; they must answer exactly what the uncached
-    /// MovementRules lookups do.
     #[test]
-    fn cached_nativity_and_class_data_match_movement_rules() {
-        let cache = MovementCache;
-        let rules = MovementRules::campaign();
-        let bases = || std::iter::once(None).chain(Base::ALL.map(Some));
-        for (class, _) in UnitClass::RULE_NAMES {
-            assert_eq!(
-                *MovementRules::campaign_class_data(class),
-                rules.unit_class_movement_data(class),
-                "{class:?}"
-            );
-            for terrain in Terrain::ALL {
-                for (road, railroad, river) in [
-                    (false, false, false),
-                    (true, false, false),
-                    (true, true, false),
-                    (false, false, true),
-                    (true, true, true),
-                ] {
-                    for base in bases() {
-                        let tile = MovementTile::new(terrain, road, railroad, river, base);
-                        assert_eq!(
-                            cache.native_to_class(tile, class),
-                            rules
-                                .movement_tile_native_to_class(
-                                    terrain, road, railroad, river, base, class,
-                                )
-                                .unwrap(),
-                            "{class:?} {terrain:?} road={road} rail={railroad} river={river} {base:?}"
-                        );
+    fn terrain_access_uses_domain_and_wheels_even_with_improvements() {
+        for terrain in Terrain::ALL {
+            for base in std::iter::once(None).chain(Base::ALL.map(Some)) {
+                for road in [false, true] {
+                    let tile = MovementTile::new(terrain, road, false, true, base);
+                    let allowed = |class| MovementCache.native_to_class(tile, class);
+                    assert_eq!(allowed(UnitClass::Sea), terrain.is_water());
+                    assert_eq!(allowed(UnitClass::Missile), !terrain.is_water());
+                    assert_eq!(allowed(UnitClass::Land), !terrain.is_water());
+                    assert!(allowed(UnitClass::Air));
+                    if matches!(
+                        terrain,
+                        Terrain::Mountains | Terrain::Jungle | Terrain::Marsh | Terrain::Volcano
+                    ) {
+                        assert_eq!(allowed(UnitClass::BigLand), road);
                     }
                 }
             }
-        }
-        for kind in crate::sim::UnitKind::all() {
-            let (class, data) = MovementRules::campaign_unit_movement_data(kind);
-            assert_eq!(*class, kind.unit_class(), "{kind:?}");
-            assert_eq!(MovementRules::campaign_unit_class(kind), *class);
-            let class_data = rules.unit_class_movement_data(*class);
-            assert_eq!(data.terrain_defense, class_data.terrain_defense, "{kind:?}");
-            assert_eq!(data.non_native_def_pct, class_data.non_native_def_pct);
-            assert_eq!(data.build_anywhere, class_data.build_anywhere, "{kind:?}");
         }
     }
 
@@ -232,9 +175,8 @@ mod tests {
                             );
                             for restricted in [false, true] {
                                 for ignores in [false, true] {
-                                    let expected = rules
-                                        .step_cost(src, dst, class, restricted, ignores)
-                                        .unwrap();
+                                    let expected =
+                                        rules.step_cost(src, dst, class, restricted, ignores);
                                     let actual =
                                         cache.step_cost(src, dst, class, restricted, ignores);
                                     assert_eq!(

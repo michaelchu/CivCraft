@@ -38,9 +38,7 @@ impl Ids {
         id
     }
 
-    /// Allocates a home-city support order. Freeciv's `unit_change_homecity`
-    /// orders supported units by a value drawn from the unit-id sequence, so
-    /// rehoming consumes a unit id on purpose.
+    /// Rehoming allocates a support order from the unit ID sequence.
     pub(in crate::sim) fn next_home_order(&mut self) -> u32 {
         self.next_unit_id().get()
     }

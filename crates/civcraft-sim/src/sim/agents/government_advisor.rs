@@ -1,9 +1,9 @@
 //! How a computer nation chooses its government, as in Conquests (AI-01).
 
 use crate::rules::native::{CivTrait, CorruptionClass};
-use crate::sim::action_rules::SimulationRequirementContext;
+
 use crate::sim::government::{GovernmentAdvisorCache, observation};
-use crate::sim::{EffectKind, Government, Simulation, Tech, trace};
+use crate::sim::{Government, Simulation, Tech, trace};
 
 /// Average war weariness from which Democracy is no choice.
 const WEARY_AVERAGE: i64 = 90;
@@ -97,11 +97,7 @@ impl Simulation {
                 CorruptionClass::Rampant => 2,
                 CorruptionClass::Catastrophic => 0,
             };
-        let tile_penalty = SimulationRequirementContext::for_player_at(self, owner, None)
-            .with_government(government)
-            .with_output_type("Shield")
-            .effect_i32(EffectKind::OutputPenaltyTile);
-        if tile_penalty == 0 {
+        if !government.has_tile_penalty() {
             per_city += 8;
         }
         if government.has_flag("CommerceBonus") {

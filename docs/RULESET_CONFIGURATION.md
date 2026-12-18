@@ -12,7 +12,7 @@ are outside this migration.
 | Owner | Contents |
 | --- | --- |
 | `data/rulesets/civcraft/content/` | Player-tuneable unit, building, technology, civilization and experience catalogs |
-| `crates/civcraft-rules/src/rules/engine_rules/` | Internal generic effects, action enablers, extras and roads, and campaign settings, all as Rust tables |
+| `crates/civcraft-rules/src/rules/engine_rules/` | Extras and roads, and campaign settings, all as Rust tables |
 | Rust simulation modules | Formulas, rule interpretation, state execution, validation, and turn processing |
 | `data/presentation/` | Animation pacing, independent of gameplay rules |
 | Campaign saves | Current health, activities, discovered technologies, research progress, owned buildings, and other mutable state |
@@ -112,9 +112,11 @@ unless it is `false`. Civilizations list only the traits they have
 
 ## Terrain and governments
 
-Base terrain yields, road/railroad bonuses, and movement costs live in
-`crates/civcraft-rules/src/rules/terrain_catalog.rs`, paired with `crates/civcraft-rules/src/rules/engine_rules/extras.rs` for
-extras and roads. Movement and AI escorts use the unit class derived from the
+The Conquests TERR records in `crates/civcraft-rules/src/rules/civ3_terrain.rs`
+supply terrain yields, movement costs and improvement bonuses.
+`terrain_catalog.rs` applies them and defines the custom Glacier tile.
+`crates/civcraft-sim/src/sim/unit/movement_rules.rs` prices roads and rails.
+Movement and AI escorts use the unit class derived from the
 Civ III unit catalog. The conquest state in `military/raze.rs` tracks city
 ruins separately from tribal villages. Civ III terrain/resource
 identities and artwork mappings stay in their existing Rust adapters, and city
@@ -131,7 +133,7 @@ A national shortfall can disband a unit. City food and shields never pay
 for units already in service. A celebration can reduce waste, but growth
 still requires the food box to fill and the city to be below its size limit.
 
-Some government economics do not come from `effect_table.rs` at all:
+Government economics also use these simulation rules.
 
 - Corruption and waste: the formula lives in
   `crates/civcraft-rules/src/rules/native/waste.rs`, and `city_losses` in
@@ -147,8 +149,7 @@ Some government economics do not come from `effect_table.rs` at all:
   `crates/civcraft-sim/src/sim/urban/buildings.rs` and `draft_limit` in
   `crates/civcraft-sim/src/sim/military/draft.rs`.
 
-`effect_table.rs` no longer carries `OutputWaste*` or `Pollu*` rows; waste
-and pollution come from the code named above. The owner's decisions on the numbers that
+The owner's decisions on the numbers that
 `conquests.biq` and the Civilopedia leave open (the corruption formula, the
 Civ III pollution model, gold rush at zero shields) are recorded in
 [`AGENTS.md`](../AGENTS.md) under "Recorded exceptions: Conquests mechanics
@@ -163,17 +164,20 @@ and the deal term `DEAL_TURNS` in `deals.rs`, as the AGENTS.md exception
 
 ## Campaign actions and effects
 
-The engine tables contain 51 enablers for 37 actions and 94 effect rows.
-Every action has an enabler and every effect kind has a campaign row.
-A query returns zero when no row matches its context. The indexes use
-enum positions internally and are rebuilt from the tables.
+The simulation checks actions directly. The generic action table, lookup
+index and evaluator have been removed. Nuclear strikes classify their
+target from the launcher's map. Paradrops use the unit's movement budget
+and launch site. Movement checks the actor before resolving the step.
+Promotion uses native experience levels and unit capabilities.
 
-Each matching effect contributes its listed value. The city economy applies
-percentage bonuses at the relevant production or commerce step.
-`OutputAddTile` applies before commerce is split into science, gold and luxury.
-The Harbor adds food and the Offshore Platform adds shields. A new direct
-tile bonus to science, gold or luxury would require changes to both the city
-trade calculation and the governor's cached estimates.
+The simulation computes city modifiers directly in
+`crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`.
+The AI and simulation share `published_building_effects` in
+`crates/civcraft-rules/src/rules/engine_rules.rs`. It lists local contributions.
+The simulation checks obsolescence, Factory requirements and wonder coverage.
+Harbors and Offshore Platforms change water yields before the government
+penalty. Tax buildings multiply only the tax share after the slider split.
+See the [gameplay differences and evidence](civ3-rules-audit/dependency-replacements.md#city-modifiers).
 
 Technology trades require the recipient to meet the advance's prerequisites
 and era requirements. The donor keeps the advance. Accepted trades consume
@@ -200,10 +204,9 @@ simulation rules. The Freeciv AI difficulty modifiers are gone.
 
 Unit activity execution remains in Rust. Whether a unit can fortify, found a
 city, or perform another supported action comes from its capabilities and engine
-action requirements. The engine table applies `Fortify_Defense_Bonus` to fortified
-units. Healing is handled by `crates/civcraft-sim/src/sim/unit/unit_recovery.rs`.
+action requirements. Combat adds 25% for a fortified unit. Healing is handled by `crates/civcraft-sim/src/sim/unit/unit_recovery.rs`.
 Building prerequisites and obsolescence are editable in the building catalog;
-building-dependent effects remain in the engine effect graph.
+the city economy applies building modifiers directly.
 
 This migration preserves these supported states. It does not add an arbitrary
 state-transition editor or new building disabled/damaged states. Individual

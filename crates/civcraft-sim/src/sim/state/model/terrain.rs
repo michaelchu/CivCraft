@@ -166,22 +166,12 @@ impl Tile {
     }
 
     #[cfg(test)]
-    pub(in crate::sim) fn irrigation_food(&self) -> i32 {
-        let bonus = self.terrain.irrigation_bonus();
-        if self.terrain == Terrain::Desert && self.river && self.resource != Some(Resource::Oasis) {
-            bonus * 2
-        } else {
-            bonus
-        }
-    }
-
-    #[cfg(test)]
     pub fn yields(&self) -> (i32, i32, i32) {
         let (mut food, mut shields, mut trade) = self
             .terrain
             .yields_with_resource(self.active_resource(), self.river);
         if self.irrigation {
-            food += self.irrigation_food();
+            food += self.terrain.irrigation_bonus();
         }
         if self.mine {
             shields += self.terrain.mine_bonus();

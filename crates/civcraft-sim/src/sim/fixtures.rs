@@ -44,7 +44,6 @@ impl<'a> WorldBuilder<'a> {
             crate::world::topology::rebuild_river_edges(self.game.map_wrap, &mut self.game.tiles);
         }
         self.game.refresh_visibility();
-        self.game.refresh_score_snapshot();
     }
 }
 

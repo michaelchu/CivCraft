@@ -118,7 +118,7 @@ impl Simulation {
         })
     }
 
-    /// The same reservation values are used by proposal selection and acceptance.
+    /// Strategic reservation for proposals. Final offers use recipient prices.
     pub fn diplomatic_technology_value(
         &self,
         owner: usize,
@@ -155,9 +155,9 @@ impl Simulation {
         } else {
             (other, owner)
         };
-        let dangerous = self
-            .tech_trade_danger(seller, buyer, tech)
-            .ok_or("not_tradable")?;
+        if !self.has_tech(seller, tech) || !self.technology_trade_receivable(buyer, tech) {
+            return Err("not_tradable");
+        }
         // Estimate from public information. Only a buyer evaluating its own
         // offer discounts work already invested, once, below.
         let base = self.advance_value_with_progress(buyer, tech, 0);
@@ -165,11 +165,10 @@ impl Simulation {
         let rules = policy();
         let civ = self.ai_civilization(owner);
         if giving {
-            if dangerous
-                || (self.military_technology(tech)
-                    && !self.allied(owner, other)
-                    && (self.tech_trade_partner_is_dangerous(owner, other)
-                        || !self.friendly_towards(owner, other)))
+            if self.military_technology(tech)
+                && !self.allied(owner, other)
+                && (self.tech_trade_partner_is_dangerous(owner, other)
+                    || !self.friendly_towards(owner, other))
             {
                 return Err("military_security");
             }

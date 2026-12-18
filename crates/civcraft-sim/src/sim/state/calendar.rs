@@ -58,7 +58,7 @@ pub fn year_label(year: i32) -> String {
     if year < 0 {
         format!("{} {}", -year, calendar.negative_label)
     } else {
-        format!("{} {}", year, calendar.positive_label)
+        format!("{} {}", year.max(1), calendar.positive_label)
     }
 }
 
@@ -67,18 +67,16 @@ impl Simulation {
         Turn::from_counter(self.turn).years()
     }
 
+    // Steam 0x4c9c70 normalizes only the current date before subtraction.
+    pub(in crate::sim) fn building_age(&self, built: i32) -> i32 {
+        let current = if self.year == 0 { 1 } else { self.year };
+        current.saturating_sub(built)
+    }
+
     /// Advance using the interval of the turn just played. Diplomacy and
     /// reconnaissance stay in the turn orchestrator on either side of this.
     pub(in crate::sim) fn advance_calendar(&mut self) {
-        let settings = CalendarSettings::campaign();
-        assert_eq!(
-            settings.fragments_per_year, 0,
-            "calendar fragments need persistent fragment-count state"
-        );
-        let base = if self.year_0_hack { 0 } else { self.year };
-        let next = base + self.years_this_turn();
-        self.year_0_hack = next == 0 && settings.skip_year_0;
-        self.year = if self.year_0_hack { 1 } else { next };
+        self.year += self.years_this_turn();
         self.turn += 1;
     }
 }
@@ -123,31 +121,34 @@ mod tests {
         assert_eq!(year_label(2050), "2050 CE");
     }
 
-    /// Mirrors skip-year-zero behavior if a transition lands exactly on 0.
     #[test]
-    fn calendar_skip_year_zero_carries_reference_hack_state() {
+    fn exact_zero_survives_reload_at_an_interval_change() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        // Skip zero at a schedule boundary. The next turn advances by
-        // forty years from zero, not from the displayed year one.
         game.turn = 25;
         game.year = -50;
         game.advance_calendar();
-        assert_eq!((game.turn, game.year, game.year_0_hack), (26, 1, true));
-
+        assert_eq!((game.turn, game.year), (26, 0));
+        assert_eq!(year_label(game.year), "1 CE");
+        assert_eq!(game.building_age(-999), 1000);
         let path = temporary_save("year-zero");
         game.save_campaign(&path).unwrap();
         let mut loaded = Simulation::load_campaign(&path).unwrap();
         std::fs::remove_file(path).unwrap();
-        assert_eq!(
-            (loaded.turn, loaded.year, loaded.year_0_hack),
-            (26, 1, true)
-        );
         for campaign in [&mut game, &mut loaded] {
+            assert_eq!((campaign.turn, campaign.year), (26, 0));
             campaign.advance_calendar();
-            assert_eq!(
-                (campaign.turn, campaign.year, campaign.year_0_hack),
-                (27, 40, false)
-            );
+            assert_eq!((campaign.turn, campaign.year), (27, 40));
+            assert_eq!(campaign.building_age(0), 40);
+        }
+    }
+
+    #[test]
+    fn crossing_zero_and_starting_at_one_preserve_the_date_offset() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        for (start, end) in [(-30, 20), (1, 51), (-51, -1)] {
+            game.year = start;
+            game.advance_calendar();
+            assert_eq!(game.year, end);
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
+use crate::sim::{BARBARIANS, HUMAN, Resource, Simulation, Tech, Unit};
 use crate::sim::{Pact, TreatyMap};
 
 pub(in crate::sim) use borders::Trespass;
@@ -404,7 +404,7 @@ impl crate::sim::diplomacy::DiplomacyState {
     pub(in crate::sim) fn relation_key(a: usize, b: usize) -> (usize, usize) {
         (a.min(b), a.max(b))
     }
-    /// Returns a treaty only after first contact. Freeciv's no-contact
+    /// Returns a treaty only after first contact. The no-contact
     /// diplomatic state is distinct from an explicit war despite both using
     /// `Pact::War` as this model's default storage value.
     pub fn contacted_pact(&self, a: usize, b: usize) -> Option<Pact> {
@@ -538,8 +538,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn run_begin_phase_diplomacy(&mut self) {
-        // srv_main.c:begin_phase runs each player's complete diplomacy action
-        // pass after unit activities and revolutions, before unit planning.
+        // Each nation considers war before making offers.
         for owner in self.campaign_civilizations() {
             self.advance_ai_war_plans_for(owner);
             self.advance_diplomatic_offers_for(owner);

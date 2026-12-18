@@ -19,14 +19,16 @@ impl Simulation {
     }
 
     pub fn ai_ground_invasion_test(&mut self) {
-        let (infantry, bomber, city) = self.ai_ground_invasion_fixture();
+        let (infantry, _, city) = self.ai_ground_invasion_fixture();
         let target = self.city_by_id(city).unwrap();
         let actor = self.unit_by_id(infantry).unwrap();
         let distant =
             self.map_distance(actor.x, actor.y, target.x, target.y) > actor.kind.stats().moves;
         let source_force = actor.kind.can_occupy_city()
-            && self.ai.memory.ground_targets.get(&infantry) == Some(&city)
-            && self.invasion_support(1, target, bomber).1 > 0;
+            && self
+                .land_target(1, self.landmass(actor.x, actor.y).unwrap())
+                .map(|c| c.id)
+                == Some(city);
         // A distant Fighter sortie is not required: Conquests fuel rules can
         // make a one-way attack unrecoverable. Validate the assigned ground
         // force and city-occupation role directly instead of asserting AI
@@ -51,10 +53,10 @@ impl Simulation {
     }
 
     pub fn nuclear_ai_role_test(&self) {
-        assert!(!super::super::action_rules::unit_has_role(
-            UnitKind::TacticalNuke,
-            "Hunter"
-        ));
+        assert!(
+            UnitKind::TacticalNuke
+                .has_ai_strategy(crate::sim::unit_catalog_data::UnitAiStrategy::TacticalNuke)
+        );
     }
     pub fn ai_threat_route_cost_test(&mut self) {
         self.units.clear();
@@ -93,7 +95,7 @@ impl Simulation {
             self.tile_mut(x, y).road = true;
         }
         // Three neutral road steps cost two fragments each, but the last
-        // enemy-owned city step costs six. Native PF floors 12 / 12 to one.
+        // enemy-owned city step costs six. That consumes exactly one Horseman turn.
         let hostile_roads = arrival(self) == Some(1);
         let mut friendly = self.unit_by_id(enemy).unwrap().clone();
         friendly.owner = 1;
@@ -126,6 +128,7 @@ impl Simulation {
             tile.river = false;
             tile.known_by.fill(false);
         }
+        self.spawn_unit(1, UnitKind::Settler, 2, 2);
         let id = self.spawn_unit(1, UnitKind::Warrior, 10, 20);
         self.refresh_visibility();
         let before = self.tiles.iter().filter(|tile| tile.known_by[1]).count();

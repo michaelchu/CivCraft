@@ -202,27 +202,13 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn advisor_player_dangerous(&self, owner: usize, other: usize) -> bool {
-        if self.diplomacy.same_vassal_group(owner, other) {
-            return false;
-        }
-        // advdata.c:adv_is_player_dangerous and the default-AI override.
-        // Do not substitute the stricter military target predicate or the
-        // alive/contact-filtered default-AI diplomatic intelligence cache.
-        if self.is_classic(owner) && self.plans_war_on(owner, other) {
-            return true;
-        }
-        if owner == other {
-            return false;
-        }
-        if self.diplomatic_at_war(owner, other) {
-            return true;
-        }
-        let allied_with_enemy = (0..self.players.len())
-            .any(|third| self.allied(other, third) && self.diplomatic_at_war(owner, third));
-        if allied_with_enemy {
-            return true;
-        }
-        self.contacted_pact(owner, other).is_none() || !self.friendly_towards(owner, other)
+        // City defense shares the military planner's war and contact policy.
+        // At peace, watch hostile leaders, not the allies of third parties.
+        self.ai_potentially_hostile(owner, other)
+            || (owner != other
+                && !self.diplomacy.same_vassal_group(owner, other)
+                && !self.allied(owner, other)
+                && self.hostile_towards(owner, other))
     }
 
     /// A ship that can still win the game; none while the space race is off.

@@ -711,8 +711,7 @@ fn leak(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
 }
 
-/// The calendar skips year zero at the BC/AD transition. Only the
-/// calendar interprets the correction bit. Saves and imagined worlds copy it.
+/// Legacy date encoding belongs only in the save reader.
 #[test]
 fn calendar_correction_stays_out_of_gameplay_rules() {
     let root = sim_dir();
@@ -723,16 +722,16 @@ fn calendar_correction_stays_out_of_gameplay_rules() {
         if is_test_file(path)
             || matches!(
                 path.to_string_lossy().replace('\\', "/").as_str(),
-                "state/calendar.rs" | "io/save.rs" | "io/save/schema.rs" | "agent_api/imagined.rs"
+                "io/save/schema.rs"
             )
         {
             continue;
         }
         let source = fs::read_to_string(&file).unwrap();
-        if source.contains("year_0_hack") {
+        for name in ["year_0_hack", "legacy_zero"] {
             assert!(
-                !production_text_keeping_lines(&source).contains("year_0_hack"),
-                "{}: leave the year-zero correction to state::calendar",
+                !production_text_keeping_lines(&source).contains(name),
+                "{}: keep legacy date encoding in the save reader",
                 path.display()
             );
         }

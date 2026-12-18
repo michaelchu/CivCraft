@@ -13,6 +13,7 @@ pub(in crate::sim) enum UnitClass {
     Missile,
 }
 
+#[cfg(test)]
 impl UnitClass {
     /// Every class paired with its ruleset name.
     pub(in crate::sim) const RULE_NAMES: [(UnitClass, &'static str); 7] = [
@@ -100,14 +101,13 @@ impl UnitClass {
         matches!(self, Self::Land | Self::SmallLand | Self::BigLand)
     }
     /// Production location: such units can be built in any city, inland too.
-    /// Distinct from the movement table's `build_anywhere` (native-terrain
-    /// nativity for a unit standing in a city).
     pub(in crate::sim) fn buildable_in_any_city(self) -> bool {
         matches!(
             self,
             Self::Land | Self::SmallLand | Self::BigLand | Self::Missile
         )
     }
+    #[cfg(test)]
     pub(in crate::sim) fn is_unreachable(self) -> bool {
         matches!(self, Self::Missile | Self::Air)
     }

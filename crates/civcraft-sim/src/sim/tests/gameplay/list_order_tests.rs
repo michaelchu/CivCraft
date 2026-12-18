@@ -46,12 +46,13 @@ impl Simulation {
             .player_units_ordered(1)
             .map(|u| u.id)
             .collect::<Vec<_>>()
-            == [old, recent]
+            == [recent]
+            && self.unit_by_id(old).is_none()
             && self
                 .tile_units_ordered(p.0, p.1)
                 .map(|u| u.id)
                 .collect::<Vec<_>>()
-                == [recent, old];
+                == [recent];
         let cities = self
             .player_cities_ordered(1)
             .map(|c| c.id)

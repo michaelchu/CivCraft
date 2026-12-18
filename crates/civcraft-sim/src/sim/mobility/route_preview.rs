@@ -1,6 +1,5 @@
 //! Read-only goto presentation from the same observed-map search as GoTo.
-//! Native client/goto.c::goto_tile_state uses zero-based arrival turns and
-//! marks exhausted movement on intermediate path tiles and at the destination.
+//! Replay the planned steps with the same remaining movement as the command.
 use crate::sim::Simulation;
 use crate::sim::UnitId;
 use crate::sim::movement::MoveFragments;
@@ -49,9 +48,7 @@ impl Simulation {
                 remaining = allowance;
             }
             actor.moves_left = remaining.get();
-            let Some((x, y)) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy) else {
-                continue;
-            };
+            let (x, y) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy)?;
             let remembered = self.observed_route_tile(viewer, x, y);
             // Match the route graph's sole non-native destination exception:
             // boarding a visible allied transport on the final tile.

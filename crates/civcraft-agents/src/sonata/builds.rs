@@ -247,7 +247,7 @@ pub(crate) fn value(
         }
         Building::MARKETPLACE => (
             Gold,
-            // Published gold/luxury bonuses from the effect table, plus Sonata's
+            // Published tax bonus, plus Sonata's
             // heuristic extra content face when luxury spending is active.
             trade_bonus_value(effects, trade, tax, luxury)
                 + if luxury > 0.0 {
@@ -491,21 +491,17 @@ mod tests {
                 + CULTURE_VALUE * f64::from(Building::CATHEDRAL.data().culture_per_turn),
         );
 
-        // Trade-multiplying buildings (50% of tax+lux or 50% of science).
+        // Trade-multiplying buildings (50% of tax or 50% of science).
         check(
             Building::MARKETPLACE,
             Category::Gold,
-            0.5 * 20.0 * (30.0 + 20.0) / 100.0 + CONTENT_VALUE * (1.0 + 0.3),
+            0.5 * 20.0 * 30.0 / 100.0 + CONTENT_VALUE * (1.0 + 0.3),
         );
-        check(
-            Building::BANK,
-            Category::Gold,
-            0.5 * 20.0 * (30.0 + 20.0) / 100.0,
-        );
+        check(Building::BANK, Category::Gold, 0.5 * 20.0 * 30.0 / 100.0);
         check(
             Building::STOCK_EXCHANGE,
             Category::Gold,
-            0.5 * 20.0 * (30.0 + 20.0) / 100.0,
+            0.5 * 20.0 * 30.0 / 100.0,
         );
         for sci in [
             Building::LIBRARY,

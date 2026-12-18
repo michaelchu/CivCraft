@@ -510,13 +510,10 @@ fn research_snapshots_have_compact_ids_and_survive_disabled_events() {
 }
 
 #[test]
-fn rejects_civcraft_only_options_in_freeciv_mode() {
-    let output = headless()
-        .args(["--scenario", "city-healing", "--engine", "freeciv"])
-        .output()
-        .unwrap();
+fn rejects_external_engine_selection() {
+    let output = headless().args(["--engine", "external"]).output().unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown option --scenario"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown option --engine"));
 }
 
 #[test]
@@ -636,8 +633,9 @@ fn compact_events_preserve_analytics_and_snapshots_with_full_audit_opt_in() {
 fn report_reader_expands_verbose_events_and_filters_full_snapshots() {
     let directory = report_directory("verbose-reader");
     let report = directory.join("report.json");
+    // Allow the government advice to recur so the reader must expand shared values.
     headless()
-        .args(["--turns", "10", "--report-detail", "verbose", "--report"])
+        .args(["--turns", "30", "--report-detail", "verbose", "--report"])
         .arg(&report)
         .assert()
         .success();

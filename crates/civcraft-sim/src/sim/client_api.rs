@@ -1090,6 +1090,7 @@ mod cache_tests {
         let mut simulation = Simulation::flat_world(crate::sim::Terrain::Grassland);
         let human = super::super::HUMAN;
         let start = (20, 20);
+        simulation.create_city(human, 2, 2);
         let id = simulation.spawn_unit(human, crate::sim::UnitKind::Warrior, start.0, start.1);
         simulation.create_city(1, 50, 40);
         simulation.refresh_visibility();
@@ -1145,6 +1146,8 @@ mod cache_tests {
             tile.railroad = false;
         }
         simulation.set_viewer_view_everywhere(true, true);
+        simulation.create_city(super::super::HUMAN, 2, 2);
+        simulation.create_city(1, 50, 40);
         let id =
             simulation.spawn_unit(super::super::HUMAN, super::super::UnitKind::Warrior, 10, 24);
         simulation.remember_visible_viewer_tiles();

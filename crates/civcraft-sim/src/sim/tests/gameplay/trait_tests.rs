@@ -211,6 +211,50 @@ fn agricultural_center_keeps_three_food_beside_fresh_water() {
 }
 
 #[test]
+fn center_food_replaces_resources_and_improvements_before_traits() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.players[HUMAN].government = Government::MONARCHY;
+    game.create_city(HUMAN, 10, 20);
+    for (nation, expected) in [(CONTROL, 2), ("celts", 3)] {
+        civ(&mut game, HUMAN, nation);
+        for terrain in [Terrain::Desert, Terrain::Grassland, Terrain::FloodPlains] {
+            let tile = game.tile_mut(10, 20);
+            tile.terrain = terrain;
+            tile.resource = Some(crate::sim::Resource::Wheat);
+            tile.irrigation = true;
+            tile.railroad = true;
+            assert_eq!(
+                game.city_tile_yields(&game.cities[0], 10, 20, true, Some(Tech::STEAM_POWER))
+                    .0,
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn rail_food_needs_actual_irrigation_and_rail_technology() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    civ(&mut game, HUMAN, CONTROL);
+    game.players[HUMAN].government = Government::MONARCHY;
+    game.create_city(HUMAN, 10, 20);
+    for (irrigated, tech, expected) in [
+        (false, Some(Tech::STEAM_POWER), 2),
+        (true, None, 3),
+        (true, Some(Tech::STEAM_POWER), 4),
+    ] {
+        let tile = game.tile_mut(11, 20);
+        tile.railroad = true;
+        tile.irrigation = irrigated;
+        assert_eq!(
+            game.city_tile_yields(&game.cities[0], 11, 20, false, tech)
+                .0,
+            expected
+        );
+    }
+}
+
+#[test]
 fn agricultural_irrigated_desert_gives_one_more_food() {
     let worked = |id: &str, irrigated: bool| {
         let mut game = Simulation::flat_world(Terrain::Plains);

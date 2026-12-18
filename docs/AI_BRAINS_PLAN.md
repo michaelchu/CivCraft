@@ -85,7 +85,7 @@ There are two layers because the two kinds of brain need different things:
 ## Precedent: Freeciv's AI types
 
 Freeciv, our gameplay authority, swaps AIs the same way. `common/ai.h` (pinned under
-[`reference/freeciv`](../reference/freeciv)) defines `struct ai_type`, a table of
+[`reference/freeciv`](https://github.com/freeciv/freeciv/tree/3efab1385e792dd367e955aee538bafd5ccadd05)) defines `struct ai_type`, a table of
 callbacks. Freeciv ships `ai/classic`, `ai/tex` (threaded) and `ai/stub` (does nothing).
 Each player names its AI type, and the server calls through the table
 (`CALL_PLR_AI_FUNC`). The inner `Brain` trait is that table. The callbacks we already mirror:

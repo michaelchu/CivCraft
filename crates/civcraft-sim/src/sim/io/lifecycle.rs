@@ -101,7 +101,6 @@ pub enum UnitRemoval {
     Nuclear,
     Attrition,
     Disease,
-    FuelExhausted,
     LostAtSea,
     CityLost,
     Expelled,

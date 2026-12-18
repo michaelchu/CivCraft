@@ -1,18 +1,9 @@
 //! Last observations are campaign state, not a second simulation.
-//! Native server/maphand.c copies the giver's private tile, while
-//! server/citytools.c::update_dumb_city retains public city graphics until seen again.
+//! Map observations persist independently of current unit detection.
 use crate::rules::TechEra;
-use crate::rules::engine_rules::RequirementKind;
-use crate::rules::engine_rules::campaign_effect;
-use crate::rules::engine_rules::{
-    Requirement, RequirementContext, RequirementEvaluationError, RequirementRange,
-    RequirementValue, ResolvedRequirementValue,
-};
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::CityId;
-use crate::sim::{
-    BARBARIANS, Base, Building, City, EffectKind, Simulation, Tech, Tile, TreatyMap, Unit, UnitKind,
-};
+use crate::sim::{BARBARIANS, City, Simulation, Tech, Tile, TreatyMap, Unit, UnitKind};
 use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
 mod refresh;
@@ -251,13 +242,8 @@ impl Simulation {
     }
 
     pub(crate) fn reveals_map(&self, owner: usize) -> bool {
-        let context = VisionRequirementContext {
-            simulation: self,
-            owner,
-            unit: None,
-            tile: None,
-        };
-        campaign_effect(EffectKind::RevealMap, &context) > 0
+        // The stock TECH reveal flag (0x56e1c7) belongs to Satellites.
+        self.has_tech(owner, Tech::SATELLITES)
     }
 
     pub(in crate::sim) fn unit_vision_layer_for(&self, kind: UnitKind) -> UnitVisionLayer {
@@ -382,7 +368,7 @@ impl Simulation {
             || self.cities.iter().any(|city| {
                 city.owner < 64
                     && ((givers_mask >> city.owner) & 1) != 0
-                    && self.within_vision_radius_sq((city.x, city.y), (x, y), 2)
+                    && self.map_distance(city.x, city.y, x, y) <= 1
             })
             || self.structure_sees(givers_mask, (x, y))
             || self.recon_revealed_tiles.iter().any(|(&owner, tiles)| {
@@ -400,72 +386,23 @@ impl Simulation {
     }
 
     pub(crate) fn unit_is_visible_from_sources(&self, observer: usize, target: &Unit) -> bool {
-        let requires_detection = self.unit_vision_layer_for(target.kind).requires_detection();
-        if self.ai.advisor_cache.active() {
-            let index = self.map_wrap.index(target.x, target.y);
-            let (main, stealth) = self.observer_sight_layers(observer);
-            return main[index]
-                && (observer == target.owner || !requires_detection || stealth[index]);
-        }
-        let givers_mask = self.vision_givers_mask(observer);
-        if givers_mask == 0 {
-            return false;
-        }
-        let mut stealth_visible = false;
-        for viewer in &self.units {
-            if viewer.owner >= 64 || ((givers_mask >> viewer.owner) & 1) == 0 {
-                continue;
-            }
-            let at = (target.x, target.y);
-            if !self.unit_sees(viewer, at) {
-                continue;
-            }
-            stealth_visible |= detects_submarine(viewer.kind) || (viewer.x, viewer.y) == at;
-            if observer == target.owner || !requires_detection || stealth_visible {
-                return true;
-            }
-        }
-        if (observer == target.owner || !requires_detection)
-            && (self
-                .map_wrap
-                .tiles_within_steps_shared(target.x, target.y, 1)
-                .iter()
-                .any(|&(nx, ny, _)| {
-                    self.tile(nx, ny)
-                        .owner
-                        .is_some_and(|owner| owner < 64 && ((givers_mask >> owner) & 1) != 0)
-                })
-                || self.cities.iter().any(|city| {
-                    city.owner < 64
-                        && ((givers_mask >> city.owner) & 1) != 0
-                        && self.within_vision_radius_sq((city.x, city.y), (target.x, target.y), 2)
-                })
-                || self.structure_sees(givers_mask, (target.x, target.y)))
+        if target.owner == observer || !self.unit_vision_layer_for(target.kind).requires_detection()
         {
-            return true;
+            return self.has_main_sight_at(observer, target.x, target.y);
         }
-        !requires_detection
-            && self.recon_revealed_tiles.iter().any(|(&owner, tiles)| {
-                owner < 64
-                    && ((givers_mask >> owner) & 1) != 0
-                    && tiles.contains(&(target.x, target.y))
-            })
-    }
-
-    /// Use the Civ III grid's shortest step count as Freeciv's hex real
-    /// distance, then square it for the ruleset's `radius_sq` values.
-    pub(crate) fn within_vision_radius_sq(
-        &self,
-        from: (i32, i32),
-        to: (i32, i32),
-        radius_sq: i32,
-    ) -> bool {
-        let distance = self.map_distance(from.0, from.1, to.0, to.1);
-        self.within_vision_distance_sq(distance, radius_sq)
-    }
-
-    pub(crate) fn within_vision_distance_sq(&self, distance: i32, radius_sq: i32) -> bool {
-        distance * distance <= radius_sq
+        // Radar, territory and recon reveal terrain. Only a detector
+        // or a unit on the same tile can disclose a submarine.
+        if self.ai.advisor_cache.active() {
+            return self.observer_sight_layers(observer).1[self.map_wrap.index(target.x, target.y)];
+        }
+        let sources = self.vision_givers_mask(observer);
+        let at = (target.x, target.y);
+        self.units.iter().any(|watch| {
+            watch.owner < 64
+                && sources & (1u64 << watch.owner) != 0
+                && ((watch.x, watch.y) == at
+                    || (detects_submarine(watch.kind) && self.unit_sees(watch, at)))
+        })
     }
 
     pub(in crate::sim) fn refresh_visibility(&mut self) {
@@ -571,22 +508,19 @@ impl Simulation {
         self.share_render_memory(render_scope.as_deref());
     }
 
-    /// Losing a city usually takes away the sight of it too, which would leave
-    /// its former owner remembering it as still theirs. As in Freeciv's
-    /// `server/citytools.c` (`transfer_city`, `remove_city`), they see it
-    /// change hands or fall, and remember the site as that left it.
+    /// Reconcile a former owner's last city reports even after border sight is lost.
     fn witness_lost_cities(&mut self) {
-        let lost: Vec<_> = self
-            .observed_map
-            .cities
-            .iter()
-            .filter(|&(&(observer, id), (_, observed))| {
-                observed.city.owner == observer && !self.city_is_held_by(id, observer)
-            })
-            .map(|(&(observer, _), (_, observed))| (observer, observed.city.x, observed.city.y))
-            .collect();
-        for (observer, x, y) in lost {
-            self.witness_site(observer, x, y);
+        let mut updates: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (&(viewer, id), (_, report)) in &self.observed_map.cities {
+            if report.city.owner == viewer && !self.city_is_held_by(id, viewer) {
+                updates
+                    .entry(viewer)
+                    .or_default()
+                    .push(self.map_wrap.index(report.city.x, report.city.y));
+            }
+        }
+        for (owner, sites) in updates {
+            self.reveal_map_indices(owner, sites);
         }
     }
 
@@ -901,42 +835,30 @@ impl Simulation {
         }
     }
 
-    /// Reveal a remembered map circle without granting current sight or unit
-    /// vision. Freeciv's `server/maphand.c::map_show_circle` updates tile and
-    /// city memories while leaving off-screen units hidden.
+    /// A failed landing records terrain without granting live sight.
     pub(in crate::sim) fn show_map_circle_to_player(
         &mut self,
         owner: usize,
         x: i32,
         y: i32,
-        unit_kind: UnitKind,
+        kind: UnitKind,
     ) {
-        // Freeciv's map_show_circle uses the unit type's base sight radius.
-        self.reveal_map_circle(owner, x, y, native_unit_vision_radius_sq(unit_kind));
+        self.reveal_map_circle(owner, x, y, landing_sight_steps(kind));
     }
 
-    pub(in crate::sim) fn reveal_map_circle(
-        &mut self,
-        owner: usize,
-        x: i32,
-        y: i32,
-        radius_sq: i32,
-    ) {
-        if owner >= self.players.len() || owner == BARBARIANS {
-            return;
-        }
-        let radius = radius_sq.max(0).isqrt();
-        let indices = self
-            .map_wrap
-            .tiles_within_steps(x, y, radius)
-            .into_iter()
-            .filter(|(_, _, distance)| distance * distance <= radius_sq.max(0))
-            .map(|(tx, ty, _)| self.map_wrap.index(tx, ty))
-            .collect::<Vec<_>>();
-        self.reveal_map_indices(owner, indices);
+    pub(in crate::sim) fn reveal_map_circle(&mut self, owner: usize, x: i32, y: i32, steps: i32) {
+        let footprint = self.map_wrap.tiles_within_steps_shared(x, y, steps);
+        let sites = footprint
+            .iter()
+            .map(|&(tx, ty, _)| self.map_wrap.index(tx, ty))
+            .collect();
+        self.reveal_map_indices(owner, sites);
     }
 
     pub(super) fn reveal_map_indices(&mut self, owner: usize, mut indices: Vec<usize>) {
+        if owner >= self.players.len() || owner == BARBARIANS {
+            return;
+        }
         // remember_render_positions uses binary_search on scoped
         // indices when storing and pruning city memories. tiles_within_steps returns
         // breadth-first order, not index order.
@@ -1126,115 +1048,8 @@ impl Simulation {
     }
 }
 
-struct VisionRequirementContext<'a> {
-    simulation: &'a Simulation,
-    owner: usize,
-    unit: Option<UnitKind>,
-    tile: Option<(i32, i32)>,
-}
-
-impl RequirementContext for VisionRequirementContext<'_> {
-    fn is_present(&self, requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
-        let unsupported = || RequirementEvaluationError::Unsupported {
-            kind: requirement.kind.name().to_owned(),
-            name: requirement.name.clone(),
-        };
-        match requirement.kind {
-            RequirementKind::Tech if requirement.range == RequirementRange::Player => {
-                let tech = match &requirement.name {
-                    _ if matches!(
-                        requirement.resolved,
-                        Some(ResolvedRequirementValue::Tech(_))
-                    ) =>
-                    {
-                        match requirement.resolved {
-                            Some(ResolvedRequirementValue::Tech(tech)) => tech,
-                            _ => unreachable!(),
-                        }
-                    }
-                    RequirementValue::String(name) => Tech::all()
-                        .find(|tech| tech.name().eq_ignore_ascii_case(name))
-                        .ok_or_else(unsupported)?,
-                    _ => return Err(unsupported()),
-                };
-                Ok(self.simulation.has_tech(self.owner, tech))
-            }
-            RequirementKind::Building if requirement.range == RequirementRange::Player => {
-                let building = match &requirement.name {
-                    _ if matches!(
-                        requirement.resolved,
-                        Some(ResolvedRequirementValue::Building(_))
-                    ) =>
-                    {
-                        match requirement.resolved {
-                            Some(ResolvedRequirementValue::Building(building)) => building,
-                            _ => unreachable!(),
-                        }
-                    }
-                    RequirementValue::String(name) => Building::all()
-                        .find(|building| building.data().name.eq_ignore_ascii_case(name))
-                        .ok_or_else(unsupported)?,
-                    _ => return Err(unsupported()),
-                };
-                Ok(self.simulation.has_active_wonder(self.owner, building))
-            }
-            RequirementKind::Extra if requirement.range == RequirementRange::Tile => {
-                let name = match &requirement.name {
-                    RequirementValue::String(name) => name.as_str(),
-                    _ => return Err(unsupported()),
-                };
-                let (x, y) = self.tile.ok_or_else(unsupported)?;
-                Ok(match name.to_ascii_lowercase().as_str() {
-                    "fortress" => self
-                        .simulation
-                        .tile(x, y)
-                        .base
-                        .is_some_and(Base::has_fortress),
-                    "airfield" => self.simulation.tile(x, y).base == Some(Base::Airfield),
-                    _ => return Err(unsupported()),
-                })
-            }
-            RequirementKind::Terrain if requirement.range == RequirementRange::Tile => {
-                let (x, y) = self.tile.ok_or_else(unsupported)?;
-                match &requirement.name {
-                    _ if matches!(
-                        requirement.resolved,
-                        Some(ResolvedRequirementValue::Terrain(_))
-                    ) =>
-                    {
-                        match requirement.resolved {
-                            Some(ResolvedRequirementValue::Terrain(expected)) => {
-                                Ok(expected == self.simulation.tile(x, y).terrain)
-                            }
-                            _ => unreachable!(),
-                        }
-                    }
-                    RequirementValue::String(name) => {
-                        Ok(name.eq_ignore_ascii_case(self.simulation.tile(x, y).terrain.name()))
-                    }
-                    _ => Err(unsupported()),
-                }
-            }
-            RequirementKind::UnitClassFlag if requirement.range == RequirementRange::Local => {
-                let name = match &requirement.name {
-                    RequirementValue::String(name) => name.as_str(),
-                    _ => return Err(unsupported()),
-                };
-                let unit = self.unit.ok_or_else(unsupported)?;
-                Ok(name.eq_ignore_ascii_case("Ground") && unit.unit_class().is_ground())
-            }
-            _ => Err(unsupported()),
-        }
-    }
-}
-
-fn native_unit_vision_radius_sq(kind: UnitKind) -> i32 {
-    // Radar sees two tiles in all directions; ordinary native sight sees one.
-    if kind.conquests_rule().has_capability(Capability::Radar) {
-        8
-    } else {
-        2
-    }
+fn landing_sight_steps(kind: UnitKind) -> i32 {
+    1 + i32::from(kind.conquests_rule().has_capability(Capability::Radar))
 }
 
 fn detects_submarine(kind: UnitKind) -> bool {
@@ -1248,14 +1063,6 @@ fn native_unit_vision_layer(kind: UnitKind) -> UnitVisionLayer {
         // Stealth affects air interception, not surface invisibility.
         UnitVisionLayer::Main
     }
-}
-
-#[cfg(test)]
-fn ruleset_unit_vision_radius_sq(
-    _ruleset: &crate::rules::engine_rules::RulesetData,
-    kind: UnitKind,
-) -> i32 {
-    native_unit_vision_radius_sq(kind)
 }
 
 #[cfg(test)]

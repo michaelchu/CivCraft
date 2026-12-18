@@ -1,8 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::*;
-use crate::sim::action_rules::SimulationRequirementContext;
-use crate::sim::{Building, Command, HUMAN, Pact, Specialist, Terrain, UnitKind};
+
+use crate::sim::{Building, CityId, Command, HUMAN, Pact, Specialist, Terrain, UnitKind};
 
 #[test]
 fn rulers_are_addressed_by_their_governments_titles_in_their_gender() {
@@ -294,13 +294,13 @@ fn anarchy_loses_all_commerce_and_leaves_the_rates_as_they_are() {
 fn republic_revolution_threshold_triggers_on_the_third_disorder_turn() {
     let (mut game, city_id) = republic_disorder_scenario();
     for consecutive_turn in 1..=2 {
-        game.update_city_disorder_revolution(city_id);
+        game.resolve_city_disorder(city_id);
         assert_eq!(game.cities[0].anarchy, consecutive_turn);
         assert_eq!(game.players[HUMAN].government, Government::REPUBLIC);
         assert_eq!(game.players[HUMAN].revolution_turn, None);
     }
 
-    game.update_city_disorder_revolution(city_id);
+    game.resolve_city_disorder(city_id);
 
     assert_eq!(game.cities[0].anarchy, 3);
     assert_eq!(
@@ -315,16 +315,16 @@ fn republic_revolution_threshold_triggers_on_the_third_disorder_turn() {
 fn republic_content_turn_resets_disorder_revolution_counter() {
     let (mut game, city_id) = republic_disorder_scenario();
     for _ in 0..2 {
-        game.update_city_disorder_revolution(city_id);
+        game.resolve_city_disorder(city_id);
     }
     assert_eq!(game.cities[0].anarchy, 2);
 
-    // Three Elvis specialists (1 luxury each) provide enough luxury to make
+    // Three entertainers (1 luxury each) provide enough luxury to make
     // one of the two remaining working citizens happy, producing a non-disorder
     // city turn.
     game.cities[0].specialists = [0, 0, 3];
     assert!(!game.city_forecast(&game.cities[0]).disorder);
-    game.update_city_disorder_revolution(city_id);
+    game.resolve_city_disorder(city_id);
 
     assert_eq!(game.cities[0].anarchy, 0);
     assert_eq!(game.players[HUMAN].government, Government::REPUBLIC);
@@ -361,24 +361,14 @@ fn mobilization_requires_nationalism_and_peace_treaty_returns_to_normalcy() {
 }
 
 #[test]
-fn retained_government_base_values_match_the_effects_used_by_gameplay() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
+fn all_governments_allow_the_full_budget() {
     for government in Government::targets()
         .iter()
         .copied()
         .chain([Government::ANARCHY])
     {
-        game.players[HUMAN].government = government;
         assert_eq!(government.max_rate(), 100, "{government:?}");
-        let context = SimulationRequirementContext::for_player_at(&game, HUMAN, None);
-        assert_eq!(
-            context.effect(EffectKind::EmpireSizeBase),
-            i64::from(government.empire_size()),
-            "{government:?}"
-        );
     }
-    assert_eq!(Government::FASCISM.empire_size(), 20);
-    assert_eq!(Government::FEUDALISM.empire_size(), 14);
 }
 
 #[test]
@@ -444,10 +434,9 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
     for _ in 0..5 {
         game.spawn_unit(HUMAN, UnitKind::Warrior, cx, cy);
     }
-    let martial_law_limit = |gov: Government| {
-        let context = SimulationRequirementContext::for_city_at(&game, &city, Some((cx, cy)))
-            .with_government(gov);
-        context.effect(EffectKind::MartialLawMax)
+    let mut martial_law_limit = |gov: Government| {
+        game.players[HUMAN].government = gov;
+        game.city_police(city.id).len()
     };
     assert_eq!(martial_law_limit(Government::ANARCHY), 0);
     assert_eq!(martial_law_limit(Government::DESPOTISM), 2);
@@ -537,7 +526,7 @@ fn a_revolt_forced_by_disorder_leaves_the_choice_for_afterwards() {
     let (mut game, city_id) = republic_disorder_scenario();
     let owner = game.cities[0].owner;
     for _ in 0..3 {
-        game.update_city_disorder_revolution(city_id);
+        game.resolve_city_disorder(city_id);
     }
     assert_eq!(
         game.players[owner].government,
@@ -562,4 +551,56 @@ fn fascism_resettles_each_owned_city_once_on_adoption() {
         game.cities.iter().map(|c| c.size).collect::<Vec<_>>(),
         [1, 5, 5, 10, 10, 15]
     );
+}
+
+#[test]
+fn prolonged_disorder_uses_the_current_government_even_without_its_advance() {
+    for government in [
+        Government::REPUBLIC,
+        Government::DEMOCRACY,
+        Government::MONARCHY,
+        Government::DESPOTISM,
+    ] {
+        let (mut game, id) = republic_disorder_scenario();
+        game.players[HUMAN].government = government;
+        game.players[HUMAN].known.clear();
+        for turn in 1..=3 {
+            game.resolve_city_disorder(id);
+            assert_eq!(game.cities[0].anarchy, turn);
+            let falls =
+                turn == 3 && matches!(government, Government::REPUBLIC | Government::DEMOCRACY);
+            assert_eq!(
+                game.players[HUMAN].government,
+                if falls {
+                    Government::during_revolution()
+                } else {
+                    government
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn disorder_is_consecutive_per_city_and_does_not_extend_anarchy() {
+    let (mut game, first) = republic_disorder_scenario();
+    game.create_city(HUMAN, 20, 24);
+    // Founding another city can reassign citizens in both cities.
+    for city in &mut game.cities {
+        city.size = 5;
+        city.specialists = [0; 3];
+    }
+    for city in &game.cities {
+        assert!(game.city_forecast(city).disorder);
+    }
+    let second = game.cities[1].id;
+    for id in [first, second, first, second] {
+        game.resolve_city_disorder(id);
+    }
+    assert_eq!(game.players[HUMAN].government, Government::REPUBLIC);
+    game.resolve_city_disorder(first);
+    let finish = game.players[HUMAN].revolution_turn.unwrap();
+    game.turn += 1;
+    game.resolve_city_disorder(second);
+    assert_eq!(game.players[HUMAN].revolution_turn, Some(finish));
 }

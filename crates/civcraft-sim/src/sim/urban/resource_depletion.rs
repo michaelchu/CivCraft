@@ -226,7 +226,15 @@ mod tests {
                 })
                 .unwrap();
             game.deplete_resources();
-            assert_eq!(game.tile(SITE.0, SITE.1).resource.is_none(), eligible);
+            // Replacement may select the exhausted site again. The
+            // depletion notification is independent of replacement.
+            let exhausted = game.notifications.iter().any(|notice| {
+                notice
+                    .script
+                    .as_ref()
+                    .is_some_and(|line| line.tag == "GOODDISAPPEARED")
+            });
+            assert_eq!(exhausted, eligible);
         }
     }
 

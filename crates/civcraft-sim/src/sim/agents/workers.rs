@@ -61,10 +61,8 @@ impl Simulation {
         result.costs[start] = 0;
         let movement_profile = self.worker_route_movement_profile(unit.kind);
         let human_route = !self.is_classic(unit.owner);
-        // Worker routing runs before the advisor spatial index is built.
-        // Freeciv's PF queries tile-local unit lists; calling any_unit_at here
-        // instead scans every unit for every neighbor examined. Build the
-        // equivalent hostile occupancy view once for this route search.
+        // Only contacts this owner can spot block planned routes. The
+        // executor still handles an unexpected encounter during movement.
         let (allied_mask, _, _) = self.pact_masks(unit.owner);
         let closed_roads = self.closed_road_mask(unit.owner);
         let not_allied = |owner| owner >= 64 || allied_mask & (1_u64 << owner) == 0;
@@ -73,7 +71,7 @@ impl Simulation {
             |owner| not_allied(owner) && !self.diplomacy.passage_granted(owner, unit.owner);
         let mut hostile_units = vec![false; self.tiles.len()];
         for other in &self.units {
-            if not_allied(other.owner) {
+            if not_allied(other.owner) && self.spots(unit.owner, other) {
                 hostile_units[self.map_wrap.index(other.x, other.y)] = true;
             }
         }
@@ -182,11 +180,6 @@ impl Simulation {
         }
         self.trace
             .count_operation("worker.route_expansions", expanded);
-        let (zoc_hits, allied_hits) = route_zone_cache.cache_hits();
-        self.trace
-            .count_operation("worker.route_zoc_cache_hits", zoc_hits);
-        self.trace
-            .count_operation("worker.route_allied_unit_cache_hits", allied_hits);
         result.expanded_nodes = expanded;
         result
     }

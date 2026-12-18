@@ -1,17 +1,40 @@
-//! Default-AI GOTO profiles and native PF_NORMAL iteration. Fuelled actors
-//! use PF_FUEL; human
-//! click routes deliberately remain a separate client policy.
+//! AI routes for surface units. Each search keeps its open frontier across
+//! destination queries. Fuel and interactive routes have separate planners.
 use super::pf_actions::PfAction;
-use super::search_queue::IndexedExplorerQueue;
+use std::{cmp::Reverse, collections::BinaryHeap};
+
+// Keep old heap entries on improvement. Their saved cost lets us discard
+// them lazily, including when a reachability heuristic ignores path cost.
+#[derive(Clone, Default)]
+struct Frontier {
+    open: BinaryHeap<Reverse<(i64, usize, usize, i64)>>,
+    serial: usize,
+}
+impl Frontier {
+    fn clear(&mut self) {
+        self.open.clear();
+        self.serial = 0;
+    }
+    fn offer(&mut self, estimate: i64, tile: usize, cost: i64) {
+        self.open.push(Reverse((estimate, self.serial, tile, cost)));
+        self.serial += 1;
+    }
+}
+
 use crate::sim::UnitId;
 use crate::sim::movement_rules::MovementRules;
-use crate::sim::{
-    BARBARIANS, EIGHT_WAY_DIRS, MapWrap, MoveResult, Simulation, Unit, UnitKind, UnitState,
-};
+use crate::sim::{BARBARIANS, EIGHT_WAY_DIRS, MapWrap, MoveResult, Simulation, Unit, UnitState};
 
-const NATIVE: u8 = 1;
-const CITY: u8 = 2;
-const TRANSPORT: u8 = 4;
+/// How a surface order gets onto a tile. Boarding ends the order:
+/// further travel depends on the carrier's actual location next turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Entry {
+    Blocked,
+    Terrain,
+    City,
+    Board,
+}
+
 const TURN_FACTOR: i32 = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,10 +42,6 @@ pub(in crate::sim) enum GotoTask {
     None,
     Attack,
     Escort,
-    // Existing hunters execute their default-PF scan path directly; retain
-    // the native Hunter GOTO profile for task-aware callers.
-    #[allow(dead_code)]
-    Hunter,
 }
 #[derive(Clone, Copy, Debug)]
 pub(in crate::sim) struct AiGotoResult {
@@ -43,51 +62,35 @@ enum TilePolicy {
     NoFights,
     NoIntermediateFights,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Behavior {
-    Normal,
-    Ignore,
-    DontLeave,
+
+/// Legality of entering and continuing past a non-origin tile during surface
+/// route search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TileAccess {
+    /// Impassable or forbidden by borders or policy.
+    Blocked,
+    /// Unexplored tile: traversable using the campaign's unknown-tile estimate.
+    Unknown,
+    /// Known traversable tile: unit may enter and continue onward.
+    PassThrough { entry: Entry },
+    /// Known terminal tile: unit may enter or act here, but route search stops
+    /// at this tile (boarding a transport, combat/action, or ferry overlap).
+    Terminal { entry: Entry, action: PfAction },
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Status {
-    Uninit,
-    Init,
-    New,
-    Processed,
-}
-#[derive(Clone, Copy)]
-struct Node {
-    cost: i32,
-    extra: u32,
-    // A predecessor is one of the eight EIGHT_WAY_DIRS entries.
-    direction: Option<u8>,
-    status: Status,
-    behavior: Behavior,
-    action: PfAction,
-    known: bool,
-    scope: u8,
-    extra_tile: u16,
-}
-impl Default for Node {
-    fn default() -> Self {
-        Self {
-            cost: 0,
-            extra: 0,
-            direction: None,
-            status: Status::Uninit,
-            behavior: Behavior::Normal,
-            action: PfAction::None,
-            known: false,
-            scope: 0,
-            extra_tile: 0,
-        }
-    }
+
+#[derive(Clone, Copy, Default)]
+struct Cell {
+    access: Option<TileAccess>,
+    settled: bool,
+    /// Best known `(raw_cost, tie_break_score)` from the search origin.
+    best: Option<(i32, u32)>,
+    // Predecessor step index into `EIGHT_WAY_DIRS`.
+    from_dir: Option<u8>,
 }
 
 struct NormalPathsScratch {
-    nodes: Vec<Node>,
-    queue: IndexedExplorerQueue,
+    cells: Vec<Cell>,
+    queue: Frontier,
     touched: Vec<usize>,
 }
 
@@ -99,14 +102,15 @@ thread_local! {
 fn acquire_normal_paths_scratch(tile_count: usize) -> NormalPathsScratch {
     NORMAL_PATHS_POOL.with(|pool| {
         let mut pool = pool.borrow_mut();
-        if let Some(position) = pool.iter().position(|scratch| {
-            scratch.nodes.len() == tile_count && scratch.queue.len_capacity() == tile_count
-        }) {
+        if let Some(position) = pool
+            .iter()
+            .position(|scratch| scratch.cells.len() == tile_count)
+        {
             return pool.swap_remove(position);
         }
         NormalPathsScratch {
-            nodes: vec![Node::default(); tile_count],
-            queue: IndexedExplorerQueue::new(tile_count),
+            cells: vec![Cell::default(); tile_count],
+            queue: Frontier::default(),
             touched: Vec::with_capacity(64),
         }
     })
@@ -123,18 +127,17 @@ pub(in crate::sim) struct NormalPaths {
     policy: TilePolicy,
     movement_class: crate::sim::unit_catalog::UnitClass,
     ignores_terrain: bool,
-    class_build_anywhere: bool,
+
     class_can_occupy_city: bool,
     unknown_move_cost: i32,
-    attack_action_cost: i32,
     omniscient: bool,
     main_sight: Option<std::sync::Arc<[bool]>>,
     allied_mask: u64,
     closed_roads: u64,
     peace_mask: u64,
-    risk: bool,
-    nodes: Vec<Node>,
-    queue: IndexedExplorerQueue,
+    score_routes: bool,
+    cells: Vec<Cell>,
+    queue: Frontier,
     touched: Vec<usize>,
     heuristic_goal: Option<usize>,
     /// Order the frontier by distance to `heuristic_goal` alone. Only valid
@@ -145,15 +148,15 @@ pub(in crate::sim) struct NormalPaths {
 
 impl Drop for NormalPaths {
     fn drop(&mut self) {
-        if self.nodes.is_empty() {
+        if self.cells.is_empty() {
             return;
         }
         for idx in self.touched.drain(..) {
-            self.nodes[idx] = Node::default();
+            self.cells[idx] = Cell::default();
         }
         self.queue.clear();
         let scratch = NormalPathsScratch {
-            nodes: std::mem::take(&mut self.nodes),
+            cells: std::mem::take(&mut self.cells),
             queue: std::mem::take(&mut self.queue),
             touched: std::mem::take(&mut self.touched),
         };
@@ -167,9 +170,6 @@ impl Drop for NormalPaths {
 }
 
 impl NormalPaths {
-    pub(in crate::sim) fn enemy_map(sim: &Simulation, unit: &Unit) -> Self {
-        Self::new(sim, unit, Style::Default, TilePolicy::Default, true, false)
-    }
     pub(in crate::sim) fn attack_map(sim: &Simulation, unit: &Unit) -> Self {
         Self::new(sim, unit, Style::Attack, TilePolicy::Default, true, false)
     }
@@ -177,45 +177,19 @@ impl NormalPaths {
         Self::new(sim, unit, Style::Attack, TilePolicy::Default, false, false)
     }
     pub(in crate::sim) fn goto_map(sim: &Simulation, unit: &Unit, task: GotoTask) -> Self {
-        let (style, policy, risk, _) = sim.source_goto_profile(unit, task);
-        Self::new(sim, unit, style, policy, true, risk)
+        let (style, policy, score_routes, _) = sim.source_goto_profile(unit, task);
+        Self::new(sim, unit, style, policy, true, score_routes)
     }
-    pub(in crate::sim) fn position_turn(
-        &mut self,
-        sim: &Simulation,
-        x: i32,
-        y: i32,
-    ) -> Option<i32> {
-        let goal = self.reach(sim, x, y)?;
-        Some(self.nodes[goal].cost / self.rate)
-    }
-
-    pub(in crate::sim) fn position_turn_within(
-        &mut self,
-        sim: &Simulation,
-        x: i32,
-        y: i32,
-        max_turn: i32,
-    ) -> Option<i32> {
-        let max_raw_cost = max_turn
-            .saturating_add(1)
-            .saturating_mul(self.rate)
-            .saturating_sub(1);
-        let goal = self.reach_within_raw_cost(sim, x, y, max_raw_cost)?;
-        Some(self.nodes[goal].cost / self.rate)
-    }
-
     fn new(
         sim: &Simulation,
         unit: &Unit,
         style: Style,
         policy: TilePolicy,
         omniscient: bool,
-        risk: bool,
+        score_routes: bool,
     ) -> Self {
         let start = sim.map_wrap.index(unit.x, unit.y);
-        let &(movement_class, ref class_rules) =
-            MovementRules::campaign_unit_movement_data(unit.kind);
+        let movement_class = unit.kind.unit_class();
         let caps = crate::sim::native_unit_rules::get(unit.kind);
         let ignores_terrain = caps.ignores_terrain;
         let (allied_mask, _, peace_mask) = sim.pact_masks(unit.owner);
@@ -231,10 +205,7 @@ impl NormalPaths {
             peace_mask & !planned
         };
         let rate = sim.unit_move_rate(unit);
-        let unknown_move_cost = MovementRules::campaign()
-            .unknown_tile_move_cost(unit.kind)
-            .expect("selected C2C3 unknown-tile movement cost");
-        let attack_action_cost = Simulation::pf_action_move_cost(unit.kind, PfAction::Attack, rate);
+        let unknown_move_cost = MovementRules::campaign().unknown_tile_move_cost();
         let scratch = acquire_normal_paths_scratch(sim.tiles.len());
         let mut map = Self {
             map_wrap: sim.map_wrap,
@@ -246,229 +217,194 @@ impl NormalPaths {
             policy,
             movement_class,
             ignores_terrain,
-            class_build_anywhere: class_rules.build_anywhere,
-            class_can_occupy_city: class_rules.can_occupy_city,
+
+            class_can_occupy_city: unit.kind.can_occupy_city(),
             unknown_move_cost,
-            attack_action_cost,
             omniscient,
             main_sight: (!omniscient).then(|| sim.observer_sight_layers(unit.owner).0),
             allied_mask,
             closed_roads: sim.closed_road_mask(unit.owner),
             peace_mask,
-            risk,
-            nodes: scratch.nodes,
+            score_routes,
+            cells: scratch.cells,
             queue: scratch.queue,
             touched: scratch.touched,
             heuristic_goal: None,
             reachability_only: false,
             expanded: 0,
         };
-        map.initialize(sim, start, 0);
-        if let Some(ship) = unit.transport.and_then(|id| sim.unit_by_id(id)) {
-            map.nodes[start].scope |= TRANSPORT;
-            let at_port = sim
-                .city_at(unit.x, unit.y)
-                .is_some_and(|city| unit.owner == city.owner)
-                || sim.base_native_to(ship.kind, unit.x, unit.y);
-            let can_disembark =
-                at_port || sim.ruleset_unit_can_disembark_fail_closed(unit.kind, ship.kind);
-            let ship_has_orders = sim.goto_orders.has(ship.id);
-            if !can_disembark || ship_has_orders {
-                map.nodes[start].behavior = Behavior::DontLeave;
-            }
-        }
-        map.nodes[start].cost = map.rate.wrapping_sub(unit.moves_left);
-        map.nodes[start].status = Status::Processed;
+        map.seed_origin(sim, unit, start);
         map
     }
 
-    fn scope_native_tile(&self, sim: &Simulation, kind: UnitKind, x: i32, y: i32) -> bool {
-        // Paths keep early ships out of water where they could be lost at
-        // sea; Civ III's AI never ends a turn there, and a manual move still
-        // may.
-        if kind.is_naval() && !sim.ship_safe_at(self.actor.owner, kind, x, y) {
-            return false;
-        }
-        debug_assert_eq!(kind, self.actor.kind);
-        sim.pf_movement_native_to_class(self.movement_class, x, y)
+    fn seed_origin(&mut self, sim: &Simulation, unit: &Unit, start: usize) {
+        self.touched.push(start);
+        let (origin_entry, can_depart) =
+            if let Some(ship) = unit.transport.and_then(|id| sim.unit_by_id(id)) {
+                let depart = sim.can_leave_transport(unit) && !ship.kind.is_air_domain();
+                (Entry::Board, depart)
+            } else {
+                let entry = self.entry(sim, unit.x, unit.y);
+                (entry, entry != Entry::Blocked)
+            };
+        let has_movement = self.rate > 0 || unit.moves_left > 0;
+        let origin_access = if can_depart && has_movement {
+            TileAccess::PassThrough {
+                entry: origin_entry,
+            }
+        } else {
+            TileAccess::Terminal {
+                entry: origin_entry,
+                action: PfAction::None,
+            }
+        };
+        self.cells[start] = Cell {
+            access: Some(origin_access),
+            settled: true,
+            best: Some((self.rate.wrapping_sub(unit.moves_left), 0)),
+            from_dir: None,
+        };
     }
 
-    fn scope(&self, sim: &Simulation, x: i32, y: i32, previous: u8) -> (u8, bool) {
-        let kind = self.actor.kind;
-        // PF also supports a city-channel path when citymindist is 1. CivCraft
-        // has no equivalent city-channel search yet; prior-city continuation,
-        // selected BuildAnywhere, and native-neighbor access remain supported.
-        let mut scope = if self.scope_native_tile(sim, kind, x, y) {
-            NATIVE
-        } else {
-            0
-        };
-        let city = sim.city_at_cached(x, y);
-        if city.is_some_and(|city| {
-            self.class_can_occupy_city
-                || (city.owner < 64 && ((self.allied_mask >> city.owner) & 1) != 0)
-        }) && (previous & CITY != 0
-            || sim.city_admits_class(self.class_build_anywhere, x, y, |nx, ny| {
-                self.scope_native_tile(sim, kind, nx, ny)
-            }))
+    fn entry(&self, sim: &Simulation, x: i32, y: i32) -> Entry {
+        let actor = &self.actor;
+        let ship = actor.kind.is_naval();
+        if sim.pf_movement_native_to_class(self.movement_class, x, y)
+            && (!ship || sim.ship_safe_at(actor.owner, actor.kind, x, y))
         {
-            scope |= CITY;
+            return Entry::Terrain;
         }
-        let mut can_disembark = false;
-        if scope == 0 {
-            for carrier in sim.tile_units_ordered(x, y) {
-                if carrier.owner >= 64
-                    || ((self.allied_mask >> carrier.owner) & 1) == 0
-                    || carrier.kind == kind
-                    || !sim.ruleset_transport_pair_allowed_fail_closed(carrier.kind, kind)
-                    || sim.transport_would_create_cycle(self.actor.id, carrier.id)
-                {
-                    continue;
-                }
-                // PF checks type compatibility, not free slots. The shared
-                // rule adapter covers direct reciprocal cargo types and the
-                // live parent chain; Freeciv's deeper hypothetical cargo-type
-                // recursion is not representable with CivCraft's current unit
-                // nesting model. A stored GOTO target is the available proxy
-                // for Freeciv's persistent transport orders.
-                let at_base = city.is_some_and(|city| {
-                    city.owner < 64 && ((self.allied_mask >> city.owner) & 1) != 0
-                }) || sim.base_native_to(carrier.kind, x, y);
-                if at_base {
-                    scope |= TRANSPORT;
-                    can_disembark = !sim.goto_orders.has(carrier.id);
-                    break;
-                }
-                if !sim.ruleset_unit_can_embark_fail_closed(kind, carrier.kind) {
-                    continue;
-                }
-                scope |= TRANSPORT;
-                if sim.ruleset_unit_can_disembark_fail_closed(kind, carrier.kind) {
-                    can_disembark = !sim.goto_orders.has(carrier.id);
-                    break;
-                }
-            }
+        if let Some(city) = sim.city_at_cached(x, y)
+            && (city.owner == actor.owner || self.class_can_occupy_city)
+            && (!ship || sim.is_port(city))
+        {
+            return Entry::City;
         }
-        (scope, can_disembark)
+        if actor.transport.is_none()
+            && sim.tile_units_ordered(x, y).any(|carrier| {
+                carrier.kind.is_naval()
+                    && sim.can_embark_in_field(actor.kind, carrier.kind)
+                    && sim.can_board_ship(actor, carrier)
+            })
+        {
+            return Entry::Board;
+        }
+        Entry::Blocked
     }
 
     fn foreign_at(&self, sim: &Simulation, x: i32, y: i32) -> bool {
         let allied_mask = self.allied_mask;
         sim.any_unit_at(x, y, |unit| {
-            unit.owner >= 64 || ((allied_mask >> unit.owner) & 1) == 0
+            (unit.owner >= 64 || ((allied_mask >> unit.owner) & 1) == 0)
+                && sim.spots(self.actor.owner, unit)
         }) || sim
             .city_at_cached(x, y)
             .is_some_and(|city| city.owner >= 64 || ((allied_mask >> city.owner) & 1) == 0)
     }
 
-    fn initialize(&mut self, sim: &Simulation, index: usize, previous_scope: u8) -> bool {
-        if self.nodes[index].status != Status::Uninit {
-            return self.nodes[index].behavior != Behavior::Ignore;
+    fn classify(&mut self, sim: &Simulation, index: usize) -> TileAccess {
+        if let Some(access) = self.cells[index].access {
+            return access;
         }
         sim.trace
             .count_operation("normal_paths.tiles_initialized", 1);
-        let style_counter = match self.style {
-            Style::Default => "default",
-            Style::Attack => "attack",
-            Style::Overlap => "overlap",
-        };
         sim.trace.count_operation(
-            match style_counter {
-                "default" => "normal_paths.default.tiles_initialized",
-                "attack" => "normal_paths.attack.tiles_initialized",
-                _ => "normal_paths.overlap.tiles_initialized",
+            match self.style {
+                Style::Default => "normal_paths.default.tiles_initialized",
+                Style::Attack => "normal_paths.attack.tiles_initialized",
+                Style::Overlap => "normal_paths.overlap.tiles_initialized",
             },
             1,
         );
-        let (x, y) = self.map_wrap.position(index);
         self.touched.push(index);
-        self.nodes[index].status = Status::Init;
-        let foreign = self.foreign_at(sim, x, y);
-        self.nodes[index].behavior = match self.policy {
-            TilePolicy::NoFights if foreign => Behavior::Ignore,
-            TilePolicy::NoIntermediateFights if foreign => Behavior::DontLeave,
-            _ => Behavior::Normal,
-        };
-        if self.nodes[index].behavior == Behavior::Ignore && index != self.start {
-            return false;
-        }
+        let access = self.evaluate_tile(sim, index);
+        self.cells[index].access = Some(access);
+        access
+    }
+
+    fn evaluate_tile(&self, sim: &Simulation, index: usize) -> TileAccess {
+        let (x, y) = self.map_wrap.position(index);
         let known = self.omniscient || sim.tile(x, y).known_by[self.actor.owner];
-        self.nodes[index].known = known;
-        if known {
-            if !self.actor.kind.is_civilian()
-                && sim
-                    .tile(x, y)
-                    .owner
-                    .is_some_and(|owner| owner < 64 && ((self.peace_mask >> owner) & 1) != 0)
-            {
-                if index != self.start {
-                    self.nodes[index].behavior = Behavior::Ignore;
-                    return false;
+        if !known {
+            return if self.foreign_at(sim, x, y) {
+                match self.policy {
+                    TilePolicy::NoFights => TileAccess::Blocked,
+                    TilePolicy::NoIntermediateFights => TileAccess::Terminal {
+                        entry: Entry::Terrain,
+                        action: PfAction::None,
+                    },
+                    TilePolicy::Default => TileAccess::Unknown,
                 }
-                if self.nodes[index].behavior == Behavior::Normal {
-                    self.nodes[index].behavior = Behavior::Ignore;
-                }
-            }
-            let action = if !foreign || self.style == Style::Overlap {
-                PfAction::None
             } else {
-                sim.pf_default_action(
+                TileAccess::Unknown
+            };
+        }
+        if !self.actor.kind.is_civilian()
+            && sim
+                .tile(x, y)
+                .owner
+                .is_some_and(|owner| owner < 64 && ((self.peace_mask >> owner) & 1) != 0)
+        {
+            return TileAccess::Blocked;
+        }
+        let foreign = self.foreign_at(sim, x, y);
+        if foreign {
+            if self.policy == TilePolicy::NoFights {
+                return TileAccess::Blocked;
+            }
+            if self.style != Style::Overlap {
+                let sees =
+                    self.omniscient || self.main_sight.as_ref().is_some_and(|sight| sight[index]);
+                let action = sim.pf_default_action(
                     self.actor.kind,
                     self.actor.owner,
                     (x, y),
                     true,
-                    self.omniscient || self.main_sight.as_ref().is_some_and(|sight| sight[index]),
+                    sees,
                     self.style == Style::Default,
-                )
-            };
-            if action == PfAction::Impossible {
-                if index != self.start {
-                    self.nodes[index].behavior = Behavior::Ignore;
-                    return false;
+                );
+                if action == PfAction::Impossible {
+                    return TileAccess::Blocked;
                 }
-                if self.nodes[index].behavior == Behavior::Normal {
-                    self.nodes[index].behavior = Behavior::Ignore;
-                }
-            } else {
-                self.nodes[index].action = action;
                 if action != PfAction::None {
-                    self.nodes[index].behavior = Behavior::DontLeave;
+                    return TileAccess::Terminal {
+                        entry: self.entry(sim, x, y),
+                        action,
+                    };
                 }
             }
-            let (scope, can_disembark) = self.scope(sim, x, y, previous_scope);
-            self.nodes[index].scope = scope;
-            if scope == 0
-                && self.nodes[index].action == PfAction::None
-                && self.style != Style::Overlap
-            {
-                if index != self.start {
-                    self.nodes[index].behavior = Behavior::Ignore;
-                    return false;
+        }
+        let entry = self.entry(sim, x, y);
+        match entry {
+            Entry::Blocked => {
+                if self.style == Style::Overlap {
+                    TileAccess::Terminal {
+                        entry: Entry::Blocked,
+                        action: PfAction::None,
+                    }
+                } else {
+                    TileAccess::Blocked
                 }
-                if self.nodes[index].behavior == Behavior::Normal {
-                    self.nodes[index].behavior = Behavior::Ignore;
-                }
-            } else if scope == TRANSPORT
-                && !can_disembark
-                && (index != self.start || self.actor.transport.is_none())
-            {
-                self.nodes[index].behavior = Behavior::DontLeave;
             }
-        } else {
-            self.nodes[index].scope = NATIVE;
+            Entry::Board => TileAccess::Terminal {
+                entry: Entry::Board,
+                action: PfAction::None,
+            },
+            Entry::Terrain | Entry::City => {
+                if foreign && self.policy == TilePolicy::NoIntermediateFights {
+                    TileAccess::Terminal {
+                        entry,
+                        action: PfAction::None,
+                    }
+                } else {
+                    TileAccess::PassThrough { entry }
+                }
+            }
         }
-        if self.risk {
-            self.nodes[index].extra_tile =
-                sim.explorer_stack_risk_with_rate(&self.actor, x, y, self.rate) as u16;
-        }
-        true
     }
 
     fn total(&self, cost: i32, extra: u32) -> i64 {
-        i64::from(
-            cost.wrapping_mul(TURN_FACTOR)
-                .wrapping_add(extra.wrapping_mul(self.rate as u32) as i32),
-        )
+        (i64::from(cost) << 16) + i64::from(extra)
     }
 
     fn queue_priority(&self, tile: usize, cost: i32, extra: u32) -> i64 {
@@ -517,7 +453,7 @@ impl NormalPaths {
         crate::sim::movement_rules::easy_terrain_cost(kind, sim.tiles[to].terrain, cost)
     }
 
-    fn iterate(&mut self, sim: &Simulation) -> bool {
+    fn iterate(&mut self, sim: &Simulation, goal: Option<usize>) -> bool {
         sim.trace.count_operation("normal_paths.expansions", 1);
         self.expanded += 1;
         let (expansion_counter, neighbor_counter) = match self.style {
@@ -536,28 +472,37 @@ impl NormalPaths {
         };
         sim.trace.count_operation(expansion_counter, 1);
         let current = self.current;
-        let node = self.nodes[current];
-        if node.behavior != Behavior::DontLeave
-            && node.scope != 0
-            && (self.rate > 0 || node.cost < 0)
-        {
+        let cell = self.cells[current];
+        let from_entry = match cell.access {
+            Some(TileAccess::PassThrough { entry }) => Some(entry),
+            Some(TileAccess::Unknown) => Some(Entry::Terrain),
+            _ => None,
+        };
+        if let (Some(from_entry), Some((from_cost, from_extra))) = (from_entry, cell.best) {
             let (x, y) = self.map_wrap.position(current);
-            for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
+            for direction in [1, 3, 5, 7, 2, 4, 6, 0] {
+                let (dx, dy) = EIGHT_WAY_DIRS[direction];
                 sim.trace.count_operation("normal_paths.neighbor_checks", 1);
                 sim.trace.count_operation(neighbor_counter, 1);
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
                     continue;
                 };
                 let next = self.map_wrap.index(nx, ny);
-                if self.nodes[next].status == Status::Processed {
+                if self.cells[next].settled {
                     continue;
                 }
-                if !self.initialize(sim, next, node.scope) {
+                let access = self.classify(sim, next);
+                if access == TileAccess::Blocked {
                     continue;
                 }
-                let dest = self.nodes[next];
-                if dest.known
-                    && dest.action == PfAction::None
+                let (dest_known, dest_action) = match access {
+                    TileAccess::Unknown => (false, PfAction::None),
+                    TileAccess::PassThrough { .. } => (true, PfAction::None),
+                    TileAccess::Terminal { action, .. } => (true, action),
+                    TileAccess::Blocked => unreachable!(),
+                };
+                if dest_known
+                    && dest_action == PfAction::None
                     && sim.wheels_need_road(
                         self.actor.owner,
                         self.actor.kind,
@@ -575,66 +520,79 @@ impl NormalPaths {
                 }) {
                     continue;
                 }
-                let cost = if dest.action != PfAction::None {
-                    if dest.action == PfAction::Attack {
-                        if node.scope & NATIVE == 0 {
+                let step = match access {
+                    TileAccess::Terminal { action, .. } if action != PfAction::None => {
+                        if action == PfAction::Attack && from_entry != Entry::Terrain {
                             let mut actor = self.actor.clone();
                             (actor.x, actor.y) = (x, y);
-                            if !sim.pf_action_step_possible(&actor, dest.action) {
+                            if !sim.pf_action_step_possible(&actor, action) {
                                 continue;
                             }
                         }
-                    } else if node.scope & (NATIVE | CITY | TRANSPORT) == 0 {
-                        continue;
-                    }
-                    if dest.action == PfAction::Attack {
-                        self.attack_action_cost
-                    } else {
+                        // Combat spends one movement point. A successful advance
+                        // may pay extra terrain cost after the fight.
                         crate::sim::movement_rules::campaign_move_fragments()
                     }
-                } else if !dest.known {
-                    self.unknown_move_cost
-                } else if dest.scope != 0 {
-                    sim.trace
-                        .count_operation("normal_paths.raw_move_cost_calls", 1);
-                    self.step_cost(sim, current, next, direction)
-                } else if self.style == Style::Overlap && dest.scope & NATIVE == 0 {
-                    self.rate
-                } else {
-                    continue;
-                };
-                let cost = node.cost.wrapping_add(cost.min(self.moves_left(node.cost)));
-                let extra = node.extra.wrapping_add(u32::from(dest.extra_tile));
-                if dest.status == Status::Init
-                    || self.total(cost, extra) < self.total(dest.cost, dest.extra)
-                {
-                    self.nodes[next].cost = cost;
-                    self.nodes[next].extra = extra;
-                    self.nodes[next].direction = Some(direction as u8);
-                    if dest.status == Status::Init {
-                        self.nodes[next].status = Status::New;
-                        sim.trace.count_operation("normal_paths.queue_inserts", 1);
-                        let priority = self.queue_priority(next, cost, extra);
-                        self.queue.insert(priority, next);
-                    } else {
+                    TileAccess::Unknown => self.unknown_move_cost,
+                    TileAccess::Terminal {
+                        entry: Entry::Blocked,
+                        ..
+                    } => self.rate,
+                    TileAccess::PassThrough { .. } | TileAccess::Terminal { .. } => {
                         sim.trace
-                            .count_operation("normal_paths.queue_decrease_keys", 1);
-                        sim.trace.count_operation(
-                            "normal_paths.queue_frontier_entries_at_decrease_key",
-                            self.queue.frontier_len() as u64,
-                        );
-                        let priority = self.queue_priority(next, cost, extra);
-                        self.queue.put(priority, next);
+                            .count_operation("normal_paths.raw_move_cost_calls", 1);
+                        self.step_cost(sim, current, next, direction)
                     }
+                    TileAccess::Blocked => unreachable!(),
+                };
+                if step < 0 {
+                    continue;
+                }
+                let cost = from_cost.saturating_add(step.min(self.moves_left(from_cost)));
+                let mut extra = from_extra;
+                if self.score_routes && dest_known {
+                    extra += sim.route_territory_cost(self.actor.owner, sim.tiles[next].owner);
+                    if sim.is_classic(self.actor.owner) {
+                        extra += sim.route_defense_cost(
+                            &self.actor,
+                            (nx, ny),
+                            (Some(next) == goal).then_some(((x, y), direction)),
+                        );
+                    }
+                }
+                let new_total = self.total(cost, extra);
+                let prev = self.cells[next].best;
+                let improved = match prev {
+                    None => true,
+                    Some((old_cost, old_extra)) => new_total < self.total(old_cost, old_extra),
+                };
+                if improved {
+                    self.cells[next].best = Some((cost, extra));
+                    self.cells[next].from_dir = Some(direction as u8);
+                    let event = if prev.is_none() {
+                        "normal_paths.queue_inserts"
+                    } else {
+                        "normal_paths.queue_decrease_keys"
+                    };
+                    sim.trace.count_operation(event, 1);
+                    self.queue
+                        .offer(self.queue_priority(next, cost, extra), next, new_total);
                 }
             }
         }
-        let Some((_, next)) = self.queue.pop() else {
-            return false;
-        };
-        self.current = next;
-        self.nodes[next].status = Status::Processed;
-        true
+        while let Some(Reverse((_, _, next, queued))) = self.queue.open.pop() {
+            let cell = self.cells[next];
+            let Some((cost, extra)) = cell.best else {
+                continue;
+            };
+            if cell.settled || self.total(cost, extra) != queued {
+                continue;
+            }
+            self.current = next;
+            self.cells[next].settled = true;
+            return true;
+        }
+        false
     }
 
     fn reach(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<usize> {
@@ -642,11 +600,11 @@ impl NormalPaths {
         if goal == self.start {
             return Some(goal);
         }
-        if !self.initialize(sim, goal, 0) {
+        if self.classify(sim, goal) == TileAccess::Blocked {
             return None;
         }
-        while self.nodes[goal].status != Status::Processed {
-            if !self.iterate(sim) {
+        while !self.cells[goal].settled {
+            if !self.iterate(sim, Some(goal)) {
                 return None;
             }
         }
@@ -662,23 +620,35 @@ impl NormalPaths {
     ) -> Option<usize> {
         let goal = self.map_wrap.index(x, y);
         if goal == self.start {
-            return (self.nodes[goal].cost <= max_raw_cost).then_some(goal);
+            return self.cells[goal]
+                .best
+                .is_some_and(|(cost, _)| cost <= max_raw_cost)
+                .then_some(goal);
         }
-        if self.nodes[goal].status == Status::Processed {
-            return (self.nodes[goal].cost <= max_raw_cost).then_some(goal);
+        if self.cells[goal].settled {
+            return self.cells[goal]
+                .best
+                .is_some_and(|(cost, _)| cost <= max_raw_cost)
+                .then_some(goal);
         }
-        if !self.initialize(sim, goal, 0) {
+        if self.classify(sim, goal) == TileAccess::Blocked {
             return None;
         }
-        while self.nodes[goal].status != Status::Processed {
-            if self.nodes[self.current].cost > max_raw_cost {
+        while !self.cells[goal].settled {
+            if self.cells[self.current]
+                .best
+                .is_some_and(|(cost, _)| cost > max_raw_cost)
+            {
                 return None;
             }
-            if !self.iterate(sim) {
+            if !self.iterate(sim, Some(goal)) {
                 return None;
             }
         }
-        (self.nodes[goal].cost <= max_raw_cost).then_some(goal)
+        self.cells[goal]
+            .best
+            .is_some_and(|(cost, _)| cost <= max_raw_cost)
+            .then_some(goal)
     }
 
     pub(in crate::sim) fn movement_cost(
@@ -688,10 +658,9 @@ impl NormalPaths {
         y: i32,
     ) -> Option<i32> {
         let goal = self.reach(sim, x, y)?;
+        let (cost, _) = self.cells[goal].best?;
         Some(
-            self.nodes[goal]
-                .cost
-                .wrapping_sub(self.rate)
+            cost.wrapping_sub(self.rate)
                 .wrapping_add(self.actor.moves_left),
         )
     }
@@ -707,10 +676,9 @@ impl NormalPaths {
             .saturating_add(self.rate)
             .saturating_sub(self.actor.moves_left);
         let goal = self.reach_within_raw_cost(sim, x, y, max_raw_cost)?;
+        let (cost, _) = self.cells[goal].best?;
         Some(
-            self.nodes[goal]
-                .cost
-                .wrapping_sub(self.rate)
+            cost.wrapping_sub(self.rate)
                 .wrapping_add(self.actor.moves_left),
         )
     }
@@ -720,11 +688,11 @@ impl NormalPaths {
         limit: i32,
     ) -> impl Iterator<Item = (i32, i32, i32)> + 'a {
         std::iter::from_fn(move || {
-            if !self.iterate(sim) {
+            if !self.iterate(sim, None) {
                 return None;
             }
-            let cost = self.nodes[self.current]
-                .cost
+            let (raw_cost, _) = self.cells[self.current].best?;
+            let cost = raw_cost
                 .wrapping_sub(self.rate)
                 .wrapping_add(self.actor.moves_left);
             let (x, y) = self.map_wrap.position(self.current);
@@ -739,13 +707,13 @@ impl NormalPaths {
         y: i32,
     ) -> Option<(Vec<(i32, i32)>, i32)> {
         let mut cursor = self.reach(sim, x, y)?;
-        let cost = self.nodes[cursor]
-            .cost
+        let (raw_cost, _) = self.cells[cursor].best?;
+        let cost = raw_cost
             .wrapping_sub(self.rate)
             .wrapping_add(self.actor.moves_left);
         let mut path = Vec::new();
         while cursor != self.start {
-            let direction = self.nodes[cursor].direction?;
+            let direction = self.cells[cursor].from_dir?;
             let (dx, dy) = EIGHT_WAY_DIRS[usize::from(direction)];
             path.push((dx, dy));
             let (x, y) = self.map_wrap.position(cursor);
@@ -759,11 +727,11 @@ impl NormalPaths {
 
 impl Simulation {
     fn source_goto_profile(&self, unit: &Unit, task: GotoTask) -> (Style, TilePolicy, bool, bool) {
-        let ferry = Self::is_ai_ferry(unit.kind) && task != GotoTask::Hunter;
+        let ferry = Self::is_ai_ferry(unit.kind);
         let style = if ferry {
             Style::Overlap
         } else if unit.kind.attack_strength() > 0
-            && matches!(task, GotoTask::Attack | GotoTask::Escort | GotoTask::Hunter)
+            && matches!(task, GotoTask::Attack | GotoTask::Escort)
         {
             Style::Attack
         } else {
@@ -773,24 +741,26 @@ impl Simulation {
             TilePolicy::NoFights
         } else {
             match task {
-                GotoTask::Attack | GotoTask::Escort | GotoTask::Hunter => {
-                    TilePolicy::NoIntermediateFights
-                }
+                GotoTask::Attack | GotoTask::Escort => TilePolicy::NoIntermediateFights,
                 GotoTask::None => TilePolicy::Default,
             }
         };
-        // long_path compares the unit tile to itself in the reference.
-        // It is always false; do not relax ZOC for far-away destinations.
-        let risk = unit.owner != BARBARIANS && !unit.kind.is_aircraft();
-        (style, policy, risk, ferry)
+        let score_routes = unit.owner != BARBARIANS && !unit.kind.is_air_domain();
+        (style, policy, score_routes, ferry)
+    }
+
+    // A ferry's overlap search may end on land. A guard may wait for a
+    // blocked rendezvous. Only those cases need a separate feasibility
+    // check before the actual route search.
+    fn needs_destination_check(&self, unit: &Unit, task: GotoTask) -> bool {
+        task == GotoTask::Escort || Self::is_ai_ferry(unit.kind)
     }
 
     pub(in crate::sim) fn ai_goto_is_sane(&self, unit: &Unit, goal: (i32, i32)) -> bool {
         let _profile = self.trace.profiler().scope("ai.goto.sanity");
         self.trace.count_operation("ai.goto.sanity_checks", 1);
-        if let Some(mut map) = super::fuel_paths::FuelPaths::attack_sanity(self, unit) {
-            let _fuel = self.trace.profiler().scope("ai.goto.sanity.fuel");
-            return map.movement_cost(self, goal.0, goal.1).is_some();
+        if unit.kind.is_air_domain() {
+            return false;
         }
         let _normal = self.trace.profiler().scope("ai.goto.sanity.normal");
         // Only reachability matters here, so steer the search toward the goal.
@@ -810,9 +780,7 @@ impl Simulation {
         goal: (i32, i32),
         task: GotoTask,
     ) -> Option<(Vec<(i32, i32)>, i32)> {
-        // dai_unit_goto_constrained first performs the known-map attack
-        // parameter sanity check, even though the real AI path is omniscient.
-        if !self.ai_goto_is_sane(unit, goal) {
+        if self.needs_destination_check(unit, task) && !self.ai_goto_is_sane(unit, goal) {
             return None;
         }
         self.ai_goto_path_after_sanity(unit, goal, task)
@@ -826,9 +794,8 @@ impl Simulation {
     ) -> Option<(Vec<(i32, i32)>, i32)> {
         let _profile = self.trace.profiler().scope("ai.goto.route_build");
         self.trace.count_operation("ai.goto.routes_built", 1);
-        if let Some(mut map) = super::fuel_paths::FuelPaths::new(self, unit, true) {
-            let cost = map.movement_cost(self, goal.0, goal.1)?;
-            return Some((map.path(self, goal.0, goal.1)?, cost));
+        if unit.kind.is_air_domain() {
+            return None;
         }
         NormalPaths::goto_map(self, unit, task).path(self, goal.0, goal.1)
     }
@@ -862,7 +829,11 @@ impl Simulation {
         if ferry {
             self.goto_orders.set(id, goal);
         }
-        if (unit.x, unit.y) != goal && !sanity_checked && !self.ai_goto_is_sane(&unit, goal) {
+        if (unit.x, unit.y) != goal
+            && !sanity_checked
+            && self.needs_destination_check(&unit, task)
+            && !self.ai_goto_is_sane(&unit, goal)
+        {
             if let Some(actor) = self.units.iter_mut().find(|actor| actor.id == id) {
                 actor.state = UnitState::Idle;
             }
@@ -915,8 +886,6 @@ impl Simulation {
         let mut progressed = false;
         let length = path.len();
         for (position, (dx, dy)) in path.into_iter().enumerate() {
-            // Duplicate positions in PF_FUEL paths mean wait for refueling;
-            // they do not consume movement in this phase.
             if (dx, dy) == (0, 0) {
                 break;
             }
@@ -984,20 +953,17 @@ mod tests;
 #[cfg(test)]
 mod selected_rules_tests {
     use super::*;
-    use crate::sim::{HUMAN, Terrain};
+    use crate::sim::{HUMAN, Terrain, UnitKind};
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn unknown_path_step_uses_selected_ruleset_unit_cost() {
+    fn unknown_path_step_matches_the_unseen_ground_estimate() {
         let mut sim = Simulation::empty_grassland_world();
         let id = sim.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         let target = sim.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
         sim.tile_mut(target.0, target.1).known_by.set(HUMAN, false);
 
-        let expected = MovementRules::campaign()
-            .unknown_tile_move_cost(actor.kind)
-            .unwrap();
+        let expected = MovementRules::campaign().unknown_tile_move_cost();
         let mut map = NormalPaths::new(
             &sim,
             &actor,
@@ -1010,7 +976,7 @@ mod selected_rules_tests {
     }
 
     #[test]
-    fn city_scope_uses_selected_build_anywhere_class_flag() {
+    fn land_unit_can_enter_its_city_without_an_adjacent_land_tile() {
         let mut sim = Simulation::empty_grassland_world();
         sim.flatten_terrain(Terrain::Sea);
         let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
@@ -1019,9 +985,7 @@ mod selected_rules_tests {
         sim.create_city(HUMAN, target.0, target.1);
         sim.tile_mut(target.0, target.1).road = false;
 
-        let class = &MovementRules::campaign_unit_movement_data(actor.kind).1;
-        assert!(class.build_anywhere);
-        assert!(class.can_occupy_city);
+        assert!(actor.kind.can_occupy_city());
 
         let map = NormalPaths::new(
             &sim,
@@ -1031,21 +995,19 @@ mod selected_rules_tests {
             true,
             false,
         );
-        assert_eq!(map.scope(&sim, target.0, target.1, 0).0, CITY);
+        assert_eq!(map.entry(&sim, target.0, target.1), Entry::City);
     }
 
     #[test]
-    fn city_scope_uses_selected_can_occupy_city_class_flag() {
+    fn aircraft_cannot_use_foreign_city_entry() {
         let mut sim = Simulation::empty_grassland_world();
         let id = sim.spawn_unit(HUMAN, UnitKind::Helicopter, 10, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         let target = sim.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
         sim.create_city(1, target.0, target.1);
 
-        let class = &MovementRules::campaign_unit_movement_data(actor.kind).1;
-        assert!(!class.build_anywhere);
         // Aircraft cannot capture a city.
-        assert!(!class.can_occupy_city);
+        assert!(!actor.kind.can_occupy_city());
 
         let map = NormalPaths::new(
             &sim,
@@ -1055,54 +1017,19 @@ mod selected_rules_tests {
             true,
             false,
         );
-        assert_eq!(map.scope(&sim, target.0, target.1, CITY).0 & CITY, 0);
+        assert_ne!(map.entry(&sim, target.0, target.1), Entry::City);
     }
 
-    /// Freeciv `common/map.c::is_safe_ocean` walks `adjc_iterate`, every
-    /// adjacent tile, so each of CivCraft's eight neighbours (including the
-    /// X-wrap seam) can make a water tile safe on its own.
     #[test]
-    fn safe_ocean_uses_ruleset_flags_and_all_eight_x_wrap_neighbors() {
+    fn ship_safety_depends_on_destination_and_navigation_not_adjacent_land() {
         let mut sim = Simulation::empty_grassland_world();
-        let rules = MovementRules::campaign();
-        let unsafe_terrain = [Terrain::Sea, Terrain::Ocean, Terrain::Lake]
-            .into_iter()
-            .find(|terrain| {
-                rules
-                    .terrain_has_flag(
-                        *terrain,
-                        crate::sim::movement_rules::TerrainFlag::UnsafeCoast,
-                    )
-                    .unwrap()
-            })
-            .expect("C2C3 has an unsafe-coast terrain");
-        sim.flatten_terrain(unsafe_terrain);
-        // Keep the sea-hazard rule (a separate check in PF scope) out of the
-        // way by granting both the Sea and Ocean safety flags.
-        sim.players[HUMAN]
-            .known
-            .extend([crate::sim::Tech::ASTRONOMY, crate::sim::Tech::NAVIGATION]);
-        let id = sim.spawn_unit(HUMAN, UnitKind::Galley, 0, 20);
-        let actor = sim.unit_by_id(id).unwrap().clone();
-        assert!(!sim.safe_ocean_at(actor.x, actor.y, None));
-
-        let mut seam_neighbors = 0;
-        for direction in 0..crate::sim::topology::EIGHT_WAY_DIRS.len() {
-            let neighbor = sim
-                .map_wrap
-                .eight_way_neighbor(actor.x, actor.y, direction)
-                .unwrap();
-            if neighbor.0 == sim.map_wrap.width() - 1 {
-                seam_neighbors += 1;
-            }
-            sim.tile_mut(neighbor.0, neighbor.1).terrain = Terrain::Grassland;
-            assert!(
-                sim.safe_ocean_at(actor.x, actor.y, None),
-                "direction {direction} alone makes the tile safe"
-            );
-            sim.tile_mut(neighbor.0, neighbor.1).terrain = unsafe_terrain;
-        }
-        assert_eq!(seam_neighbors, 3, "the X-wrap seam neighbours are covered");
-        assert!(!sim.safe_ocean_at(actor.x, actor.y, None));
+        sim.flatten_terrain(Terrain::Ocean);
+        sim.players[HUMAN].known.clear();
+        let edge = sim.map_wrap.width() - 1;
+        sim.tile_mut(edge, 21).terrain = Terrain::Grassland;
+        assert!(!sim.ship_safe_at(HUMAN, UnitKind::Galley, 0, 20));
+        assert!(sim.ship_safe_at(HUMAN, UnitKind::Transport, 0, 20));
+        sim.players[HUMAN].known.push(crate::sim::Tech::NAVIGATION);
+        assert!(sim.ship_safe_at(HUMAN, UnitKind::Galley, 0, 20));
     }
 }

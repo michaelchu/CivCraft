@@ -1,54 +1,45 @@
 //! Advisor scoring of city production choices.
 
-use super::{AiBuildChoice, Building, City, GuardCityAssessment, Production, Simulation, UnitKind};
+use super::{Building, City, Production, Simulation, UnitKind};
 
 impl Simulation {
-    pub(super) fn city_martial_law_want(&self, city: &City) -> f64 {
-        // daimilitary.c: martial law is wanted while the tile holds fewer
-        // units than the government's limit. Civ III martial law is one
-        // content citizen per unit up to BIQ GOVT `militaryPoliceLimit`, so
-        // both the per-unit amount and the cap come from the government table.
-        const CITIZENS_PER_POLICE_UNIT: i32 = 1;
+    pub(in crate::sim) fn city_martial_law_want(&self, city: &City) -> f64 {
         let limit = self.players[city.owner].government.military_police_limit();
-        if limit <= 0
+        if city.resisting() > 0
+            || limit == 0
             || city.has_building(Building::SHAKESPEARES_THEATER)
-            || self.tile_units_ordered(city.x, city.y).count() >= limit as usize
+            || self.city_police(city.id).len() >= limit as usize
         {
             return 0.0;
         }
-        let amount = CITIZENS_PER_POLICE_UNIT;
-        // FEELING_FINAL is the sole happiness step used by the military
-        // advisor. An entertainer also justifies a police unit even when the
-        // present assignment has already removed the city's unhappiness.
         let (_, unhappy, _) = self.city_feelings(city, self.city_forecast(city).luxury);
-        f64::from(amount.min(unhappy + city.entertainers()) * 35)
-    }
-
-    pub(super) fn native_city_defense_danger(assessment: GuardCityAssessment, surplus: i32) -> i32 {
-        // Literal source positive feedback: assess_danger has squared each
-        // attack rating already, and military_advisor squares its sum again.
-        // Wider intermediates avoid undefined native signed overflow.
-        let qdanger = i64::from(assessment.danger).pow(2);
-        let defense = i64::from(assessment.defense);
-        if qdanger == 0 || surplus <= 0 && defense != 0 {
-            return 0;
-        }
-        if qdanger >= defense {
-            if assessment.urgency == 0 {
-                100
-            } else if defense == 0 {
-                200 + assessment.urgency
-            } else {
-                (200.min(100 * qdanger / defense)) as i32 + assessment.urgency
-            }
+        // One new officer can calm one citizen or release one entertainer.
+        // Value that potential gain as a share of the population.
+        if unhappy > 0 || city.entertainers() > 0 {
+            100.0 / f64::from(city.size.max(1))
         } else {
-            (100 * qdanger / defense) as i32
+            0.0
         }
     }
 
-    /// The Defend_Bonus providers in effect-table order: `city_walls_0`,
-    /// `civil_defense`, `coastal_defense`. The SAM Battery has no row
-    /// (AGENTS.md aircraft exception) and comes last.
+    pub(super) fn defense_ready_next_turn(&self, city: &City, production: Production) -> bool {
+        if !self.can_change_production(city, production) {
+            return false;
+        }
+        let mut proposed = city.clone();
+        proposed.production = production;
+        proposed.build_progress()
+            + self
+                .city_forecast(&proposed)
+                .build_rate(&proposed, production)
+            >= self.production_cost(city.owner, production)
+            || self
+                .rush_cost(&proposed)
+                .is_some_and(|price| price <= self.players[city.owner].gold)
+            || self.pop_rush_cost(&proposed).is_some()
+    }
+
+    /// Ties favor Walls. SAM Battery value comes from its anti-air shot.
     const DEFENSE_BUILDINGS: [Building; 4] = [
         Building::CITY_WALLS,
         Building::CIVIL_DEFENSE,
@@ -56,55 +47,34 @@ impl Simulation {
         Building::SAM_BATTERY,
     ];
 
-    fn defense_building_order(building: Building) -> usize {
-        Self::DEFENSE_BUILDINGS
-            .iter()
-            .position(|&known| known == building)
-            .unwrap_or(usize::MAX)
-    }
-
     pub(super) fn defense_building_provider(
         &self,
         city: &City,
         attacker: Option<UnitKind>,
     ) -> Option<Building> {
-        // dai_find_source_building walks the Defend_Bonus effects in ruleset
-        // order and keeps the buildable source of the greatest value
-        // (`peffect->value > greatest_value`, so a tie stays with the earlier
-        // row). A NULL type deliberately skips class requirements, matching
-        // the native advisor's FIXME; every row is +50, so that is the first
-        // buildable provider. For a known attacker, the effect table decides
-        // what the building would add to the city's DefendBonus against it
-        // (so Walls add nothing where the Great Wall
-        // already acts as Walls), instead of a private copy of each
-        // building's unit classes. Walls and Civil Defense answer every
-        // attacker, only the better one counting, so in a town Walls come
-        // first; against aircraft the SAM Battery's shot is worth more.
+        // Without a known attacker, keep the original first buildable choice.
+        // Otherwise compare the gain over the city's current protection.
         let Some(kind) = attacker else {
             return Self::DEFENSE_BUILDINGS
                 .into_iter()
                 .find(|&building| self.building_blocker(city, building).is_none());
         };
+        // Bombing and helicopter drops (LAT-41) face interception. Ground
+        // defense percentages do not affect either mission.
+        if kind.is_fixed_wing_aircraft() {
+            return self
+                .building_blocker(city, Building::SAM_BATTERY)
+                .is_none()
+                .then_some(Building::SAM_BATTERY);
+        }
         let current = self.defend_bonus_against(city.owner, kind, city.x, city.y, None);
         let mut best: Option<(Building, i32)> = None;
         for building in Self::DEFENSE_BUILDINGS {
             if self.building_blocker(city, building).is_some() {
                 continue;
             }
-            // The SAM Battery raises no DefendBonus (AGENTS.md aircraft
-            // exception); it helps against the attackers its anti-air shot
-            // fires at, the fixed-wing aircraft of `try_anti_aircraft_defense`,
-            // as much as the Defend_Bonus its domestic want stands for.
-            let value = if building == Building::SAM_BATTERY {
-                if kind.is_fixed_wing_aircraft() {
-                    Self::sam_battery_defend_equivalent()
-                } else {
-                    0
-                }
-            } else {
-                self.defend_bonus_against(city.owner, kind, city.x, city.y, Some(building))
-                    - current
-            };
+            let value = self.defend_bonus_against(city.owner, kind, city.x, city.y, Some(building))
+                - current;
             if value > best.map_or(0, |(_, greatest)| greatest) {
                 best = Some((building, value));
             }
@@ -112,32 +82,21 @@ impl Simulation {
         best.map(|(building, _)| building)
     }
 
-    /// Freeciv assess_danger's `danger_reduced[]`: for each enemy, the
-    /// Defend_Bonus building that would help most against its type
-    /// (`dai_find_source_building(.., utype)`) collects its vulnerability,
-    /// squared and discounted by arrival time. Only buildings the city can
-    /// still build appear, with a positive amount.
+    /// Compare pressure with and without each candidate defense.
     pub(in crate::sim) fn defense_building_danger_reduced(
         &self,
         city: &City,
     ) -> Vec<(Building, i64)> {
         let mut reduced: Vec<(Building, i64)> = Vec::new();
-        let mut city_defender_types = None;
-        let mut providers: Vec<Option<Option<Building>>> = vec![None; UnitKind::count()];
+        let mut guns = None;
+        let mut providers = vec![None; UnitKind::count()];
         for (enemy, _, turns) in self.city_threat_arrivals(city) {
             let Some(building) = *providers[enemy.kind.index()]
                 .get_or_insert_with(|| self.defense_building_provider(city, Some(enemy.kind)))
             else {
                 continue;
             };
-            let defenders =
-                *city_defender_types.get_or_insert_with(|| self.city_threat_defender_types(city));
-            let vulnerability = i64::from(
-                self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders),
-            );
-            // Native danger_reduced discounts the already time-discounted
-            // vulnerability once more, independently of total danger.
-            let amount = vulnerability * vulnerability / i64::from(turns.max(1)).pow(2);
+            let (_, amount) = self.defense_savings(city, building, enemy, turns, &mut guns);
             match reduced.iter_mut().find(|(known, _)| *known == building) {
                 Some((_, total)) => *total += amount,
                 None => reduced.push((building, amount)),
@@ -145,122 +104,5 @@ impl Simulation {
         }
         reduced.retain(|&(_, amount)| amount > 0);
         reduced
-    }
-
-    /// Freeciv `dai_reevaluate_building`: raise a defense building's want
-    /// (`value`, its building_want) for the danger it would reduce.
-    pub(super) fn reevaluate_defense_building(
-        value: f32,
-        reduced: i64,
-        assessment: GuardCityAssessment,
-    ) -> f32 {
-        if value == 0.0 || reduced <= 0 {
-            return value;
-        }
-        let mut want = value.max((100 + assessment.urgency) as f32);
-        if assessment.urgency > 0 && reduced > i64::from(assessment.defense_igwall) * 2 {
-            want += 100.0;
-        } else if assessment.defense_igwall != 0 && reduced > i64::from(assessment.defense_igwall) {
-            want = want.max((reduced * 100 / i64::from(assessment.defense_igwall)) as f32);
-        }
-        want
-    }
-
-    pub(super) fn native_defense_building_want(
-        &self,
-        city: &City,
-        building: Building,
-        reduced: i64,
-        assessment: GuardCityAssessment,
-    ) -> f64 {
-        let initial = self.domestic_improvement_want(city, building) as f32;
-        if initial == 0.0 {
-            return 0.0;
-        }
-        f64::from(Self::reevaluate_defense_building(
-            initial, reduced, assessment,
-        ))
-    }
-
-    pub(in crate::sim) fn native_city_defense_choice(
-        &self,
-        city: &City,
-    ) -> (Option<AiBuildChoice>, f64) {
-        let assessment = self.advisor_guard_city_assessment(city);
-        let martial = self.city_martial_law_want(city);
-        if assessment.danger == 0 && martial <= 0.0 {
-            return (None, martial);
-        }
-        let danger =
-            Self::native_city_defense_danger(assessment, self.city_forecast(city).shield_surplus());
-        let count = self.tile_units_ordered(city.x, city.y).count() as i32;
-        let Some(kind) = self.production_city_defender_with_assessment(city, assessment) else {
-            return (None, martial);
-        };
-        if assessment.defense == 0 && danger > 0 {
-            return (
-                Some(AiBuildChoice {
-                    production: Production::Unit(kind),
-                    want: f64::from((1000 + danger) as f32),
-                }),
-                martial,
-            );
-        }
-        let mut choice = None;
-        // military_advisor_choose_build asks dai_find_source_building with a
-        // NULL unit type, which skips every class requirement and so offers
-        // City Walls against ships or aircraft, and past size 6 where Walls
-        // give nothing (Civilopedia BLDG_Walls; `city_walls_0`). Offer
-        // instead the first provider, in the same ruleset order, that would
-        // reduce the danger some current enemy poses: assess_danger's
-        // danger_reduced, which asks the effect table per attacker type.
-        // Civil Defense (+50 against land attackers, any size) therefore
-        // takes the land danger Walls no longer answer past size 6.
-        if assessment.danger > 0
-            && assessment.defense != 0
-            && let Some((building, reduced)) = self
-                .defense_building_danger_reduced(city)
-                .into_iter()
-                .min_by_key(|&(building, _)| Self::defense_building_order(building))
-        {
-            // This is the pure impr_buy_gold_cost quote, not the action's
-            // founded-this-turn/disorder/bought-production legality gate.
-            let production = Production::Building(building);
-            let progress = city.progress_on(production);
-            let price = 2
-                * (self.trait_production_cost(city.owner, production) - progress).max(0)
-                * if progress == 0 { 2 } else { 1 };
-            let affordable = self.players[city.owner].gold > price;
-            let want = self.native_defense_building_want(city, building, reduced, assessment);
-            if want > 0.0 && (danger < 101 || count > 1 || assessment.grave == 0 && affordable) {
-                let builder_factor = super::super::ai_traits::builder_building_want_factor();
-                let want = f64::from(want as f32 * builder_factor);
-                choice = Some(AiBuildChoice {
-                    production: Production::Building(building),
-                    want: if assessment.urgency == 0 {
-                        want.min(1000.0)
-                    } else {
-                        want
-                    },
-                });
-            }
-        }
-        if danger > 0 && count <= assessment.urgency || martial > 0.0 {
-            let want = if assessment.urgency == 0 && kind.stats().defense == 1 {
-                // get_city_bonus(HP_Regen) has NULL type, so class-specific
-                // Barracks/Port/Airport effects do not satisfy CERTAIN.
-                danger.min(25)
-            } else {
-                danger
-            };
-            let candidate = AiBuildChoice {
-                production: Production::Unit(kind),
-                want: f64::from(want as f32 + martial as f32),
-            };
-            if choice.is_none_or(|old| candidate.want > old.want) {
-                choice = Some(candidate);
-            }
-        }
-        (choice, martial)
     }
 }

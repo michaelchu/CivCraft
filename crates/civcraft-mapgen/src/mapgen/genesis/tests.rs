@@ -531,4 +531,36 @@ fn scarce_hills_support_all_strategic_types_without_adjacent_deposits() {
     }
 }
 
+#[test]
+fn local_habitat_changes_keep_unrelated_placement_rolls() {
+    use crate::mapgen::tests::tile;
+    let g = Generator {
+        wrap: MapSize::Tiny.topology().unwrap(),
+        civilization_count: 4,
+    };
+    // Remove a grassland candidate without affecting the land mask.
+    let mut plain = vec![tile(Terrain::Grassland, None, false); g.wrap.tile_count()];
+    let mut edited = plain.clone();
+    populate(&g, &mut plain, 42);
+    let changed = plain
+        .iter()
+        .position(|t| t.terrain == Terrain::GrasslandShield)
+        .unwrap();
+    edited[changed].terrain = Terrain::Volcano;
+    populate(&g, &mut edited, 42);
+    assert!(plain.iter().any(|t| t.hut));
+    assert!(
+        plain
+            .iter()
+            .any(|t| t.resource == Some(crate::world::Resource::Horses))
+    );
+    for (i, (a, b)) in plain.iter().zip(&edited).enumerate() {
+        assert_eq!(a.hut, b.hut);
+        assert_eq!(a.resource, b.resource);
+        if i != changed {
+            assert_eq!(a.terrain, b.terrain);
+        }
+    }
+}
+
 mod quality;

@@ -16,7 +16,13 @@ pub(in crate::sim) struct TableValue {
 impl Simulation {
     // The two switch tables at 4438C8 and 4438F4 use the same recipient
     // prices. 50C9D0 includes all agreements in the ongoing subtotal.
-    fn table_side(&self, giver: usize, buyer: usize, terms: &Concessions) -> Option<(i64, i64)> {
+    fn table_side(
+        &self,
+        giver: usize,
+        buyer: usize,
+        terms: &Concessions,
+        proposer: Option<usize>,
+    ) -> Option<(i64, i64)> {
         let mut ongoing = i64::from(terms.gold_per_turn) * GPT_VALUE;
         for &r in terms.resources() {
             ongoing += self.resource_value(buyer, r);
@@ -52,7 +58,18 @@ impl Simulation {
             // 44306F checks 439B20 on incoming tech. All stock advances
             // pass its flag and flavour gates (scripts/civ3_advance_values.py).
             // 443092 and 443561 both use 44AB10 in trade mode.
-            total += i64::from(self.tech_trade_quote(giver, buyer, tech)?.0);
+            total += if let Some(owner) = proposer {
+                let giving = owner == giver;
+                self.diplomatic_technology_value(
+                    owner,
+                    if giving { buyer } else { giver },
+                    tech,
+                    giving,
+                )
+                .ok()?
+            } else {
+                i64::from(self.tech_sell_price(giver, buyer, tech)?)
+            };
         }
         Some((total, ongoing))
     }
@@ -65,6 +82,19 @@ impl Simulation {
         receive: &Concessions,
         after: Pact,
     ) -> Result<TableValue, DealVerdict> {
+        self.price_terms(owner, person, give, receive, after, false)
+    }
+
+    pub(in crate::sim) fn price_terms(
+        &self,
+        owner: usize,
+        person: usize,
+        give: &Concessions,
+        receive: &Concessions,
+        after: Pact,
+        proposal: bool,
+    ) -> Result<TableValue, DealVerdict> {
+        let proposer = proposal.then_some(owner);
         // 442CD0 credits only what the other leader can pay. Signing
         // still checks the unmodified promise in accepted_gifts_as.
         let cap = self.trade_income(person);
@@ -82,10 +112,10 @@ impl Simulation {
             return Err(DealVerdict::Never);
         }
         let (gain, incoming) = self
-            .table_side(person, owner, credited)
+            .table_side(person, owner, credited, proposer)
             .ok_or(DealVerdict::Never)?;
         let (cost, outgoing) = self
-            .table_side(owner, person, give)
+            .table_side(owner, person, give, proposer)
             .ok_or(DealVerdict::Never)?;
         // The peace clause itself is added separately by pact_clause_value.
         let peace = after == Pact::Peace && self.at_war(owner, person);

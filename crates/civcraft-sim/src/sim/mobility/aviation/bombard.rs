@@ -8,7 +8,6 @@ use super::{
 };
 use crate::sim::state::war_damage::{damage, fire_damage};
 
-use crate::rules::engine_rules::ActionId;
 use crate::sim::Tile;
 use crate::sim::military::bombardment::Shots;
 use crate::sim::military::fight::ODDS_SCALE;
@@ -78,9 +77,6 @@ pub(in crate::sim) fn missile_hits_place(sim: &Simulation, x: i32, y: i32) -> bo
     sim.city_at(x, y).is_some() || !improvements_hit_first(sim.tile(x, y)).is_empty()
 }
 
-/// Actions that take precedence over a bombardment of the same tile.
-pub(in crate::sim) const BOMBARD_BLOCKED_BY: &[ActionId] = &[ActionId::CaptureUnits];
-
 impl Simulation {
     /// Civ III Conquests bombard range.
     pub(in crate::sim) fn fixed_wing_bombard_range(kind: UnitKind) -> i32 {
@@ -93,31 +89,13 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn bombard_blocked_by_action(
-        &self,
-        actor: &Unit,
-        x: i32,
-        y: i32,
-        blocked_by: &[ActionId],
-    ) -> bool {
-        self.tile_units_ordered(x, y).any(|target| {
-            if !self.unit_visible_to(actor.owner, target) {
-                return false;
-            }
-            blocked_by.iter().any(|&action| {
-                self.action_available_for_unit_against_unit(actor, action, target)
-                    .unwrap_or(true)
-            })
-        })
-    }
-
     pub(crate) fn can_begin_bombard(&self, unit: &Unit) -> bool {
         (self.is_viewer(unit.owner) || self.is_computer_controlled(unit.owner))
             && self.has_bombard_capability(unit.kind)
             && unit.moves_left > 0
             && Self::may_attack_again(unit)
             && (unit.kind == UnitKind::CruiseMissile
-                || unit.kind.fuel_capacity() == 0
+                || !unit.kind.is_air_domain()
                 || self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
                 || self.aboard_refueling_transport(unit))
     }
@@ -149,8 +127,7 @@ impl Simulation {
         {
             return false;
         }
-        !self.bombard_blocked_by_action(unit, x, y, BOMBARD_BLOCKED_BY)
-            && self.bombard_action_available_at_tile(unit, x, y)
+        self.bombard_action_available_at_tile(unit, x, y)
     }
 
     fn bombard_action_available_for_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {

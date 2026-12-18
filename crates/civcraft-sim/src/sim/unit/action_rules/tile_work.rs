@@ -1,67 +1,20 @@
 //! Applies finished worker jobs to a tile.
 
-use crate::rules::engine_rules::extra_by_any_name;
-use crate::sim::{Base, PillageTarget, Tile, WorkKind};
+use crate::sim::{Tile, WorkKind};
 
-pub(super) fn build_extra_for_work(kind: WorkKind) -> Option<&'static str> {
-    match kind {
-        WorkKind::Road => Some("Road"),
-        WorkKind::Railroad => Some("Railroad"),
-        WorkKind::Irrigation => Some("Irrigation"),
-        WorkKind::Mine => Some("Mine"),
-        WorkKind::BuildBase(base) => Some(base.name()),
-        WorkKind::Cultivate
-        | WorkKind::Plant
-        | WorkKind::Colony
-        | WorkKind::Pillage(_)
-        | WorkKind::Clean(_) => None,
-    }
-}
-
-/// Apply a selected C2C3 extra as `tile_extra_apply()` does: remove the
-/// extras listed as conflicts, then add the requested extra.
+/// Apply completed improvements to a live tile or a planning copy.
 pub(crate) fn apply_work_extra(tile: &mut Tile, kind: WorkKind) -> bool {
-    let Some(extra_name) = build_extra_for_work(kind) else {
-        return false;
-    };
-    let Some(extra) = extra_by_any_name(extra_name) else {
-        return false;
-    };
-    for conflict in extra.conflicts {
-        if !clear_conflicting_tile_extra(tile, conflict) {
-            return false;
-        }
-    }
-    set_work_tile_extra(tile, kind)
-}
-
-fn clear_conflicting_tile_extra(tile: &mut Tile, name: &str) -> bool {
-    match name.to_ascii_lowercase().as_str() {
-        "irrigation" => tile.irrigation = false,
-        "mine" => tile.mine = false,
-        "road" => tile.road = false,
-        "railroad" => tile.railroad = false,
-        "fortress" => {
-            if tile.base == Some(Base::Fortress) {
-                tile.base = None;
-            }
-        }
-        "barricade" => {
-            if tile.base == Some(Base::Barricade) {
-                tile.base = None;
-            }
-        }
-        _ => return false,
-    }
-    true
-}
-
-fn set_work_tile_extra(tile: &mut Tile, kind: WorkKind) -> bool {
     match kind {
         WorkKind::Road => tile.road = true,
         WorkKind::Railroad => tile.railroad = true,
-        WorkKind::Irrigation => tile.irrigation = true,
-        WorkKind::Mine => tile.mine = true,
+        WorkKind::Irrigation => {
+            tile.mine = false;
+            tile.irrigation = true;
+        }
+        WorkKind::Mine => {
+            tile.irrigation = false;
+            tile.mine = true;
+        }
         WorkKind::BuildBase(base) => tile.base = Some(base),
         WorkKind::Cultivate
         | WorkKind::Plant
@@ -72,9 +25,4 @@ fn set_work_tile_extra(tile: &mut Tile, kind: WorkKind) -> bool {
         }
     }
     true
-}
-
-/// Follows Freeciv's pillage target selection.
-pub(super) fn pillage_extra(target: PillageTarget) -> &'static str {
-    target.name()
 }

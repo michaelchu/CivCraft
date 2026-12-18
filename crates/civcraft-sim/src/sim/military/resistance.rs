@@ -84,8 +84,14 @@ impl Simulation {
         let city = &mut self.cities[city_index];
         city.resisters = resisters;
         let free = city.size - city.resisting();
-        let excess = city.total_specialists() - free;
-        city.remove_specialists(excess.max(0));
+        // Keep as many existing specialist jobs as the active workforce allows.
+        let mut available = free.max(0);
+        for index in [4, 3, 1, 0, 2] {
+            if let Some(count) = city.specialist_count_mut(index) {
+                *count = (*count).min(available);
+                available -= *count;
+            }
+        }
         let workers = city.tile_workers() as usize;
         city.worked_tiles.truncate(workers);
         let (resisting, name) = (city.resisting(), city.name.clone());

@@ -15,6 +15,8 @@ const SEAT: usize = 1;
 /// more towns.
 fn realm() -> (Simulation, CityId) {
     let mut game = Simulation::flat_world(Terrain::Grassland);
+    // Use the standard Spearman line regardless of the generated civilization.
+    game.use_output_neutral_civilization(SEAT);
     game.units.clear();
     game.cities.clear();
     for at in [(12, 24), (20, 24), (12, 34)] {
@@ -473,6 +475,13 @@ fn alternate_production_strategies_follow_all_primary_records() {
 fn wonders_and_their_happiness_buildings_value_each_other() {
     use crate::rules::city_build::build_record;
     let (mut game, _) = realm();
+    let before = game.city_facts(&game.cities[0]);
+    let mood =
+        |building, entertainers| game.mood_score(&before, build_record(building), entertainers);
+    assert_eq!(mood(Building::SISTINE_CHAPEL, false), 0);
+    assert_eq!(mood(Building::TEMPLE, false), 0);
+    assert_eq!(mood(Building::TEMPLE, true), 8);
+    assert_eq!(mood(Building::HANGING_GARDENS, false), 8 * before.cities);
     for city in &mut game.cities {
         city.buildings.push(Building::CATHEDRAL);
     }
@@ -579,4 +588,63 @@ fn only_an_automatic_plant_prompts_a_sale_even_on_a_tie() {
     assert!(!game.best_power_plant_yet(&game.cities[2], solar));
     game.cities[0].buildings.push(Building::HYDRO_PLANT);
     assert!(game.outdone_plants(&game.cities[0]).is_empty());
+}
+
+#[test]
+fn science_buildings_use_net_commerce_and_research_speed() {
+    use crate::sim::TradeShare;
+    let (mut game, _) = realm();
+    let city = &game.cities[0];
+    let mut facts = game.city_facts(city);
+    facts.net_commerce = 11;
+    game.players[SEAT].rates[TradeShare::Science] = 0;
+    assert_eq!(game.effect_value(city, &facts, Effect::Research), 0);
+    game.players[SEAT].rates[TradeShare::Science] = 60;
+    facts.slow_research = false;
+    assert_eq!(game.effect_value(city, &facts, Effect::Research), 5);
+    facts.slow_research = true;
+    assert_eq!(game.effect_value(city, &facts, Effect::Research), 22);
+}
+
+#[test]
+fn order_delay_credits_shields_across_production_types() {
+    let (game, _) = realm();
+    let mut city = game.cities[0].clone();
+    let order = Production::Building(Building::GRANARY);
+    city.production = Production::Unit(UnitKind::Warrior);
+    city.shields = 0;
+    let empty = game.order_delay(&city, 2, order);
+    city.shields = 12;
+    assert_eq!(game.order_delay(&city, 2, order), empty - 3);
+    city.production = Production::Building(Building::TEMPLE);
+    assert_eq!(game.order_delay(&city, 2, order), empty - 3);
+}
+
+#[test]
+fn training_and_pollution_buildings_respond_to_local_need() {
+    let (game, _) = realm();
+    let mut city = game.cities[0].clone();
+    let mut facts = game.city_facts(&city);
+    facts.missing = 0;
+    let ready = game.effect_value(&city, &facts, Effect::VeteranUnits);
+    facts.missing = 1;
+    assert_eq!(
+        game.effect_value(&city, &facts, Effect::VeteranUnits),
+        ready + city.size + 8
+    );
+    assert!(!game.building_is_obsolete(&city, Building::BARRACKS, Some(Tech::GUNPOWDER)));
+    assert_eq!(
+        game.effect_value(&city, &facts, Effect::BuildingPollution),
+        0
+    );
+    city.buildings.push(Building::FACTORY);
+    assert_eq!(
+        game.effect_value(&city, &facts, Effect::BuildingPollution),
+        2
+    );
+    city.size = 16;
+    assert_eq!(
+        game.effect_value(&city, &facts, Effect::PopulationPollution),
+        4
+    );
 }

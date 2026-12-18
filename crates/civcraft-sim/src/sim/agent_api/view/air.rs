@@ -47,8 +47,7 @@ impl SeatView<'_> {
             .into_iter()
             .map(|(x, y, _)| (x, y))
             .filter(|&(x, y)| {
-                sim.structure_owner(x, y) == Some(seat)
-                    && sim.tile_has_refuel_extra(unit.kind, x, y)
+                sim.structure_owner(x, y) == Some(seat) && sim.airfield_for(unit.kind, x, y)
             });
         let carriers = sim
             .units

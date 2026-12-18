@@ -499,10 +499,13 @@ fn a_computer_player_at_war_asks_for_an_embargo_on_its_enemy() {
 }
 
 #[test]
-fn an_unfriendly_computer_player_proposes_nothing() {
+fn a_planned_war_blocks_proposing_protection_or_passage() {
     let mut game = game();
     game.set_scenario_attitude(HUMAN, 1, 20);
     game.set_scenario_attitude(1, HUMAN, 20);
+    // Attitude affects prices. The hard veto is an actual war plan.
+    assert!(proposed(&mut game.clone()).is_some());
+    game.ai.memory.war_plans.insert((1, HUMAN));
     assert_eq!(proposed(&mut game), None);
 }
 

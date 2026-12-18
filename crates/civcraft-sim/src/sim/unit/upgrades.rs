@@ -4,16 +4,17 @@ use crate::sim::UnitId;
 use crate::sim::{Building, Simulation, Unit, UnitKind, UnitState};
 
 impl Simulation {
-    fn may_become(&self, unit: &Unit, target: UnitKind) -> bool {
+    fn can_upgrade_here(&self, unit: &Unit) -> bool {
         // 0x5d0670 checks remaining movement before 0x5cf1c0 checks the parent.
         if unit.moves_left <= 0 || self.is_army_member(unit) {
             return false;
         }
         if unit.kind == UnitKind::Galley
             && !self.tile(unit.x, unit.y).terrain.is_water()
-            && !self.cities.iter().any(|city| {
-                (city.x, city.y) == (unit.x, unit.y) && self.naval_city_access(city, target)
-            })
+            && !self
+                .cities
+                .iter()
+                .any(|city| (city.x, city.y) == (unit.x, unit.y) && self.is_port(city))
         {
             return false;
         }
@@ -32,7 +33,7 @@ impl Simulation {
         }
         let target = self
             .buildable_unit_successor(city, unit.kind)
-            .filter(|&target| self.may_become(unit, target))?;
+            .filter(|_| self.can_upgrade_here(unit))?;
         Some((target, self.upgrade_price(unit.owner, unit.kind, target)))
     }
 
@@ -236,7 +237,7 @@ mod tests {
             game.units[i].state = UnitState::Fortified;
         }
         // Exercise replacement directly to simulate a shrinking scenario hold.
-        assert!(game.may_become(&game.units[index], UnitKind::Galley));
+        assert!(game.can_upgrade_here(&game.units[index]));
         game.ai.memory.explorers.insert(ship);
         game.transform_upgraded_unit(index, UnitKind::Galley, 0);
         assert!(!game.ai.memory.explorers.contains(&ship));

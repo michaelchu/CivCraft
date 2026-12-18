@@ -1,9 +1,9 @@
 # CivCraft campaign ruleset
 
 This directory is the CivCraft campaign content package. Its editable layer is
-`content/`, containing CivCraft-owned native TOML catalogs. Internal engine
-mechanics (actions, effects, extras, settings) are Rust tables in
-`crates/civcraft-rules/src/rules/engine_rules/`.
+`content/`, containing CivCraft-owned native TOML catalogs. Campaign settings live in
+`crates/civcraft-rules/src/rules/engine_rules/`. The simulation evaluates
+orders and modifiers directly.
 
 The catalogs under `content/` are the runtime source for the migrated campaign systems.  The
 legacy extraction tables and one-time conversion tool have been removed after
@@ -31,12 +31,9 @@ Economy/resource overrides, settlement/Great Leader/village tables, AI strategy,
 diplomacy/vassalage policies, and the eight campaign governments live directly in
 Rust (`crates/civcraft-rules/src/rules/native/` and `crates/civcraft-rules/src/rules/policies.rs`).
 
-The campaign embeds its native catalogs when built. The
-effect graph, including government empire size and martial law, is
-`crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`, and action enablers are
-`crates/civcraft-rules/src/rules/engine_rules/action_enablers.rs`. Terrain yields, movement, activity timing, and climate
-live in `crates/civcraft-rules/src/rules/terrain_catalog.rs`, while `crates/civcraft-rules/src/rules/engine_rules/extras.rs` holds
-extras and roads.
+The campaign embeds its native catalogs when built. Terrain yields and
+standard work times live in `crates/civcraft-rules/src/rules/terrain_catalog.rs`.
+Road and railroad costs live in `crates/civcraft-sim/src/sim/unit/movement_rules.rs`.
 
 Unit shield costs are authoritative in `content/units.toml` (`cost_shields`). Production,
 settlement AI valuation, and shield-recovery base values share that cost.

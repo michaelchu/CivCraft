@@ -114,20 +114,13 @@ impl Simulation {
         self.forget_settled_camps();
         self.deplete_resources();
         self.check_volcanoes();
-        // srv_main.c::end_phase calls do_reveal_effects before end_turn.
-        // Refresh here so effects such as Apollo's Reveal_Map are reflected
-        // before the climate and diplomacy passes.
+        // Apply Satellites map knowledge before climate and diplomacy.
         self.refresh_visibility();
         self.update_climate();
-        // srv_main.c::end_turn advances diplomacy and the calendar after
-        // disasters, climate, and other world
-        // changes. check_for_game_over() runs immediately after end_turn().
         // 0x4ff4fb snapshots trade and forces before the calendar advances.
         let powers = self.power_snapshot();
         self.advance_turn_clock();
-        // srv_main.c::check_for_game_over runs after end_turn() but before the
-        // next begin_turn() refreshes score. Preserve its precedence: game
-        // state, domination, culture victory, turn limit, spaceship.
+        // Resolve victories before appending a continuing turn to the histograph.
         self.check_game_over();
         if self.game_over.is_some() {
             return;
@@ -150,8 +143,6 @@ impl Simulation {
             return;
         }
         drop(_profile);
-        // begin_turn() calculates score before begin-phase activities and AI.
-        self.refresh_score_snapshot();
         self.record_score_with_power(&powers);
         self.trace.phase(trace::Phase::UnitActivities);
         for owner in 0..self.players.len() {
@@ -203,7 +194,6 @@ impl Simulation {
         }
         self.rebuild_city_ownership();
         self.refresh_city_governors();
-        ai_turn::record_unit_positions(self);
         drop(_profile);
         self.trace.phase(trace::Phase::TurnEnd);
     }
@@ -237,8 +227,7 @@ impl Simulation {
         for id in automated {
             ai_turn::run_automated_unit(self, id);
         }
-        // srv_main::end_phase runs auto_workers_player before AI
-        // last_activities, immediately before city activities.
+        // Review government after workers, keeping the existing order of rolls.
         for owner in self.campaign_civilizations() {
             if !self.player_alive(owner) {
                 continue;
@@ -250,8 +239,8 @@ impl Simulation {
                 self.close_own_phase_events();
             }
             if let Some(brain) = self.brain(owner) {
-                let _profile = profiler.scope("turn.ai_last_activities");
-                brain.last_activities(self, owner);
+                let _profile = profiler.scope("turn.ai_after_workers");
+                brain.after_workers(self, owner);
                 drop(_profile);
             }
         }
@@ -264,6 +253,7 @@ impl Simulation {
     }
 
     fn process_interturn_cities(&mut self, owner: usize, mode: InterturnMode) {
+        ai_turn::prepare_commerce(self, owner);
         // 0x56ca88: on the opening treasury, without recounting the exchanges.
         let interest = self.treasury_interest(owner);
         self.advance_deals_for(owner);
@@ -310,10 +300,8 @@ impl Simulation {
         self.run_barbarian_begin_phase();
     }
 
-    /// Freeciv's `ai_start_phase()` runs barbarian unit planning after the
-    /// end-turn uprising and after begin-phase activities and visibility.
-    /// Barbarians that are not classic (inert test fixtures, an imagined
-    /// game) do not plan.
+    /// The descending computer pass ends with slot zero (0x4ff2c1).
+    /// Inert barbarian seats have no orders.
     fn run_barbarian_begin_phase(&mut self) {
         if !self.is_classic(BARBARIANS) {
             return;
@@ -533,6 +521,7 @@ mod tests {
     fn a_go_to_under_way() -> (Simulation, UnitId, (i32, i32)) {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let start = (20, 20);
+        game.create_city(HUMAN, 2, 2);
         let id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
         game.create_city(1, 50, 40);
         game.refresh_visibility();
@@ -596,6 +585,18 @@ mod tests {
     }
 
     #[test]
+    fn computer_rates_wait_for_its_own_city_pass() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        crate::sim::fixtures::funding_campaign_fixture(&mut game);
+        game.players[1].government = crate::sim::Government::during_revolution();
+        game.players[1].rates = [50, 50, 0];
+        game.finish_unit_orders();
+        assert_eq!(game.players[1].rates, [50, 50, 0]);
+        game.process_interturn_cities(1, super::InterturnMode::Local);
+        assert_eq!(game.players[1].rates, [100, 0, 0]);
+    }
+
+    #[test]
     fn barbarians_move_in_the_begin_phase_after_the_turn_clock_advances() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
@@ -638,24 +639,30 @@ mod tests {
     }
 
     #[test]
-    fn elimination_waits_until_a_civilization_has_no_units_or_cities() {
+    fn elimination_follows_conquests_cities_or_settlers_rule() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.units.clear();
-        game.spawn_unit(HUMAN, UnitKind::Warrior, 4, 10);
-        game.spawn_unit(1, UnitKind::Warrior, 20, 30);
+        game.spawn_unit(HUMAN, UnitKind::Settler, 4, 10);
+        game.spawn_unit(1, UnitKind::Settler, 20, 30);
+        game.spawn_unit(1, UnitKind::Warrior, 20, 31);
 
         game.check_game_over();
         assert!(game.game_over().is_none());
 
-        game.units.retain(|unit| unit.owner != 1);
+        // Losing its last Settler while cityless eliminates civ 1 even if a
+        // non-settler unit remains (Conquests 0x574d60), and removes remnants.
+        game.units
+            .retain(|unit| !(unit.owner == 1 && unit.kind.stats().can_found));
         game.check_game_over();
         assert!(game.game_over().unwrap().contains("world is united"));
+        assert!(game.units.iter().all(|unit| unit.owner != 1));
 
         let mut defeated_human = Simulation::new(crate::mapgen::generate(43));
         defeated_human.cities.clear();
         defeated_human.units.clear();
-        defeated_human.spawn_unit(1, UnitKind::Warrior, 20, 30);
+        defeated_human.spawn_unit(HUMAN, UnitKind::Warrior, 4, 10);
+        defeated_human.spawn_unit(1, UnitKind::Settler, 20, 30);
         defeated_human.check_game_over();
         assert!(
             defeated_human

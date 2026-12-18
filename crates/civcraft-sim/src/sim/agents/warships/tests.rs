@@ -8,6 +8,8 @@ const START: (i32, i32) = (20, 24);
 /// Shallow water everywhere, known to all, and war.
 fn sea() -> Simulation {
     let mut game = Simulation::flat_world(Terrain::Coast);
+    // The voyage distances assume ships without the Seafaring bonus.
+    game.use_output_neutral_civilization(1);
     for tile in &mut game.tiles {
         tile.hut = false;
         tile.resource = None;
@@ -488,4 +490,20 @@ fn failed_port_searches_accumulate_the_depths_tried_at_sea() {
         assert_eq!(game.ai.memory.exhausted_seas[&(1, label)], mask);
         assert!(game.ai.memory.exhausted_land.is_empty());
     }
+}
+
+#[test]
+fn a_fresh_submarine_can_pursue_a_faster_visible_ship() {
+    let mut game = sea();
+    let sub = put(&mut game, 1, UnitKind::Submarine, START);
+    let at = away(&game, 9);
+    put(&mut game, HUMAN, UnitKind::Carrier, at);
+    let watch = away(&game, 10);
+    put(&mut game, 1, UnitKind::Curragh, watch);
+    game.refresh_visibility();
+    let ship = unit(&game, sub);
+    assert!(ship.kind.stats().moves < UnitKind::Carrier.stats().moves);
+    let sea = game.ship_sea(&ship).unwrap();
+    assert!(game.hunts_at_sea(&ship, sea));
+    assert_eq!(game.goto_orders.get(sub), Some(at));
 }

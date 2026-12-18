@@ -209,8 +209,8 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.sign_pact(HUMAN, 1, Pact::War);
         // Both stay alive whatever happens to their other units.
-        game.spawn_unit(HUMAN, UnitKind::Warrior, 40, 40);
-        game.spawn_unit(1, UnitKind::Warrior, 44, 40);
+        game.spawn_unit(HUMAN, UnitKind::Settler, 40, 40);
+        game.spawn_unit(1, UnitKind::Settler, 44, 40);
         game
     }
 

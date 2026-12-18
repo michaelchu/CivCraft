@@ -17,8 +17,7 @@ pub struct Concessions {
     pub technology: Option<Tech>,
     #[serde(default)]
     pub(in crate::sim) additional_technologies: Vec<Tech>,
-    // Map flags remain packed; city clauses are a list because Freeciv permits
-    // several distinct cities in one treaty.
+    // Map flags are packed. A treaty can include several cities.
     pub(in crate::sim) access: u64,
     pub(in crate::sim) cities: Vec<CityId>,
     /// Per-turn items: these start a deal instead of changing hands once.

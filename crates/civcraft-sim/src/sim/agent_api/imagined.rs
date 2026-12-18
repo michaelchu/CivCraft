@@ -725,7 +725,6 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         government_adoptions: vec![0; Government::count()],
         turn: real.turn,
         year: real.year,
-        year_0_hack: real.year_0_hack,
         ids: crate::sim::ids::Ids::restore(UnitId::new(next_unit), CityId::new(next_city), 1),
         random: crate::sim::random_state::RandomState {
             legacy: seed | 1,
@@ -789,6 +788,5 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     game.rebuild_observed_city_index();
     game.clear_query_caches();
     game.refresh_visibility();
-    game.refresh_score_snapshot();
     game
 }

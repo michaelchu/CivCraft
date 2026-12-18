@@ -68,7 +68,7 @@ impl Simulation {
             .keys()
             .chain(self.ai.memory.settlement_targets.keys())
             .chain(self.ai.memory.guard_targets.keys())
-            .chain(self.ai.memory.unit_guards.keys())
+            .chain(self.ai.memory.guard_requests.iter())
             .chain(self.goto_orders.as_map().keys())
             .chain(self.ai.memory.worker_tasks.iter())
             .chain(self.ai.memory.second_role_ships.iter())
@@ -101,8 +101,6 @@ impl Simulation {
         self.ai.memory.raiders.remove(&id);
         self.ai.memory.ground_targets.remove(&id);
         self.ai.memory.settlement_targets.remove(&id);
-        self.ai.hunter_targets.remove(&id);
-        self.ai.hunter_targets.retain(|_, &mut target| target != id);
     }
 
     pub(in crate::sim) fn spawn_unit(

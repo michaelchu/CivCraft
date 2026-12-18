@@ -143,6 +143,8 @@ fn past_this_turn_only_enemies_beside_own_land_are_attacked() {
 #[test]
 fn a_farther_enemy_never_replaces_a_nearer_one() {
     let mut game = front();
+    game.spawn_unit(HUMAN, UnitKind::Settler, 2, 2);
+    game.spawn_unit(1, UnitKind::Settler, 4, 2);
     for tile in &mut game.tiles {
         tile.owner = Some(1);
     }
@@ -160,6 +162,7 @@ fn a_farther_enemy_never_replaces_a_nearer_one() {
 #[test]
 fn the_city_marched_on_wants_better_odds() {
     let mut game = front();
+    game.players[1].civilization_id = Some("germany".into());
     let city = enemy_city(&mut game, away(5, 0), 0);
     let pikeman = put(&mut game, HUMAN, UnitKind::Pikeman, away(5, 0));
     game.set_unit_state(pikeman, UnitState::Fortified);
@@ -452,4 +455,25 @@ fn dedicated_explorer_disbands_in_city_only_after_an_earlier_failed_search() {
     assert_eq!(game.dedicated_explorer(&unit), "disband");
     assert!(game.unit_by_id(id).is_none());
     assert_eq!(game.cities[0].shields, credit);
+}
+
+#[test]
+fn campaign_forces_ignore_stale_assignments_and_private_enemy_settings() {
+    let mut game = front();
+    let near = enemy_city(&mut game, away(5, 0), 0);
+    let far = enemy_city(&mut game, away(12, 0), 0);
+    let attacker = put(&mut game, 1, UnitKind::Swordsman, away(4, 0));
+    game.ai.memory.ground_targets.insert(attacker, far);
+    game.players[HUMAN].rates = [100, 0, 0];
+    game.players[HUMAN].researching = crate::sim::Tech::WRITING;
+    game.choose_land_targets(1);
+    assert_eq!(target(&game), Some(near));
+    game.players[HUMAN].rates = [0, 100, 0];
+    game.players[HUMAN].researching = crate::sim::Tech::BRONZE_WORKING;
+    game.ai.memory.ground_targets.clear();
+    game.choose_land_targets(1);
+    assert_eq!(target(&game), Some(near));
+    put(&mut game, 1, UnitKind::Tank, away(11, 0));
+    game.choose_land_targets(1);
+    assert_eq!(target(&game), Some(far));
 }

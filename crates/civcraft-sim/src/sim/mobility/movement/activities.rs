@@ -150,21 +150,19 @@ impl Simulation {
         let Some(project) = unit.work_key() else {
             return self.work_turns_left(unit);
         };
-        let (progress, rate) = self
-            .units
-            .iter()
-            .filter(|worker| worker.work_key() == Some(project))
-            .fold((0, 0), |(progress, rate), worker| {
-                (
-                    progress + worker.work_done,
-                    rate + self.activity_rate(worker),
-                )
-            });
+        let mut rate = 0;
+        let mut remaining = unit.work_left + unit.work_done;
+        for helper in self
+            .tile_units_ordered(unit.x, unit.y)
+            .filter(|u| u.work_key() == Some(project))
+        {
+            remaining -= helper.work_done;
+            rate += self.activity_rate(helper);
+        }
         if rate == 0 {
             return self.work_turns_left(unit);
         }
-        let remaining = (unit.work_left + unit.work_done - progress).max(0);
-        (remaining + rate - 1) / rate
+        (remaining.max(0) + rate - 1) / rate
     }
 
     pub(in crate::sim) fn restore_player_units(&mut self, owner: usize) {
@@ -183,7 +181,6 @@ impl Simulation {
                 self.restore_ground_unit(id);
             }
         }
-        self.finish_aircraft_fuel_deaths(owner);
     }
 
     fn restore_ground_unit(&mut self, id: UnitId) {
@@ -280,52 +277,63 @@ impl Simulation {
     }
 
     fn progress_activity_batch(&mut self, ids: impl IntoIterator<Item = UnitId>, refills: bool) {
-        let mut required = std::collections::HashMap::<_, i32>::new();
-        for unit in &self.units {
-            if let Some(key) = unit.work_key() {
-                let time = required.entry(key).or_default();
-                *time = (*time).max(unit.work_left + unit.work_done);
-            }
-        }
         for id in ids {
+            let Some(unit) = self.unit_by_id(id) else {
+                continue;
+            };
+            let fortifying = unit.state == UnitState::Fortifying && unit.moves_left > 0;
+            if let Some((x, y, kind)) = unit.work_key() {
+                self.perform_job(id, x, y, kind);
+            }
+            // Completing an installation may have consumed the builder.
             let Some(index) = self.unit_index_by_id(id) else {
                 continue;
             };
-            let rate = self.activity_rate(&self.units[index]);
-            let unit = &mut self.units[index];
-            let work = unit.work_key();
-            if work.is_some() && unit.moves_left > 0 {
-                // Native activity_count receives a FULL activity rate whenever
-                // any old MP remain, even when that overshoots the project time.
-                unit.work_left = (unit.work_left - rate).max(0);
-                unit.work_done += rate;
+            if fortifying {
+                self.units[index].state = UnitState::Fortified;
             }
-            let fortifies = unit.state == UnitState::Fortifying && unit.moves_left > 0;
             if refills {
-                let rate = self.unit_move_rate(&self.units[index]);
-                self.units[index].moves_left = rate;
-            }
-            if let Some(key @ (x, y, kind)) = work {
-                let progress: i32 = self
-                    .units
-                    .iter()
-                    .filter(|unit| unit.work_key() == Some(key))
-                    .map(|unit| unit.work_done)
-                    .sum();
-                if progress >= required[&key] && self.complete_unit_project(id, x, y, kind) {
-                    // Native completion clears all matching coworkers before
-                    // the next unit's activity/promotion and MP restoration.
-                    for unit in &mut self.units {
-                        if unit.work_key() == Some(key) {
-                            unit.clear_work();
-                        }
-                    }
-                }
-            }
-            if fortifies && let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
-                unit.state = UnitState::Fortified;
+                self.units[index].moves_left = self.unit_move_rate(&self.units[index]);
             }
         }
+    }
+
+    // Steam Unit_work_simple_job. A dispatch spends the actor's remaining
+    // movement. Only stored contributions on this tile count toward the job.
+    fn perform_job(&mut self, id: UnitId, x: i32, y: i32, kind: WorkKind) {
+        let Some(index) = self.unit_index_by_id(id) else {
+            return;
+        };
+        let actor = &self.units[index];
+        let cost = actor.work_done + actor.work_left;
+        let points = if actor.moves_left > 0 {
+            self.activity_rate(actor)
+        } else {
+            0
+        };
+        let crew: Vec<_> = self
+            .tile_units_ordered(x, y)
+            .filter(|u| u.work_kind == Some(kind))
+            .map(|u| (u.id, u.work_done))
+            .collect();
+        let outstanding = cost - crew.iter().map(|(_, done)| *done).sum::<i32>();
+        if points > 0 {
+            let actor = &mut self.units[index];
+            actor.moves_left = 0;
+            actor.work_done += points.min(actor.work_left);
+            actor.work_left = cost - actor.work_done;
+        }
+        if outstanding > points {
+            return;
+        }
+        // Retire the job before changing terrain or removing the builder.
+        // An invalidated order cannot finish later on a different improvement.
+        for (member, _) in crew {
+            if let Some(i) = self.unit_index_by_id(member) {
+                self.units[i].clear_work();
+            }
+        }
+        self.complete_unit_project(id, x, y, kind);
     }
 
     fn complete_unit_project(&mut self, id: UnitId, x: i32, y: i32, kind: WorkKind) -> bool {

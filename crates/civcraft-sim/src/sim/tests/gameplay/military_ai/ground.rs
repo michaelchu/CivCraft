@@ -100,7 +100,7 @@ impl Simulation {
         self.cities[0].buildings.push(Building::BARRACKS);
         self.spawn_unit(1, UnitKind::Warrior, x, y);
         self.cities[0].production = Production::Building(Building::GRANARY);
-        let no_emergency_bid = self.native_city_defense_choice(&self.cities[0]).0.is_none();
+        let no_emergency_bid = self.alarm_rush_price(&self.cities[0]).is_none();
         let city = self.cities[0].id;
         self.manage_city_order(city);
         let quiet = no_emergency_bid

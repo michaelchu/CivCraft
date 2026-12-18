@@ -140,8 +140,8 @@ impl Simulation {
                 .filter(|&tech| !terms.technologies().any(|t| t == tech))
                 // 43DD6C calls the recipient's 44AB10 in trade mode.
                 .filter_map(|tech| {
-                    self.tech_trade_quote(giver, receiver, tech)
-                        .map(|(value, _)| (tech, i64::from(value)))
+                    self.tech_sell_price(giver, receiver, tech)
+                        .map(|value| (tech, i64::from(value)))
                 });
             for tech in pair(goods, &mut gap, asking) {
                 terms = terms.add_technology(tech);

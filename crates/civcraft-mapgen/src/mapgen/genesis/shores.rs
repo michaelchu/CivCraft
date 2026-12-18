@@ -1,5 +1,4 @@
 //! Refine the post-erosion shoreline before routing rivers.
-mod detail;
 mod islands;
 mod shelves;
 use super::{Generator, Terrain, WorldSettings, erosion::Surface, geology};
@@ -244,25 +243,20 @@ fn bend_banks(g: &Generator, land: &mut [bool], z: &[f32]) {
     }
 }
 
-// Use Freeciv's wrapped midpoint subdivision as local relief, not a
-// second continental layout. Center it on the surrounding region so
-// broad highs in the fractal cannot lift an entire sea.
+// Remove broad regional changes from two octaves of periodic shelf noise.
 fn coastal_relief(g: &Generator, seed: u32, z: &[f32]) -> Vec<f32> {
-    let mut rng = super::MapRng::new(u64::from(seed) ^ 0x5348454c46);
-    let divisions = (g.wrap.width().min(g.wrap.height()) / 10).max(2);
-    // Bounded-edge taper is off, so the land percentage argument
-    // has no effect. Genesis already set the ocean budget and poles.
-    let field = g.shelf_detail_field(&mut rng, divisions);
-    let sample = |i| {
-        let (x, y) = g.wrap.position(i);
-        // Sample alternate rows half a column east on the staggered grid.
-        let a = field[i] as f32;
-        if y % 2 == 0 {
-            a
-        } else {
-            (a + field[g.wrap.index((x + 1) % g.wrap.width(), y)] as f32) * 0.5
-        }
-    };
+    let width = g.wrap.width() as f32;
+    let period = (g.wrap.width() / 5).max(2);
+    let field: Vec<_> = (0..z.len())
+        .map(|i| {
+            let (x, y) = g.wrap.position(i);
+            let u = (x as f32 + 0.5 * (y & 1) as f32) / width;
+            let v = y as f32 / width;
+            340. * geology::noise(seed ^ 0x5348_454c, u, v, period)
+                + 160. * geology::noise(seed ^ 0x4241_4e4b, u, v, period * 2)
+        })
+        .collect();
+    let sample = |i: usize| field[i];
     z.iter()
         .enumerate()
         .map(|(i, &h)| {

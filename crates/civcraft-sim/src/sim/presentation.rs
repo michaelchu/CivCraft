@@ -493,6 +493,8 @@ mod tests {
             let mut observed = Simulation::new(crate::test_support::seeded_map());
             let (id, _) =
                 crate::sim::ui_review::ReviewFixture::new(&mut observed).animation_setup(combat);
+            observed.spawn_unit(crate::sim::HUMAN, UnitKind::Settler, 2, 2);
+            observed.spawn_unit(1, UnitKind::Settler, 4, 2);
             let mut unobserved = observed.clone();
             unobserved.visual_events = VisualEvents::default();
             assert_eq!(

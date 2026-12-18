@@ -182,8 +182,8 @@ pub struct Unit {
     pub work_kind: Option<WorkKind>,
     pub work_left: i32,
     pub(in crate::sim) work_done: i32,
-    /// Freeciv's per-turn paradrop guard. This is independent of `moved`:
-    /// units can move before paradropping, but may only paradrop once.
+    /// The per-turn paradrop guard is independent of `moved`.
+    /// Units can move before paradropping, but may only paradrop once.
     #[serde(default)]
     pub paradropped: bool,
     #[serde(default)]
@@ -278,27 +278,11 @@ impl Production {
         matches!(self, Self::Building(building)
             if building.data().genus != crate::rules::Genus::Convert)
     }
-
-    pub(in crate::sim) fn class(self) -> u8 {
-        match self {
-            Self::Unit(_) => 0,
-            Self::Building(building)
-                if matches!(
-                    building.data().genus,
-                    crate::rules::Genus::SmallWonder | crate::rules::Genus::GreatWonder
-                ) =>
-            {
-                1
-            }
-            Self::Building(_) => 2,
-        }
-    }
 }
 
 /// One share of a nation's trade: the slots of `Player::rates`, of the
 /// `[science, tax, luxury]` trade split, and of the AI's cached rates. The
-/// order is Freeciv's `O_SCIENCE, O_GOLD, O_LUXURY` rate order and is part of
-/// the save layout, so the discriminants must not change.
+/// save layout fixes the order of these discriminants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TradeShare {
     Science = 0,
@@ -329,8 +313,9 @@ impl std::ops::IndexMut<TradeShare> for [i32; 3] {
 }
 
 /// Slots of the six-element city output vectors (production, surplus, CM
-/// weights and minima), in Freeciv's `enum output_type_id` order.
+/// weights and minima), in saved output order.
 pub mod output_slot {
+    #[cfg(test)]
     use super::TradeShare;
 
     pub const FOOD: usize = 0;
@@ -339,9 +324,9 @@ pub mod output_slot {
     pub const GOLD: usize = 3;
     pub const LUXURY: usize = 4;
     pub const SCIENCE: usize = 5;
-    pub const COUNT: usize = 6;
 
     /// The output slot a trade share is paid into.
+    #[cfg(test)]
     pub const fn of_trade_share(share: TradeShare) -> usize {
         match share {
             TradeShare::Science => SCIENCE,
@@ -358,7 +343,6 @@ pub mod output_slot {
 pub enum Specialist {
     Scientist = 0,
     Taxman = 1,
-    /// Freeciv's "Elvis".
     Entertainer = 2,
     Policeman = 3,
     CivilEngineer = 4,
@@ -417,13 +401,13 @@ pub struct City {
     pub specialists: [i32; 3],
     pub worked_tiles: Vec<(i32, i32)>,
     pub(in crate::sim) was_happy: bool,
-    /// Consecutive city turns in disorder; C2C3 uses this for revolutions.
+    /// Consecutive local disorder turns. Independent of national Anarchy.
     #[serde(default)]
     pub(in crate::sim) anarchy: i32,
     /// Temporarily unhappy citizens produced by failed propaganda attempts.
     #[serde(default)]
     pub(in crate::sim) confused_citizens: i32,
-    /// Freeciv cumulative city culture history.
+    /// Cumulative city culture history.
     pub(in crate::sim) history: i32,
     /// Civ III culture-source age and ownership, saved as an appended campaign
     /// record so older positional entity layouts stay frozen.
@@ -620,7 +604,7 @@ pub struct Player {
     pub gold: i32,
     pub rates: [i32; 3],
     pub government: crate::sim::Government,
-    /// Freeciv national culture history, separate from the history of cities.
+    /// National culture history, tracked separately from city history.
     #[serde(default)]
     pub history: i32,
     pub revolution_target: Option<crate::sim::Government>,

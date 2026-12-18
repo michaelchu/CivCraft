@@ -257,8 +257,7 @@ impl Simulation {
         self.tile_mut(dest.0, dest.1).owner = None;
         self.tile_mut(dest.0, dest.1).terrain = Terrain::Mountains;
         self.tile_mut(dest.0, dest.1).railroad = false;
-        // C2C3 has no Civ III wheeled-terrain exception: mountain movement
-        // follows the selected terrain and unit-class costs.
+        // Check mountain entry before connecting both tiles by road.
         let mountain_accessible = self.movement_cost_for(&chariot, dest.0, dest.1).is_some();
         // Both tiles need the road.
         self.tile_mut(home.0, home.1).road = true;
@@ -288,14 +287,12 @@ impl Simulation {
             && carrier.is_some()
             && after_moves == expected_after;
         self.units.clear();
-        let enemy = self.spawn_unit(1, UnitKind::Cavalry, home.0, home.1);
-        let leader_zoc = self.under_foreign_control(HUMAN, home.0, home.1, None);
-        self.units.iter_mut().find(|u| u.id == enemy).unwrap().kind = UnitKind::Carrier;
-        let carrier_no_zoc = !self.under_foreign_control(HUMAN, home.0, home.1, None);
+        let cavalry_zoc = UnitKind::Cavalry.has_zone_of_control();
+        let carrier_no_zoc = !UnitKind::Carrier.has_zone_of_control();
         (
             river && rail && hostile,
             !mountain_accessible && wheel_road && boarding,
-            leader_zoc && carrier_no_zoc,
+            cavalry_zoc && carrier_no_zoc,
         )
     }
 
@@ -405,6 +402,8 @@ impl Simulation {
             tile.known_by.fill(true);
         }
         let id = self.spawn_unit(1, UnitKind::Caravel, 10, 20);
+        self.spawn_unit(1, UnitKind::Settler, 2, 2);
+        self.spawn_unit(HUMAN, UnitKind::Settler, 4, 2);
         let stack = self.east_by((10, 20), 1);
         let goal = self.east_by((10, 20), 2);
         for _ in 0..6 {
@@ -416,9 +415,9 @@ impl Simulation {
             .find(|unit| unit.id == id)
             .unwrap()
             .clone();
-        let risky_detour = self
+        let direct_route = self
             .ai_goto_path(&actor, goal, GotoTask::None)
-            .is_some_and(|(_, cost)| cost == 3 * MOVE_FRAGMENTS);
+            .is_some_and(|(_, cost)| cost == 2 * MOVE_FRAGMENTS);
         let result = self.ai_goto_unit(id, goal, GotoTask::None);
         let sailed = result.alive
             && result.moved
@@ -427,12 +426,13 @@ impl Simulation {
         self.units.clear();
         self.prune_unit_ai_state();
         self.flatten_terrain(Terrain::Grassland);
+        self.spawn_unit(1, UnitKind::Settler, 2, 2);
         let id = self.spawn_unit(1, UnitKind::Swordsman, 10, 20);
         let target = self.east_by((10, 20), 1);
         let defender = self.spawn_unit(BARBARIANS, UnitKind::Warrior, target.0, target.1);
         self.goto_orders.set(id, (20, 40));
         let result = self.ai_goto_unit(id, target, GotoTask::Attack);
-        assert!(risky_detour);
+        assert!(direct_route);
         assert!(sailed);
         assert!(result.alive);
         assert!(result.moved);

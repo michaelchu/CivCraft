@@ -121,6 +121,7 @@ fn an_icbm_takes_the_best_city_even_unexplored_and_a_nuke_one_in_range() {
 #[test]
 fn a_nuclear_strike_opens_the_planned_war() {
     let mut game = war();
+    game.spawn_unit(1, UnitKind::Settler, 2, 2);
     let target = (30, 24);
     enemy_city(&mut game, target);
     game.sign_pact(1, HUMAN, Pact::Peace);

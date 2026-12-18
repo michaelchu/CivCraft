@@ -117,7 +117,7 @@ impl Simulation {
 
     /// How many escorts a unit is worth: one for every 40 shields it and its
     /// cargo are, up to three (`0x44c930`).
-    fn escorts_needed(&self, charge: &Unit) -> i32 {
+    pub(super) fn escorts_needed(&self, charge: &Unit) -> i32 {
         let cost = charge.kind.conquests_rule().cost
             + 25 * self.cargo_count(charge.id) as i32
             + 8 * self.unit_transport_capacity(charge) as i32;
@@ -232,7 +232,7 @@ impl Simulation {
             })
     }
 
-    fn can_escort(guard: &Unit) -> bool {
+    pub(super) fn can_escort(guard: &Unit) -> bool {
         guard.owner != BARBARIANS
             && guard.hp >= guard.max_hit_points()
             && guard.kind.conquests_rule().defense > 0

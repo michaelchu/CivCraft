@@ -26,48 +26,12 @@ impl Simulation {
         operating.max(urgent)
     }
 
-    /// The dearest defender a city in danger would have to pay for now.
+    /// Reserve enough for the most expensive local alarm response.
     pub fn ai_urgent_defense_price(&self, owner: usize) -> i32 {
-        // Diplomacy asks this outside any advisor pass. Share guard
-        // assessments, threat routes and defender choices across the
-        // owner's cities the way the other advisor entry points do.
-        let owns_advisor_cache = self.open_ai_advisor_pass();
-        let price = self.ai_urgent_defense_price_in_pass(owner);
-        self.close_ai_advisor_pass(owns_advisor_cache);
-        price
-    }
-
-    fn ai_urgent_defense_price_in_pass(&self, owner: usize) -> i32 {
-        let mut dearest = 0;
-        for city in self.cities_owned_by(owner) {
-            let assessment = self.advisor_guard_city_assessment(city);
-            let emergency = assessment.defense == 0 && self.city_has_grave_danger(city);
-            if !emergency && assessment.urgency <= 1 {
-                continue;
-            }
-            let Some(choice) = self.native_city_defense_choice(city).0 else {
-                continue;
-            };
-            // An ordinary suggestion is not a purchase: the city must already
-            // be training the defender.
-            if !emergency && (choice.want <= 200.0 || city.production != choice.production) {
-                continue;
-            }
-            let mut proposed = city.clone();
-            proposed.production = choice.production;
-            if proposed.build_progress()
-                + self
-                    .city_forecast(city)
-                    .build_rate(city, proposed.production)
-                >= self.production_cost(city.owner, proposed.production)
-            {
-                continue;
-            }
-            if let Some(price) = self.rush_cost(&proposed) {
-                dearest = dearest.max(price);
-            }
-        }
-        dearest
+        self.cities_owned_by(owner)
+            .filter_map(|city| self.alarm_rush_price(city))
+            .max()
+            .unwrap_or(0)
     }
 }
 

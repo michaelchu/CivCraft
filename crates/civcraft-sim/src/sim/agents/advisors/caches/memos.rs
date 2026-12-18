@@ -2,8 +2,7 @@
 
 use crate::sim::CityId;
 use crate::sim::{
-    Resource, Unit, advisors::GuardCityAssessment, ai::SharedInvasionSupport,
-    ai_strategy::StrategicPriorities, pf_actions::PfAction,
+    Resource, advisors::GuardCityAssessment, ai_strategy::StrategicPriorities, pf_actions::PfAction,
 };
 use std::{
     cell::RefCell,
@@ -14,9 +13,6 @@ use std::{
 pub(in crate::sim) type ActionKey = (usize, usize, usize, bool, bool, bool);
 pub(in crate::sim) type SightRevision = (u64, usize, usize);
 pub(in crate::sim) type SightLayers = (Arc<[bool]>, Arc<[bool]>);
-pub(in crate::sim) type AnticipatedDefenderKey = (CityId, usize, usize, usize, bool, bool);
-pub(in crate::sim) type AnticipatedDefenderEntry = (Option<Unit>, i32);
-/// Owner, unit kind, veteran rank, hit points and staging tile.
 /// City, tile and what-if inputs that select one tile-yield evaluation:
 /// city id, tile, center/celebration flags, granted tech and government.
 pub(in crate::sim) type TileYieldKey = (CityId, i32, i32, u8, Option<usize>, usize);
@@ -34,23 +30,17 @@ struct TileYieldEntry {
     player: crate::sim::economy::ruleset::PlayerYieldState,
 }
 
-type RouteZones = [Vec<Option<bool>>; 2];
-
 #[derive(Clone, Default)]
 pub(in crate::sim) struct AdvisorMemos(RefCell<MemoData>);
 
 #[derive(Clone, Default)]
 struct MemoData {
-    advisor_city_outputs: BTreeMap<CityId, i32>,
-    anticipated_defenders: HashMap<AnticipatedDefenderKey, AnticipatedDefenderEntry>,
-    invasion_support: BTreeMap<usize, SharedInvasionSupport>,
     guard_assessments: BTreeMap<CityId, GuardCityAssessment>,
     connected_resources: HashMap<CityId, Arc<[Resource]>>,
     /// The tiles on each capital's trade network.
     trade_networks: HashMap<CityId, Arc<[bool]>>,
     /// `Some` only inside a production preview, whose finances never change.
     strategic_priorities: Option<HashMap<usize, StrategicPriorities>>,
-    route_zone_control: BTreeMap<usize, RouteZones>,
     pf_actions: crate::sim::fast_hash::FastHashMap<ActionKey, PfAction>,
     sight_layers: HashMap<usize, (SightRevision, SightLayers)>,
     tile_yields: crate::sim::fast_hash::FastHashMap<TileYieldKey, TileYieldEntry>,
@@ -59,28 +49,6 @@ struct MemoData {
 impl AdvisorMemos {
     pub(super) fn clear(&self) {
         *self.0.borrow_mut() = MemoData::default();
-    }
-    pub(super) fn clear_invasion_support(&self) {
-        self.0.borrow_mut().invasion_support.clear();
-    }
-    pub(in crate::sim) fn advisor_city_output(&self, key: CityId) -> Option<i32> {
-        self.0.borrow().advisor_city_outputs.get(&key).copied()
-    }
-    pub(in crate::sim) fn remember_advisor_city_output(&self, key: CityId, value: i32) {
-        self.0.borrow_mut().advisor_city_outputs.insert(key, value);
-    }
-    pub(in crate::sim) fn anticipated_defender(
-        &self,
-        key: AnticipatedDefenderKey,
-    ) -> Option<AnticipatedDefenderEntry> {
-        self.0.borrow().anticipated_defenders.get(&key).cloned()
-    }
-    pub(in crate::sim) fn remember_anticipated_defender(
-        &self,
-        key: AnticipatedDefenderKey,
-        value: AnticipatedDefenderEntry,
-    ) {
-        self.0.borrow_mut().anticipated_defenders.insert(key, value);
     }
     /// A cached tile yield, only if the city and tile still match exactly
     /// what it was computed from.
@@ -147,16 +115,6 @@ impl AdvisorMemos {
             .sight_layers
             .insert(observer, (revision, layers));
     }
-    pub(in crate::sim) fn invasion_support(&self, key: usize) -> Option<SharedInvasionSupport> {
-        self.0.borrow().invasion_support.get(&key).cloned()
-    }
-    pub(in crate::sim) fn remember_invasion_support(
-        &self,
-        key: usize,
-        value: SharedInvasionSupport,
-    ) {
-        self.0.borrow_mut().invasion_support.insert(key, value);
-    }
     pub(in crate::sim) fn guard_assessment(&self, key: CityId) -> Option<GuardCityAssessment> {
         self.0.borrow().guard_assessments.get(&key).copied()
     }
@@ -215,34 +173,5 @@ impl AdvisorMemos {
     }
     pub(in crate::sim) fn remember_pf_action(&self, key: ActionKey, value: PfAction) {
         self.0.borrow_mut().pf_actions.insert(key, value);
-    }
-    pub(in crate::sim) fn zone_control(
-        &self,
-        owner: usize,
-        visibility: usize,
-        index: usize,
-    ) -> Option<bool> {
-        self.0
-            .borrow()
-            .route_zone_control
-            .get(&owner)
-            .and_then(|cache| cache[visibility].get(index))
-            .copied()
-            .flatten()
-    }
-    pub(in crate::sim) fn remember_zone_control(
-        &self,
-        owner: usize,
-        visibility: usize,
-        index: usize,
-        tiles: usize,
-        controlled: bool,
-    ) {
-        let mut data = self.0.borrow_mut();
-        let cache = data
-            .route_zone_control
-            .entry(owner)
-            .or_insert_with(|| std::array::from_fn(|_| vec![None; tiles]));
-        cache[visibility][index] = Some(controlled);
     }
 }

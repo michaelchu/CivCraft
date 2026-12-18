@@ -129,9 +129,7 @@ impl Simulation {
                 if age.builder != city.owner {
                     return 0;
                 }
-                if self.year.saturating_sub(age.active_since_year)
-                    >= CULTURE_BUILDING_AGE_BONUS_YEARS
-                {
+                if self.building_age(age.active_since_year) >= CULTURE_BUILDING_AGE_BONUS_YEARS {
                     rate = rate.saturating_mul(2);
                 }
             }
@@ -542,7 +540,6 @@ mod tests {
             .find(|city| city.id == city_id)
             .unwrap();
         city.history = CULTURE_VICTORY_CITY_POINTS as i32;
-        game.refresh_score_snapshot();
         let winner = game.players[1].name.clone();
 
         game.simulate_turn();

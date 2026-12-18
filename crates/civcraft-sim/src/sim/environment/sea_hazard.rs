@@ -191,8 +191,6 @@ mod tests {
     fn a_lost_ship_takes_its_cargo_and_safe_ships_never_roll() {
         let (mut game, at) = game_with_water(Terrain::Ocean);
         game.players[HUMAN].known.clear();
-        // One ship per tile: a passenger beside another transport would be
-        // rescued onto it.
         let ships: Vec<_> = (0..40)
             .map(|step| {
                 let (x, y) = (2 + step % 30, 10 + 4 * (step / 30));

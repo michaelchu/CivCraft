@@ -24,7 +24,7 @@
 //! is preparing war, the best deal we can build whose value clears the same
 //! margin and `MIN_PROPOSAL_GOLD`, among those the rival is expected to
 //! accept: an advance swap (with gold to even it), purchase or sale, priced
-//! from the published market rule (a buyer pays up to `RIVAL_BID_SHARE` of
+//! from Sonata’s market estimate (a buyer pays up to `RIVAL_BID_SHARE` of
 //! an advance's research cost, a seller asks `RIVAL_ASK_SHARE`, both read
 //! with `ACCEPT_SLACK`); and, with a rival Polite or better, a world map
 //! swap, Mutual Protection, Right of Passage, or an alliance against a rival

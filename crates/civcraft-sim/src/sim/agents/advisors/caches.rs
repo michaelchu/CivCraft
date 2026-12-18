@@ -3,10 +3,7 @@
 use super::advisor_threats::ThreatCaches;
 use crate::sim::{City, Simulation, Unit, list_order::ListOrder};
 use crate::world::topology::MapWrap;
-use std::{
-    cell::{Cell, RefCell},
-    sync::Arc,
-};
+use std::cell::{Cell, RefCell};
 
 mod memos;
 mod spatial;
@@ -30,14 +27,9 @@ impl AdvisorCaches {
         cities: &[City],
         topology: MapWrap,
         order: &ListOrder,
-        continents: Arc<[usize]>,
-        sea_regions: Arc<[usize]>,
     ) {
         self.threats.begin();
-        // Founder-phase memoizations keep their existing selective lifetime.
-        self.memos.clear_invasion_support();
-        *self.spatial.borrow_mut() =
-            spatial::SpatialSnapshot::new(units, cities, topology, order, continents, sea_regions);
+        *self.spatial.borrow_mut() = spatial::SpatialSnapshot::new(units, cities, topology, order);
         self.active.set(true);
     }
 
@@ -81,14 +73,6 @@ impl AdvisorCaches {
         self.spatial.borrow().city_index_at(tile)
     }
 
-    pub(in crate::sim) fn continent_labels(&self) -> Arc<[usize]> {
-        self.spatial.borrow().continent_labels()
-    }
-
-    pub(in crate::sim) fn sea_region_labels(&self, city_count: usize) -> Option<Arc<[usize]>> {
-        self.spatial.borrow().sea_region_labels(city_count)
-    }
-
     pub(in crate::sim) fn ordered_tile_units<'a>(
         &self,
         tile: usize,
@@ -114,14 +98,9 @@ impl AdvisorCaches {
 
 impl Simulation {
     pub(in crate::sim) fn begin_ai_advisor_cache(&self) {
-        self.ai.advisor_cache.begin(
-            &self.units,
-            &self.cities,
-            self.map_wrap,
-            &self.list_order,
-            self.continent_labels(),
-            self.sea_region_labels(),
-        );
+        self.ai
+            .advisor_cache
+            .begin(&self.units, &self.cities, self.map_wrap, &self.list_order);
         self.ai
             .advisor_cache
             .threats()
@@ -130,24 +109,6 @@ impl Simulation {
 
     pub(in crate::sim) fn end_ai_advisor_cache(&self) {
         self.ai.advisor_cache.finish();
-    }
-
-    /// Opens an advisor cache pass unless one is already open. Returns
-    /// whether this call opened it, for `close_ai_advisor_pass`.
-    pub(in crate::sim) fn open_ai_advisor_pass(&self) -> bool {
-        let opened = !self.ai.advisor_cache.active();
-        if opened {
-            self.begin_ai_advisor_cache();
-        }
-        opened
-    }
-
-    /// Ends the pass `open_ai_advisor_pass` opened; a no-op for a caller
-    /// nested inside someone else's pass.
-    pub(in crate::sim) fn close_ai_advisor_pass(&self, opened: bool) {
-        if opened {
-            self.end_ai_advisor_cache();
-        }
     }
 
     /// Let previews cloned during one owner's city processing share route maps.

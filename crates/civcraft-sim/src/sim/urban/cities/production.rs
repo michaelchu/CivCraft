@@ -3,9 +3,9 @@
 use super::growth::Growth;
 use super::{BARBARIANS, Building, City, Genus, Simulation, lifecycle, trace};
 use crate::sim::CityId;
+use crate::sim::Production;
 use crate::sim::UnitId;
 use crate::sim::economy::CityForecast;
-use crate::sim::{MapWrap, Production};
 
 impl Simulation {
     /// A queued order wins even when Wealth or a unit would otherwise repeat.
@@ -94,7 +94,7 @@ impl Simulation {
                     building,
                 });
         }
-        let growth = self.cities[index].resolve_growth(self.map_wrap, surplus, rules);
+        let growth = self.cities[index].resolve_growth(surplus, rules);
         self.trace.emit(
             self.turn,
             || {
@@ -127,7 +127,7 @@ impl Simulation {
                 }
             }
             Growth::Starved => {
-                let nation = self.remove_citizen_nationalities(index, 1);
+                let nation = self.settle_population_loss(index, 1);
                 self.diplomacy.remember_dead_of(nation, city.owner);
                 if self.is_viewer(city.owner) {
                     self.add_event(format!("{} lost population to famine.", city.name));
@@ -325,7 +325,7 @@ impl Simulation {
                 city.engineer_shields += city.engineer_output();
             }
             let finished = if can_produce {
-                city.resolve_production(self.map_wrap, cost)
+                city.resolve_production(cost)
             } else {
                 None
             };
@@ -351,8 +351,7 @@ impl Simulation {
                 match target {
                     Production::Unit(kind) => {
                         self.nation_scores[snapshot.owner].units_built += 1;
-                        let nationality =
-                            self.remove_citizen_nationalities(index, kind.stats().pop_cost);
+                        let nationality = self.settle_population_loss(index, kind.stats().pop_cost);
                         let rank = self.trained_rank(&snapshot, kind);
                         let id = self.spawn_unit_with_origin(
                             snapshot.owner,
@@ -441,7 +440,7 @@ impl Simulation {
             }
             // ENV-03 reads the previous disorder flag before this turn updates it.
             self.check_nuclear_meltdown(city_id);
-            self.update_city_disorder_revolution(city_id);
+            self.resolve_city_disorder(city_id);
             if let Some(index) = self.city_index_by_id(city_id)
                 && self.cities[index].owner == owner
             {
@@ -474,11 +473,7 @@ impl Simulation {
 }
 
 impl City {
-    pub(super) fn resolve_production(
-        &mut self,
-        wrap: MapWrap,
-        production_cost: i32,
-    ) -> Option<Production> {
+    pub(super) fn resolve_production(&mut self, production_cost: i32) -> Option<Production> {
         let population = match self.production {
             Production::Unit(kind) => kind.stats().pop_cost,
             Production::Building(_) => 0,
@@ -500,7 +495,7 @@ impl City {
             self.engineer_shields = 0;
         }
         if population > 0 {
-            self.shrink_and_unassign(population, wrap);
+            self.size -= population;
         }
         Some(self.production)
     }
@@ -534,6 +529,8 @@ mod upkeep_tests {
     #[test]
     fn classic_completion_uses_the_cheap_garrison_only_after_the_queue() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
+        // Use the standard Spearman line regardless of the generated civilization.
+        game.use_output_neutral_civilization(1);
         game.create_city(1, 12, 24);
         game.units.clear();
         game.players[1].known = vec![Tech::BRONZE_WORKING];

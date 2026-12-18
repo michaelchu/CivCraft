@@ -16,7 +16,6 @@ impl Simulation {
         self.clear_ai_guard(id);
         self.ai.memory.ground_targets.remove(&id);
         self.ai.memory.settlement_targets.remove(&id);
-        self.ai.hunter_targets.remove(&id);
         self.ai.memory.worker_tasks.remove(&id);
         self.cancel_goto_order(id);
     }

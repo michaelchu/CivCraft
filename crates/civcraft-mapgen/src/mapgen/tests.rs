@@ -77,36 +77,19 @@ fn native_map_sizes_select_their_rosters_and_generate_matching_starts() {
     }
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn map_rng_uses_the_shared_reference_primitive() {
-    for seed in [0, 42, u64::MAX] {
-        let mut map = MapRng::new(seed);
-        let folded_seed = seed as u32 ^ (seed >> 32) as u32;
-        let mut game = crate::random::GameRng::new(folded_seed);
-        // Cross many ring boundaries and rejection-heavy ranges.
-        for _ in 0..137 {
-            assert_eq!(map.draw(2_147_483_649), game.draw(2_147_483_649));
-        }
-        for limit in [0, 1, 2, 3, 100, 2_147_483_649, u32::MAX].repeat(23) {
-            assert_eq!(game.draw(limit), map.draw(limit));
-        }
+fn map_stream_is_repeatable_and_uses_high_seed_bits() {
+    let mut a = MapRng::new(42);
+    let mut b = MapRng::new(42);
+    let mut other = MapRng::new(42 + (1u64 << 32));
+    assert_ne!(a.draw(u32::MAX), other.draw(u32::MAX));
+    b.draw(u32::MAX);
+    for bound in [0, 1, 2, 65536, u32::MAX] {
+        let value = a.draw(bound);
+        assert_eq!(value, b.draw(bound));
+        assert!(value < bound.max(1));
     }
-}
-
-#[test]
-fn campaign_seed_draws_a_distinct_map_seed_and_preserves_game_rng_state() {
-    for seed in [1, 42, 12345, u64::MAX] {
-        let (map_seed, gameplay_rng) = campaign_randomness(seed);
-        let mut expected_rng = crate::random::GameRng::new(seed as u32);
-        let mut expected_seed = expected_rng.draw(u32::MAX) & (u32::MAX >> 1);
-        while expected_seed == 0 {
-            expected_seed = expected_rng.draw(u32::MAX) & (u32::MAX >> 1);
-        }
-        assert_eq!(map_seed, expected_seed);
-        assert_eq!(gameplay_rng, expected_rng);
-        assert_ne!(u64::from(map_seed), seed);
-    }
+    assert_eq!(campaign_randomness(42), (42, GameRng::new(42)));
 }
 
 #[test]
@@ -119,56 +102,6 @@ fn starts_draw_nothing_from_the_campaign_stream() {
     assert_eq!(map.game_random, initial_gameplay_rng);
 }
 
-#[test]
-fn reference_fractal_height_consumes_jitter_for_shared_and_bounded_midpoints() {
-    fn subdivision_calls(xl: i32, yt: i32, xr: i32, yb: i32) -> usize {
-        if xr - xl <= 0 || yb - yt <= 0 || (xr - xl == 1 && yb - yt == 1) {
-            return 0;
-        }
-        let xmid = (xl + xr) / 2;
-        let ymid = (yt + yb) / 2;
-        1 + subdivision_calls(xl, yt, xmid, ymid)
-            + subdivision_calls(xl, ymid, xmid, yb)
-            + subdivision_calls(xmid, yt, xr, ymid)
-            + subdivision_calls(xmid, ymid, xr, yb)
-    }
-
-    let wrap = MapWrap::with_dimensions(36, 48).unwrap();
-    let generator = Generator {
-        wrap,
-        civilization_count: 8,
-    };
-    let divisions = 6;
-    let step = wrap.width() + wrap.height();
-    let mut expected = crate::random::GameRng::new(123);
-
-    // Initial grid, five midpoint calculations per recursive call, then
-    // Freeciv's final per-tile fuzz pass.
-    for _ in 0..divisions * (divisions + 1) {
-        expected.draw((2 * step) as u32);
-    }
-    let mut calls = 0;
-    for x in 0..divisions {
-        for y in 0..divisions {
-            calls += subdivision_calls(
-                x * wrap.width() / divisions,
-                y * (wrap.height() - 1) / divisions,
-                (x + 1) * wrap.width() / divisions,
-                (y + 1) * (wrap.height() - 1) / divisions,
-            );
-        }
-    }
-    for _ in 0..calls * 5 {
-        expected.draw(step as u32);
-    }
-    for _ in 0..wrap.tile_count() {
-        expected.draw(4);
-    }
-
-    let mut map_rng = MapRng::new(123);
-    generator.shelf_detail_field(&mut map_rng, divisions);
-    assert_eq!(map_rng.draw(1000), expected.draw(1000));
-}
 pub(super) fn map_checksum(tiles: &[GeneratedTile]) -> u64 {
     let mut checksum = 0xcbf29ce484222325_u64;
     for tile in tiles {

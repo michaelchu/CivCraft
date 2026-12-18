@@ -4,31 +4,13 @@ use super::*;
 use crate::sim::{HUMAN, Resource, Terrain};
 
 #[test]
-fn domestic_wants_penalize_discarding_invested_unit_production() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(1, 10, 24);
-    let mut city = game.cities[0].clone();
-    city.production = Production::Unit(UnitKind::Warrior);
-    city.shields = 0;
-    let uninvested = game.domestic_improvement_want(&city, Building::GRANARY);
-    city.shields = 60;
-    let invested = game.domestic_improvement_want(&city, Building::GRANARY);
-    assert!(invested < uninvested);
-    city.production = Production::Building(Building::TEMPLE);
-    assert_eq!(
-        game.domestic_improvement_want(&city, Building::GRANARY),
-        uninvested
-    );
-}
-
-#[test]
 fn growth_and_expansion_options_remain_available_to_city_advisor() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.ai_growth_expansion_test();
 }
 
 #[test]
-fn city_output_priorities_raise_research_demand_but_leave_trade_value_alone() {
+fn city_output_does_not_change_the_trade_price_of_an_advance() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let literature = Tech::LITERATURE;
     game.players[HUMAN].known = vec![Tech::ALPHABET, literature];

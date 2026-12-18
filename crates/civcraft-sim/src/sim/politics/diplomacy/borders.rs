@@ -307,18 +307,11 @@ impl Simulation {
             let Some(unit) = self.unit_by_id(id).cloned() else {
                 continue;
             };
-            let Some((x, y)) = self.refuge(&unit) else {
+            if let Some(at) = self.refuge(&unit) {
+                self.relocate_stack(id, at);
+            } else {
                 lost.push(id);
-                continue;
-            };
-            self.goto_orders.cancel(id);
-            if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
-                (unit.x, unit.y) = (x, y);
-                unit.order = None;
-                unit.clear_work();
-                unit.state = crate::sim::UnitState::Idle;
             }
-            self.move_cargo(id, x, y);
         }
         if !lost.is_empty() {
             self.remove_units_with_cargo_because(lost, lifecycle::UnitRemoval::Expelled);
@@ -330,6 +323,34 @@ impl Simulation {
         if self.is_viewer(guest) {
             let text = format!("Our units have left {} territory.", self.players[host].name);
             self.add_event(text);
+        }
+    }
+
+    pub(in crate::sim) fn relocate_stack(&mut self, id: UnitId, (x, y): (i32, i32)) {
+        let Some(index) = self.unit_index_by_id(id) else {
+            return;
+        };
+        self.goto_orders.cancel(id);
+        self.explorer_paths.remove(&id);
+        self.ai.memory.explorers.remove(&id);
+        let unit = &mut self.units[index];
+        (unit.x, unit.y) = (x, y);
+        unit.order = None;
+        unit.automated = false;
+        unit.clear_work();
+        unit.state = crate::sim::UnitState::Idle;
+        self.list_order.unit(unit);
+        self.move_cargo(id, x, y);
+    }
+
+    pub(in crate::sim) fn seek_refuge(&mut self, id: UnitId) {
+        let Some(unit) = self.unit_by_id(id) else {
+            return;
+        };
+        if let Some(at) = self.refuge(unit) {
+            self.relocate_stack(id, at);
+        } else {
+            self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::Expelled);
         }
     }
 
@@ -349,15 +370,14 @@ impl Simulation {
                 owner.is_none_or(|owner| owner == unit.owner)
                     && city.is_none_or(|city| city.owner == unit.owner)
                     && !self.any_unit_at(x, y, |other| other.owner != unit.owner)
-                    && if unit.kind.is_aircraft() {
+                    && if unit.kind.is_air_domain() {
                         city.is_some()
                     } else {
-                        (city.is_some_and(|city| {
-                            !unit.kind.is_naval() || self.naval_city_access(city, unit.kind)
-                        }) || self.pf_movement_native_tile(unit.kind, x, y))
+                        (city.is_some_and(|city| !unit.kind.is_naval() || self.is_port(city))
+                            || self.pf_movement_native_tile(unit.kind, x, y))
                             && (!unit.kind.is_naval()
                                 || city.is_some()
-                                || self.safe_ocean_at(x, y, None))
+                                || self.ship_safe_at(unit.owner, unit.kind, x, y))
                     }
             })
             .collect();

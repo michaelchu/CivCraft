@@ -60,22 +60,21 @@ impl Simulation {
 
     pub fn terrain_work(&self, unit: &Unit, kind: WorkKind) -> Option<(Terrain, i32)> {
         let tile = self.tile(unit.x, unit.y);
-        let rules = crate::sim::movement_rules::MovementRules::campaign();
-        let terrain = rules.terrain_data(tile.terrain).ok()?;
-        let result = match kind {
-            WorkKind::Cultivate => terrain.cultivate_result,
-            WorkKind::Plant => terrain.plant_result,
-            _ => return None,
-        }?;
-        let mut target = result.civ3_terrain()?;
-        if tile.terrain == Terrain::Forest && kind == WorkKind::Cultivate {
-            target = self
+        // Civilopedia TFRM_Plant_Forest. Clearing restores a recorded
+        // substrate, including bonus grassland, before using map defaults.
+        let target = match (kind, tile.terrain) {
+            (WorkKind::Plant, Terrain::Grassland | Terrain::GrasslandShield | Terrain::Plains) => {
+                Terrain::Forest
+            }
+            (WorkKind::Cultivate, Terrain::Forest) => self
                 .forests
                 .planted
                 .get(&(unit.x, unit.y))
                 .copied()
-                .unwrap_or_else(|| ground_beneath(tile, target));
-        }
+                .unwrap_or_else(|| ground_beneath(tile, Terrain::Plains)),
+            (WorkKind::Cultivate, Terrain::Jungle | Terrain::Marsh) => Terrain::Grassland,
+            _ => return None,
+        };
         let time = self.work_activity_time_fail_closed(kind, tile.terrain);
         if time <= 0 {
             return None;
@@ -116,7 +115,10 @@ impl Simulation {
     pub(in crate::sim) fn alter_terrain(&mut self, x: i32, y: i32, target: Terrain) {
         let old = self.tile(x, y).terrain;
         if target == Terrain::Forest
-            && matches!(old, Terrain::Grassland | Terrain::Plains | Terrain::Tundra)
+            && matches!(
+                old,
+                Terrain::Grassland | Terrain::GrasslandShield | Terrain::Plains | Terrain::Tundra
+            )
         {
             self.forests.planted.insert((x, y), old);
         } else if target != Terrain::Forest {
@@ -191,8 +193,7 @@ mod tests {
     use super::*;
     use crate::sim::{Command, HUMAN, UnitKind, offset_native_by_map};
 
-    /// City tile output reads each terrain's own Conquests record, so Civ III
-    /// identities no longer fall back to the C2C3 record they borrow.
+    /// Each terrain uses its own Conquests record for city output.
     #[test]
     fn city_tiles_yield_their_conquests_terrain_record() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -297,6 +298,19 @@ mod tests {
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
             None
         );
+
+        game.tile_mut(x, y).terrain = Terrain::GrasslandShield;
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
+            Some((Terrain::Forest, 9))
+        );
+        game.alter_terrain(x, y, Terrain::Forest);
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+            Some((Terrain::GrasslandShield, 4))
+        );
+        game.alter_terrain(x, y, Terrain::GrasslandShield);
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
 
         // Neither on another civilization's land nor on a city.
         game.tile_mut(x, y).owner = Some(1);

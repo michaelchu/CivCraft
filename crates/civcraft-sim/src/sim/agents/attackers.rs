@@ -4,7 +4,7 @@
 use crate::sim::escorts::EscortCall;
 use crate::sim::military::fight::ODDS_SCALE;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
-use crate::sim::pf_actions::PfAction;
+
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{BARBARIANS, Base, City, CityId, Simulation, Unit, UnitId, UnitState};
 use std::collections::{BTreeSet, HashMap};
@@ -585,10 +585,9 @@ impl Simulation {
         within: Option<i32>,
     ) -> Option<i32> {
         let rate = self.unit_move_rate(unit).max(1);
-        // Our paths charge an attack a whole turn's moves; it needs only
-        // some left.
+        // Discount the terminal attack to estimate the turn of arrival.
         let attack = if self.best_defender_id(unit, x, y).is_some() {
-            Self::pf_action_move_cost(unit.kind, PfAction::Attack, rate)
+            crate::sim::campaign_move_fragments()
         } else {
             0
         };

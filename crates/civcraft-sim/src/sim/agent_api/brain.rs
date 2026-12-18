@@ -194,7 +194,7 @@ impl Brain for AgentBrain {
         false
     }
 
-    fn last_activities(&self, _sim: &mut Simulation, _owner: usize) {}
+    fn after_workers(&self, _sim: &mut Simulation, _owner: usize) {}
 
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production {
         let Some(agent) = sim.seat_agent(owner) else {
@@ -373,7 +373,7 @@ impl Brain for ImaginedBrain {
         false
     }
 
-    fn last_activities(&self, _sim: &mut Simulation, _owner: usize) {}
+    fn after_workers(&self, _sim: &mut Simulation, _owner: usize) {}
 
     fn choose_production(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> Production {
         Production::Building(Building::COINAGE)

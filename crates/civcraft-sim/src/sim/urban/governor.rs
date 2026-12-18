@@ -1,4 +1,4 @@
-//! Player controlled citizen assignments, based on Freeciv's CMA.
+//! Citizen management orders and assignment previews.
 
 use crate::sim::CityId;
 use crate::sim::GovernorSettings;
@@ -44,6 +44,7 @@ impl GovernorOrders {
             (self.food, 0),
             (self.production, 1),
             (self.commerce, 3),
+            (self.commerce, 4),
             (self.commerce, 5),
         ] {
             if wanted {
@@ -223,9 +224,9 @@ mod tests {
             .settings
             .weight
         };
-        assert_eq!(weights(true, false, false), [25, 5, 0, 4, 0, 4]);
-        assert_eq!(weights(false, true, false), [10, 25, 0, 4, 0, 4]);
-        assert_eq!(weights(false, false, true), [10, 5, 0, 25, 0, 25]);
+        assert_eq!(weights(true, false, false), [25, 16, 0, 1, 1, 1]);
+        assert_eq!(weights(false, true, false), [4, 25, 0, 1, 1, 1]);
+        assert_eq!(weights(false, false, true), [4, 16, 0, 25, 25, 25]);
     }
 
     #[test]
@@ -313,7 +314,12 @@ mod tests {
         game.cities[0].specialists = [0, 0, 1];
         game.cities[1].worked_tiles = vec![shared];
         game.cities[1].specialists = [0; 3];
-        let settings = GovernorSettings::PRESETS[1].1;
+        let settings = GovernorOrders {
+            food: true,
+            ..Default::default()
+        }
+        .governor()
+        .settings;
         let state = CityGovernor {
             active: true,
             settings,
@@ -506,14 +512,41 @@ mod tests {
             celebration_weight: 0,
             ..Default::default()
         };
-        let mut settings: Vec<_> = GovernorSettings::PRESETS
-            .iter()
-            .map(|&(name, mut preset)| {
-                // Celebration is a separate objective; compare on outputs.
-                preset.celebration_weight = 0;
-                (name, preset)
-            })
-            .collect();
+        let mut settings: Vec<_> = [
+            ("Balanced", GovernorOrders::default()),
+            (
+                "Growth",
+                GovernorOrders {
+                    food: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "Industry",
+                GovernorOrders {
+                    production: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "Commerce",
+                GovernorOrders {
+                    commerce: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "Mixed",
+                GovernorOrders {
+                    food: true,
+                    commerce: true,
+                    ..Default::default()
+                },
+            ),
+        ]
+        .into_iter()
+        .map(|(name, orders)| (name, orders.governor().settings))
+        .collect();
         settings.push(("Custom", custom));
         settings
     }
@@ -630,7 +663,7 @@ mod tests {
                 let center = center_food - city.food_eaten();
                 let maximum = center + food.iter().take(size as usize).sum::<i32>();
                 let needed = Simulation::growth_box(size) - city.food;
-                let required = if center <= 0 {
+                let required = if maximum <= 0 {
                     center
                 } else {
                     let turns = (needed + maximum - 1) / maximum;

@@ -42,16 +42,21 @@ fn saved_bytes(game: &Simulation, label: &str) -> Vec<u8> {
 
 #[test]
 fn scripted_founds_cities_and_survives_to_turn_100() {
-    let mut game = mixed_game(42);
-    // The most cities held at once: a war may take some before turn 100.
-    let mut most = 0;
-    for _ in 0..100 {
-        run(&mut game, 1);
-        most = most.max(game.cities_owned_by(SEAT).count());
+    for seed in [42, 7, 99] {
+        let mut game = mixed_game(seed);
+        // The most cities held at once: a war may take some before turn 100.
+        let mut most = 0;
+        for _ in 0..100 {
+            run(&mut game, 1);
+            most = most.max(game.cities_owned_by(SEAT).count());
+        }
+        assert!(
+            most >= 3,
+            "seed {seed}: the scripted seat held {most} cities at most"
+        );
+        assert!(game.cities_owned_by(SEAT).next().is_some());
+        assert_eq!(game.seat_agent_name(SEAT), Some("scripted"));
     }
-    assert!(most >= 3, "the scripted seat held {most} cities at most");
-    assert!(game.cities_owned_by(SEAT).next().is_some());
-    assert_eq!(game.seat_agent_name(SEAT), Some("scripted"));
 }
 
 #[test]
@@ -124,7 +129,7 @@ fn imagining_turns(game: &mut Simulation, turns: u32) -> usize {
 
 #[test]
 fn scripted_imagines_in_one_turn_of_a_game() {
-    for seed in [42, 7, 99] {
+    for seed in [42, 7, 99, 33] {
         let mut game = mixed_game(seed);
         profile_imagining(&mut game);
         assert_eq!(imagining_turns(&mut game, 100), 1, "seed {seed}");

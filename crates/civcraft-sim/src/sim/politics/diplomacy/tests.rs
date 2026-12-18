@@ -29,11 +29,12 @@ fn peace_does_not_rewrite_citizen_nationalities() {
 }
 
 #[test]
-fn advisor_danger_follows_attitude_pacts_plans_and_enemy_allies() {
+fn advisor_danger_follows_bilateral_relations_and_ignores_defunct_alliances() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     // Germany does not take to others for living in Despotism as it does.
     game.players[1].civilization_id = Some("germany".into());
     game.create_city(1, 10, 24);
+    game.spawn_unit(HUMAN, UnitKind::Settler, 2, 2);
     let nearby = offset_native_by_map(10, 24, 1, 0);
     let threat = game.spawn_unit(HUMAN, UnitKind::Warrior, nearby.0, nearby.1);
     let assessed = |sim: &Simulation| {
@@ -57,15 +58,20 @@ fn advisor_danger_follows_attitude_pacts_plans_and_enemy_allies() {
     assert!(game.advisor_player_dangerous(1, HUMAN));
     assert!(assessed(&game));
     game.ai.memory.war_plans.clear();
-    game.spawn_unit(2, UnitKind::Warrior, 24, 40);
+    game.spawn_unit(2, UnitKind::Settler, 24, 40);
     game.make_diplomatic_contact(1, 2);
     game.diplomacy.relations.get_mut(&(1, 2)).unwrap().pact = Pact::War;
     game.sign_pact(HUMAN, 2, Pact::Peace);
     game.ally_for_test(HUMAN, 2);
+    assert!(
+        game.advisor_player_dangerous(1, HUMAN),
+        "a live alliance targets us"
+    );
     game.units.retain(|unit| unit.owner != 2);
     game.cities.retain(|city| city.owner != 2);
     assert!(!game.player_alive(2));
-    assert!(game.advisor_player_dangerous(1, HUMAN));
+    assert!(!game.advisor_player_dangerous(1, HUMAN));
+    assert!(!assessed(&game));
     assert!(!game.advisor_player_dangerous(1, 1));
 }
 
@@ -80,20 +86,21 @@ fn defense_building_baseline_respects_native_peace_love_and_war_danger() {
     game.sign_pact(1, HUMAN, Pact::Peace);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.pact = Pact::Peace;
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 24);
     game.set_scenario_attitude(1, HUMAN, 4);
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        41.0
+        100.0 / 3.0
     );
     game.set_scenario_attitude(1, HUMAN, -8);
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        1.0
+        0.0
     );
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::War;
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        41.0
+        100.0 / 3.0
     );
 }
 
@@ -134,7 +141,6 @@ fn treaty_concessions_round_trip_multiple_cities_and_maps() {
     }
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn accepted_treaty_technology_uses_the_ruleset_transfer_path() {
     let mut game = war_planning_game();
@@ -330,7 +336,43 @@ fn treaty_city_listing_excludes_capitals_hidden_cities_and_other_owners() {
     assert!(game.treaty_trade_cities(1, 1).is_empty());
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
+#[test]
+fn computer_negotiators_use_strategic_bids_and_only_cede_cities_for_peace() {
+    let mut game = war_planning_game();
+    game.sign_pact(1, 2, Pact::Peace);
+    game.players[2].known = vec![Tech::POTTERY];
+    game.players[1].known.clear();
+    game.players[1].researching = Tech::POTTERY;
+    game.players[1].research = game.target_cost(1, Tech::POTTERY) / 2;
+    let empty = Concessions::default();
+    let tech = empty.add_technology(Tech::POTTERY);
+    assert_eq!(
+        game.ai_treaty_clause_balance(1, 2, &empty, &tech, Pact::Peace),
+        Some((
+            game.diplomatic_technology_value(1, 2, Tech::POTTERY, false)
+                .unwrap(),
+            true
+        ))
+    );
+    game.tile_mut(15, 24).terrain = Terrain::Grassland;
+    let id = game.create_city(1, 15, 24);
+    let city = empty.set_city(Some(id));
+    let payment = empty.set_gold(500);
+    assert!(
+        game.ai_treaty_clause_balance(1, 2, &city, &payment, Pact::Peace)
+            .is_none()
+    );
+    game.sign_pact(1, 2, Pact::War);
+    assert!(
+        game.ai_treaty_clause_balance(1, 2, &city, &empty, Pact::Peace)
+            .is_some()
+    );
+    assert!(
+        game.ai_treaty_clause_balance(1, 2, &city, &payment, Pact::Peace)
+            .is_none()
+    );
+}
+
 #[test]
 fn cities_can_be_given_for_peace_but_not_exchanged_for_other_goods() {
     let mut game = war_planning_game();
@@ -441,7 +483,7 @@ fn treaty_giver_policies_and_alliance_jump_match_source() {
 }
 
 #[test]
-fn dangerous_technology_is_an_ai_giver_veto_not_a_receiving_veto() {
+fn an_available_advance_does_not_make_an_unpaid_demand_acceptable() {
     let mut game = war_planning_game();
     game.sign_pact(HUMAN, 2, Pact::Peace);
     game.ally_for_test(HUMAN, 2);
@@ -451,13 +493,13 @@ fn dangerous_technology_is_an_ai_giver_veto_not_a_receiving_veto() {
     game.players[2].known.clear();
     let mut gift = TreatyOffer::default();
     gift.terms[1].technology = Some(Tech::POTTERY);
-    assert!(game.tech_trade_quote(1, HUMAN, Tech::POTTERY).unwrap().1);
+    assert!(game.tech_sell_price(1, HUMAN, Tech::POTTERY).is_some());
     assert!(!game.execute_offer(HUMAN, 1, &gift));
     assert!(!game.has_tech(HUMAN, Tech::POTTERY));
 }
 
 #[test]
-fn technology_price_follows_buyer_knowledge_and_retains_the_danger_veto() {
+fn technology_price_depends_on_buyer_knowledge_even_when_an_ally_is_at_war() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[1].known = vec![Tech::POTTERY];
     game.players[HUMAN].known.clear();
@@ -483,7 +525,10 @@ fn technology_price_follows_buyer_knowledge_and_retains_the_danger_veto() {
         Some(game.advance_value(HUMAN, Tech::POTTERY))
     );
     game.sign_pact(1, 2, Pact::War);
-    assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), None);
+    assert_eq!(
+        game.tech_sell_price(1, HUMAN, Tech::POTTERY),
+        Some(game.advance_value(HUMAN, Tech::POTTERY))
+    );
 }
 
 #[test]

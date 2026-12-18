@@ -3,26 +3,22 @@
 //! The AI evaluates the same map topology and rule outcomes as the human
 //! player, but uses per-player observations and remembered routes where the
 //! rules limit knowledge. Specialized child modules handle city defense,
-//! invasion planning, barbarian ships, hunting, and unit automation.
+//! barbarian ships, and unit automation.
 //! Economy and advisor decisions live in sibling modules and feed production
 //! and research priorities back into the AI turn.
 //!
 //! Preserve stable candidate ordering and random draw behavior when adjusting
 //! scores: ties can determine unit targets, production, and reference parity.
 
-use crate::sim::UnitId;
 use crate::sim::normal_paths::GotoTask;
 use crate::sim::{BARBARIANS, City, Simulation, Unit, UnitKind, UnitOrder, military_observation};
 
 mod barbarian_ships;
 mod city_defense;
 mod great_leader;
-mod ground_invasion;
-pub(in crate::sim) use ground_invasion::SharedInvasionSupport;
-mod hunter;
 mod planning;
 mod unit_dispatch;
-pub(in crate::sim) use planning::{MovementConnectivity, PlanningCaches};
+pub(in crate::sim) use planning::PlanningCaches;
 
 /// Everything the AI carries between turns.
 #[derive(Clone, Default)]
@@ -36,10 +32,6 @@ pub(in crate::sim) struct AiState {
     /// Whether the nation whose Workers are moving has the iron and coal for
     /// rails, worked out once for them all.
     pub(in crate::sim) rails: Option<(usize, bool)>,
-    /// Which unit each naval hunter is chasing.
-    pub(in crate::sim) hunter_targets: std::collections::HashMap<UnitId, UnitId>,
-    /// Where each hunted ship stood last turn.
-    pub(in crate::sim) previous_naval_positions: std::collections::HashMap<UnitId, (i32, i32)>,
 }
 mod unit_automation;
 
@@ -101,8 +93,7 @@ impl Simulation {
         true
     }
 
-    /// Decide which defenders cities keep, and where the units no role claims
-    /// are headed, before the units are dispatched one by one.
+    /// Decide which defenders cities keep before the units are dispatched one by one.
     fn assign_ai_unit_roles(&mut self, owner: usize) -> unit_dispatch::UnitPass {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("ai.city_defenders");
@@ -111,17 +102,40 @@ impl Simulation {
         let _profile = profiler.scope("ai.settlement");
         self.prune_settlement_reservations();
         drop(_profile);
-        let _profile = profiler.scope("ai.ground_invasions");
-        let ground_missions = self.refresh_ground_invasions(owner, &held);
-        drop(_profile);
+        self.prune_march_orders(owner);
         unit_dispatch::UnitPass {
             held,
-            ground_missions,
-            claimed_targets: Default::default(),
             attackers: Default::default(),
             weakest_cities: None,
             fleet: Default::default(),
         }
+    }
+
+    // Land attackers choose anew on their turn. A loaded ship can be
+    // midway through a voyage, and escorts still need its destination.
+    fn prune_march_orders(&mut self, owner: usize) {
+        let orders = std::mem::take(&mut self.ai.memory.ground_targets);
+        self.ai.memory.ground_targets = orders
+            .into_iter()
+            .filter(|&(id, target)| {
+                let Some(actor) = self.unit_by_id(id) else {
+                    return false;
+                };
+                if !self
+                    .city_by_id(target)
+                    .is_some_and(|city| self.at_war(actor.owner, city.owner))
+                {
+                    return false;
+                }
+                if actor.kind.is_naval() {
+                    self.units
+                        .iter()
+                        .any(|cargo| cargo.transport == Some(id) && cargo.kind.can_occupy_city())
+                } else {
+                    actor.owner != owner && actor.kind.is_military() && !actor.kind.is_aircraft()
+                }
+            })
+            .collect();
     }
 
     pub(in crate::sim) fn prune_ai_player_units(&mut self) {
@@ -134,4 +148,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-mod hunter_tests;
+mod military_tests;

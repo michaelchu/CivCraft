@@ -1,4 +1,4 @@
-//! Unit catalog accessors over the static Civ2Civ3 metadata.
+//! Unit catalog accessors for campaign metadata.
 pub(in crate::sim) use super::unit_catalog_data::{UnitAiStrategy, UnitClass, UnitFlag};
 use crate::sim::{Government, UnitKind};
 
@@ -43,8 +43,7 @@ impl UnitKind {
 
     /// The veteran level of this kind at Civ III experience `rank`.
     ///
-    /// The selected veteran system (`veterancy::selected_veteran_system`) is
-    /// built from the Conquests experience table (`experience_levels.toml`),
+    /// The Conquests experience table (`experience_levels.toml`) defines the ranks,
     /// so level `i` is rank `i`: 0 Conscript, 1 Regular, 2 Veteran, 3 Elite.
     /// The Conquests Civilopedia (`#GCON_Experience`, Civilopedia.txt lines
     /// 1446-1472) names these four ranks, promotes a unit to "the next

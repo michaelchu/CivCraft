@@ -28,7 +28,7 @@ mod tests {
     }
 
     /// Civilopedia improvements and the CivFanatics power plant guide (cited in
-    /// `effect_table.rs`): bonuses add on the base shields, a plant needs a
+    /// the economy audit): bonuses add on the base shields, a plant needs a
     /// Factory and applies once, the Manufacturing Plant adds its own +50%.
     #[test]
     fn shield_bonuses_add_and_plants_need_a_factory() {
@@ -195,9 +195,7 @@ mod city_output_tests {
                 .1,
             0
         );
-        // The Pyramids' Freeciv +1 shield per tile is gone (they are a
-        // Granary on their continent, `gainOnContinent`): a 0-shield centre
-        // gets only the Civ III one-shield minimum.
+        // The Pyramids grant Granaries. The city still gets only the one-shield minimum.
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).1,
             1
@@ -211,10 +209,9 @@ mod city_output_tests {
         );
     }
 
-    /// Civ III: a city square makes at least one shield, with no flat extra
-    /// shield, and no minimum food or commerce.
+    /// The center replaces terrain food and guarantees one shield.
     #[test]
-    fn center_has_a_one_shield_minimum_and_zero_food_and_commerce_minimums() {
+    fn center_has_fixed_food_a_one_shield_minimum_and_road_commerce() {
         let mut game = fixture();
         let city = game.cities[0].clone();
         game.tile_mut(city.x, city.y).terrain = Terrain::Forest;
@@ -222,12 +219,12 @@ mod city_output_tests {
         assert!(game.tile(city.x, city.y).road);
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None),
-            (1, 2, 1)
+            (2, 2, 1)
         );
         game.tile_mut(city.x, city.y).road = false;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None),
-            (1, 2, 0)
+            (2, 2, 0)
         );
         game.tile_mut(city.x, city.y).terrain = Terrain::Grassland;
         assert_eq!(
@@ -238,7 +235,7 @@ mod city_output_tests {
         game.tile_mut(city.x, city.y).mine = true;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).0,
-            0
+            2
         );
     }
 
@@ -283,7 +280,49 @@ mod city_output_tests {
     }
 
     #[test]
-    fn stock_exchange_applies_before_percent_bonus() {
+    fn projected_improvements_use_the_supplied_tile_and_government() {
+        let game = fixture();
+        let city = &game.cities[0];
+        let point = offset_native_by_map(city.x, city.y, 1, 0);
+        let mut tile = game.tile(point.0, point.1).clone();
+        tile.craters = false;
+        let yields = |tile: &crate::sim::Tile, gov| {
+            game.ruleset_city_tile_yields(city, point, tile, false, None, gov)
+        };
+        tile.irrigation = true;
+        for gov in [Government::DESPOTISM, Government::ANARCHY] {
+            assert_eq!(yields(&tile, gov).0, 2);
+        }
+        for gov in [Government::REPUBLIC, Government::DEMOCRACY] {
+            assert_eq!(yields(&tile, gov).0, 3);
+            assert_eq!(yields(&tile, gov).2, 0);
+            tile.road = true;
+            assert_eq!(yields(&tile, gov).2, 2);
+            tile.road = false;
+        }
+        tile.irrigation = false;
+        let base = yields(&tile, Government::MONARCHY);
+        tile.mine = true;
+        assert_eq!(
+            yields(&tile, Government::MONARCHY).1,
+            base.1 + tile.terrain.mine_bonus()
+        );
+        tile.mine = false;
+        tile.river = true;
+        for terrain in [Terrain::Desert, Terrain::FloodPlains] {
+            tile.terrain = terrain;
+            tile.irrigation = false;
+            let dry = yields(&tile, Government::MONARCHY).0;
+            tile.irrigation = true;
+            assert_eq!(
+                yields(&tile, Government::MONARCHY).0,
+                dry + terrain.irrigation_bonus()
+            );
+        }
+    }
+
+    #[test]
+    fn tax_improvements_stack_without_multiplying_luxury() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
         city.worked_tiles.clear();
@@ -293,7 +332,7 @@ mod city_output_tests {
             Building::BANK,
             Building::STOCK_EXCHANGE,
         ]);
-        assert_eq!(game.split_city_trade(&city, 4, [0, 50, 50]), [0, 5, 5]);
+        assert_eq!(game.split_city_trade(&city, 4, [0, 50, 50]), [0, 5, 2]);
         game.players[1].government = Government::FEUDALISM;
         assert_eq!(game.split_city_trade(&city, 0, [100, 0, 0]), [0, 0, 0]);
     }
@@ -333,9 +372,7 @@ mod city_output_tests {
         }
     }
 
-    /// Shakespeare's Theater no longer adds luxury to city centres (Freeciv
-    /// rows removed; the Pedia's 8 content in its city replaces them), nor to
-    /// entertainers anywhere (owner decision 2026-12-15).
+    /// Shakespeare's Theater makes eight citizens content without adding luxury.
     #[test]
     fn shakespeare_adds_no_luxury_to_tiles_or_entertainers() {
         let mut game = fixture();

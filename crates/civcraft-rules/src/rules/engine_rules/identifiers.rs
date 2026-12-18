@@ -1,373 +1,66 @@
-//! Campaign identifier tables adapted from the pinned source enums.
-//! Source revision: 9ff184b6eb128ca636c7ad6269e27aa959600006.
-//! Sources: gen_headers/enums/*.def and common/fc_types.h, player.h, tech.h, road.h, extras.h, unittype.h, city.c.
-//! Keep actions and effects limited to the campaign vocabulary. Enum positions are internal indexes.
+//! Orders checked by the campaign action predicates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ActionId {
+    BuildRoad,
+    BuildIrrigation,
+    BuildMine,
+    BuildBase,
+    Pillage,
+    TransportBoard,
+    TransportDeboard,
+    TransportEmbark,
+    TransportUnload,
+    Clean,
+    Fortify,
+    Cultivate,
+    Plant,
+}
 
-/// Declares a typed engine identifier with its Freeciv spelling. Rule files are
-/// resolved to these values once at load so evaluation never compares strings.
-macro_rules! identifier_enum {
-    (
-        $(#[$meta:meta])*
-        $vis:vis enum $name:ident, names = $names:ident {
-            $($variant:ident => $text:literal,)*
+impl ActionId {
+    pub const ALL: &[Self] = &[
+        Self::BuildRoad,
+        Self::BuildIrrigation,
+        Self::BuildMine,
+        Self::BuildBase,
+        Self::Pillage,
+        Self::TransportBoard,
+        Self::TransportDeboard,
+        Self::TransportEmbark,
+        Self::TransportUnload,
+        Self::Clean,
+        Self::Fortify,
+        Self::Cultivate,
+        Self::Plant,
+    ];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::BuildRoad => "Build Road",
+            Self::BuildIrrigation => "Build Irrigation",
+            Self::BuildMine => "Build Mine",
+            Self::BuildBase => "Build Base",
+            Self::Pillage => "Pillage",
+            Self::TransportBoard => "Transport Board",
+            Self::TransportDeboard => "Transport Deboard",
+            Self::TransportEmbark => "Transport Embark",
+            Self::TransportUnload => "Transport Unload",
+            Self::Clean => "Clean",
+            Self::Fortify => "Fortify",
+            Self::Cultivate => "Cultivate",
+            Self::Plant => "Plant",
         }
-    ) => {
-        $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-        $vis enum $name {
-            $($variant,)*
-        }
+    }
 
-        pub(super) const $names: &[&str] = &[$($text,)*];
-
-        impl $name {
-            #[allow(dead_code, reason = "enumerates every identifier")]
-            pub const ALL: &[Self] = &[$(Self::$variant,)*];
-
-            /// The identifier exactly as the Freeciv engine spells it.
-            pub const fn name(self) -> &'static str {
-                $names[self as usize]
-            }
-        }
-
-        impl $name {
-            /// Freeciv's case-insensitive identifier lookup.
-            pub fn parse(value: &str) -> Option<Self> {
-                Self::ALL
-                    .iter()
-                    .copied()
-                    .find(|kind| kind.name().eq_ignore_ascii_case(value))
-            }
-        }
-
-        impl std::fmt::Display for $name {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str(self.name())
-            }
-        }
-    };
-}
-
-identifier_enum! {
-    /// Freeciv universal (requirement source) types, in engine enum order.
-    #[allow(dead_code, reason = "some requirements are only used during validation")]
-    pub enum RequirementKind, names = REQUIREMENT_KINDS {
-        None => "None",
-        Action => "Action",
-        Activity => "Activity",
-        Tech => "Tech",
-        Age => "Age",
-        CityTile => "CityTile",
-        DiplRel => "DiplRel",
-        DiplRelTile => "DiplRelTile",
-        DiplRelTileOther => "DiplRelTileOther",
-        DiplRelUnitAny => "DiplRelUnitAny",
-        DiplRelUnitAnyOther => "DiplRelUnitAnyOther",
-        Extra => "Extra",
-        ExtraFlag => "ExtraFlag",
-        Gov => "Gov",
-        GovFlag => "GovFlag",
-        Building => "Building",
-        BuildingFlag => "BuildingFlag",
-        BuildingGenus => "BuildingGenus",
-        MaxLatitude => "MaxLatitude",
-        MaxTopUnitsOnTile => "MaxTopUnitsOnTile",
-        MaxUnitsOnTile => "MaxUnitsOnTile",
-        MinCities => "MinCities",
-        MinHitPoints => "MinHitPoints",
-        MinLatitude => "MinLatitude",
-        MinMoveFrags => "MinMoveFrags",
-        MinSize => "MinSize",
-        MinTechs => "MinTechs",
-        MinVeteran => "MinVeteran",
-        Nation => "Nation",
-        NationGroup => "NationGroup",
-        OutputType => "OutputType",
-        PlayerState => "PlayerState",
-        Site => "Site",
-        Specialist => "Specialist",
-        TechFlag => "TechFlag",
-        Terrain => "Terrain",
-        TerrainAlter => "TerrainAlter",
-        TerrainClass => "TerrainClass",
-        TerrainFlag => "TerrainFlag",
-        Topology => "Topology",
-        UnitClassFlag => "UnitClassFlag",
-        UnitClass => "UnitClass",
-        UnitState => "UnitState",
-        UnitTypeFlag => "UnitTypeFlag",
-        UnitType => "UnitType",
-        Wrap => "Wrap",
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|order| value.eq_ignore_ascii_case(order.name()))
     }
 }
 
-identifier_enum! {
-    /// Actions referenced by campaign tables and simulation code.
-    pub enum ActionId, names = ACTION_NAMES {
-        CaptureUnits => "Capture Units",
-        FoundCity => "Found City",
-        JoinCity => "Join City",
-        ExplodeNuclear => "Explode Nuclear",
-        NukeCity => "Nuke City",
-        NukeUnits => "Nuke Units",
-        DisbandUnitRecover => "Disband Unit Recover",
-        DisbandUnit => "Disband Unit",
-        HomeCity => "Home City",
-        UpgradeUnit => "Upgrade Unit",
-        AirliftUnit => "Airlift Unit",
-        Attack => "Attack",
-        SuicideAttack => "Suicide Attack",
-        ConquerCityShrink => "Conquer City Shrink",
-        ConquerCityShrink2 => "Conquer City Shrink 2",
-        Bombard => "Bombard",
-        BuildRoad => "Build Road",
-        BuildIrrigation => "Build Irrigation",
-        BuildMine => "Build Mine",
-        BuildBase => "Build Base",
-        Pillage => "Pillage",
-        TransportBoard => "Transport Board",
-        TransportDeboard => "Transport Deboard",
-        TransportEmbark => "Transport Embark",
-        TransportDisembark => "Transport Disembark",
-        TransportDisembark2 => "Transport Disembark 2",
-        TransportUnload => "Transport Unload",
-        EnterHut => "Enter Hut",
-        ParadropUnitEnter => "Paradrop Unit Enter",
-        ParadropUnitEnterConquer => "Paradrop Unit Enter Conquer",
-        UnitMove => "Unit Move",
-        Clean => "Clean",
-        CollectRansom => "Collect Ransom",
-        Fortify => "Fortify",
-        Cultivate => "Cultivate",
-        Plant => "Plant",
-        GainVeterancy => "Gain Veterancy",
+impl std::fmt::Display for ActionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
     }
-}
-
-identifier_enum! {
-    /// Effect queries supported by the campaign.
-    pub enum EffectKind, names = EFFECT_NAMES {
-        Airlift => "Airlift",
-        SpecialistOutput => "Specialist_Output",
-        OutputBonus => "Output_Bonus",
-        OutputAddTile => "Output_Add_Tile",
-        OutputIncTile => "Output_Inc_Tile",
-        MakeContent => "Make_Content",
-        NukeProof => "Nuke_Proof",
-        RevealMap => "Reveal_Map",
-        MoveBonus => "Move_Bonus",
-        UnitNoLosePop => "Unit_No_Lose_Pop",
-        UpgradeUnit => "Upgrade_Unit",
-        UpkeepFree => "Upkeep_Free",
-        DefendBonus => "Defend_Bonus",
-        EmpireSizeBase => "Empire_Size_Base",
-        MartialLawByUnit => "Martial_Law_By_Unit",
-        MartialLawMax => "Martial_Law_Max",
-        RevolutionUnhappiness => "Revolution_Unhappiness",
-        NoDiplomacy => "No_Diplomacy",
-        OutputPenaltyTile => "Output_Penalty_Tile",
-        IrrigationPct => "Irrigation_Pct",
-        MiningPct => "Mining_Pct",
-        ActionSuccessActorMoveCost => "Action_Success_Actor_Move_Cost",
-        FortifyDefenseBonus => "Fortify_Defense_Bonus",
-    }
-}
-
-pub(super) const BUILDING_FLAG_NAMES: &[&str] = &[
-    "VisibleByOthers",
-    "SaveSmallWonder",
-    "Gold",
-    "Infra",
-    "Indestructible",
-    "Barracks",
-];
-
-pub(super) const GOV_FLAG_NAMES: &[&str] = &[
-    // BIQ GOVT `commerceBonus` (extra commerce on productive tiles).
-    "CommerceBonus",
-];
-
-pub(super) const TERRAIN_CLASS_NAMES: &[&str] = &["Land", "Oceanic"];
-
-pub(super) const TERRAIN_ALTER_NAMES: &[&str] =
-    &["CanBase", "CanIrrigate", "CanMine", "CanPlace", "CanRoad"];
-
-identifier_enum! {
-    /// Terrain flags: Freeciv's built-in `terrain_flag_id` values
-    /// (gen_headers/enums/terrain_enums.def), then the user flags C2C3
-    /// declares in `terrain.ruleset [control] flags`.
-    pub enum TerrainFlag, names = TERRAIN_FLAG_NAMES {
-        CanHaveRiver => "CanHaveRiver",
-        EnterBorders => "EnterBorders",
-        FreshWater => "FreshWater",
-        Frozen => "Frozen",
-        NotGenerated => "NotGenerated",
-        NoBarbs => "NoBarbs",
-        NoCities => "NoCities",
-        NoZoc => "NoZoc",
-        Starter => "Starter",
-        UnsafeCoast => "UnsafeCoast",
-        // Flags the campaign defines itself.
-        Oil => "Oil",
-        Sea => "Sea",
-        NoPollution => "NoPollution",
-        NoFortify => "NoFortify",
-    }
-}
-
-pub(super) const ACTIVITY_NAMES: &[&str] = &[
-    "Idle",
-    "Cultivate",
-    "Mine",
-    "Irrigate",
-    "Fortified",
-    "Pillage",
-    "Transform",
-    "Fortifying",
-    "Clean",
-    "Base",
-    "Road",
-    "Convert",
-    "Plant",
-];
-
-pub(super) const CITY_TILE_NAMES: &[&str] = &[
-    "Center",
-    "Claimed",
-    "Extras Owned",
-    "Worked",
-    "Same Continent",
-    "Bordering TClass Region",
-];
-
-pub(super) const PLAYER_STATE_NAMES: &[&str] = &["Barbarian", "HasCapital"];
-
-pub(super) const UNIT_STATE_NAMES: &[&str] = &[
-    "Transported",
-    "OnLivableTile",
-    "HasWaterSource",
-    "Transporting",
-    "HasHomeCity",
-    "OnNativeTile",
-    "InNativeExtra",
-    "MovedThisTurn",
-];
-
-pub(super) const IMPR_GENUS_NAMES: &[&str] = &[
-    "GreatWonder",
-    "SmallWonder",
-    "Improvement",
-    "Special",
-    "Convert",
-];
-
-pub(super) const TOPOLOGY_NAMES: &[&str] = &["ISO", "Hex", "WrapX", "WrapY"];
-
-pub(super) const WRAP_NAMES: &[&str] = &["WrapX", "WrapY"];
-
-identifier_enum! {
-    /// Technology flags (Freeciv `tech_flag_id`, gen_headers/enums/tech_enums.def).
-    /// The flag strings in tech records stay data; code names a flag by this type.
-    pub enum TechFlag, names = TECH_FLAG_NAMES {
-        BonusTech => "Bonus_Tech",
-        Bridge => "Bridge",
-        BuildAirborne => "Build_Airborne",
-    }
-}
-
-identifier_enum! {
-    /// Extra flags: Freeciv's built-in `extra_flag_id` values
-    /// (gen_headers/enums/terrain_enums.def), then the flags the campaign
-    /// defines itself. Extra records keep their flag strings as data; code
-    /// names a flag by this type.
-    pub enum ExtraFlag, names = EXTRA_FLAG_NAMES {
-        NativeTile => "NativeTile",
-        Refuel => "Refuel",
-        AutoOnCityCenter => "AutoOnCityCenter",
-        AlwaysOnCityCenter => "AlwaysOnCityCenter",
-        ConnectLand => "ConnectLand",
-        GlobalWarming => "GlobalWarming",
-        NuclearWinter => "NuclearWinter",
-        NaturalDefense => "NaturalDefense",
-        NoStackDeath => "NoStackDeath",
-        CauseZoC => "CauseZoC",
-        // Flags the campaign defines itself.
-        ParadropFrom => "ParadropFrom",
-        IrrigationSource => "IrrigationSource",
-    }
-}
-
-pub(super) const UNIT_TYPE_FLAG_NAMES: &[&str] = &[
-    "HasNoZOC",
-    "NonMil",
-    "IgTer",
-    "Provoking",
-    "Workers",
-    "Coast",
-    "Only_Native_Attack",
-    "Fanatic",
-    "GameLoss",
-    "NoHome",
-    "Unreserved",
-    "NoBuild",
-    "BarbarianOnly",
-    "NewCityGamesOnly",
-    "CanKillEscaping",
-    "RandomMovement",
-    "Flagless",
-    "ProvidesRansom",
-    // Flags the campaign defines itself (Freeciv's custom unit flags).
-    "Fortress",
-    "Transform",
-    "AirAttacker",
-    "Submarine",
-    "Unbribable",
-    "Capturer",
-    "Capturable",
-    "Bombarder",
-    "Cities",
-    "AddToCity",
-    "Nuclear",
-    "Paratroopers",
-    "Marines",
-    "Cant_Fortify",
-    "OneAttack",
-    "NoVeteran",
-];
-
-/// The campaign's unit classes, matching `UnitClass` in the simulation.
-pub(super) const UNIT_CLASS_NAMES: &[&str] = &[
-    "Land",
-    "Small Land",
-    "Big Land",
-    "Sea",
-    "Trireme",
-    "Air",
-    "Missile",
-];
-
-pub(super) const DIPLO_REL_NAMES: &[&str] = &[
-    "War",
-    "Peace",
-    "Alliance",
-    "Never met",
-    "Team",
-    "Gives shared vision",
-    "Receives shared vision",
-    "Hosts embassy",
-    "Has embassy",
-    "Hosts real embassy",
-    "Has real embassy",
-    "Has Casus Belli",
-    "Provided Casus Belli",
-    "Foreign",
-    "Has team embassy",
-    "Hosts team embassy",
-];
-
-pub(super) const OUTPUT_TYPE_NAMES: &[&str] =
-    &["Food", "Shield", "Trade", "Gold", "Luxury", "Science"];
-
-pub(super) fn contains_case_insensitive(names: &[&str], value: &str) -> bool {
-    names.iter().any(|known| known.eq_ignore_ascii_case(value))
 }

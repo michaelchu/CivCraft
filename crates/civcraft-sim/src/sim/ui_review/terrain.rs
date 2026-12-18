@@ -403,7 +403,7 @@ impl ReviewFixture<'_> {
         }
         for dy in -8i32..=8 {
             for dx in -8i32..=8 {
-                let distance = crate::sim::topology::isohex_vector_distance(dx, dy);
+                let distance = dx.abs().max(dy.abs());
                 let terrain = match distance {
                     0..=3 => Terrain::Grassland,
                     4..=5 => Terrain::Coast,

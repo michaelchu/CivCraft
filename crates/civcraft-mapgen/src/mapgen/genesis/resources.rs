@@ -44,16 +44,16 @@ pub(super) fn distribute(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut M
     let mut order = std::array::from_fn::<_, 8, _>(|i| i);
     order.sort_by_key(|&i| candidates[i].len());
     for (sites, (r, _)) in candidates.iter_mut().zip(RATIOS) {
-        for end in (1..sites.len()).rev() {
-            sites.swap(end, rng.below((end + 1) as i32) as usize);
-        }
-        // Pop the least disruptive sites first. Keep the shuffled order on ties.
-        sites.sort_by_key(|&j| {
+        // Rank each site independently. A changed candidate list must
+        // not reorder the remaining sites or the next resource's sites.
+        let salt = rng.next_u64();
+        sites.sort_by_cached_key(|&j| {
             std::cmp::Reverse((
                 conflicts[j],
                 r != Iron
                     && !(r == Coal && spare_uplands)
                     && tiles[j].terrain.resource_options().contains(&Iron),
+                MapRng::new(salt ^ j as u64).next_u64(),
             ))
         });
     }

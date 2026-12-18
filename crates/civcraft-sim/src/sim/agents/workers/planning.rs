@@ -231,7 +231,7 @@ impl Simulation {
                 && self.map_wrap.step_distance(x, y, unit.x, unit.y) <= 3
                 && continents[self.map_wrap.index(unit.x, unit.y)] == here
                 && self.at_war(owner, unit.owner)
-                && (self.is_classic(owner) || self.unit_visible_to(owner, unit))
+                && self.spots(owner, unit)
         })
     }
 

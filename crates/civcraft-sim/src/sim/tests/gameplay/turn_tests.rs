@@ -38,7 +38,7 @@ impl Simulation {
         }
         // Isolate the unit-support check from the opening UI city's current
         // population and specialist mix; a size-four city can represent the
-        // C2C3 military-content rules without falling into disorder.
+        // military police rules without falling into disorder.
         if let Some(city) = self.cities.iter_mut().find(|city| city.id == city_id) {
             city.size = 4;
             city.specialists = [0; 3];

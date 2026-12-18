@@ -97,7 +97,7 @@ impl<'a> SeatView<'a> {
         }
         let tradeable = |giver: usize, receiver: usize| -> Vec<Tech> {
             Tech::all()
-                .filter(|&tech| sim.tech_trade_quote(giver, receiver, tech).is_some())
+                .filter(|&tech| sim.tech_sell_price(giver, receiver, tech).is_some())
                 .collect()
         };
         Some(TradeTable {

@@ -99,13 +99,13 @@ struct SavedCore<'a> {
     tiles: Cow<'a, [Tile]>,
     units: Cow<'a, [Unit]>,
     cities: Vec<super::city_record::SavedCity<'a>>,
-    /// Was Freeciv's city-to-city trade routes, never made any more; kept so
-    /// that the positional layout stays frozen.
+    /// Retired trade routes retain their positional save slot.
     retired_trade_routes: Vec<(CityId, CityId, String)>,
     completed_wonders: Cow<'a, [Building]>,
     spaceships: Cow<'a, [Spaceship]>,
     nation_scores: Cow<'a, [NationScore]>,
     united_nations: Cow<'a, crate::sim::united_nations::UnitedNations>,
+    // Retired pursuit state. Keep both slots for existing campaign saves.
     hunter_targets: BTreeMap<UnitId, UnitId>,
     previous_naval_positions: BTreeMap<UnitId, (i32, i32)>,
     diplomacy: Cow<'a, BTreeMap<(usize, usize), diplomacy::Relation>>,
@@ -119,7 +119,8 @@ struct SavedCore<'a> {
     government_adoptions: Cow<'a, [i32]>,
     turn: i32,
     year: i32,
-    year_0_hack: bool,
+    // Positional save slot. Only older writers encoded zero as (1, true).
+    legacy_zero: bool,
     next_unit_id: UnitId,
     next_city_id: CityId,
     rng: u64,
@@ -129,8 +130,7 @@ struct SavedCore<'a> {
     game_result: Option<crate::sim::GameResult>,
     conquests: Cow<'a, crate::sim::raze::Conquests>,
     outbreaks: Cow<'a, [crate::sim::Outbreak]>,
-    /// Was the Freeciv climate pressure, which no rule keeps any more; kept so
-    /// that the positional layout stays frozen.
+    /// Retired climate pressure retains its positional save slot.
     retired_climate_pressure: [(i32, i32); 2],
     zeus_completed_turn: Option<i32>,
     templar_completed_turn: Option<i32>,
@@ -322,6 +322,14 @@ pub(super) struct SavedCampaign<'a> {
 }
 
 impl<'a> SavedCampaign<'a> {
+    #[cfg(test)]
+    pub(super) fn with_old_positions(game: &'a Simulation) -> Self {
+        let mut old = Self::from_game(game);
+        old.state.state.state.core.previous_naval_positions =
+            game.units.iter().map(|u| (u.id, (u.x, u.y))).collect();
+        old
+    }
+
     pub(super) fn from_game(game: &'a Simulation) -> Self {
         let ids = |flag: fn(&crate::sim::Unit) -> bool| {
             game.units
@@ -557,18 +565,8 @@ impl<'a> SavedCampaignV62<'a> {
                 spaceships: Cow::Borrowed(game.space_race.ships()),
                 nation_scores: Cow::Borrowed(&game.nation_scores),
                 united_nations: Cow::Borrowed(&game.diplomacy.united_nations),
-                hunter_targets: game
-                    .ai
-                    .hunter_targets
-                    .iter()
-                    .map(|(&id, &value)| (id, value))
-                    .collect(),
-                previous_naval_positions: game
-                    .ai
-                    .previous_naval_positions
-                    .iter()
-                    .map(|(&id, &value)| (id, value))
-                    .collect(),
+                hunter_targets: BTreeMap::new(),
+                previous_naval_positions: BTreeMap::new(),
                 diplomacy: Cow::Borrowed(&game.diplomacy.relations),
                 vassalage: Cow::Borrowed(&game.diplomacy.vassalage),
                 deals: Cow::Borrowed(&game.diplomacy.deals),
@@ -579,7 +577,7 @@ impl<'a> SavedCampaignV62<'a> {
                 government_adoptions: Cow::Borrowed(&game.government_adoptions),
                 turn: game.turn,
                 year: game.year,
-                year_0_hack: game.year_0_hack,
+                legacy_zero: false,
                 next_unit_id: game.ids.unit_bound(),
                 next_city_id: game.ids.city_bound(),
                 rng: game.random.legacy,
@@ -617,7 +615,15 @@ impl<'a> SavedCampaignV62<'a> {
             world: SavedWorld {
                 climate_current: game.climate.current(),
                 ai_guard_targets: Cow::Borrowed(&game.ai.memory.guard_targets),
-                ai_unit_guards: Cow::Borrowed(&game.ai.memory.unit_guards),
+                // Preserve the wire layout. Assignments live only on the escort.
+                ai_unit_guards: Cow::Owned(
+                    game.ai
+                        .memory
+                        .guard_requests
+                        .iter()
+                        .map(|&id| (id, guards::GuardState::Wanted))
+                        .collect(),
+                ),
                 city_governors: Cow::Borrowed(&game.governors.cities),
                 production_governors: Cow::Borrowed(&game.governors.production),
                 governor_default: game.governors.default,
@@ -643,6 +649,12 @@ impl<'a> SavedCampaignV62<'a> {
             ai,
             world,
         } = self;
+        if core.legacy_zero {
+            if core.year != 1 {
+                return Err("invalid legacy calendar date");
+            }
+            core.year = 0;
+        }
         let cities = std::mem::take(&mut core.cities)
             .into_iter()
             .map(super::city_record::SavedCity::into_city)
@@ -678,7 +690,6 @@ impl<'a> SavedCampaignV62<'a> {
             },
             turn: core.turn,
             year: core.year,
-            year_0_hack: core.year_0_hack,
             ids: Ids::restore(
                 core.next_unit_id,
                 core.next_city_id,
@@ -755,11 +766,16 @@ impl<'a> SavedCampaignV62<'a> {
                     air_raid_turn: ai.ai_air_raid_turn.into_owned(),
                     city_bombed_turn: ai.ai_city_bombed_turn.into_owned(),
                     guard_targets: world.ai_guard_targets.into_owned(),
-                    unit_guards: world.ai_unit_guards.into_owned(),
+                    guard_requests: world
+                        .ai_unit_guards
+                        .into_owned()
+                        .into_iter()
+                        .filter_map(|(id, state)| {
+                            (state == guards::GuardState::Wanted).then_some(id)
+                        })
+                        .collect(),
                     ..Default::default()
                 },
-                hunter_targets: core.hunter_targets.into_iter().collect(),
-                previous_naval_positions: core.previous_naval_positions.into_iter().collect(),
                 ..Default::default()
             },
             ..Simulation::default()
@@ -767,4 +783,22 @@ impl<'a> SavedCampaignV62<'a> {
         game.validate_vassal_offers()?;
         Ok(game)
     }
+}
+
+#[test]
+fn legacy_zero_is_decoded_once_and_invalid_pairs_are_rejected() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.year = 1;
+    let mut old = SavedCampaignV62::from_game(&game);
+    old.core.legacy_zero = true;
+    let restored = old.into_game().unwrap();
+    assert_eq!(restored.year, 0);
+    let current = SavedCampaignV62::from_game(&restored);
+    assert!(!current.core.legacy_zero);
+    assert_eq!(current.core.year, 0);
+
+    let mut invalid = SavedCampaignV62::from_game(&game);
+    invalid.core.legacy_zero = true;
+    invalid.core.year = 2;
+    assert!(invalid.into_game().is_err());
 }

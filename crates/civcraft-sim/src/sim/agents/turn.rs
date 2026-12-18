@@ -1,13 +1,4 @@
-//! The narrow seam between turn processing and the computer players.
-//!
-//! `turn.rs` and `commands.rs` reach the AI only through the
-//! functions below, so the turn-to-AI calls are one list instead of scattered
-//! `self.run_ai_*` and `self.ai.*` accesses (the step 5 boundary in
-//! `docs/SIM_SPLIT_PLAN.md`). Each function does exactly what the call it
-//! replaced did; the call order stays in `turn.rs`, where it is gameplay behavior.
-//! For civilizations, `turn.rs` reaches `plan_player` and `run_last_activities`
-//! through the seat's `Brain` (`classic_brain.rs` forwards here); barbarians
-//! call them directly.
+//! AI decisions scheduled by the interturn and standing orders.
 
 use crate::sim::UnitId;
 use crate::sim::{BARBARIANS, Simulation};
@@ -28,10 +19,23 @@ pub(in crate::sim) fn run_worker_phase(sim: &mut Simulation, owner: usize) -> Ha
     sim.run_ai_worker_phase(owner)
 }
 
-/// Freeciv's `dai_do_last_activities`: government, taxes, city management,
-/// spending and research for one AI nation.
-pub(in crate::sim) fn run_last_activities(sim: &mut Simulation, owner: usize) {
-    sim.run_ai_last_activities(owner);
+/// The classic seat reviews government after its workers move.
+pub(in crate::sim) fn review_government(sim: &mut Simulation, owner: usize) {
+    if sim.is_campaign_civilization(owner) && sim.player_alive(owner) {
+        sim.review_ai_government(owner);
+    }
+}
+
+/// Conquests sets rates once, before this nation's commerce (0x446ac0).
+/// Agents and people control their own budgets.
+pub(in crate::sim) fn prepare_commerce(sim: &mut Simulation, owner: usize) {
+    if owner == BARBARIANS || !sim.is_classic(owner) {
+        return;
+    }
+    sim.begin_ai_advisor_cache();
+    sim.manage_ai_taxes(owner);
+    sim.arrange_ai_emergency_workers(owner);
+    sim.end_ai_advisor_cache();
 }
 
 /// Forgets AI records of units that no longer exist or changed owner.
@@ -39,47 +43,7 @@ pub(in crate::sim) fn prune_player_units(sim: &mut Simulation) {
     sim.prune_ai_player_units();
 }
 
-/// Freeciv's `ai_start_phase()` for one nation (barbarians included); true
-/// when the planning pass ran.
+/// Run one nation's orders after its units refresh.
 pub(in crate::sim) fn plan_player(sim: &mut Simulation, owner: usize) -> bool {
     sim.run_ai_player_planning(owner)
-}
-
-/// Records where every unit stands, for the next turn's hunter interception,
-/// and drops hunter targets that vanished. Runs once at the end of a turn's
-/// begin phase.
-pub(in crate::sim) fn record_unit_positions(sim: &mut Simulation) {
-    // Historical field name is retained for save compatibility; hunter
-    // interception needs previous positions of land and sea units alike.
-    sim.ai.previous_naval_positions = sim
-        .units
-        .iter()
-        .map(|unit| (unit.id, (unit.x, unit.y)))
-        .collect();
-    sim.ai.hunter_targets.retain(|hunter, target| {
-        sim.ai.previous_naval_positions.contains_key(hunter)
-            && sim.ai.previous_naval_positions.contains_key(target)
-    });
-}
-
-impl Simulation {
-    pub(in crate::sim) fn run_ai_last_activities(&mut self, owner: usize) {
-        if owner != BARBARIANS
-            && (!self.is_campaign_civilization(owner) || !self.player_alive(owner))
-        {
-            return;
-        }
-        // Worker movement can change threat routes between owners. Cache only
-        // within this owner's read-heavy advisor pass, then discard it.
-        self.begin_ai_advisor_cache();
-        let profiler = self.trace.profiler();
-        let _profile = profiler.scope("ai.last.government");
-        self.review_ai_government(owner);
-        self.manage_ai_taxes(owner);
-        drop(_profile);
-        let _profile = profiler.scope("ai.last.emergency_workers");
-        self.arrange_ai_emergency_workers(owner);
-        drop(_profile);
-        self.end_ai_advisor_cache();
-    }
 }

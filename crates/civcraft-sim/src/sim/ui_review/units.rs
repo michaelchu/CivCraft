@@ -70,7 +70,6 @@ impl ReviewFixture<'_> {
         }
         let leader = sim.spawn_unit(HUMAN, UnitKind::Leader, 10, 24);
         sim.refresh_visibility();
-        sim.refresh_score_snapshot();
         ReviewFixture::new(sim).record_knowledge();
         leader
     }

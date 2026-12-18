@@ -63,13 +63,11 @@ impl SeaRoutes {
 
 impl Simulation {
     pub(in crate::sim) fn is_ai_ferry(kind: UnitKind) -> bool {
-        // daiunit.c classifies transports by potential non-suicide cargo.
-        // These three types represent the supported big-land, small-land,
-        // and fueled aircraft cargo classes (including carriers/helicopters).
+        let profile = kind.conquests_rule();
         (kind.is_naval() || kind.is_aircraft())
-            && [UnitKind::Settler, UnitKind::Warrior, UnitKind::Fighter]
-                .into_iter()
-                .any(|cargo| kind.can_carry(cargo))
+            && profile.capacity > 0
+            && !profile
+                .has_capability(crate::rules::unit_capabilities::Capability::CarryTacticalMissile)
     }
 
     /// The active prototype's strategy mask, distinct from the catalog capabilities.

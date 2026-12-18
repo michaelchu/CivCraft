@@ -2,9 +2,28 @@
 //! `0x4c56b3`).
 
 use crate::rules::native::{LABOR_RULES, economy};
-use crate::sim::{Building, Simulation};
+use crate::sim::{Building, CityId, Simulation};
 
 impl Simulation {
+    /// Record the city turn after meltdown checks have read yesterday's state.
+    pub(in crate::sim) fn resolve_city_disorder(&mut self, id: CityId) {
+        let Some(index) = self.city_index_by_id(id) else {
+            return;
+        };
+        let city = &self.cities[index];
+        if !self.city_forecast(city).disorder {
+            self.cities[index].anarchy = 0;
+            return;
+        }
+        let owner = city.owner;
+        let streak = city.anarchy.saturating_add(1);
+        self.cities[index].anarchy = streak;
+        if streak >= 2 {
+            self.mob_attacks_buildings(index);
+        }
+        self.check_disorder_overthrow(owner, streak);
+    }
+
     /// Call on each further turn of disorder, not the first.
     pub(in crate::sim) fn mob_attacks_buildings(&mut self, index: usize) {
         let chance = LABOR_RULES.chance_of_rioting;
@@ -99,9 +118,9 @@ mod tests {
             game.cities[0].buildings = vec![Building::BARRACKS, Building::GRANARY];
             game.cities[0].anarchy = 0;
             assert!(game.city_forecast(&game.cities[0]).disorder);
-            game.update_city_disorder_revolution(id);
+            game.resolve_city_disorder(id);
             assert_eq!(game.cities[0].buildings.len(), 2);
-            game.update_city_disorder_revolution(id);
+            game.resolve_city_disorder(id);
             lost += 2 - game.cities[0].buildings.len();
         }
         assert!(lost > 0);

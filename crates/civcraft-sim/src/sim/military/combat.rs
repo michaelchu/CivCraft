@@ -1,6 +1,6 @@
 //! Combat outcome calculation and the state changes caused by attacks.
 
-use super::super::movement_rules::{MovementRules, campaign_move_fragments};
+use super::super::movement_rules::campaign_move_fragments;
 use super::super::{BARBARIANS, Building, POWER_FACTOR, military_observation};
 use super::bombardment::same_domain;
 use super::fight::{Fight, Fighter, ODDS_SCALE, round_odds};
@@ -10,7 +10,7 @@ use crate::sim::UnitId;
 use crate::sim::mobility::aviation::missile_hits_place;
 use crate::sim::state::war_damage::{damage, fire_damage, kill_damage};
 use crate::sim::{City, CityId};
-use crate::sim::{EffectKind, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
+use crate::sim::{Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 
 /// One pair of fighters in an Army's battle. Visual proxies keep the Army's
 /// map id so normal playback hides the carrier and restores it later.
@@ -87,7 +87,7 @@ impl Simulation {
 
     /// Apply the shared attack bonuses to an explicitly mapped
     /// content strength. Civ III air units retain their source `bombard_strength`
-    /// for the C2C3 Bombard action even when their ordinary attack is zero.
+    /// for bombardment even when their ordinary attack is zero.
     #[cfg(test)]
     pub(in crate::sim) fn attack_power_against_with_base(
         &self,
@@ -130,10 +130,7 @@ impl Simulation {
         self.defense_power_with_attacker(&unit, x, y, None, None)
     }
 
-    /// Freeciv `get_fortified_defense_power(NULL, unit)`: defense with no
-    /// attacker (so no Defend_Bonus) and the fortified stage applied when the
-    /// unit can fortify. The AI's garrison rating reads this so its terrain
-    /// and fortification are the ones combat uses.
+    /// Estimate garrison defense without an attacker, including fortification when available.
     pub(in crate::sim) fn fortified_defense_power_without_attacker(
         &self,
         unit: &Unit,
@@ -188,33 +185,47 @@ impl Simulation {
     pub(in crate::sim) fn defend_bonus_against_city(
         &self,
         defender_owner: usize,
-        attacker: UnitKind,
+        _attacker: UnitKind,
         x: i32,
         y: i32,
         building: Option<Building>,
         known_city: Option<&City>,
     ) -> i32 {
-        // A city in resistance defends no better than open ground.
-        let resisting = match known_city {
-            Some(city) => city.resisting() > 0,
-            None => self
-                .cities
-                .iter()
-                .any(|city| (city.x, city.y) == (x, y) && city.resisting() > 0),
+        self.place_defense(defender_owner, x, y, building, known_city)
+    }
+
+    /// Terrain, fortification and attacker-specific bonuses are applied separately.
+    pub(in crate::sim) fn place_defense(
+        &self,
+        defender_owner: usize,
+        x: i32,
+        y: i32,
+        building: Option<Building>,
+        known_city: Option<&City>,
+    ) -> i32 {
+        use crate::sim::Base;
+        let base = match self.tile(x, y).base {
+            Some(Base::Fortress) => 50,
+            Some(Base::Barricade) => 100,
+            _ => 0,
         };
-        if resisting {
+        let Some(city) = known_city.or_else(|| self.city_at(x, y)) else {
+            return base;
+        };
+        if city.resisting() > 0 {
             return 0;
         }
-        let attacker_type = Unit::new(UnitId::VIRTUAL, defender_owner, attacker, x, y);
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
-            self,
-            &attacker_type,
-            (x, y),
-        )
-        .with_building_override(building)
-        .with_known_city(known_city);
-        let defend_bonus = context.effect(EffectKind::DefendBonus);
-        i32::try_from(defend_bonus).expect("campaign C2C3 defender bonus fits in i32")
+        let has = |kind| {
+            city.buildings.contains(&kind)
+                || (city.owner == defender_owner && building == Some(kind))
+        };
+        let civil = has(Building::CIVIL_DEFENSE);
+        let walls = city.size <= 6
+            && !civil
+            && (has(Building::CITY_WALLS)
+                || (building == Some(Building::GREAT_WALL) && city.owner == defender_owner)
+                || self.has_active_wonder_on_continent(defender_owner, Building::GREAT_WALL, x, y));
+        base + crate::rules::native::settlement_defense(city.size, walls, civil)
     }
 
     /// How a stack picks its defender: the highest defense × hit points, 25%
@@ -260,13 +271,9 @@ impl Simulation {
         if self.city_at(x, y).is_some() {
             return true;
         }
-        let can_target = crate::sim::action_rules::unit_can_target_class(attacker, defender)
-            .expect("campaign C2C3 combat target classes are explicitly mapped");
-        if can_target {
-            return true;
-        }
-
-        self.base_native_to(defender, x, y)
+        !defender.is_air_type()
+            || attacker.can_attack_aircraft()
+            || self.tile(x, y).base.is_some_and(Self::is_airfield)
     }
 
     /// The destination half of `unit_attack_unit_at_tile_result`: the target
@@ -282,7 +289,7 @@ impl Simulation {
 
     /// Whether an `attacker` unit type may physically attack one `defender`
     /// unit type at `(x, y)`: the executor's per-defender rule, shared by AI
-    /// danger and hunter predictions.
+    /// danger and combat predictions.
     pub(in crate::sim) fn attack_physically_possible(
         &self,
         attacker: UnitKind,
@@ -294,108 +301,54 @@ impl Simulation {
             && self.combat_target_reachable(attacker, defender, x, y)
     }
 
-    /// The executor's whole-stack rule for an attacker type, read by both
-    /// the move executor and the PF default action.
-    pub(in crate::sim) fn physical_attack_stack_allowed_for_kind(
+    /// Bombard missions need a place to hit or one reachable, exposed
+    /// target. Other units sharing that square cannot veto the strike.
+    pub(in crate::sim) fn bombard_contact_at(
         &self,
         attacker: UnitKind,
         x: i32,
         y: i32,
+        observed: impl Fn(&Unit) -> bool,
     ) -> bool {
-        let mut has_exposed_unit = false;
-        let mut has_target = false;
-        for defender in self
-            .tile_units_ordered(x, y)
-            .filter(|unit| unit.transport.is_none())
-        {
-            has_exposed_unit = true;
-            // Defenseless units in the open neither attract a missile nor
-            // shield a valid target on the same tile.
-            if attacker.is_missile()
-                && defender.kind.stats().defense <= 0
-                && !missile_hits_place(self, x, y)
-            {
-                continue;
-            }
-            if !self.attack_physically_possible(attacker, defender.kind, x, y) {
-                return false;
-            }
-            has_target = true;
-        }
-        // An empty tile passes this check. A missile still needs a target
-        // when the stack consists entirely of defenseless units.
-        !has_exposed_unit || has_target
+        (attacker.is_missile() && missile_hits_place(self, x, y))
+            || self.tile_units_ordered(x, y).any(|target| {
+                target.transport.is_none()
+                    && observed(target)
+                    && (!attacker.is_missile() || target.kind.stats().defense > 0)
+                    && self.attack_physically_possible(attacker, target.kind, x, y)
+            })
     }
 
-    /// Check the stack after the caller has checked the actor's action enablers.
-    pub(in crate::sim) fn physical_attack_stack_allowed(
-        &self,
-        attacker: &Unit,
-        x: i32,
-        y: i32,
-    ) -> bool {
-        self.physical_attack_stack_allowed_for_kind(attacker.kind, x, y)
+    /// Direct combat follows the defender and the attacker's current
+    /// strength, including the members of an Army. Missiles bombard.
+    pub(in crate::sim) fn can_fight_defender(&self, actor: &Unit, defender: &Unit) -> bool {
+        actor.moves_left > 0
+            && Self::may_attack_again(actor)
+            && self.can_overrun(actor)
+            && self.may_fight((actor.owner, actor.kind), defender)
+            && (actor.transport.is_none() || actor.kind.has_marine_attack())
+            && (self.pf_movement_native_tile(actor.kind, actor.x, actor.y)
+                || actor.kind.has_marine_attack()
+                || actor.kind.is_naval())
+            && self.may_defend_against(defender, actor.kind)
+            && self.attack_physically_possible(actor.kind, defender.kind, defender.x, defender.y)
     }
 
-    pub(in crate::sim) fn combat_action_for_unit(&self, attacker: &Unit) -> ActionId {
-        if super::super::native_unit_rules::get(attacker.kind)
-            .has_class_flag(crate::rules::unit_capabilities::UnitClassFlag::Missile)
-        {
-            ActionId::SuicideAttack
-        } else {
-            ActionId::Attack
-        }
-    }
-
-    /// Mirror `common/movement.c::can_exist_at_tile` for a campaign unit.
-    /// C2C3 `citymindist` is currently 3, so its one-tile city-channel exception cannot
-    /// apply; cities still admit BuildAnywhere classes and classes native at
-    /// the city center or an adjacent tile.
     fn combat_unit_can_exist_at_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
-        let (class, class_rules) = MovementRules::campaign_unit_movement_data(unit.kind);
-        let native_at = |tx, ty| self.pf_movement_native_to_class(*class, tx, ty);
-        if self.city_at(x, y).is_some() {
-            return native_at(x, y)
-                || self.city_admits_class(class_rules.build_anywhere, x, y, native_at);
+        if let Some(city) = self.city_at(x, y) {
+            return !unit.kind.is_naval() || self.is_port(city);
         }
-
-        native_at(x, y)
+        self.pf_movement_native_tile(unit.kind, x, y)
     }
 
-    /// Mirror `common/movement.c::can_unit_survive_at_tile` for the selected
-    /// C2C3 class and retained Civ III unit. A survivable location must allow
-    /// physical existence and must not require an unavailable refuel point or
-    /// lose hit points each turn.
+    /// Aircraft need an owned base when detached. Sea hazards are
+    /// resolved at turn end, independently of physical occupancy.
     pub(in crate::sim) fn unit_can_survive_at_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
-        if !self.combat_unit_can_exist_at_tile(unit, x, y) {
-            return false;
-        }
-        // Freeciv `can_unit_survive_at_tile` accepts any city tile, not only
-        // an owned one: this is survival, not the refuel point that
-        // `refuel_site` answers for fuel and rebasing.
-        if self.city_at(x, y).is_some() {
-            return true;
-        }
-
-        // Freeciv `tile_has_refuel_extra`, shared with every other refuel
-        // check (aviation/refuel.rs).
-        if self.tile_has_refuel_extra(unit.kind, x, y) {
-            return true;
-        }
-
-        if super::super::native_unit_rules::get(unit.kind).coast && self.safe_ocean_at(x, y, None) {
-            return true;
-        }
-        if unit.kind.fuel_capacity() > 0 {
-            return false;
-        }
-
-        true
+        self.combat_unit_can_exist_at_tile(unit, x, y)
+            && (!unit.kind.is_air_domain() || self.refuel_site(unit.owner, unit.kind, x, y))
     }
 
-    /// `common/movement.c::unit_can_defend_here`: carried units only defend
-    /// when their selected `tp_defense` policy permits it. `Alight` requires
-    /// both a legal on-tile existence and a ruleset-enabled deboard/unload.
+    /// Cargo can defend only where it can legally disembark.
     pub(in crate::sim) fn combat_unit_can_defend_here(&self, unit: &Unit) -> bool {
         if self.is_army_member(unit) {
             return false;
@@ -406,31 +359,16 @@ impl Simulation {
         let Some(carrier) = self.unit_by_id(carrier_id) else {
             return false;
         };
-        let transport_defense = match crate::sim::action_rules::unit_transport_defense(unit.kind) {
-            Some(policy) => policy,
-            None if crate::sim::action_rules::unit_class_rule_name(unit.kind).is_some() => {
-                // Unmapped Civ III identities use Freeciv's selected engine
-                // default from ruleload.c: TDT_ALIGHT.
-                crate::rules::engine_rules::TransportDefense::Alight
-            }
-            None => return false,
-        };
-        match transport_defense {
-            crate::rules::engine_rules::TransportDefense::Blocked => false,
-            crate::rules::engine_rules::TransportDefense::Always => true,
-            crate::rules::engine_rules::TransportDefense::Alight => {
-                self.combat_unit_can_exist_at_tile(unit, unit.x, unit.y)
-                    && (self.action_available_for_unit_fail_closed(
-                        unit,
-                        ActionId::TransportDeboard,
-                        (carrier.x, carrier.y),
-                    ) || self.action_available_for_unit_fail_closed(
-                        carrier,
-                        ActionId::TransportUnload,
-                        (unit.x, unit.y),
-                    ))
-            }
-        }
+        self.combat_unit_can_exist_at_tile(unit, unit.x, unit.y)
+            && (self.action_available_for_unit_fail_closed(
+                unit,
+                ActionId::TransportDeboard,
+                (carrier.x, carrier.y),
+            ) || self.action_available_for_unit_fail_closed(
+                carrier,
+                ActionId::TransportUnload,
+                (unit.x, unit.y),
+            ))
     }
 
     pub(in crate::sim) fn best_defender_id(
@@ -463,6 +401,7 @@ impl Simulation {
 
     /// What the AI would attack on (x, y): the unit that would defend, or,
     /// when nothing there can, one an armed unit takes by walking in.
+    #[cfg(test)]
     pub(in crate::sim) fn attack_target_id(
         &self,
         attacker: &Unit,
@@ -530,38 +469,9 @@ impl Simulation {
             && self.combat_unit_can_defend_here(unit)
     }
 
-    pub(in crate::sim) fn stack_vulnerable(&self, x: i32, y: i32) -> bool {
-        // common/combat.c:is_stack_vulnerable. The selected ruleset contains
-        // no NoStackDeath extras; city tiles are the only protected locations.
-        super::super::combat_rules::selected().killstack
-            && !self.cities.iter().any(|city| (city.x, city.y) == (x, y))
-    }
-
-    pub(in crate::sim) fn combat_stack_losses<'a>(
-        &'a self,
-        loser: &'a Unit,
-        winner: &'a Unit,
-    ) -> impl Iterator<Item = &'a Unit> {
-        let (x, y) = (loser.x, loser.y);
-        let stack_vulnerable = self.stack_vulnerable(x, y);
-        let winner_kind = winner.kind;
-        let winner_owner = winner.owner;
-        self.units.iter().filter(move |unit| {
-            unit.id == loser.id
-                || (stack_vulnerable
-                    && (unit.x, unit.y) == (x, y)
-                    && self.may_fight((winner_owner, winner_kind), unit)
-                    && self.combat_target_reachable(winner_kind, unit.kind, x, y))
-        })
-    }
-
     fn remove_combat_losses(&mut self, loser: &Unit, winner: &Unit) {
-        let losses = self
-            .combat_stack_losses(loser, winner)
-            .map(|unit| unit.id)
-            .collect();
         let before = self.units.len();
-        self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::Combat);
+        self.remove_units_with_cargo_because(vec![loser.id], lifecycle::UnitRemoval::Combat);
         self.nation_scores[winner.owner].units_killed += (before - self.units.len()) as i32;
         self.diplomacy
             .record_war_damage(winner.owner, loser.owner, kill_damage(winner.kind));
@@ -668,8 +578,6 @@ impl Simulation {
         let defender = self.units[defender_index].clone();
         self.remember_attack(attacker.owner, Some(defender.owner), (nx, ny));
         let observation = self.observe_combat_start(&attacker, &defender, nx, ny);
-        let attacker_moves_used = (self.unit_move_rate(&attacker) - attacker.moves_left).max(0);
-        let defender_moves_used = (self.unit_move_rate(&defender) - defender.moves_left).max(0);
         let fight = self.fight(&attacker, &defender, nx, ny);
         let result = self.fight_combat_rounds(&attacker, &defender, nx, ny, &fight);
         let CombatRounds {
@@ -680,13 +588,7 @@ impl Simulation {
         } = result;
         let fighters = (fight.attacker(att_hp).id, fight.defender(def_hp).id);
         let powers = fight.strengths();
-        self.apply_combat_damage(
-            &attacker,
-            &defender,
-            (att_hp, def_hp),
-            (attacker_moves_used, defender_moves_used),
-            facing,
-        );
+        self.apply_combat_damage(attacker_id, defender_id, (att_hp, def_hp), facing);
         if let Some(retreat) = retreat {
             self.apply_retreat(defender.id, retreat);
             let (doer, fled) = match retreat.side {
@@ -879,34 +781,18 @@ impl Simulation {
         }
     }
 
-    /// Store the surviving hit points and the post-combat movement allowance.
+    // An attack spends one move. Successful entry pays any terrain excess
+    // in settle_combat_losses (Steam 0x5c7d91 and 0x5c7f08).
     fn apply_combat_damage(
         &mut self,
-        attacker: &Unit,
-        defender: &Unit,
+        attacker_id: UnitId,
+        defender_id: UnitId,
         (att_hp, def_hp): (i32, i32),
-        (attacker_moves_used, defender_moves_used): (i32, i32),
         facing: Option<u8>,
     ) {
-        let attacker_id = attacker.id;
-        let defender_id = defender.id;
-        let mut damaged_attacker = attacker.clone();
-        damaged_attacker.hp = att_hp;
-        let attacker_moves_left = (self.unit_move_rate(&damaged_attacker)
-            - attacker_moves_used
-            - campaign_move_fragments())
-        .max(0);
-        let mut damaged_defender = defender.clone();
-        damaged_defender.hp = def_hp;
-        let defender_moves_left =
-            (self.unit_move_rate(&damaged_defender) - defender_moves_used).max(0);
-
         if let Some(a) = self.units.iter_mut().find(|u| u.id == attacker_id) {
             a.hp = att_hp;
-            // unithand.c::do_attack recomputes the allowance from post-combat
-            // HP, preserves prior movement used, then action pricing charges
-            // the attack's single-move cost.
-            a.moves_left = attacker_moves_left;
+            a.moves_left = (a.moves_left - campaign_move_fragments()).max(0);
             a.moved = true;
             a.attacked = true;
             if let Some(facing) = facing {
@@ -915,7 +801,6 @@ impl Simulation {
         }
         if let Some(d) = self.units.iter_mut().find(|u| u.id == defender_id) {
             d.hp = def_hp;
-            d.moves_left = defender_moves_left;
         }
         self.sync_army_damage(attacker_id);
         self.sync_army_damage(defender_id);
@@ -1018,13 +903,8 @@ impl Simulation {
                 if let Some(fighter) = self.unit_by_id(fighters.0).cloned() {
                     self.golden_age_from_victory(&fighter, defender);
                 }
-                self.apply_combat_population_loss(attacker, nx, ny);
             }
-            // server/unithand.c consumes one `fc_rand(100)` roll for every
-            // surviving attacker win, even when the selected chance is 0 or
-            // 100. Stack and movement blockers are checked after this roll.
-            let occupies = self.unit_by_id(attacker_id).is_some()
-                && self.rand_below(100) < super::super::combat_rules::selected().occupychance;
+            let attacker_survived = self.unit_by_id(attacker_id).is_some();
             // Only a unit that can still defend the tile, or one we may not
             // take, keeps the attacker out.
             let occupied = self.units.iter().any(|unit| {
@@ -1033,7 +913,7 @@ impl Simulation {
                     && (!self.may_fight((attacker_owner, attacker.kind), unit)
                         || self.guards_its_tile(unit))
             });
-            if occupies
+            if attacker_survived
                 && !occupied
                 && !attacker.kind.is_aircraft()
                 && !self.treaty_blocks_move(attacker, nx, ny)
@@ -1044,27 +924,10 @@ impl Simulation {
                         || self.class_can_occupy_city(attacker.kind)
                 })
             {
-                // Freeciv's occupy_move temporarily restores the unit's full
-                // movement allowance so post-attack forced actions (notably
-                // the selected Conquer City action) can pass MinMoveFrags.
-                // It then charges only the occupation move beyond the attack's
-                // single-move cost against the post-combat allowance.
-                let old_moves = self
-                    .unit_by_id(attacker_id)
-                    .map_or(0, |unit| unit.moves_left);
-                let full_moves = self.unit_move_rate(attacker);
-                if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == attacker_id) {
-                    unit.moves_left = full_moves;
-                }
-                let entered = self.enter_tile(attacker_id, nx, ny, cost, facing);
-                attacker_occupied_tile = entered;
-                if entered
-                    && let Some(unit) = self.units.iter_mut().find(|unit| unit.id == attacker_id)
-                {
-                    let occupation_cost =
-                        (full_moves - unit.moves_left - campaign_move_fragments()).max(0);
-                    unit.moves_left = (old_moves - occupation_cost).max(0);
-                }
+                // Combat already charged one point. Pay only the excess
+                // terrain cost on entry, without refilling the attacker.
+                let extra = (cost - campaign_move_fragments()).max(0);
+                attacker_occupied_tile = self.enter_tile(attacker_id, nx, ny, extra, facing);
             }
             if !defender_fled && (self.is_viewer(attacker_owner) || self.is_viewer(defender_owner))
             {
@@ -1203,11 +1066,44 @@ mod tests {
     }
 
     #[test]
+    fn attack_spends_one_move_from_the_live_balance_only() {
+        let mut game = flat_combat_game();
+        let attacker = game.spawn_unit(HUMAN, UnitKind::Tank, 10, 20);
+        let defender = game.spawn_unit(1, UnitKind::Warrior, 11, 20);
+        let point = campaign_move_fragments();
+        for (start, left) in [(1, 0), (point + 1, 1), (4 * point, 3 * point)] {
+            let a = game.unit_index_by_id(attacker).unwrap();
+            let d = game.unit_index_by_id(defender).unwrap();
+            game.units[a].moves_left = start;
+            game.units[d].moves_left = point + 1;
+            game.apply_combat_damage(attacker, defender, (1, 1), None);
+            assert_eq!(game.units[a].moves_left, left);
+            assert_eq!(game.units[d].moves_left, point + 1);
+            assert_eq!((game.units[a].hp, game.units[d].hp), (1, 1));
+        }
+    }
+
+    #[test]
+    fn combat_removes_only_the_defeated_unit_from_a_stack() {
+        let mut game = flat_combat_game();
+        let attacker = game.spawn_unit(HUMAN, UnitKind::Tank, 10, 20);
+        let defender = game.spawn_unit(1, UnitKind::Warrior, 11, 20);
+        let other = game.spawn_unit(1, UnitKind::Warrior, 11, 20);
+        let winner = game.unit_by_id(attacker).unwrap().clone();
+        let loser = game.unit_by_id(defender).unwrap().clone();
+        let kills = game.nation_scores[HUMAN].units_killed;
+        game.remove_combat_losses(&loser, &winner);
+        assert!(game.unit_by_id(defender).is_none());
+        assert!(game.unit_by_id(other).is_some());
+        assert_eq!(game.nation_scores[HUMAN].units_killed, kills + 1);
+    }
+
+    #[test]
     fn missile_stack_requires_a_defender_or_a_place_to_bombard() {
         for defender_first in [false, true] {
             let mut game = flat_combat_game();
             let allowed = |sim: &Simulation| {
-                sim.physical_attack_stack_allowed_for_kind(UnitKind::CruiseMissile, 11, 20)
+                sim.bombard_contact_at(UnitKind::CruiseMissile, 11, 20, |_| true)
             };
             if defender_first {
                 game.spawn_unit(1, UnitKind::Warrior, 11, 20);
@@ -1222,26 +1118,6 @@ mod tests {
             }
             assert!(allowed(&game));
         }
-    }
-
-    #[test]
-    fn a_loose_fighter_protects_the_stack_but_a_transported_fighter_does_not() {
-        let mut game = flat_combat_game();
-        let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-        let target = (11, 20);
-        game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
-        game.spawn_unit(1, UnitKind::Fighter, target.0, target.1);
-        let attacker = game.unit_by_id(attacker_id).unwrap().clone();
-
-        assert!(!game.physical_attack_stack_allowed(&attacker, target.0, target.1));
-
-        let transported_fighter = game
-            .units
-            .iter_mut()
-            .find(|unit| unit.kind == UnitKind::Fighter)
-            .unwrap();
-        transported_fighter.transport = Some(UnitId::new(999));
-        assert!(game.physical_attack_stack_allowed(&attacker, target.0, target.1));
     }
 
     /// AI and PF attack legality hold no private copy of the executor's
@@ -1275,10 +1151,9 @@ mod tests {
                 "mobility/movement/zoc.rs",
                 include_str!("../mobility/movement/zoc.rs"),
             ),
-            ("agents/offense.rs", include_str!("../agents/offense.rs")),
             (
-                "agents/offense/targeting.rs",
-                include_str!("../agents/offense/targeting.rs"),
+                "agents/attackers.rs",
+                include_str!("../agents/attackers.rs"),
             ),
         ] {
             for copy in [&galley_pair, &submarine_pair, &submarine_check, &airfields] {
@@ -1303,27 +1178,27 @@ mod tests {
     }
 
     #[test]
-    fn physical_attack_accepts_empty_stack_and_respects_non_native_targets() {
+    fn direct_attack_respects_the_attackers_domain() {
         let mut game = flat_combat_game();
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
         let attacker = game.unit_by_id(attacker_id).unwrap().clone();
-        assert!(game.physical_attack_stack_allowed(&attacker, 11, 20));
+        assert!(game.attack_destination_allowed(attacker.kind, 11, 20));
 
         let sea_tile = (12, 20);
         game.tile_mut(sea_tile.0, sea_tile.1).terrain = Terrain::Ocean;
         let land_target = game.spawn_unit(1, UnitKind::Warrior, sea_tile.0, sea_tile.1);
-        assert!(!game.physical_attack_stack_allowed(&attacker, sea_tile.0, sea_tile.1));
+        assert!(!game.attack_destination_allowed(attacker.kind, sea_tile.0, sea_tile.1));
 
         game.remove_units_with_cargo(vec![land_target]);
         let sea_attacker_id = game.spawn_unit(HUMAN, UnitKind::Battleship, 10, 21);
         let sea_attacker = game.unit_by_id(sea_attacker_id).unwrap().clone();
         let land_tile = (11, 21);
         game.spawn_unit(1, UnitKind::Warrior, land_tile.0, land_tile.1);
-        assert!(!game.physical_attack_stack_allowed(&sea_attacker, land_tile.0, land_tile.1));
+        assert!(!game.attack_destination_allowed(sea_attacker.kind, land_tile.0, land_tile.1));
     }
 
     #[test]
-    fn defender_selection_is_per_unit_while_stack_legality_checks_all_units() {
+    fn an_aircraft_does_not_shield_the_selected_land_defender() {
         let mut game = flat_combat_game();
         game.sign_pact(HUMAN, 1, Pact::War);
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
@@ -1336,19 +1211,35 @@ mod tests {
             game.best_defender_id(&attacker, target.0, target.1),
             Some(defender_id)
         );
-        assert!(!game.physical_attack_stack_allowed(&attacker, target.0, target.1));
-
+        assert!(game.can_fight_defender(&attacker, game.unit_by_id(defender_id).unwrap()));
+        game.refresh_visibility();
+        assert_eq!(
+            game.pf_default_action(attacker.kind, HUMAN, target, true, true, false),
+            crate::sim::pf_actions::PfAction::Attack
+        );
+        let mut played = game.clone();
+        assert!(played.apply(crate::sim::Command::move_by_offset(
+            &played,
+            attacker_id,
+            1,
+            0
+        )));
         let fighter = game
             .units
             .iter()
             .find(|unit| unit.kind == UnitKind::Fighter)
             .unwrap()
             .id;
-        game.remove_units_with_cargo(vec![fighter]);
+        assert!(!game.can_fight_defender(&attacker, game.unit_by_id(fighter).unwrap()));
+        game.units
+            .iter_mut()
+            .find(|u| u.id == fighter)
+            .unwrap()
+            .transport = Some(defender_id);
         assert_eq!(
             game.best_defender_id(&attacker, target.0, target.1),
             Some(defender_id)
         );
-        assert!(game.physical_attack_stack_allowed(&attacker, target.0, target.1));
+        assert!(game.can_fight_defender(&attacker, game.unit_by_id(defender_id).unwrap()));
     }
 }

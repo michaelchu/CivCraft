@@ -4,30 +4,6 @@ use super::*;
 use crate::sim::{Resource, Terrain, offset_native_by_map};
 
 #[test]
-fn military_training_scales_with_army_and_barracks_never_become_obsolete() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.create_city(1, 10, 24);
-    let city = game.cities[0].clone();
-    let small_army = game.domestic_improvement_want(&city, Building::BARRACKS);
-    for _ in 0..40 {
-        game.spawn_unit(1, UnitKind::Warrior, 10, 24);
-    }
-    let large_army = game.domestic_improvement_want(&city, Building::BARRACKS);
-    assert!(large_army > small_army && large_army > 0.0);
-    game.players[1].known = Tech::all()
-        .filter(|&tech| tech.is_researchable_advance() && tech != Tech::GUNPOWDER)
-        .collect();
-    assert_eq!(
-        game.research_path(1, Tech::GUNPOWDER),
-        vec![Tech::GUNPOWDER]
-    );
-    // Only Gunpowder remains. Civ III Barracks never become obsolete, so
-    // discovering it must not remove the want.
-    assert!(game.domestic_improvement_want(&city, Building::BARRACKS) > 0.0);
-}
-
-#[test]
 fn production_defender_requires_defense_role_and_is_stable_under_training() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.players[1].known = vec![

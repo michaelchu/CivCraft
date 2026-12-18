@@ -40,8 +40,7 @@ impl Simulation {
         self.cities.last_mut().unwrap().size = 2;
         let kind = Production::Unit(UnitKind::Paratrooper);
         let locked = !self.can_produce(&self.cities[0], kind);
-        // Unit buildability follows the Civ III catalog gate; C2C3 still
-        // supplies the selected Paradrop action and range mechanics.
+        // Advanced Flight unlocks Paratrooper production.
         self.players[HUMAN].known.push(Tech::ADVANCED_FLIGHT);
         let unlocked = self.can_produce(&self.cities[0], kind);
         let actor = self.spawn_unit(HUMAN, UnitKind::Paratrooper, home.0, home.1);
@@ -81,6 +80,7 @@ impl Simulation {
         // Have the enemy bomber launch an observable air raid against player 1
         // so the AI reacts to real observed air threats rather than fog-peeking.
         self.set_viewer_visible_at(home.0, home.1, true);
+        self.set_random_seed(0);
         self.apply(Command::Bombard(enemy_bomber, TilePos::new(home.0, home.1)));
         self.run_ai_player(1);
         // Under Civ III Conquests rules, an AI Fighter defending a threatened
@@ -141,23 +141,27 @@ impl Simulation {
                 .find(|(u, _, _)| u.id == id)
                 .map(|(_, _, turn)| turn)
         };
-        let transported = arrival(self, infantry) == Some(1)
-            && arrival(self, marine) == Some(0)
-            && arrival(self, ferry) == Some(0)
-            && self.native_city_defense_choice(&city).0.is_some();
+        // A transport is a threat. Its hidden manifest must not disclose
+        // which units could assault the city immediately.
+        let transported = arrival(self, infantry).is_none()
+            && arrival(self, marine).is_none()
+            && arrival(self, ferry) == Some(1)
+            && self.advisor_guard_city_assessment(&city).danger > 0;
         self.remove_units_with_cargo(vec![ferry]);
-        let airbase = offset_native_by_map(home.0, home.1, 9, 0);
+        let landing = offset_native_by_map(home.0, home.1, 1, 0);
+        self.tile_mut(landing.0, landing.1).terrain = Terrain::Grassland;
+        let airbase = offset_native_by_map(home.0, home.1, 6, 0);
         self.tile_mut(airbase.0, airbase.1).terrain = Terrain::Grassland;
         self.place_structure(Base::Airfield, HUMAN, airbase);
         self.tile_mut(airbase.0, airbase.1).owner = Some(HUMAN);
         let para = self.spawn_unit(HUMAN, UnitKind::Paratrooper, airbase.0, airbase.1);
         self.tile_mut(airbase.0, airbase.1).known_by.set(1, false);
         let airborne =
-            arrival(self, para) == Some(0) && self.native_city_defense_choice(&city).0.is_some();
+            arrival(self, para) == Some(2) && self.advisor_guard_city_assessment(&city).danger > 0;
         let before = self.unit_by_id(para).map(|u| (u.x, u.y));
         self.sign_pact(1, HUMAN, Pact::Peace);
         self.ai.memory.war_plans.insert((1, HUMAN));
-        let anticipated = arrival(self, para) == Some(0);
+        let anticipated = arrival(self, para) == Some(2);
         let after = self.unit_by_id(para).map(|u| (u.x, u.y));
         assert!(transported);
         assert!(airborne);

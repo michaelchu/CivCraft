@@ -68,7 +68,6 @@ impl Base {
         Self::RadarTower,
         Self::Outpost,
     ];
-    pub(in crate::sim) const COUNT: usize = Self::ALL.len();
 
     pub fn name(self) -> &'static str {
         match self {

@@ -397,7 +397,7 @@ impl Simulation {
                 .is_none()
             && (kind.unit_class().buildable_in_any_city()
                 || kind.is_aircraft()
-                || self.naval_city_access(city, kind))
+                || self.is_port(city))
             && self.army_city_access(city, kind)
     }
 
@@ -675,10 +675,6 @@ impl Simulation {
         reached
     }
 
-    // common/city.c:can_city_build_unit_later deliberately ignores the
-    // candidate's current technology/government requirements, but not an
-    // already available successor or the city's native terrain access.
-
     pub(in crate::sim) fn building_requirement_met(
         &self,
         city: &City,
@@ -746,13 +742,22 @@ impl Simulation {
         building: Building,
         granted: Option<Tech>,
     ) -> bool {
-        if let Some(obsolete) =
-            crate::sim::action_rules::selected_building_is_obsolete(self, city, building, granted)
+        // Selected BLDG entries expire when the owner learns the
+        // obsoleting advance. Forecasts may grant it one turn early.
+        if crate::rules::native::building_rule(building.0).is_some_and(|r| r.selected_obsolescence)
         {
-            return obsolete;
+            return building
+                .data()
+                .obsolete
+                .iter()
+                .find_map(|&(condition, present)| match condition {
+                    Requirement::Tech(index) if present => Tech::from_index(index),
+                    _ => None,
+                })
+                .is_some_and(|advance| {
+                    granted == Some(advance) || self.has_tech(city.owner, advance)
+                });
         }
-        // A Civ III building with no native source binding retains the stable
-        // catalog fallback until its explicit TOML mapping is added.
         building
             .data()
             .obsolete
@@ -982,9 +987,8 @@ mod tests {
         game.process_cities();
         assert_eq!(game.units.len(), units);
         assert!(game.cities[0].buildings.contains(&library));
-        // Library adds 50% science; the starting Despotism capital adds
-        // 75% gold through its Palace (6*1.5=9 and 4*1.75=7).
-        assert_eq!(game.city_trade(&game.cities[0], 10), [9, 7, 0]);
+        // Library raises science. The Palace leaves tax revenue unchanged.
+        assert_eq!(game.city_trade(&game.cities[0], 10), [9, 4, 0]);
         assert_eq!(game.building_upkeep(&game.cities[0]), library.data().upkeep);
         assert!(!game.can_produce(&game.cities[0], target));
         assert!(game.apply(Command::Produce(id, university)));
@@ -1506,17 +1510,23 @@ mod transaction_tests {
             game.building_blocker(&game.cities[0], dock).as_deref(),
             None
         );
-        let effects = &crate::rules::engine_rules::RulesetData::campaign_default().effects;
-        assert!(
-            effects
-                .iter()
-                .any(|e| e.rule_name == "civil_defense" && e.value == 50)
-        );
-        assert!(
-            effects
-                .iter()
-                .any(|e| e.rule_name == "commercial_dock" && e.value == 1)
-        );
+        assert_eq!(crate::rules::native::settlement_defense(3, false, true), 50);
+        let mut water = game.tile(11, 20).clone();
+        water.terrain = Terrain::Coast;
+        let commerce = |game: &Simulation| {
+            game.ruleset_city_tile_yields(
+                &game.cities[0],
+                (11, 20),
+                &water,
+                false,
+                None,
+                crate::sim::Government::MONARCHY,
+            )
+            .2
+        };
+        let before = commerce(&game);
+        game.cities[0].buildings.push(dock);
+        assert_eq!(commerce(&game), before + 1);
     }
 
     #[test]

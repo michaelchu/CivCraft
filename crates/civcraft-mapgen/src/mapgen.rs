@@ -43,37 +43,22 @@ pub fn random_seed() -> u64 {
     RandomState::new().hash_one("CivCraft world")
 }
 
-/// Initialize the campaign stream from Freeciv's 32-bit seed domain and draw
-/// the separate map seed before the generator snapshots gameplay randomness.
-/// The full `u64` remains the CivCraft world identity; only its low 32 bits
-/// seed the Freeciv-compatible RNG.
+/// Fold custom 64-bit world IDs without consuming a gameplay draw.
 fn campaign_randomness(game_seed: u64) -> (u32, GameRng) {
-    let mut gameplay_rng = GameRng::new(game_seed as u32);
-    let map_seed = draw_map_seed(&mut gameplay_rng);
-    (map_seed, gameplay_rng)
+    let seed = game_seed as u32 ^ ((game_seed >> 32) as u32).rotate_left(13);
+    (
+        if seed == 0 { 0x9e37_79b9 } else { seed },
+        GameRng::new(seed),
+    )
 }
 
-/// Matches `map_fractal_generate()` when the ruleset leaves `mapseed` unset.
-/// Each call consumes one gameplay draw and retries only for the zero seed.
-///
-/// Follows Freeciv's map seed draw order.
-fn draw_map_seed(gameplay_rng: &mut GameRng) -> u32 {
-    loop {
-        let map_seed = gameplay_rng.draw(u32::MAX) & (u32::MAX >> 1);
-        if map_seed != 0 {
-            return map_seed;
-        }
-    }
-}
-
-// Keep map draws on the same tested Freeciv primitive while maintaining an
-// independent state from campaign/gameplay randomness.
+// Genesis uses SplitMix64 for domain-separated terrain and placement streams.
 struct MapRng {
-    state: GameRng,
+    state: u64,
 }
 
 impl OceanDepthSettings {
-    /// Uses the civ2civ3 unsafe-coast rule applied to Civ III terrain identities.
+    /// Maps water depth to the coast safety settings.
     fn unsafe_coast_for_terrain(self, terrain: Terrain) -> Option<bool> {
         match terrain {
             Terrain::Coast | Terrain::Lake => Some(self.lake_unsafe_coast),
@@ -86,14 +71,22 @@ impl OceanDepthSettings {
 
 impl MapRng {
     fn new(seed: u64) -> Self {
-        let folded_seed = seed as u32 ^ (seed >> 32) as u32;
-        Self {
-            state: GameRng::new(folded_seed),
-        }
+        Self { state: seed }
     }
 
     fn draw(&mut self, limit: u32) -> u32 {
-        self.state.draw(limit)
+        if limit <= 1 {
+            return 0;
+        }
+        ((u128::from(self.next_u64()) * u128::from(limit)) >> 64) as u32
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut x = self.state;
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^ (x >> 31)
     }
 
     fn below(&mut self, limit: i32) -> i32 {
@@ -101,14 +94,14 @@ impl MapRng {
     }
 }
 
-/// Civ III's Grassland (Shield) on generated campaign maps. The C2C3 terrain
-/// table has no record for it. Starts read it, so it comes before them.
+/// Place shield grassland before evaluating starts.
 /// Civ III documents the variant but not its
 /// frequency (`conquests.biq` TERR holds none), so the 1-in-4 share is the
 /// same project heuristic. Tiles with a resource keep plain Grassland.
 fn place_bonus_grassland(tiles: &mut [GeneratedTile], rng: &mut MapRng) {
     for tile in tiles {
-        if tile.terrain == Terrain::Grassland && tile.resource.is_none() && rng.below(4) == 0 {
+        // Spend a roll on every coordinate, even if this tile is ineligible.
+        if rng.below(4) == 0 && tile.terrain == Terrain::Grassland && tile.resource.is_none() {
             tile.terrain = Terrain::GrasslandShield;
         }
     }
@@ -121,36 +114,6 @@ trait BoundedRandom {
 impl BoundedRandom for MapRng {
     fn below(&mut self, limit: i32) -> i32 {
         MapRng::below(self, limit)
-    }
-}
-
-// Freeciv scales elevation by cumulative frequency, keeping ties together.
-/// Replaces raw values with percentile-like ranks while preserving ties.
-fn rank_field(values: &mut [i32], maximum: i32) {
-    let mut sorted = values.to_vec();
-    sorted.sort_unstable();
-    for value in values {
-        *value =
-            sorted.partition_point(|other| other <= value) as i32 * maximum / sorted.len() as i32;
-    }
-}
-
-fn random_tile<R: BoundedRandom>(
-    count: usize,
-    rng: &mut R,
-    eligible: impl Fn(usize) -> bool,
-) -> Option<usize> {
-    for _ in 0..count / 10 {
-        let tile = rng.below(count as i32) as usize;
-        if eligible(tile) {
-            return Some(tile);
-        }
-    }
-    let candidates: Vec<_> = (0..count).filter(|&tile| eligible(tile)).collect();
-    if candidates.is_empty() {
-        None
-    } else {
-        Some(candidates[rng.below(candidates.len() as i32) as usize])
     }
 }
 
@@ -225,7 +188,7 @@ pub struct MapGenerationRequest {
     /// The caller-provided campaign/game seed, preserved as a 64-bit world ID.
     pub seed: u64,
     pub map_seed: u32,
-    /// Gameplay RNG after Freeciv's unconditional map-seed draw.
+    /// Initial gameplay stream, independent of terrain draws.
     pub gameplay_rng: GameRng,
     pub wrap: MapWrap,
     pub settings: WorldSettings,

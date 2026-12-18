@@ -1,12 +1,12 @@
 //! Advisor assessment of military threats and urgency.
 
-use super::{City, GuardCityAssessment, Simulation, UnitFlag, UnitKind};
+use super::{City, GuardCityAssessment, Simulation, UnitKind};
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::agents::aircraft_ai::OBSERVED_AIR_RAID_TURNS;
 use crate::sim::combat_rules::unit_rating;
 use crate::sim::movement_rules::MovementRules;
-use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments};
+use crate::sim::{EIGHT_WAY_DIRS, Unit, campaign_move_fragments};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct DangerRouteKey {
@@ -197,29 +197,13 @@ impl Simulation {
         self.ai.planning.continents(&self.tiles, self.map_wrap)
     }
 
-    pub(in crate::sim) fn advisor_continent_labels(&self) -> std::sync::Arc<[usize]> {
-        if self.ai.advisor_cache.active() {
-            self.ai.advisor_cache.continent_labels()
-        } else {
-            self.continent_labels()
-        }
-    }
-
-    pub(in crate::sim) fn advisor_sea_regions(&self) -> std::sync::Arc<[usize]> {
-        if self.ai.advisor_cache.active()
-            && let Some(labels) = self.ai.advisor_cache.sea_region_labels(self.cities.len())
-        {
-            return labels;
-        }
-        self.sea_region_labels()
-    }
-
     pub(super) fn danger_route_turns(&self, unit: &Unit, city: &City) -> Option<i32> {
         let allowance = self.unit_move_rate(unit);
         if allowance <= 0 {
             return None;
         }
-        let limit = 4 * allowance - 1; // normal assess_danger horizon: turns 0..3
+        // Forecast the next three enemy turns, including the final fragment.
+        let limit = 3 * allowance;
         let positive_steps = MovementRules::campaign_steps_cost_at_least_one();
         let lower_bound = |x, y| {
             if positive_steps {
@@ -245,7 +229,7 @@ impl Simulation {
                 if let Some(costs) = cache.maps.get(&key) {
                     self.trace.count_operation("ai.danger_route.cache_hits", 1);
                     let spent = costs[goal];
-                    return (spent != i32::MAX).then_some(spent / allowance);
+                    return (spent != i32::MAX).then(|| (spent + allowance - 1) / allowance);
                 }
                 self.trace.count_operation("ai.danger_route.maps_built", 1);
                 // Step costs depend on the owner, unit type and the current map.
@@ -261,7 +245,7 @@ impl Simulation {
                     cache.maps.clear();
                 }
                 cache.maps.insert(key, costs);
-                (spent != i32::MAX).then_some(spent / allowance)
+                (spent != i32::MAX).then(|| (spent + allowance - 1) / allowance)
             });
         }
         self.danger_route_turns_uncached(unit, city, allowance, limit, first_bound, lower_bound)
@@ -347,12 +331,11 @@ impl Simulation {
         lower_bound: impl Fn(i32, i32) -> i32,
     ) -> Option<i32> {
         use std::{cmp::Reverse, collections::BinaryHeap};
-        // pft_fill_reverse_parameter uses a terrain-only reverse map: no
-        // current movement, diplomacy, ZOC, fog or intervening-unit blockers.
+        // Use the same full-turn terrain forecast as the shared route map.
         let start = self.map_wrap.index(unit.x, unit.y);
         let goal = self.map_wrap.index(city.x, city.y);
         let mut distance = vec![i32::MAX; self.tiles.len()];
-        // Keep Freeciv's goal-directed query. The unobstructed step count is
+        // The unobstructed step count is
         // admissible when every move spends at least one movement fragment.
         let mut queue = BinaryHeap::from([Reverse((first_bound, 0, start))]);
         distance[start] = 0;
@@ -365,7 +348,7 @@ impl Simulation {
                 continue;
             }
             if index == goal {
-                return Some(spent / allowance);
+                return Some((spent + allowance - 1) / allowance);
             }
             (actor.x, actor.y) = self.map_wrap.position(index);
             // Threat maps time every route from the start of a turn.
@@ -414,11 +397,36 @@ impl Simulation {
     }
 
     fn city_danger_arrival_uncached(&self, unit: &Unit, city: &City) -> Option<i32> {
-        // assess_danger_unit initializes with paradrop range, then compares
-        // ordinary travel and the current ferry. Paradrop capability is a
-        // future action estimate, not a promise that a drop is legal now.
-        let mut turns = (unit.kind == UnitKind::Paratrooper)
-            .then(|| self.map_distance(unit.x, unit.y, city.x, city.y) / 10);
+        // A landing spends the first turn. Forecast an assault on the
+        // second only when a nearby land tile is within one actual drop.
+        let mut turns = None;
+        if unit
+            .kind
+            .conquests_rule()
+            .has_capability(crate::rules::unit_capabilities::Capability::Paradrop)
+        {
+            let mut ready = unit.clone();
+            ready.moves_left = self.unit_move_rate(unit);
+            ready.paradropped = false;
+            if self.can_begin_paradrop(&ready)
+                && self
+                    .map_wrap
+                    .eight_way_neighbors(city.x, city.y)
+                    .any(|(x, y)| {
+                        (1..=unit.kind.operational_range())
+                            .contains(&self.map_distance(unit.x, unit.y, x, y))
+                            && self.pf_native_tile(unit.kind, x, y)
+                            && self.city_at(x, y).is_none()
+                            && self.tile_units_ordered(x, y).all(|other| {
+                                other.owner == unit.owner
+                                    || other.owner != city.owner
+                                        && !self.unit_visible_to(city.owner, other)
+                            })
+                    })
+            {
+                turns = Some(2);
+            }
+        }
         let own_route = if unit.kind.is_fixed_wing_aircraft() {
             self.air_strike_turns(unit, city)
         } else {
@@ -431,38 +439,24 @@ impl Simulation {
         }
         if let Some(ferry) = unit.transport.and_then(|id| self.unit_by_id(id))
             && let Some(sailing) = self.danger_route_turns(ferry, city)
-            && turns.is_none_or(|current| sailing < current)
         {
-            turns = Some(sailing + i32::from(!unit.kind.has_marine_attack()));
+            let assault = sailing + i32::from(!unit.kind.has_marine_attack());
+            if assault <= 3 && turns.is_none_or(|current| assault < current) {
+                turns = Some(assault);
+            }
         }
         turns
     }
 
-    /// Turns before a Civ III fixed-wing aircraft can strike `city`, on the
-    /// normal assess_danger horizon (turns 0..3).
-    ///
-    /// Freeciv's reverse danger map moves an air unit at its move rate and
-    /// ignores refuelling (`pft_fill_reverse_parameter`: fuel 1), so its
-    /// arrival is distance / move rate. Civ III aircraft do not move tile by
-    /// tile: one mission a turn reaches any tile within `operational_range`,
-    /// so the operational range stands in for Freeciv's move rate, measured
-    /// in the steps the bombard and rebase missions use.
+    /// Count only missions reachable from the observed position. A future
+    /// rebase needs a destination and cannot be inferred from distance.
     pub(super) fn air_strike_turns(&self, unit: &Unit, city: &City) -> Option<i32> {
-        let range = unit.kind.operational_range();
-        if range <= 0 {
-            return None;
-        }
+        let range = Self::fixed_wing_bombard_range(unit.kind);
         let distance = self.map_wrap.step_distance(unit.x, unit.y, city.x, city.y);
-        let turns = distance / range;
-        (turns <= 3).then_some(turns)
+        (range > 0 && distance <= range).then_some(1)
     }
 
-    /// Whether `city`'s owner can observe `aircraft` as a threat. Freeciv's
-    /// danger map is omniscient for the default AI, but the recorded Civ III
-    /// aircraft exception (AGENTS.md) lets counter-air respond only to
-    /// observable air threats: an aircraft counts while its owner can see it,
-    /// or while its nation has raided or intercepted the city's owner within
-    /// the same 12 turns `observed_enemy_air_threat` uses.
+    /// Retain the same observation window as the air defense planner.
     fn aircraft_threat_observed(&self, city: &City, aircraft: &Unit) -> bool {
         self.unit_visible_to(city.owner, aircraft)
             || self
@@ -473,13 +467,7 @@ impl Simulation {
                 .is_some_and(|&turn| self.turn - turn <= OBSERVED_AIR_RAID_TURNS)
     }
 
-    /// Freeciv `assess_danger_unit`'s attack rating, `adv_unit_att_rating`:
-    /// the worst attack action the unit can take against a city, or, when
-    /// it has none, its bombard action (the source's anti-bombard fallback).
-    /// Civ III fixed-wing aircraft never attack directly and every one of
-    /// them bombards, so they always rate by their bombard strength, as do
-    /// zero-attack bombard units (Catapult, Cannon, Artillery). Combat rules
-    /// are unchanged; this only chooses the strength the estimate reads.
+    /// Air missions and artillery use bombard strength.
     pub(in crate::sim) fn threat_attack_power(unit: &Unit) -> i32 {
         if !unit.kind.is_fixed_wing_aircraft() && unit.kind.attack_strength() > 0 {
             unit.veteran_attack_power()
@@ -488,26 +476,16 @@ impl Simulation {
         }
     }
 
-    /// Freeciv `utype_acts_hostile` plus `carries_occupiers`: the units
-    /// assess_danger looks at. Bombard-only units (Bombers, Catapults) act
-    /// hostile through their bombard action even with PRTO attack 0.
     fn may_threaten_city(kind: UnitKind) -> bool {
-        kind.is_military() || kind.bombard_strength() > 0 || kind.can_carry(UnitKind::Warrior)
+        kind.attack_strength() > 0
+            || kind.bombard_strength() > 0
+            || kind.can_carry(UnitKind::Warrior)
     }
 
-    /// Freeciv `assess_danger`'s `get_unittype_bonus(.., EFT_DEFEND_BONUS)`
-    /// for `attacker` at the city tile. It is the very evaluation real combat
-    /// applies (`defend_bonus_against`): the effect table's RULE city-size
-    /// steps (Town 0, City +50, Metropolis +100), Walls (+50, towns only,
-    /// against Ground), Civil Defense, Coastal Fortress against ships, the
-    /// Great Wall's continent Walls, base extras, SAM and SDI. The advisor keeps
-    /// no numbers of its own.
     pub(in crate::sim) fn advisor_city_defend_bonus(&self, city: &City, attacker: UnitKind) -> i32 {
         self.defend_bonus_against(city.owner, attacker, city.x, city.y, None)
     }
 
-    /// Source assess_danger and assess_defense_quadratic, with normal AI's
-    /// three-turn horizon. Ratings remain integer at native assignment points.
     pub(in crate::sim) fn advisor_guard_city_assessment(&self, city: &City) -> GuardCityAssessment {
         let _profile = self.trace.profiler().scope("advisor.guard_city_assessment");
         self.trace.count_operation("guard_assessment.calls", 1);
@@ -562,7 +540,7 @@ impl Simulation {
     }
 
     /// Fill the frozen guard danger for every city of `owner` before its units
-    /// move, as native assess_danger does in its first activities. One set of
+    /// move. One set of
     /// route maps is shared across the cities instead of a goal-directed
     /// search per enemy unit and city.
     pub(in crate::sim) fn prefill_guard_dangers(&self, owner: usize) {
@@ -588,13 +566,11 @@ impl Simulation {
                 urgency: 0,
                 grave: 0,
             };
-            let mut city_defenders = None;
+            let mut air_defenses = None;
             let mut city_defend_bonuses = vec![None; UnitKind::count()];
             for (enemy, _, turns) in self.city_threat_arrivals(city) {
                 let occupies =
                     enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
-                let defenders =
-                    *city_defenders.get_or_insert_with(|| self.city_threat_defender_types(city));
                 let kind = enemy.kind.index();
                 let city_defend_bonus = if let Some(bonus) = city_defend_bonuses[kind] {
                     self.trace
@@ -607,18 +583,18 @@ impl Simulation {
                     city_defend_bonuses[kind] = Some(bonus);
                     bonus
                 };
-                let danger = self.advisor_threat_vulnerability_with_defender_types_and_city_bonus(
-                    enemy,
-                    defenders,
-                    city_defend_bonus,
-                );
+                let danger =
+                    self.city_attack_pressure(city, enemy, city_defend_bonus, &mut air_defenses);
                 if occupies && turns <= 3 {
                     result.urgency += 1;
                     if turns <= 1 {
                         result.grave += 1;
                     }
                 }
-                result.danger += danger * danger / turns.max(1);
+                // Sum individual threats in the same units as the garrison.
+                let arrival = turns.max(1);
+                let weighted = danger / arrival + i32::from(danger % arrival != 0);
+                result.danger = result.danger.saturating_add(weighted);
             }
             result.urgency += 10 * result.grave;
             result
@@ -636,128 +612,81 @@ impl Simulation {
             urgency: danger.urgency,
             grave: danger.grave,
             defense: 0,
-            defense_igwall: 0,
         };
-        let walls = advisor_wall_value(result.danger > 0);
-        // city_got_defense_effect(NULL) calls get_city_bonus without a
-        // unittype. All class-specific effects are MAYBE and fail CERTAIN.
-        // Only these unconditional extra effects survive in this ruleset.
-        let has_defense = self.advisor_city_has_defense_effect(city);
-        let mut defense = 0;
+        // Each defender fights separately. City defenses are already in
+        // the attacker's matchup, so never multiply the garrison by walls.
         for unit in self.tile_units_ordered(city.x, city.y) {
-            let mut rating = self.advisor_garrison_defense_rating(city, unit);
-            result.defense_igwall += rating * rating;
-            if has_defense {
-                rating = rating * walls / 10;
+            if unit.owner != city.owner || unit.transport.is_some() {
+                continue;
             }
-            defense += rating;
+            let rating = self.advisor_garrison_defense_rating(city, unit);
+            result.defense = result.defense.saturating_add(rating);
         }
-        result.defense = defense.min(1 << 15).pow(2);
         result
     }
 
     #[cfg(test)]
     pub(in crate::sim) fn advisor_threat_vulnerability(&self, city: &City, enemy: &Unit) -> i32 {
-        let defenders = self.city_threat_defender_types(city);
-        self.advisor_threat_vulnerability_with_defender_types(city, enemy, defenders)
-    }
-
-    pub(in crate::sim) fn city_threat_defender_types(&self, city: &City) -> (bool, bool) {
-        self.trace
-            .count_operation("advisor_threat_vulnerability.defender_scans", 1);
-        let mut aegis = false;
-        let mut destroyer = false;
-        for defender in self.tile_units_ordered(city.x, city.y) {
-            aegis |= defender.kind == UnitKind::AegisCruiser;
-            destroyer |= defender.kind == UnitKind::Destroyer;
-            if aegis && destroyer {
-                break;
-            }
-        }
-        (aegis, destroyer)
-    }
-
-    pub(in crate::sim) fn advisor_threat_vulnerability_with_defender_types(
-        &self,
-        city: &City,
-        enemy: &Unit,
-        defenders: (bool, bool),
-    ) -> i32 {
-        let city_defend_bonus = self.advisor_city_defend_bonus(city, enemy.kind);
-        self.advisor_threat_vulnerability_with_defender_types_and_city_bonus(
+        self.city_attack_pressure(
+            city,
             enemy,
-            defenders,
-            city_defend_bonus,
+            self.advisor_city_defend_bonus(city, enemy.kind),
+            &mut None,
         )
     }
 
-    pub(in crate::sim) fn advisor_threat_vulnerability_with_defender_types_and_city_bonus(
+    /// Attack strength in hundredths times remaining HP. Forecasting must never roll
+    /// the combat stream or inspect passengers on an approaching ship.
+    pub(super) fn city_attack_pressure(
         &self,
+        city: &City,
         enemy: &Unit,
-        (aegis, destroyer): (bool, bool),
-        city_defend_bonus: i32,
+        bonus: i32,
+        air_defenses: &mut Option<Vec<i32>>,
     ) -> i32 {
-        let occupies = enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
-        let stats = enemy.kind.stats();
-        // A ship cannot attack a land city; like any unit with
-        // no attack action it falls back to its bombard action, if any.
-        // Zero-attack occupation carriers still require any protector.
+        use crate::sim::mobility::aviation::{anti_air_odds, sam_fire_chance};
         let power = if enemy.kind.is_naval() {
             enemy.veteran_bombard_power()
         } else {
             Self::threat_attack_power(enemy)
         };
-        let mut danger = unit_rating(power, enemy.hp, stats.firepower);
-        danger = danger * 100 / (100 + city_defend_bonus).max(1);
-        if occupies {
-            danger = danger.max(1);
-        }
-        let mut specific = if aegis && enemy.kind.has_flag(UnitFlag::AirAttacker) {
-            400
-        } else if destroyer && enemy.kind == UnitKind::Submarine {
-            100
+        let mut pressure = i64::from(unit_rating(power, enemy.hp));
+        if enemy.kind.is_fixed_wing_aircraft() {
+            pressure = pressure * i64::from(100 - sam_fire_chance(city, enemy.kind)) / 100;
+            let guns = air_defenses.get_or_insert_with(|| {
+                self.strongest_air_defenses(city.x, city.y, |owner| owner == city.owner)
+                    .into_iter()
+                    .map(|gun| gun.0)
+                    .collect()
+            });
+            for &gun in guns.iter() {
+                let (hits, total) = anti_air_odds(gun, enemy);
+                pressure = pressure * i64::from(total - hits) / i64::from(total);
+            }
         } else {
-            0
-        };
-        if specific > 100 {
-            specific = (specific + 100) / 2;
+            pressure = pressure * 100 / i64::from((100 + bonus).max(1));
         }
-        danger = danger * 100 / (specific + 100);
-        danger
+        if enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior) {
+            pressure = pressure.max(1);
+        }
+        pressure.min(i64::from(i32::MAX)) as i32
     }
 
     pub(in crate::sim) fn advisor_garrison_defense_rating(&self, city: &City, unit: &Unit) -> i32 {
-        if !Self::worker_guard_for_advisor(unit.kind) {
+        if !self.guards_its_tile(unit) {
             return 0;
         }
-        let stats = unit.kind.stats();
-        // Freeciv base_assess_defense_unit: get_fortified_defense_power(NULL,
-        // unit), the combat defense power with no attacker (so no
-        // Defend_Bonus) and the fortified stage applied. Terrain, river and
-        // fortification come from the same ruleset reads as real combat.
         let power = self.fortified_defense_power_without_attacker(unit, city.x, city.y);
-        unit_rating(power, unit.hp, stats.firepower)
+        unit_rating(power, unit.hp)
     }
 
-    /// Match Freeciv's `city_got_defense_effect(city, nullptr)`, which asks
-    /// the selected ruleset whether the city has any certain defense bonus.
+    #[cfg(test)]
     pub(in crate::sim) fn advisor_city_has_defense_effect(&self, city: &City) -> bool {
-        self.city_rule_effect(
-            city,
-            EffectKind::DefendBonus,
-            Some((city.x, city.y)),
-            None,
-            None,
-            self.players[city.owner].government,
-            None,
-        ) > 0
-    }
-
-    fn worker_guard_for_advisor(kind: UnitKind) -> bool {
-        !kind.is_civilian()
+        self.place_defense(city.owner, city.x, city.y, None, Some(city)) > 0
     }
 
     /// Whether a unit that could take or carry an occupier arrives within a turn.
+    #[cfg(test)]
     pub(in crate::sim) fn city_has_grave_danger(&self, city: &City) -> bool {
         self.city_threat_arrivals_for(city, true)
             .any(|(_, _, turns)| turns <= 1)
@@ -791,7 +720,6 @@ impl Simulation {
         );
         let mut arrivals = std::collections::HashMap::new();
         self.units.iter().filter_map(move |unit| {
-            let stats = unit.kind.stats();
             let carries_occupiers = unit.kind.can_carry(UnitKind::Warrior);
             if !Self::may_threaten_city(unit.kind) || !dangerous_owners[unit.owner] {
                 return None;
@@ -799,7 +727,11 @@ impl Simulation {
             if occupiers_only && !unit.kind.can_occupy_city() && !carries_occupiers {
                 return None;
             }
-            if unit.kind.is_fixed_wing_aircraft() && !self.aircraft_threat_observed(city, unit) {
+            if unit.kind.is_fixed_wing_aircraft() {
+                if !self.aircraft_threat_observed(city, unit) {
+                    return None;
+                }
+            } else if !self.spots(city.owner, unit) {
                 return None;
             }
             let turns = if unit.transport.is_none() && !self.ai.advisor_cache.threats().enabled() {
@@ -816,24 +748,12 @@ impl Simulation {
             } else {
                 self.city_danger_arrival(unit, city)
             }?;
-            let rating = unit_rating(Self::threat_attack_power(unit), unit.hp, stats.firepower);
+            let rating = unit_rating(Self::threat_attack_power(unit), unit.hp);
             // Even an empty occupation transport requires some protection;
-            // source assess_danger clamps its zero attack rating to one.
+            // allow a minimum rating before discounting travel time.
             Some((unit, rating.max(1) / turns.max(1), turns))
         })
     }
-}
-
-/// The advisor's walls weight: native chooses a wall value of 90 whenever
-/// danger is nonzero and 5 otherwise, then takes the integer ceiling square
-/// root of wallvalue*10.
-fn advisor_wall_value(danger: bool) -> i32 {
-    let wall_value = if danger { 90 } else { 5 };
-    let mut walls = 0;
-    while walls * walls < wall_value * 10 {
-        walls += 1;
-    }
-    walls
 }
 
 #[cfg(test)]

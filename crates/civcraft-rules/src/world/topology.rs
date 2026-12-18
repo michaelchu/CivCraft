@@ -10,7 +10,9 @@
 //! before generation rather than changed after tiles and features are built.
 
 use super::{DEFAULT_CIVILIZATION_COUNT, PERCENT_SCALE, TILES_PER_PLAYER};
-use std::collections::{HashSet, VecDeque};
+#[cfg(test)]
+use std::collections::HashSet;
+use std::collections::VecDeque;
 
 pub const LAND_PERCENT: i32 = 30;
 pub const MAP_TARGET_TILES: i32 =
@@ -43,10 +45,6 @@ pub const MAP_LINEAR_SCALE: i32 =
     source_map_linear_scale(MAP_TARGET_TILES, MAP_X_RATIO, MAP_Y_RATIO);
 pub const MAP_W: i32 = MAP_X_RATIO * MAP_LINEAR_SCALE * MAP_EVEN_FACTOR;
 pub const MAP_H: i32 = MAP_Y_RATIO * MAP_LINEAR_SCALE * MAP_EVEN_FACTOR * MAP_ISO_FACTOR;
-
-// Freeciv's six-way map-space basis remains useful for its radius metric.
-/// Freeciv's iso-hex neighbor offsets.
-pub const ISOHEX_DIRS: [(i32, i32); 6] = [(0, -1), (1, 0), (1, 1), (0, 1), (-1, 0), (-1, -1)];
 
 /// Eight Civ III directions in staggered-grid coordinates, clockwise from N.
 ///
@@ -82,16 +80,6 @@ impl EightWayDirection {
     /// Civ III FLIC rows in N, NE, E, SE, S, SW, W, NW order.
     pub fn flic_row(self) -> u8 {
         [5, 4, 3, 2, 1, 0, 7, 6][self.0]
-    }
-}
-
-pub fn isohex_vector_distance(dx: i32, dy: i32) -> i32 {
-    let abs_dx = dx.abs();
-    let abs_dy = dy.abs();
-    if dx.signum() != dy.signum() && dx != 0 && dy != 0 {
-        abs_dx + abs_dy
-    } else {
-        abs_dx.max(abs_dy)
     }
 }
 
@@ -185,20 +173,6 @@ pub fn map_pos_to_native(map_x: i32, map_y: i32) -> (i32, i32) {
 pub fn offset_native_by_map(native_x: i32, native_y: i32, dx: i32, dy: i32) -> (i32, i32) {
     let (map_x, map_y) = native_to_map(native_x, native_y);
     map_pos_to_native(map_x + dx, map_y + dy)
-}
-
-fn wrapped_native_delta(delta: i32, size: i32) -> i32 {
-    (delta + size / 2).rem_euclid(size) - size / 2
-}
-
-pub fn wrapped_map_vector(from_x: i32, from_y: i32, to_x: i32, to_y: i32) -> (i32, i32) {
-    // Freeciv wraps in native coordinates first, then converts the resulting
-    // virtual endpoint back to map coordinates before measuring distance.
-    let native_dx = wrapped_native_delta(to_x - from_x, MAP_W);
-    let native_dy = wrapped_native_delta(to_y - from_y, MAP_H);
-    let (from_map_x, from_map_y) = native_to_map(from_x, from_y);
-    let (to_map_x, to_map_y) = native_to_map(from_x + native_dx, from_y + native_dy);
-    (to_map_x - from_map_x, to_map_y - from_map_y)
 }
 
 /// Native staggered-grid coordinates. The receiving map determines bounds and wrap.
@@ -354,7 +328,7 @@ pub fn eight_way_direction_between(
 
 /// Per-campaign geometry. A value, not a global, so different saves can
 /// coexist in tests. The free helpers above (`wrap_native`,
-/// `offset_native_by_map`, `wrapped_map_vector`) still wrap by the fixed
+/// `offset_native_by_map`) still wrap by the fixed
 /// `MAP_W`/`MAP_H`; use the methods here for a campaign's own size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MapWrap {
@@ -708,40 +682,6 @@ impl MapWrap {
         tiles
     }
 
-    /// Return the selected Freeciv map's `square_iterate` neighborhood in its
-    /// deterministic order, adapted to CivCraft's X-wrapped, bounded-Y map.
-    /// Freeciv sorts the map-space offsets by real topology distance, then
-    /// `dx`, then `dy`; preserving that order keeps bounce RNG outcomes stable.
-    ///
-    /// Follows Freeciv's square_iterate ordering.
-    pub fn square_radius_in_source_order(self, x: i32, y: i32, radius: i32) -> Vec<(i32, i32)> {
-        let (center_map_x, center_map_y) = native_to_map(x, y);
-        let mut offsets = Vec::new();
-        for dx in -radius..=radius {
-            for dy in -radius..=radius {
-                let distance = isohex_vector_distance(dx, dy);
-                if distance <= radius {
-                    offsets.push((distance, dx, dy));
-                }
-            }
-        }
-        offsets.sort_unstable();
-
-        let mut seen = HashSet::new();
-        offsets
-            .into_iter()
-            .filter_map(|(_, dx, dy)| {
-                let (native_x, native_y) = map_to_native(center_map_x + dx, center_map_y + dy);
-                if !(0..self.height()).contains(&native_y) {
-                    return None;
-                }
-                let native_x = native_x.rem_euclid(self.width());
-                let index = self.index(native_x, native_y);
-                seen.insert(index).then_some((native_x, native_y))
-            })
-            .collect()
-    }
-
     /// Neighbor in Civ III's eight-direction grid, adapting the current
     /// rectangular tile storage to occupied staggered coordinates.
     ///
@@ -940,17 +880,6 @@ mod wrap_tests {
                     Some((0, y))
                 );
             }
-            for y in 0..wrap.height() {
-                for x in 0..wrap.width() {
-                    for (dx, dy) in ISOHEX_DIRS {
-                        if let Some(neighbor) = wrap.offset(x, y, dx, dy) {
-                            assert!((0..EIGHT_WAY_DIRS.len()).any(|direction| {
-                                wrap.eight_way_neighbor(x, y, direction) == Some(neighbor)
-                            }));
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -969,27 +898,25 @@ mod wrap_tests {
         }
     }
 
-    /// Mirrors Freeciv behavior.
     #[test]
-    fn reference_square_radius_keeps_source_order_and_adapts_horizontal_seams() {
-        let wrap = MapWrap::X;
-        let center = (wrap.width() / 2, wrap.height() / 2);
-        let tiles = wrap.square_radius_in_source_order(center.0, center.1, 2);
-        assert_eq!(tiles.len(), 19, "ISO|HEX radius two contains 19 tiles");
-        let (map_x, map_y) = native_to_map(center.0, center.1);
-        let expected_prefix =
-            [(0, 0), (-1, -1), (-1, 0), (0, -1), (0, 1), (1, 0), (1, 1)].map(|(dx, dy)| {
-                let (x, y) = map_to_native(map_x + dx, map_y + dy);
-                (x.rem_euclid(wrap.width()), y)
-            });
-        assert_eq!(&tiles[..expected_prefix.len()], expected_prefix);
-
-        let seam = wrap.square_radius_in_source_order(0, center.1, 2);
-        assert!(seam.contains(&(wrap.width() - 1, center.1)));
-        assert_eq!(seam, wrap.square_radius_in_source_order(0, center.1, 2));
+    fn two_steps_include_eight_neighbors_then_sixteen_outer_tiles() {
+        let map = MapWrap::X;
+        let tiles = map.tiles_within_steps(0, 20, 2);
+        assert_eq!(tiles.len(), 25);
+        assert_eq!(tiles[0], (0, 20, 0));
+        for direction in 0..8 {
+            let (x, y) = map.eight_way_neighbor(0, 20, direction).unwrap();
+            assert_eq!(tiles[direction + 1], (x, y, 1));
+        }
+        assert!(tiles[9..].iter().all(|&(_, _, d)| d == 2));
+        assert!(tiles.contains(&(map.width() - 2, 20, 2)));
+        assert!(
+            map.tiles_within_steps(0, 0, 2)
+                .iter()
+                .all(|&(_, y, _)| y <= 4)
+        );
     }
 
-    /// Mirrors Civ III behavior.
     #[test]
     fn native_distance_matches_neighbor_graph_with_horizontal_wrap() {
         for wrap in [MapWrap::X] {

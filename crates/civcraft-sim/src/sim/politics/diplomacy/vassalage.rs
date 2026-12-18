@@ -387,7 +387,7 @@ impl Simulation {
                 .cities
                 .iter()
                 .filter(|city| city.owner == unit.owner)
-                .filter(|city| !unit.kind.is_naval() || self.naval_city_access(city, unit.kind))
+                .filter(|city| !unit.kind.is_naval() || self.is_port(city))
                 .min_by_key(|city| self.map_distance(unit.x, unit.y, city.x, city.y));
             let rival_distance = self
                 .cities

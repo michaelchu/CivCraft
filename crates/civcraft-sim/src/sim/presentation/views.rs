@@ -250,7 +250,7 @@ impl Simulation {
                 let mut attacker = self.rendered_unit_override_view(&combat.attacker);
                 let mut defender = self.rendered_unit_override_view(&combat.defender);
                 // Intentional Civ III-style presentation: face combatants
-                // toward each other. Freeciv keeps their stored facings.
+                // toward each other while preserving their stored facings.
                 // FLC rows use SW, S, SE, E, NE, N, NW, W order. Combatants
                 // should face one another regardless of their last move.
                 if let Some(direction) =

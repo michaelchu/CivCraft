@@ -2,40 +2,18 @@
 
 use crate::mapgen::{
     BoundedRandom, GeneratedTile, Generator, HutPlacementSettings, MapGenerationSettings, Terrain,
-    random_tile,
 };
-use crate::world::Resource;
 
-/// Freeciv's `pick_resource` is reservoir sampling over positive resource
-/// weights. CivCraft keeps its Civ III candidate catalog, with equal weights
-/// until that catalog supplies explicit weights of its own.
-fn pick_weighted_resource<R, I>(resources: I, rng: &mut R) -> Option<Resource>
-where
-    R: BoundedRandom,
-    I: IntoIterator<Item = (Resource, i32)>,
-{
-    let mut total_weight = 0;
-    let mut selected = None;
-    for (resource, weight) in resources {
-        if weight <= 0 {
-            continue;
-        }
-        total_weight += weight;
-        if weight > rng.below(total_weight) {
-            selected = Some(resource);
-        }
+/// Visit each candidate once, with no preference for low map indices.
+fn candidates(rng: &mut impl BoundedRandom, count: usize) -> Vec<usize> {
+    let mut sites: Vec<_> = (0..count).collect();
+    for i in 0..sites.len() {
+        let offset = rng.below((sites.len() - i) as i32) as usize;
+        sites.swap(i, i + offset);
     }
-    selected
+    sites
 }
 
-fn pick_equal_weight_resource<R: BoundedRandom>(
-    resources: &[Resource],
-    rng: &mut R,
-) -> Option<Resource> {
-    pick_weighted_resource(resources.iter().copied().map(|resource| (resource, 1)), rng)
-}
-
-/// Follows Freeciv's hut placement eligibility.
 fn hut_is_eligible(
     generator: &Generator,
     tile: usize,
@@ -46,8 +24,6 @@ fn hut_is_eligible(
         return false;
     }
     let (_, y) = generator.wrap.position(tile);
-    // CivCraft has no independent latitude-bound settings. Its current world
-    // model uses Freeciv's full -1000..=1000 range on the bounded Y axis.
     let signed_latitude = 1000 - 2000 * y / (generator.wrap.height() - 1);
     (settings.minimum_latitude..=settings.maximum_latitude).contains(&signed_latitude)
 }
@@ -59,7 +35,6 @@ impl Generator {
         std::iter::once(tile).chain(self.neighbors(tile))
     }
 
-    /// Follows Freeciv's resource placement.
     pub(in crate::mapgen::genesis) fn place_map_resources<R: BoundedRandom>(
         &self,
         tiles: &mut [GeneratedTile],
@@ -76,35 +51,30 @@ impl Generator {
                 }
             }
         }
-        for tile in 0..tiles.len() {
-            if reserved[tile] {
-                continue;
-            }
-            if rng.below(1000) >= settings.specials_per_thousand {
-                continue;
-            }
-
-            // This intentionally follows the chance roll. Freeciv consumes a
-            // roll for unsafe ocean tiles before rejecting their resources.
-            if tiles[tile].terrain.is_water()
-                && !settings.ocean_resources
-                && !self.near_safe_coast(tiles, tile, settings)
+        // Shuffle the whole grid. The roll belongs to a coordinate even
+        // if another deposit blocks it or its terrain no longer qualifies.
+        for i in candidates(rng, tiles.len()) {
+            let terrain = tiles[i].terrain;
+            let options = terrain.resource_options();
+            let chance = rng.below(1000);
+            // MapRng skips draws with fewer than two outcomes.
+            let choice = rng.below(options.len().max(2) as i32) as usize;
+            if chance >= settings.specials_per_thousand
+                || reserved[i]
+                || options.is_empty()
+                || (terrain.is_water()
+                    && !settings.ocean_resources
+                    && !self.near_safe_coast(tiles, i, settings))
             {
                 continue;
             }
-
-            if let Some(resource) =
-                pick_equal_weight_resource(tiles[tile].terrain.resource_options(), rng)
-            {
-                tiles[tile].resource = Some(resource);
-                for j in self.resource_neighborhood(tile) {
-                    reserved[j] = true;
-                }
+            tiles[i].resource = Some(options[choice % options.len()]);
+            for neighbor in self.resource_neighborhood(i) {
+                reserved[neighbor] = true;
             }
         }
     }
 
-    /// Follows Freeciv's safe-coast adjacency test.
     fn near_safe_coast(
         &self,
         tiles: &[GeneratedTile],
@@ -120,34 +90,32 @@ impl Generator {
         })
     }
 
-    /// Follows Freeciv's hut placement.
+    /// Place villages using Conquests `0x601fd0`'s whole-map attempt budget:
+    /// draw `huts_per_thousand * tile_count / 1000` candidate sites across the
+    /// entire map, letting water, resource tiles and radius-3 spacing consume
+    /// attempts rather than packing the whole budget onto land.
     pub(in crate::mapgen::genesis) fn place_map_huts<R: BoundedRandom>(
         &self,
         tiles: &mut [GeneratedTile],
         rng: &mut R,
         settings: MapGenerationSettings,
     ) {
-        let mut remaining = settings.huts_per_thousand * self.wrap.tile_count() as i32 / 1000;
-        let mut reserved = vec![false; self.wrap.tile_count()];
-        for _ in 0..self.wrap.tile_count() * 2 {
-            if remaining <= 0 {
-                break;
+        let attempts = (settings.huts_per_thousand * tiles.len() as i32 / 1000).max(0) as usize;
+        let mut reserved = vec![false; tiles.len()];
+        for (i, tile) in tiles.iter().enumerate() {
+            if tile.hut {
+                self.reserve_hut_area(i, &mut reserved);
             }
-            let Some(pick) = random_tile(self.wrap.tile_count(), rng, |tile| !reserved[tile])
-            else {
-                break;
-            };
-            // Freeciv consumes one hut attempt even when no generated Hut
-            // extra is eligible on the chosen tile, then reserves the region.
-            remaining -= 1;
-            if hut_is_eligible(self, pick, tiles[pick].terrain, settings.hut_placement) {
-                // C2C3 has one generated Hut extra. `rand_extra_for_tile()`
-                // still calls `fc_rand(1)`, which returns zero without
-                // advancing the source RNG state.
-                let _hut_option = rng.below(1);
-                tiles[pick].hut = true;
+        }
+        for i in candidates(rng, tiles.len()).into_iter().take(attempts) {
+            if reserved[i]
+                || tiles[i].resource.is_some()
+                || !hut_is_eligible(self, i, tiles[i].terrain, settings.hut_placement)
+            {
+                continue;
             }
-            self.reserve_hut_area(pick, &mut reserved);
+            tiles[i].hut = true;
+            self.reserve_hut_area(i, &mut reserved);
         }
     }
 

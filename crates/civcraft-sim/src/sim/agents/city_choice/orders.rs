@@ -19,16 +19,20 @@ impl Simulation {
         for plant in self.outdone_plants(&city) {
             self.sell_building(city.owner, city_id, plant);
         }
-        let steps = if self.city_defenders(&city).next().is_none() {
-            DEFENSELESS_ALARM_STEPS
-        } else {
-            ALARM_STEPS
-        };
-        if self.enemy_in_sight(&city, steps) {
+        if self.city_defense_alarm(&city) {
             self.answer_threat(city_id);
             self.upgrade_fighters(city_id);
         }
         self.hurry_city_order(city_id);
+    }
+
+    pub(in crate::sim) fn city_defense_alarm(&self, city: &City) -> bool {
+        let steps = if self.city_defenders(city).next().is_none() {
+            DEFENSELESS_ALARM_STEPS
+        } else {
+            ALARM_STEPS
+        };
+        self.enemy_in_sight(city, steps)
     }
 
     fn defenders_and_want(&self, city: &City) -> (i32, i32) {
@@ -53,12 +57,25 @@ impl Simulation {
             return;
         };
         let (defenders, desired) = self.defenders_and_want(&city);
+        if let Some(order) = self.alarm_order(&city, defenders, desired) {
+            self.change_production(city_id, order);
+        }
+        let Some(city) = self.city_by_id(city_id).cloned() else {
+            return;
+        };
+        if self.hurry_alarm_order(&city, defenders < desired) {
+            self.rush_production(owner, city_id);
+        }
+    }
+
+    fn alarm_order(&self, city: &City, defenders: i32, desired: i32) -> Option<Production> {
+        let owner = city.owner;
         let fighter = if defenders < desired {
-            self.best_city_defender(&city)
-        } else if self.attackers_on_landmass(&city) < 2 * self.cities_on_landmass(&city) + 1 {
-            self.best_city_attacker(&city)
+            self.best_city_defender(city)
+        } else if self.attackers_on_landmass(city) < 2 * self.cities_on_landmass(city) + 1 {
+            self.best_city_attacker(city)
         } else if defenders < desired + 1 {
-            self.best_city_defender(&city)
+            self.best_city_defender(city)
         } else {
             None
         };
@@ -66,23 +83,35 @@ impl Simulation {
             .units
             .iter()
             .any(|unit| unit.owner == owner && (unit.x, unit.y) == (city.x, city.y));
-        if let Some(kind) = fighter {
-            let order = Production::Unit(kind);
-            if empty || city.shields < 2 * self.production_cost(owner, order) {
-                self.change_production(city_id, order);
-            }
-        }
-        let Some(city) = self.city_by_id(city_id).cloned() else {
-            return;
-        };
+        let order = Production::Unit(fighter?);
+        (empty || city.shields < 2 * self.production_cost(owner, order)).then_some(order)
+    }
+
+    fn hurry_alarm_order(&self, city: &City, short: bool) -> bool {
         let calm = city.whip_turns < 20 * if city.entertainers() > 0 { 2 } else { 8 };
-        if matches!(city.production, Production::Unit(kind) if is_fighter(kind))
-            && self.turns_to_finish(&city) > 1
-            && (defenders < desired
-                || (city.build_progress() > 0 && (calm || !self.hurries_by_force(owner))))
-        {
-            self.rush_production(owner, city_id);
+        matches!(city.production, Production::Unit(kind) if is_fighter(kind))
+            && self.turns_to_finish(city) > 1
+            && (short
+                || (city.build_progress() > 0 && (calm || !self.hurries_by_force(city.owner))))
+    }
+
+    /// Quote the city's response without drafting, buying or changing its order.
+    pub(in crate::sim) fn alarm_rush_price(&self, city: &City) -> Option<i32> {
+        if !self.city_defense_alarm(city) {
+            return None;
         }
+        let (defenders, desired) = self.defenders_and_want(city);
+        let mut projected = city.clone();
+        if let Some(order) = self.alarm_order(city, defenders, desired)
+            && self.can_change_production(city, order)
+        {
+            projected.shields = self.shields_after_switch(city, order);
+            projected.production = order;
+        }
+        if !self.hurry_alarm_order(&projected, defenders < desired) {
+            return None;
+        }
+        self.rush_cost(&projected)
     }
 
     fn cities_on_landmass(&self, city: &City) -> i32 {

@@ -127,28 +127,15 @@ fn nonworker_autoexploration_does_not_start_unsolicited_cleanup() {
 }
 
 #[test]
-fn explorer_stack_risk_uses_current_damaged_unit_speed() {
+fn route_defense_does_not_depend_on_damage_or_production_cost() {
     let mut game = world();
-    let id = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
-    let mut actor = game
-        .units
-        .iter()
-        .find(|unit| unit.id == id)
-        .unwrap()
-        .clone();
-    let target = offset_native_by_map(10, 20, 1, 0);
-    let healthy = game.explorer_stack_risk(&actor, target.0, target.1);
-    let healthy_rate = game.unit_move_rate(&actor);
-    actor.hp = actor.kind.stats().hp / 2;
-    let damaged_rate = game.unit_move_rate(&actor);
-    assert!(damaged_rate > 0 && damaged_rate <= healthy_rate);
-    let damaged = game.explorer_stack_risk(&actor, target.0, target.1);
-    // Risk scales with the imported current move rate; damage need not
-    // halve every unit's speed.
-    assert_eq!(
-        damaged * i64::from(damaged_rate),
-        healthy * i64::from(healthy_rate)
-    );
+    let id = game.spawn_unit(1, UnitKind::Worker, 10, 20);
+    let mut actor = game.unit_by_id(id).unwrap().clone();
+    let base = game.route_defense_cost(&actor, (11, 20), None);
+    actor.hp = 1;
+    assert_eq!(game.route_defense_cost(&actor, (11, 20), None), base);
+    actor.kind = UnitKind::Settler;
+    assert_eq!(game.route_defense_cost(&actor, (11, 20), None), base);
 }
 
 #[test]
@@ -209,23 +196,18 @@ fn land_exploration_rejects_entry_to_foreign_territory_even_for_civilians() {
 }
 
 #[test]
-fn unsigned_short_extra_cost_is_preserved() {
+fn offensive_routes_count_groups_of_four_of_the_same_type() {
     let mut game = world();
-    let id = game.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
-    let actor = game
-        .units
-        .iter()
-        .find(|unit| unit.id == id)
-        .unwrap()
-        .clone();
-    let tile = offset_native_by_map(10, 20, 1, 0);
-    let baseline = game.explorer_stack_risk(&actor, tile.0, tile.1);
-    let adjacent = offset_native_by_map(tile.0, tile.1, 1, 0);
-    game.spawn_unit(1, UnitKind::Cavalry, adjacent.0, adjacent.1);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    let controlled = game.explorer_stack_risk(&actor, tile.0, tile.1);
-    assert_eq!(controlled - baseline, PF_TURN_FACTOR * 20);
-    assert_eq!(controlled as u16, baseline as u16);
+    let id = game.spawn_unit(1, UnitKind::Cavalry, 10, 20);
+    let actor = game.unit_by_id(id).unwrap().clone();
+    let base = game.route_defense_cost(&actor, (11, 20), None);
+    for i in 1..=8 {
+        game.spawn_unit(1, UnitKind::Cavalry, 11, 20);
+        assert_eq!(
+            game.route_defense_cost(&actor, (11, 20), None),
+            base + i / 4
+        );
+    }
 }
 
 #[test]
@@ -293,7 +275,7 @@ fn undefended_explorer_avoids_a_wartime_enemy_and_finishes_the_search() {
 }
 
 #[test]
-fn end_of_turn_danger_uses_native_combined_attack_and_terrain_defense() {
+fn exposed_explorer_avoids_a_visible_attacker_but_can_reach_shelter() {
     let mut game = world();
     let id = game.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
     let next = offset_native_by_map(10, 20, 1, 0);
@@ -301,7 +283,9 @@ fn end_of_turn_danger_uses_native_combined_attack_and_terrain_defense() {
     game.spawn_unit(1, UnitKind::Cavalry, enemy_tile.0, enemy_tile.1);
     game.sign_pact(HUMAN, 1, Pact::War);
     game.refresh_visibility();
-    game.set_viewer_visible_at(enemy_tile.0, enemy_tile.1, true);
+    assert!(!game.explorer_danger_at(game.unit_by_id(id).unwrap(), next.0, next.1));
+    game.spawn_unit(HUMAN, UnitKind::Warrior, next.0, next.1);
+    game.refresh_visibility();
     let unit = game.unit_by_id(id).unwrap();
     assert!(!game.explorer_danger_at(unit, 10, 20));
     assert!(game.explorer_danger_at(unit, next.0, next.1));

@@ -133,8 +133,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     // Older saves can carry a forced upkeep loss even though it no longer limits play.
     game.players[HUMAN].upkeep_loss_turn = Some(game.turn);
     game.players[HUMAN].history = 125;
-    game.refresh_score_snapshot();
-    game.nation_scores[HUMAN].score_literacy = 67;
+    game.nation_scores[HUMAN].retired_culture = game.civilization_culture(HUMAN);
+    game.nation_scores[HUMAN].retired_literacy = 67;
     game.cities[0].foreign_citizens = vec![(2, 1)];
     game.players[HUMAN].mobilized = true;
     game.players[HUMAN].government = Government::DEMOCRACY;
@@ -154,6 +154,9 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.forests
         .planted
         .insert((16, 20), crate::sim::Terrain::Grassland);
+    game.forests
+        .planted
+        .insert((18, 20), crate::sim::Terrain::GrasslandShield);
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
     game.ai.memory.government_cache.insert(
         1,
@@ -165,7 +168,6 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     );
     game.global_advances = vec![Tech::SPACE_FLIGHT, Tech::SUPERCONDUCTOR];
     game.year = 1;
-    game.year_0_hack = true;
     game.set_random_seed(42);
     game.rand_below(1000);
     game.add_event("A routine notice.");
@@ -208,7 +210,6 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     );
     assert_eq!(loaded.global_advances, game.global_advances);
     assert_eq!(loaded.year, game.year);
-    assert_eq!(loaded.year_0_hack, game.year_0_hack);
     assert_eq!(loaded.notifications, game.notifications);
     assert_eq!(
         loaded.ids.notification_bound(),
@@ -241,7 +242,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     );
     assert_eq!(loaded.cities[0].history, 375);
     assert_eq!(loaded.players[HUMAN].history, 125);
-    assert_eq!(loaded.nation_scores[HUMAN].score_literacy, 67);
+    assert_eq!(loaded.nation_scores[HUMAN].retired_literacy, 67);
     assert_eq!(loaded.cities[0].foreign_citizens, vec![(2, 1)]);
     assert_eq!(
         loaded
@@ -347,7 +348,7 @@ fn loading_re_derives_the_veteran_level_from_the_rank() {
 fn old_save_headers_and_corrupt_current_payloads_are_rejected() {
     let path = temporary_save("save-invalid");
     for header in [
-        b"CIVCRAFT\0\x4E".as_slice(),
+        b"CIVCRAFT\0\x4F".as_slice(),
         b"CIVCRAFT\0\x21".as_slice(),
         b"CIVCRAFT\0\x26".as_slice(),
         b"CIVCRAFT\0\x30".as_slice(),
@@ -661,7 +662,10 @@ fn governor_settings_round_trip() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 12, 24);
     let id = game.cities[0].id;
-    let settings = GovernorSettings::PRESETS[4].1;
+    let settings = GovernorSettings {
+        weight: [2, 3, 0, 1, 0, 19],
+        ..GovernorSettings::FOUNDING
+    };
     game.governors.cities.insert(
         id,
         CityGovernor {
@@ -1036,6 +1040,11 @@ fn byte_stability_campaign() -> Simulation {
     for _ in 0..8 {
         game.simulate_turn();
     }
+    // Exercise the original positional payload with its historical culture
+    // values. New games leave these reserved fields at their defaults.
+    for owner in 0..game.players.len() {
+        game.nation_scores[owner].retired_culture = game.civilization_culture(owner);
+    }
     // Interactive load clears every goto order. Clear them here so the
     // test measures layout stability only.
     game.goto_orders.cancel_all();
@@ -1080,8 +1089,7 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-16: Settlers choose their sites as in Conquests (LAT-26) and no longer reserve a first
 // worked tile; same layouts.
 // 2026-12-16: Settlers travel with escorts and shun danger as in Conquests (LAT-27); same layouts.
-// 2026-12-16: escorts for Leaders, Armies and artillery as in Conquests (LAT-28) replace Freeciv's
-// bodyguards for them and for Settlers; same layouts.
+// 2026-12-16: Conquests escort rules for Leaders, Armies and artillery (LAT-28), same layouts.
 // 0x46 appends the cities nations march on, here none. Attackers and Armies move as in Conquests
 // (LAT-29), which changes the opening in every layout.
 // 2026-12-16: starts follow Conquests (MAP-03), which moves and reseats the nations; same layouts.
@@ -1102,8 +1110,16 @@ fn byte_stability_campaign() -> Simulation {
 // history, including the same campaign encoded with legacy schemas.
 // 0x4D appends the direction stacks and optional Turnless clock. The new
 // route order changes the opening played for every schema.
-const GOLDEN_SAVE_LEN: usize = 190_224;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x6850_1dd9_6399_77b7;
+// Conquests draws now consume bounds zero and one. All layouts use
+// the resulting eight-turn game instead of a retired multiword save.
+// Fixed center food changes jobs and growth in this eight-turn game.
+// The same opening supplies the legacy fixtures. Wire layouts are unchanged.
+// Retiring the turn-end position snapshot empties one map (39 bytes here).
+// All versions below still carry the same two map slots.
+// Genesis village placement now uses Conquests 0x601fd0's whole-map attempt
+// budget (31/1000), changing placed villages in this eight-turn game; same layouts.
+const GOLDEN_SAVE_LEN: usize = 188_790;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x1d1b_18e3_8c5c_e930;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1132,12 +1148,27 @@ fn save_round_trip_re_encodes_to_identical_bytes() {
     let first = game.encode_campaign().unwrap();
     let path = temporary_save("save-bytes");
     game.save_campaign(&path).unwrap();
-    assert!(fs::read(&path).unwrap().starts_with(b"CIVCRAFT\0\x4D"));
+    assert!(fs::read(&path).unwrap().starts_with(b"CIVCRAFT\0\x4E"));
     let loaded = Simulation::load_campaign(&path).unwrap();
     fs::remove_file(path).unwrap();
     let second = loaded.encode_campaign().unwrap();
     assert!(first == second, "decode + re-encode changed the save bytes");
     assert_eq!(first, byte_stability_campaign().encode_campaign().unwrap());
+}
+
+#[test]
+fn saved_campaign_resumes_conquests_draws() {
+    let mut game = byte_stability_campaign();
+    game.set_random_seed(1);
+    assert_eq!(game.rand_below(1024), 526);
+    let path = temporary_save("resume-conquests-rng");
+    game.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    for expected in [179, 316, 547, 970] {
+        assert_eq!(game.rand_below(1024), expected);
+        assert_eq!(loaded.rand_below(1024), expected);
+    }
 }
 
 #[test]
@@ -1295,9 +1326,21 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (190_174, 0x478d_994d_edf8_0be8));
+    // Reconstruct the retired turn-end snapshot. The original v65
+    // fingerprint must still match and loading must ignore those positions.
+    let old = codec(MAX_PAYLOAD)
+        .serialize(&SavedCampaign::with_old_positions(&game))
+        .unwrap();
+    assert_eq!((old.len(), fnv1a64(&old)), (188_784, 0xc19b_54ed_0e89_762c));
+    fs::write(&path, [HEADER_V65, &old].concat()).unwrap();
+    let legacy = Simulation::load_campaign(&path).unwrap();
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_745, 0xbcff_87b4_0420_c765));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(
+        legacy.encode_campaign().unwrap(),
+        previous.encode_campaign().unwrap()
+    );
     assert_eq!(previous.forests, Default::default());
     assert_eq!(previous.turn, game.turn);
     // 0x42 kept the forests but not the nuclear events.
@@ -1455,23 +1498,22 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     fs::write(&path, [HEADER, &v75].concat()).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
     // These historical wire layouts share the eight-turn opening with
-    // the 0x41 fixture. The Conquests route changes add the same 2,004
-    // bytes to that core in each 0x42 through 0x49 layout.
+    // the 0x41 fixture.
     // Versions 0x49 and 0x4A have the same payload with boolean outbreaks.
     let historical = [&v66, &v67, &v68, &v69, &v70, &v71, &v72, &v73, &v75, &v76];
     assert_eq!(
         historical.map(|payload| (payload.len(), fnv1a64(payload))),
         [
-            (190_176, 0x2faf_f36e_2718_a028),
-            (190_177, 0x209a_cc2c_6ed8_23f8),
-            (190_178, 0x3f2c_e780_5945_1e68),
-            (190_184, 0x776e_9662_6487_bff0),
-            (190_185, 0x78a9_7930_d2ab_24d0),
-            (190_220, 0xa313_4613_9762_6180),
-            (190_234, 0x0f7a_c8fa_5cd3_c7ed),
-            (190_236, 0xa640_f310_3809_4a7f),
-            (190_238, 0xb13a_595b_cb89_8b57),
-            (190_259, 0xf5c7_c126_1640_d468),
+            (188_749, 0x9438_d8e2_e739_f192),
+            (188_750, 0x168a_1b8e_e775_7b16),
+            (188_751, 0xc227_e9d3_4ca0_2662),
+            (188_752, 0x89f8_b40b_3421_3886),
+            (188_753, 0x92d2_7509_9473_0bb2),
+            (188_785, 0x0c41_1bf4_1844_68e2),
+            (188_793, 0x2fc8_b13d_2e66_ba26),
+            (188_795, 0x1b68_88be_f9d2_638c),
+            (188_797, 0x24ca_f9c0_580f_156c),
+            (188_819, 0x7fee_0fc8_3a30_1950),
         ]
     );
 
@@ -1484,14 +1526,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (190_013, 0x6c8c_122b_0aa6_9dae),
+            (188_592, 0x25a7_fdc6_7c09_6259),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (190_019, 0x226d_7881_c2b0_4c1f),
+            (188_598, 0x61d5_eb85_dbed_d1b0),
         ),
-        (HEADER_V64, &before_0x41, (190_020, 0x304f_e37d_d191_58ad)),
+        (HEADER_V64, &before_0x41, (188_599, 0x2c50_e474_b51b_4e10)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

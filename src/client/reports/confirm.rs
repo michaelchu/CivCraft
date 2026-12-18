@@ -841,6 +841,7 @@ mod flow_tests {
     #[test]
     fn hurrying_asks_first_and_only_never_mind_keeps_the_gold() {
         let (mut game, city) = game();
+        game.sim.review_fixture().calm_for_hurry(city);
         let before = treasury(&game, city);
         assert!(
             game.sim

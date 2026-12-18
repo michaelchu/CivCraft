@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::rules::unit_capabilities::Capability;
-use crate::sim::HUMAN;
+use crate::sim::{Base, Building, HUMAN};
 use crate::sim::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 
 #[test]
@@ -72,8 +72,6 @@ fn territory_map_uses_live_owner_for_eligibility_and_the_sellers_last_snapshot_f
         Terrain::Grassland
     );
 }
-
-use crate::rules::engine_rules::RulesetData;
 
 #[test]
 fn filtered_city_rendering_and_markers_preserve_live_and_remembered_state() {
@@ -346,19 +344,12 @@ fn observed_map_round_trips_and_rejects_corrupt_owners() {
 
 #[test]
 fn unit_sight_comes_from_native_radar_flags() {
-    let ruleset = RulesetData::campaign_default();
     for kind in UnitKind::all() {
         let radar = kind.conquests_rule().has_capability(Capability::Radar);
-        assert_eq!(
-            ruleset_unit_vision_radius_sq(ruleset, kind),
-            if radar { 8 } else { 2 }
-        );
+        assert_eq!(landing_sight_steps(kind), if radar { 2 } else { 1 });
     }
-    assert_eq!(
-        ruleset_unit_vision_radius_sq(ruleset, UnitKind::Explorer),
-        2
-    );
-    assert_eq!(ruleset_unit_vision_radius_sq(ruleset, UnitKind::Leader), 2);
+    assert_eq!(landing_sight_steps(UnitKind::Explorer), 1);
+    assert_eq!(landing_sight_steps(UnitKind::Leader), 1);
 }
 
 #[test]
@@ -453,7 +444,6 @@ fn submarines_are_invisible_except_to_detectors_and_collision() {
     }
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -469,15 +459,15 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     }
 
     let worker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-    assert!(!game.pf_main_sight(HUMAN, 12, 20));
+    assert!(!game.has_main_sight_at(HUMAN, 12, 20));
     game.tile_mut(10, 20).terrain = Terrain::Mountains;
-    assert!(game.pf_main_sight(HUMAN, 12, 20));
+    assert!(game.has_main_sight_at(HUMAN, 12, 20));
     game.tile_mut(10, 20).terrain = Terrain::Grassland;
     // No structure helps the unit in it see farther.
     game.players[HUMAN].known.push(Tech::ASTRONOMY);
     for base in [Base::Fortress, Base::Airfield] {
         game.tile_mut(10, 20).base = Some(base);
-        assert!(!game.pf_main_sight(HUMAN, 12, 20));
+        assert!(!game.has_main_sight_at(HUMAN, 12, 20));
     }
     assert!(game.units.iter().any(|unit| unit.id == worker));
 
@@ -485,20 +475,20 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     let city = game.cities.len() - 1;
     // Newly founded city has border radius 1, so borders + 1 ring reaches (17, 20)
     // but not (17, 21) or (18, 20).
-    assert!(game.pf_main_sight(HUMAN, 17, 20));
-    assert!(!game.pf_main_sight(HUMAN, 17, 21));
-    assert!(!game.pf_main_sight(HUMAN, 18, 20));
+    assert!(game.has_main_sight_at(HUMAN, 17, 20));
+    assert!(!game.has_main_sight_at(HUMAN, 17, 21));
+    assert!(!game.has_main_sight_at(HUMAN, 18, 20));
     // Electricity no longer expands city vision.
     game.players[HUMAN].known.push(Tech::ELECTRICITY);
     game.refresh_visibility();
-    assert!(!game.pf_main_sight(HUMAN, 17, 21));
-    assert!(!game.pf_main_sight(HUMAN, 18, 20));
+    assert!(!game.has_main_sight_at(HUMAN, 17, 21));
+    assert!(!game.has_main_sight_at(HUMAN, 18, 20));
     // Expanding cultural borders (10+ culture -> radius 2) expands vision to borders + 1.
     game.cities[city].history = 10;
     game.rebuild_city_ownership();
     game.refresh_visibility();
-    assert!(game.pf_main_sight(HUMAN, 17, 21));
-    assert!(!game.pf_main_sight(HUMAN, 18, 20));
+    assert!(game.has_main_sight_at(HUMAN, 17, 21));
+    assert!(!game.has_main_sight_at(HUMAN, 18, 20));
 
     game.players[HUMAN].known.push(Tech::SATELLITES);
     assert!(game.reveals_map(HUMAN));
@@ -539,15 +529,14 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
     game.set_viewer_view_everywhere(false, false);
 
     let center = (10, 20);
-    let unit_type_radius =
-        ruleset_unit_vision_radius_sq(RulesetData::campaign_default(), UnitKind::Fighter);
+    let unit_type_radius = landing_sight_steps(UnitKind::Fighter);
 
     let hidden_unit_tile = game
         .map_wrap
         .eight_way_neighbor(center.0, center.1, 2)
         .unwrap();
     let hidden_unit = game.spawn_unit(1, UnitKind::Warrior, hidden_unit_tile.0, hidden_unit_tile.1);
-    let outside_radius = (unit_type_radius as f64).sqrt().ceil() as i32 + 1;
+    let outside_radius = unit_type_radius + 1;
     let outside_base_circle = (0..outside_radius).fold(center, |position, _| {
         game.map_wrap
             .eight_way_neighbor(position.0, position.1, 2)
@@ -568,26 +557,17 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
     );
 }
 
-/// Mirrors the civ2civ3 ruleset and Civ III behavior.
 #[test]
-fn ruleset_hex_radius_sq_uses_native_steps_without_crossing_poles() {
-    let game = Simulation::new(crate::test_support::seeded_map());
+fn two_step_report_marks_the_outer_ring_without_live_sight_or_polar_wrap() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     let origin = (20, 20);
-    let one_step = game
-        .map_wrap
-        .eight_way_neighbor(origin.0, origin.1, 2)
-        .unwrap();
-    let two_steps = game
-        .map_wrap
-        .eight_way_neighbor(one_step.0, one_step.1, 2)
-        .unwrap();
-    let three_steps = game
-        .map_wrap
-        .eight_way_neighbor(two_steps.0, two_steps.1, 2)
-        .unwrap();
-    assert!(game.within_vision_radius_sq(origin, one_step, 2));
-    assert!(game.within_vision_radius_sq(origin, two_steps, 5));
-    assert!(!game.within_vision_radius_sq(origin, three_steps, 5));
+    for tile in &mut game.tiles {
+        tile.known_by.fill(false);
+    }
+    game.reveal_map_circle(HUMAN, 20, 20, 2);
+    assert!(game.tile(22, 20).known_by[HUMAN]);
+    assert!(!game.tile(23, 20).known_by[HUMAN]);
+    assert!(!game.has_main_sight_at(HUMAN, 22, 20));
 
     let north = (origin.0, 0);
     let south = (origin.0, game.map_wrap.height() - 1);
@@ -635,7 +615,12 @@ fn ai_targeting_has_its_satellites_observation() {
         Terrain::Grassland
     );
     let neighbor = game.map_wrap.position(game.map_wrap.index(40, 32));
-    assert!(game.safe_ocean_at(neighbor.0, neighbor.1, Some(1)));
+    assert_eq!(
+        game.known_tile_for(1, neighbor.0, neighbor.1)
+            .unwrap()
+            .terrain,
+        Terrain::Grassland
+    );
 }
 
 #[test]

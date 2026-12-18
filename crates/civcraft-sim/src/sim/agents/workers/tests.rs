@@ -37,7 +37,7 @@ fn only_the_imported_worker_has_worker_action_flags() {
 }
 
 #[test]
-fn sea_worker_routes_reject_known_land_and_use_native_unknown_terrain_cost() {
+fn sea_worker_routes_reject_known_land_and_estimate_one_unseen_step() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -55,10 +55,7 @@ fn sea_worker_routes_reject_known_land_and_use_native_unknown_terrain_cost() {
     game.spawn_unit(HUMAN, UnitKind::Transport, start.0, start.1);
     let routes = game.worker_routes(game.units.last().unwrap());
     assert_eq!(routes.costs[Simulation::idx(land.0, land.1)], i32::MAX);
-    assert_eq!(
-        routes.costs[Simulation::idx(sea.0, sea.1)],
-        2 * MOVE_FRAGMENTS
-    );
+    assert_eq!(routes.costs[Simulation::idx(sea.0, sea.1)], MOVE_FRAGMENTS);
 }
 
 #[test]
@@ -251,4 +248,21 @@ fn an_idle_computer_worker_goes_home_and_joins_its_city() {
     game.run_ai_worker_phase(1);
     assert!(game.unit_by_id(id).is_none());
     assert_eq!(game.cities[0].size, 2);
+}
+
+#[test]
+fn workers_ignore_embarked_attackers_until_they_land() {
+    let mut game = game();
+    game.sign_pact(1, HUMAN, Pact::War);
+    let from = (10, 20);
+    let at = offset_native_by_map(from.0, from.1, 1, 0);
+    let id = game.spawn_unit(1, UnitKind::Worker, from.0, from.1);
+    let worker = game.unit_by_id(id).unwrap().clone();
+    let carrier = game.spawn_unit(HUMAN, UnitKind::Helicopter, at.0, at.1);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, at.0, at.1);
+    game.units.last_mut().unwrap().transport = Some(carrier);
+    assert!(!game.worker_in_danger(1, from));
+    game.units.last_mut().unwrap().transport = None;
+    assert!(game.worker_in_danger(1, from));
+    assert!(game.worker_routes(&worker).path(at).is_none());
 }

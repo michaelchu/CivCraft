@@ -1,39 +1,19 @@
-//! The one definition of where a fuel-limited unit refuels.
-//!
-//! Freeciv `server/unittools.c::is_refuel_tile` accepts an allied city or a
-//! tile holding one of the class's `refuel_extras`, and `is_unit_being_refueled`
-//! adds any transport. CivCraft narrows these to the recorded aircraft
-//! exception (AGENTS.md "Recorded exception: aircraft"): fixed-wing aircraft
-//! base in their own cities, Airfields or carriers. The Civ III
-//! treaty ladder gives no refuelling to allies, so "allied city" is an owned
-//! city here. Which bases refuel which unit classes is ruleset data
-//! (`MovementRules::campaign_base_refuels_class`), not a list of base kinds.
-//!
-//! Every caller that asks "can this unit refuel here" (end-of-turn fuel,
-//! rebasing, PF fuel bases, AI airfield search, survival) goes through these
-//! predicates.
-
+//! Conquests aircraft operate from owned cities, Airfields and compatible carriers.
 use super::{Base, Simulation, Unit, UnitKind};
-use crate::sim::movement_rules::MovementRules;
 
 impl Simulation {
-    /// Freeciv `tile_has_refuel_extra` over a base value: the base's extra has
-    /// the `Refuel` flag and is native to the unit's class.
-    pub(in crate::sim) fn base_refuels_kind(base: Option<Base>, kind: UnitKind) -> bool {
-        base.is_some_and(|base| {
-            MovementRules::campaign_base_refuels_class(
-                base,
-                MovementRules::campaign_unit_class(kind),
-            )
-        })
+    pub(in crate::sim) fn is_airfield(base: Base) -> bool {
+        base == Base::Airfield
     }
 
-    /// Freeciv `tile_has_refuel_extra(ptile, uclass)` for the live tile.
-    pub(in crate::sim) fn tile_has_refuel_extra(&self, kind: UnitKind, x: i32, y: i32) -> bool {
+    pub(in crate::sim) fn base_refuels_kind(base: Option<Base>, kind: UnitKind) -> bool {
+        kind.is_air_domain() && base.is_some_and(Self::is_airfield)
+    }
+
+    pub(in crate::sim) fn airfield_for(&self, kind: UnitKind, x: i32, y: i32) -> bool {
         Self::base_refuels_kind(self.tile(x, y).base, kind)
     }
 
-    /// The city half of `is_refuel_tile`: an owned city refuels every unit.
     pub(in crate::sim) fn refuel_city_at(&self, owner: usize, x: i32, y: i32) -> bool {
         self.city_at_cached(x, y)
             .is_some_and(|city| owner == city.owner)
@@ -43,12 +23,12 @@ impl Simulation {
     /// Civilopedia makes an Airfield "solely useable" by its owner.
     pub(in crate::sim) fn refuel_site(&self, owner: usize, kind: UnitKind, x: i32, y: i32) -> bool {
         self.refuel_city_at(owner, x, y)
-            || (self.tile_has_refuel_extra(kind, x, y) && self.structure_owner(x, y) == Some(owner))
+            || (self.airfield_for(kind, x, y) && self.structure_owner(x, y) == Some(owner))
     }
 
     /// Whether `carrier` refuels a `passenger_kind` unit of `passenger_owner`
     /// riding on it: an owned carrier whose ruleset transport pair accepts the
-    /// passenger (`ruleset_transport_pair_allowed_fail_closed`). Capacity is a
+    /// passenger (`UnitKind::can_carry`). Capacity is a
     /// separate question for callers that plan a landing.
     pub(in crate::sim) fn carrier_refuels(
         &self,
@@ -56,11 +36,10 @@ impl Simulation {
         passenger_owner: usize,
         passenger_kind: UnitKind,
     ) -> bool {
-        passenger_owner == carrier.owner
-            && self.ruleset_transport_pair_allowed_fail_closed(carrier.kind, passenger_kind)
+        passenger_owner == carrier.owner && carrier.kind.can_carry(passenger_kind)
     }
 
-    /// Freeciv `is_unit_being_refueled`'s transport half.
+    /// A carrier must belong to the aircraft owner and accept its type.
     pub(in crate::sim) fn aboard_refueling_transport(&self, unit: &Unit) -> bool {
         unit.transport.is_some_and(|id| {
             self.unit_by_id(id)
@@ -73,38 +52,19 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::HUMAN;
-    use crate::sim::unit_catalog::UnitClass;
+
     use crate::world::Terrain;
 
-    /// The refuel set is the ruleset's: every base whose extra has `Refuel`
-    /// and lists the class in `native_to` (Airfield: Air and
-    /// Missile).
     #[test]
-    fn base_refuel_follows_the_extra_flag_and_native_classes() {
+    fn airfields_host_air_domain_units_only() {
         for base in Base::ALL {
-            let record = crate::rules::engine_rules::extra_by_name(base.extra_rule_name()).unwrap();
-            for &(class, name) in &UnitClass::RULE_NAMES {
-                let expected = record.has_flag(crate::rules::engine_rules::ExtraFlag::Refuel)
-                    && record
-                        .native_to
-                        .unwrap_or_default()
-                        .iter()
-                        .any(|native| native.eq_ignore_ascii_case(name));
+            for kind in UnitKind::all() {
                 assert_eq!(
-                    MovementRules::campaign_base_refuels_class(base, class),
-                    expected,
-                    "{base:?} {name}"
+                    Simulation::base_refuels_kind(Some(base), kind),
+                    base == Base::Airfield && kind.is_air_domain()
                 );
             }
         }
-        assert!(
-            Base::ALL
-                .iter()
-                .any(|&base| MovementRules::campaign_base_is_refuel_extra(base))
-        );
-        assert!(!MovementRules::campaign_base_is_refuel_extra(
-            Base::Fortress
-        ));
         assert!(Simulation::base_refuels_kind(
             Some(Base::Airfield),
             UnitKind::Fighter
@@ -123,10 +83,7 @@ mod tests {
         ));
     }
 
-    /// Every "can refuel here" consumer agrees with `refuel_site`,
-    /// `tile_has_refuel_extra` and `carrier_refuels`: the end-of-turn check,
-    /// rebase targets, the AI airfield index, PF fuel bases and survival.
-    /// A copy that drifts back to its own base or carrier list fails here.
+    /// Rebase targets, the AI airfield index and survival agree.
     #[test]
     fn refuel_consumers_share_one_definition() {
         let mut game = crate::sim::Simulation::new(crate::test_support::seeded_map());
@@ -158,10 +115,7 @@ mod tests {
             .tiles
             .iter()
             .enumerate()
-            .filter(|(_, tile)| {
-                tile.base
-                    .is_some_and(MovementRules::campaign_base_is_refuel_extra)
-            })
+            .filter(|(_, tile)| tile.base.is_some_and(Simulation::is_airfield))
             .map(|(i, _)| game.map_wrap.position(i))
             .collect();
         assert_eq!(index, expected_index);
@@ -173,14 +127,14 @@ mod tests {
         for kind in UnitKind::all() {
             assert_eq!(
                 game.carrier_refuels(&carrier_unit, HUMAN, kind),
-                game.ruleset_transport_pair_allowed_fail_closed(UnitKind::Carrier, kind),
+                UnitKind::Carrier.can_carry(kind),
                 "{kind:?} aboard a Carrier"
             );
             assert!(!game.carrier_refuels(&carrier_unit, 1, kind));
             for (x, y) in [(6, 24), (8, 20), (8, 28), (10, 24), (12, 24)] {
                 assert_eq!(
                     game.refuel_site(HUMAN, kind, x, y),
-                    game.refuel_city_at(HUMAN, x, y) || game.tile_has_refuel_extra(kind, x, y),
+                    game.refuel_city_at(HUMAN, x, y) || game.airfield_for(kind, x, y),
                     "{kind:?} at {x},{y}"
                 );
             }
@@ -199,24 +153,15 @@ mod tests {
         assert!(!bases.contains(&(10, 24)) && !bases.contains(&(18, 24)));
         assert!(!game.aircraft_base_at(&unit, 10, 24));
 
-        // Survival uses the same refuel bases (and Freeciv's any-city rule).
+        // Survival requires an owned aircraft base.
         let mut bomber = unit.clone();
         bomber.kind = UnitKind::Bomber;
         for (x, y) in [(8, 20), (8, 28), (10, 24), (12, 24)] {
             assert_eq!(
                 game.unit_can_survive_at_tile(&bomber, x, y),
-                game.tile_has_refuel_extra(UnitKind::Bomber, x, y),
+                game.refuel_site(HUMAN, UnitKind::Bomber, x, y),
                 "{x},{y}"
             );
-        }
-
-        // PF fuel bases: the owned city, both airfields and the carrier.
-        let map = super::super::super::fuel_paths::FuelPaths::new(&game, &unit, true).unwrap();
-        for (x, y) in [(6, 24), (8, 20), (8, 28), (16, 24)] {
-            assert!(map.possible_base(&game, x, y), "PF base {x},{y}");
-        }
-        for (x, y) in [(10, 24), (12, 24), (18, 24)] {
-            assert!(!map.possible_base(&game, x, y), "PF non-base {x},{y}");
         }
     }
 
@@ -233,7 +178,6 @@ mod tests {
                 include_str!("../../agents/aircraft_ai.rs"),
             ),
             ("aviation/bombard.rs", include_str!("bombard.rs")),
-            ("fuel_paths.rs", include_str!("../fuel_paths.rs")),
             (
                 "military/combat.rs",
                 include_str!("../../military/combat.rs"),

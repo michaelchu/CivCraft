@@ -227,71 +227,6 @@ impl Simulation {
         }
     }
 
-    /// The AI's gains and losses from the clauses of this module, or `None`
-    /// when it will not deal at all.
-    pub(in crate::sim) fn relational_clause_values(
-        &self,
-        owner: usize,
-        other: usize,
-        give: &Concessions,
-        receive: &Concessions,
-    ) -> Option<Vec<i64>> {
-        let hostile = self.plans_war_on(owner, other);
-        if hostile && (give.passage() || give.protection() || !give.alliances().is_empty()) {
-            return None;
-        }
-        // Each side's promise is worth what the other gains by it.
-        let mut values = Vec::new();
-        if give.passage() {
-            values.push(-self.right_of_passage_value(other, owner));
-        }
-        if receive.passage() {
-            values.push(self.right_of_passage_value(owner, other));
-        }
-        if give.protection() && receive.protection() {
-            values.push(-self.protection_value(other, owner));
-            values.push(self.protection_value(owner, other));
-        }
-        for &target in give.alliances() {
-            values.push(-self.alliance_value(other, owner, target));
-            values.push(self.alliance_value(owner, other, target));
-        }
-        for &target in give.embargoes() {
-            values.push(-self.embargo_value(other, owner, target));
-        }
-        for &target in receive.embargoes() {
-            values.push(self.embargo_value(owner, other, target));
-        }
-        if !give.contacts().is_empty() {
-            if hostile {
-                return None;
-            }
-            values.extend(
-                give.contacts()
-                    .iter()
-                    .map(|&target| -self.contact_worth(other, target)),
-            );
-        }
-        values.extend(
-            receive
-                .contacts()
-                .iter()
-                .map(|&target| self.contact_worth(owner, target)),
-        );
-        values.extend(
-            give.workers()
-                .iter()
-                .map(|&id| -self.worker_worth(id, other)),
-        );
-        values.extend(
-            receive
-                .workers()
-                .iter()
-                .map(|&id| self.worker_worth(id, owner)),
-        );
-        Some(values)
-    }
-
     /// A computer player puts the first of these that is worth its price to a
     /// person or an agent on the table: an alliance, an embargo of an enemy,
     /// Mutual Protection, then Right of Passage. It offers none to a nation
@@ -301,6 +236,9 @@ impl Simulation {
         owner: usize,
         other: usize,
     ) -> bool {
+        // Apply the proposer's war-plan veto even when the recipient
+        // uses the human negotiation table instead of the AI trade policy.
+        let planning_war = self.plans_war_on(owner, other);
         let memory = self
             .ai
             .memory
@@ -324,7 +262,7 @@ impl Simulation {
             .filter(|&target| self.player_alive(target) && self.at_war(owner, target))
             .filter(|&target| self.contacted_pact(owner, target).is_some())
             .collect();
-        let faithful = self.bad_name(owner, other, Deed::DesertedUs).is_none();
+        let faithful = !planning_war && self.bad_name(owner, other, Deed::DesertedUs).is_none();
         let mut candidates: Vec<TreatyOffer> = Vec::new();
         if faithful {
             candidates.extend(enemies.iter().map(|&target| {
@@ -341,9 +279,10 @@ impl Simulation {
         if faithful {
             candidates.push(clause(none.set_protection(true), none.set_protection(true)));
         }
-        if self
-            .bad_name(owner, other, Deed::StruckFromInside)
-            .is_none()
+        if !planning_war
+            && self
+                .bad_name(owner, other, Deed::StruckFromInside)
+                .is_none()
         {
             candidates.push(clause(none.set_passage(true), none.set_passage(true)));
         }

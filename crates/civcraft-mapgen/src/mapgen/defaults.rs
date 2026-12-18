@@ -14,9 +14,11 @@ pub struct HutPlacementSettings {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct MapGenerationSettings {
-    /// Freeciv server `specials` setting, parts per thousand.
+    /// Chance per thousand eligible, unreserved sites.
     pub specials_per_thousand: i32,
-    /// Freeciv server `huts` setting, huts per thousand tiles.
+    /// Village placement attempts per thousand map tiles (Conquests `0x601fd0`
+    /// uses `tile_count / 32`, ~31.25 per thousand, where water, resources and
+    /// spacing collisions consume attempts).
     pub huts_per_thousand: i32,
     /// Terrain parameter controlling ocean-resource eligibility.
     pub ocean_resources: bool,
@@ -27,7 +29,7 @@ pub struct MapGenerationSettings {
 pub fn default_map_generation_settings() -> MapGenerationSettings {
     MapGenerationSettings {
         specials_per_thousand: 250,
-        huts_per_thousand: 15,
+        huts_per_thousand: 31,
         ocean_resources: false,
         hut_placement: HutPlacementSettings {
             land_only: true,

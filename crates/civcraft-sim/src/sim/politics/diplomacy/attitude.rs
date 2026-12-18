@@ -179,7 +179,9 @@ impl Simulation {
         let at_war = self.diplomatic_at_war(owner, other);
         let deals = || state.deals_between(owner, other);
         let against_us = state.deals.deals.iter().any(|deal| {
-            (deal.parties.0 == other || deal.parties.1 == other) && deal.alliance.contains(&owner)
+            let (a, b) = deal.parties;
+            deal.alliance.contains(&owner)
+                && ((a == other && self.player_alive(b)) || (b == other && self.player_alive(a)))
         });
         let known = |third: usize| {
             third != owner

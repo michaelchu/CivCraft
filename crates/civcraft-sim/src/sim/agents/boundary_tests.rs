@@ -39,7 +39,6 @@ const WORLD_FIELDS: &[&str] = &[
     "government_adoptions",
     "turn",
     "year",
-    "year_0_hack",
     "random",
     "ids",
     "events",
@@ -349,10 +348,8 @@ fn the_scan_flags_each_kind_of_direct_write() {
     }
 }
 
-/// The AI rates units through the shared `combat_rules::unit_rating` and its
-/// `AI_POWER_DIVIDER` (Freeciv daiunit.h `POWER_DIVIDER`). A local divisor
-/// constant or an inline `power * hp * firepower / divisor` copy would let
-/// the AI estimate drift from the shared formula again (review DRY-8).
+/// No local or legacy divisor should discard the remaining strength
+/// of an injured unit before the AI compares opposing forces.
 #[test]
 fn ai_code_rates_units_through_the_shared_unit_rating() {
     let sim = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sim");
@@ -376,7 +373,7 @@ fn ai_code_rates_units_through_the_shared_unit_rating() {
     }
     assert!(
         failures.is_empty(),
-        "use combat_rules::unit_rating / AI_POWER_DIVIDER instead:\n{}",
+        "use combat_rules::unit_rating instead:\n{}",
         failures.join("\n")
     );
 }

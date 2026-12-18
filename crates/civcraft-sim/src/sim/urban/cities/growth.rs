@@ -2,7 +2,6 @@
 //! back (Conquests `0x4b8fb0`).
 
 use super::{Building, City, Simulation, percent_of};
-use crate::sim::MapWrap;
 
 /// The largest city: the original keeps the size in a byte (`0x4b930b`).
 const MAX_CITY_SIZE: i32 = 255;
@@ -75,12 +74,7 @@ impl City {
         (self.size - self.resisting()) * Simulation::citizen_food_cost()
     }
 
-    pub(super) fn resolve_growth(
-        &mut self,
-        wrap: MapWrap,
-        surplus: i32,
-        rules: GrowthRules,
-    ) -> Growth {
+    pub(super) fn resolve_growth(&mut self, surplus: i32, rules: GrowthRules) -> Growth {
         self.food += surplus;
         let before = self.size;
         if let Some((size, food)) = rules.grow(self.size, self.food) {
@@ -100,7 +94,7 @@ impl City {
         if self.size == 1 {
             return Growth::Destroyed;
         }
-        self.shrink_and_unassign(1, wrap);
+        self.size -= 1;
         Growth::Starved
     }
 }
@@ -149,12 +143,7 @@ impl Simulation {
     /// here too.
     pub(crate) fn city_has_granary(&self, city: &City) -> bool {
         let own = city.has_building(Building::GRANARY)
-            && crate::sim::unit::action_rules::selected_building_is_obsolete(
-                self,
-                city,
-                Building::GRANARY,
-                None,
-            ) != Some(true);
+            && !self.building_is_obsolete(city, Building::GRANARY, None);
         // conquests.biq BLDG Pyramids `gain_on_continent` = Granary: the wonder
         // acts as a Granary in each of its owner's cities on its continent.
         own || self.has_active_wonder_on_continent(city.owner, Building::PYRAMIDS, city.x, city.y)

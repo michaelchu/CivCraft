@@ -178,8 +178,8 @@ mod visibility_tests {
     }
 }
 
-// control.c::find_visible_unit: focus first, then owned transporter, owned
-// unit, other transporter, other unit. Carried units are never representatives.
+// Show the selected unit first. Otherwise prefer our units, with
+// transports ahead of other units and cargo last.
 fn unit_draw_priority(unit: &RenderedUnitView, selected: Option<UnitId>) -> u8 {
     if Some(unit.id) == selected {
         0

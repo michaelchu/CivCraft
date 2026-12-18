@@ -311,7 +311,7 @@ fn a_nuclear_strike_wearies_every_nation_it_hits_once() {
     let weapon = game.unit_by_id(weapon).unwrap().clone();
     game.nuclear_strike(
         &weapon,
-        crate::rules::engine_rules::ActionId::ExplodeNuclear,
+        crate::sim::military::nuclear::NuclearTarget::Origin,
         x,
         y,
     );

@@ -1,8 +1,6 @@
 //! Technology identifiers and the ordered technology catalog.
 //!
-//! Stable advance IDs retain the Freeciv-derived aliases used by existing
-//! effects and requirements. Researchable Civ III advances and all research
-//! metadata come from the modular Rust technology catalog.
+//! Advance IDs stay stable across saves. The technology catalog supplies research data.
 //! Research eligibility and progress are resolved in `sim::research` and
 //! `sim::research_phase_tests`.
 //!
@@ -180,7 +178,7 @@ impl Tech {
     }
 
     /// Every researchable Civ III advance, in stable-index order. Unused slots
-    /// (retired Freeciv-only indices) and the Future/Unset sentinels are skipped.
+    /// (retired indices) and the Future/Unset sentinels are skipped.
     pub fn all() -> impl Iterator<Item = Self> {
         (0..Self::storage_len()).filter_map(Self::from_index)
     }
@@ -366,8 +364,7 @@ mod sentinel_tests {
 
     #[test]
     fn adding_unset_preserves_every_existing_persisted_advance_index() {
-        // Only the 83 Civ III advances are enumerated; retired Freeciv-only
-        // indices stay reserved so persisted indices never change meaning.
+        // Enumerate the 83 Civ III advances while preserving gaps in saved IDs.
         assert_eq!(Tech::all().count(), 83);
         assert!(Tech::all().all(|tech| tech.is_researchable_advance()));
         assert!(Tech::from_index(5).is_none());

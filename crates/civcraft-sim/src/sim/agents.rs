@@ -26,7 +26,6 @@ pub(in crate::sim) mod guards;
 mod helicopters;
 pub(in crate::sim) mod land_targets;
 mod nukes;
-pub(in crate::sim) mod offense;
 pub(in crate::sim) mod production_choice;
 mod raiders;
 pub(in crate::sim) mod ships;

@@ -1,6 +1,6 @@
 //! Diplomatic contact creation and contact-state transitions.
 
-use super::{BARBARIANS, EffectKind, Pact, Simulation};
+use super::{BARBARIANS, Pact, Simulation};
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn has_real_embassy(&self, owner: usize, other: usize) -> bool {
@@ -15,7 +15,7 @@ impl Simulation {
         self.diplomacy.has_real_embassy(owner, other)
     }
     pub(in crate::sim) fn player_has_no_diplomacy(&self, owner: usize) -> bool {
-        self.player_effect(owner, EffectKind::NoDiplomacy) > 0
+        owner == BARBARIANS
     }
 
     pub(in crate::sim) fn diplomatic_meeting_possible(&self, owner: usize, other: usize) -> bool {
@@ -36,31 +36,59 @@ impl Simulation {
         if owner >= self.players.len() || !self.player_alive(owner) {
             return;
         }
-        // plrhand.c:maybe_make_contact examines adjacent units/cities, not
-        // every visible tile or territorial ownership.
-        let contacts: std::collections::BTreeSet<_> = self
+        // Resolve the new lookout immediately, before the next world refresh.
+        // A city alone cannot introduce another leader.
+        let mut contacts = std::collections::BTreeSet::new();
+        for lookout in self
             .units
             .iter()
-            .filter(|unit| self.shows_its_nation_to(owner, unit))
-            .map(|unit| (unit.owner, unit.x, unit.y))
-            .chain(self.cities.iter().map(|city| (city.owner, city.x, city.y)))
-            .filter_map(|(other, tx, ty)| {
-                (other != owner && self.map_wrap.step_distance(x, y, tx, ty) <= 1).then_some(other)
-            })
-            .collect();
+            .filter(|u| u.owner == owner && (u.x, u.y) == (x, y) && u.transport.is_none())
+        {
+            contacts.extend(self.border_contacts(lookout));
+            for unit in &self.units {
+                if unit.owner != owner
+                    && self.unit_sees(lookout, (unit.x, unit.y))
+                    && self.shows_its_nation_to(owner, unit)
+                {
+                    contacts.insert(unit.owner);
+                }
+            }
+        }
         for other in contacts {
             self.make_diplomatic_contact(owner, other);
         }
     }
 
-    /// Whether `observer` can tell whose `unit` is: not one that hides its
-    /// nationality, nor a submarine it has not found.
-    fn shows_its_nation_to(&self, observer: usize, unit: &crate::sim::Unit) -> bool {
+    fn border_contacts(&self, unit: &crate::sim::Unit) -> impl Iterator<Item = usize> + '_ {
+        let owner = unit.owner;
+        let reports = owner != BARBARIANS
+            && unit.transport.is_none()
+            && !unit
+                .kind
+                .conquests_rule()
+                .has_capability(crate::rules::unit_capabilities::Capability::HiddenNationality);
+        let (x, y) = (unit.x, unit.y);
+        std::iter::once((x, y))
+            .chain(self.map_wrap.eight_way_neighbors(x, y))
+            .filter_map(move |(x, y)| {
+                self.tile(x, y)
+                    .owner
+                    .filter(|&other| reports && other != owner)
+            })
+    }
+
+    /// A visible contact must also disclose its nationality.
+    pub(in crate::sim) fn shows_its_nation_to(
+        &self,
+        observer: usize,
+        unit: &crate::sim::Unit,
+    ) -> bool {
         use crate::rules::unit_capabilities::Capability;
-        !unit
-            .kind
-            .conquests_rule()
-            .has_capability(Capability::HiddenNationality)
+        unit.transport.is_none()
+            && !unit
+                .kind
+                .conquests_rule()
+                .has_capability(Capability::HiddenNationality)
             && (!self.unit_vision_layer_for(unit.kind).requires_detection()
                 || self.unit_visible_to(observer, unit))
     }
@@ -82,26 +110,14 @@ impl Simulation {
             for (observer, sight) in seen.iter().enumerate() {
                 if observer != owner
                     && sight[index]
-                    && unit.transport.is_none()
                     && !met(observer, owner)
                     && self.shows_its_nation_to(observer, unit)
                 {
                     pairs.insert(Self::relation_key(observer, owner));
                 }
             }
-            for &(x, y, _) in self
-                .map_wrap
-                .tiles_within_steps_shared(unit.x, unit.y, 1)
-                .iter()
-            {
-                if let Some(other) = self.tile(x, y).owner
-                    && other != owner
-                    && !met(owner, other)
-                    && owner != BARBARIANS
-                    && !unit.kind.conquests_rule().has_capability(
-                        crate::rules::unit_capabilities::Capability::HiddenNationality,
-                    )
-                {
+            for other in self.border_contacts(unit) {
+                if !met(owner, other) {
                     pairs.insert(Self::relation_key(owner, other));
                 }
             }
@@ -136,7 +152,7 @@ impl Simulation {
         }
         // Civ III-style permanent contact: once two civilizations meet,
         // `first_contact` is recorded in `relations` and contact never expires.
-        // No_Diplomacy players (like barbarians) still record `first_contact`
+        // Barbarians still record `first_contact`
         // for state transitions, while `diplomatic_meeting_possible` blocks
         // meetings with them.
     }
@@ -152,7 +168,7 @@ impl Simulation {
             return;
         }
         // Owner-approved Civ III-style exception: regular nations meet at
-        // peace rather than at war. No_Diplomacy players (including barbarians) remain hostile.
+        // peace. Barbarians remain hostile.
         let peaceful_contact = !self.player_has_no_diplomacy(a) && !self.player_has_no_diplomacy(b);
         let relation = self.diplomacy.relations.entry(key).or_default();
         relation.first_contact = Some(self.turn);

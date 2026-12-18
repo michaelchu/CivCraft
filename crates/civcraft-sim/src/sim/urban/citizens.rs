@@ -1,7 +1,7 @@
 //! Citizen nationality counts and population changes.
 
 use crate::rules::native::assimilation_chance;
-use crate::sim::{CitizenAge, City, MapWrap, Simulation};
+use crate::sim::{CitizenAge, City, Simulation};
 
 impl City {
     /// New citizens start as entertainers until workers are reassigned.
@@ -10,14 +10,6 @@ impl City {
         *self.entertainers_mut() += count;
         self.add_citizen_nationality(nationality, count);
         debug_assert!(self.domestic_citizens() >= 0);
-    }
-
-    /// Shrink a surviving city. The caller chooses which nationalities leave
-    /// (for example, a targeted loss can remove a specific citizen).
-    pub(in crate::sim) fn shrink_and_unassign(&mut self, count: i32, wrap: MapWrap) {
-        debug_assert!(count > 0 && count < self.size);
-        self.size -= count;
-        self.remove_citizen_assignments(count, wrap);
     }
 
     pub(crate) fn domestic_citizens(&self) -> i32 {
@@ -188,24 +180,21 @@ impl Simulation {
     /// The caller still has to settle the nationality of the departing citizens.
     pub(super) fn shrink_and_adjust_food(&mut self, index: usize, loss: i32) {
         let size_before = self.cities[index].size;
-        self.cities[index].shrink_and_unassign(loss, self.map_wrap);
+        debug_assert!(loss > 0 && loss < size_before);
+        self.cities[index].size -= loss;
         self.cities[index].food = self.food_after_shrinking(&self.cities[index], size_before);
     }
 
     /// Remove random citizens and return the most common nationality lost.
     pub(in crate::sim) fn apply_population_loss(&mut self, index: usize, loss: i32) -> usize {
         self.shrink_and_adjust_food(index, loss);
-        self.remove_citizen_nationalities(index, loss)
+        self.settle_population_loss(index, loss)
     }
 
-    /// Settles which citizens a city that has just shrunk by `loss` lost: each
+    /// Settles the jobs and nationalities of citizens a city that has just shrunk by `loss` lost: each
     /// is a random one, of any nationality (`0x4c18a0`). Returns the nationality
     /// most of them had.
-    pub(in crate::sim) fn remove_citizen_nationalities(
-        &mut self,
-        index: usize,
-        loss: i32,
-    ) -> usize {
+    pub(in crate::sim) fn settle_population_loss(&mut self, index: usize, loss: i32) -> usize {
         let mut lost = Vec::<(usize, i32)>::new();
         for left in (0..loss).rev() {
             let nation = self.remove_random_citizen(index, left + 1, None);
@@ -232,39 +221,45 @@ impl Simulation {
         let turn = self.turn;
         let city = &mut self.cities[index];
         city.record_citizen_ages(city.size + loss, turn);
-        let candidates: i32 = city
-            .citizen_ages
-            .iter()
-            .filter(|age| only.is_none_or(|nation| nation == age.nation))
-            .map(|age| age.count)
-            .sum();
-        if candidates <= 0 {
-            return city.owner;
-        }
-        let mut drawn = self.rand_below(candidates);
+        // Steam 0x4c18a0 draws from the entire roster, including when a
+        // nationality is requested. A miss advances cyclically without rerolling.
+        let population = city.size + loss;
+        let start = self.rand_below(population) as usize;
         let city = &mut self.cities[index];
-        let position = city
-            .citizen_ages
+        let mut resisters: Vec<_> = city.resister_cohorts().collect();
+        let mut roster = Vec::with_capacity(population as usize);
+        let mut active = 0;
+        for (cohort, age) in city.citizen_ages.iter().enumerate() {
+            let mut resistance = resisters.iter_mut().find(|row| row.0 == age.nation);
+            for _ in 0..age.count {
+                let job = match resistance.as_deref_mut() {
+                    Some((_, left)) if *left > 0 => {
+                        *left -= 1;
+                        None
+                    }
+                    _ => {
+                        active += 1;
+                        Some(active - 1)
+                    }
+                };
+                roster.push((cohort, job));
+            }
+        }
+        let &(position, job) = roster[start..]
             .iter()
-            .position(|age| {
-                let here = only.is_none_or(|nation| nation == age.nation) && drawn < age.count;
-                if !here && only.is_none_or(|nation| nation == age.nation) {
-                    drawn -= age.count;
-                }
-                here
-            })
-            .expect("the draw is below the number of candidates");
+            .chain(&roster[..start])
+            .find(|&&(i, _)| only.is_none_or(|nation| city.citizen_ages[i].nation == nation))
+            .expect("requested nationality must be present");
         let nation = city.citizen_ages[position].nation;
-        let resisting = city.citizen_ages[position].taken.is_some()
-            && city
-                .resister_cohorts()
-                .any(|(resisters, count)| resisters == nation && drawn < count);
+        if let Some(slot) = job {
+            city.release_job(slot);
+        }
         city.citizen_ages[position].count -= 1;
         city.citizen_ages.retain(|age| age.count > 0);
         if nation != city.owner {
             city.forget_foreign_citizen(nation);
         }
-        if resisting {
+        if job.is_none() {
             for row in &mut city.resisters {
                 row.1 -= i32::from(row.0 == nation);
             }
@@ -298,7 +293,6 @@ mod tests {
         );
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     /// Five citizens born on turn 100 in a city of nation 1 that we take on
     /// turn 150, and our culture above theirs.
     fn taken_city(government: crate::Government) -> Simulation {
@@ -368,7 +362,7 @@ mod tests {
                 let mut game = game.clone();
                 game.set_random_seed(seed);
                 game.cities[0].size -= 1;
-                game.remove_citizen_nationalities(0, 1) == 1
+                game.settle_population_loss(0, 1) == 1
             })
             .count();
         assert!((200..=300).contains(&foreign), "{foreign} of 1,000");
@@ -396,7 +390,7 @@ mod tests {
         game.set_random_seed(42);
 
         game.cities[0].size -= 1;
-        let lost = game.remove_citizen_nationalities(0, 1);
+        let lost = game.settle_population_loss(0, 1);
 
         let foreign: i32 = game.cities[0]
             .foreign_citizens
@@ -413,5 +407,47 @@ mod tests {
                     .sum::<i32>(),
             game.cities[0].size
         );
+    }
+
+    #[test]
+    fn targeted_loss_wraps_without_another_draw() {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        let city = &mut game.cities[0];
+        city.size = 3;
+        city.foreign_citizens = vec![(1, 2)];
+        city.citizen_ages.clear();
+        city.worked_tiles = vec![(9, 19)];
+        city.specialists = [0, 1, 1];
+        let seed = (1..100)
+            .find(|&seed| {
+                game.set_random_seed(seed);
+                game.rand_below(3) == 2
+            })
+            .unwrap();
+        game.set_random_seed(seed);
+        let mut expected = game.clone();
+        expected.rand_below(3);
+        game.shrink_and_adjust_food(0, 1);
+        assert_eq!(game.remove_random_citizen(0, 1, Some(HUMAN)), HUMAN);
+        assert!(game.cities[0].worked_tiles.is_empty());
+        assert_eq!(game.cities[0].specialists, [0, 1, 1]);
+        assert_eq!(game.rand_below(10000), expected.rand_below(10000));
+    }
+
+    #[test]
+    fn losing_a_resister_keeps_the_engineer() {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        let city = &mut game.cities[0];
+        city.size = 2;
+        city.foreign_citizens = vec![(1, 1)];
+        city.resisters = vec![(1, 1)];
+        city.worked_tiles.clear();
+        city.extra_specialists = [0, 1];
+        game.shrink_and_adjust_food(0, 1);
+        game.remove_random_citizen(0, 1, Some(1));
+        assert!(game.cities[0].resisters.is_empty());
+        assert_eq!(game.cities[0].extra_specialists, [0, 1]);
     }
 }

@@ -108,21 +108,17 @@ impl Routes {
                     continue;
                 };
                 let tile = &sim.tiles[index];
-                let territory = match tile.owner {
-                    Some(owner) if owner == actor.owner => 1,
-                    Some(owner)
-                        if owner != BARBARIANS && sim.roads_closed_to(actor.owner, owner) =>
-                    {
-                        3
-                    }
-                    _ => 2,
-                };
+                let territory = sim.route_territory_cost(actor.owner, tile.owner);
                 let mut cost = spent + ((step as u32) << 16) + territory;
                 if cost >= old.cost {
                     continue;
                 }
                 if sim.is_classic(actor.owner) {
-                    cost += sim.explorer_penalty(&actor, (x, y), direction, index == target);
+                    cost += sim.route_defense_cost(
+                        &actor,
+                        (x, y),
+                        (index == target).then_some(((actor.x, actor.y), direction)),
+                    );
                 }
                 if cost >= old.cost {
                     continue;
@@ -202,12 +198,24 @@ impl Simulation {
         })
     }
 
-    fn explorer_penalty(
+    pub(in crate::sim) fn route_territory_cost(
+        &self,
+        owner: usize,
+        territory: Option<usize>,
+    ) -> u32 {
+        match territory {
+            Some(host) if host == owner => 1,
+            Some(host) if host != BARBARIANS && self.roads_closed_to(owner, host) => 3,
+            _ => 2,
+        }
+    }
+
+    /// Steam 0x58d917..0x58da31. This contributes low bits, not moves.
+    pub(in crate::sim) fn route_defense_cost(
         &self,
         unit: &Unit,
         (x, y): (i32, i32),
-        direction: usize,
-        final_edge: bool,
+        final_step: Option<((i32, i32), usize)>,
     ) -> u32 {
         let dest = self.tile(x, y);
         let city = self.city_at_cached(x, y);
@@ -218,12 +226,10 @@ impl Simulation {
         };
         // 579989 reads the moving civilization’s radar coverage bit.
         let site = site + self.radar_tower_bonus(unit.owner, x, y, None);
-        let river = if final_edge
-            && Self::step_crosses_river(self.tile(unit.x, unit.y), dest, || Some(direction))
+        let river = if let Some(((sx, sy), direction)) = final_step
+            && Self::step_crosses_river(self.tile(sx, sy), dest, || Some(direction))
         {
-            crate::rules::engine_rules::extra_by_name("River")
-                .expect("campaign river")
-                .defense_bonus
+            crate::rules::engine_rules::RIVER_DEFENSE
         } else {
             0
         };
@@ -353,7 +359,7 @@ impl Simulation {
         // later turn where the search node has a different allowance.
         let cost = if self.barricade_ends_move(actor.owner, actor.kind, to) {
             // A stock road step occupies two campaign fragments.
-            let road = crate::rules::engine_rules::IGTER_COST;
+            let road = crate::rules::engine_rules::ROAD_STEP;
             let rate = campaign_move_fragments() / road;
             start_remaining.clamp(0, 9999 * road) * rate
         } else if actor.kind.is_aircraft() || (actor.kind.is_naval() && !to.terrain.is_water()) {
@@ -384,7 +390,7 @@ mod tests {
         let mut g = Simulation::flat_world(Terrain::Grassland);
         let id = g.spawn_unit(1, UnitKind::Warrior, 10, 20);
         let actor = g.unit_by_id(id).unwrap().clone();
-        let penalty = |g: &Simulation| g.explorer_penalty(&actor, (11, 20), 2, false);
+        let penalty = |g: &Simulation| g.route_defense_cost(&actor, (11, 20), None);
         let base = penalty(&g);
         for at in [(10, 20), (12, 20)] {
             g.tile_mut(at.0, at.1).base = Some(Base::RadarTower);

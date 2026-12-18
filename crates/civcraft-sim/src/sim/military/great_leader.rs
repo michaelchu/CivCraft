@@ -7,13 +7,13 @@ use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{
     BARBARIANS, Building, City, Production, Simulation, Tech, Unit, UnitKind, lifecycle,
-    military_observation, veterancy,
+    military_observation,
 };
 
 impl Simulation {
     /// True when the unit sits at the top level of its veteran system.
     pub(in crate::sim) fn unit_is_elite(&self, unit: &Unit) -> bool {
-        let levels = veterancy::selected_veteran_system(unit.kind).levels.len();
+        let levels = unit.kind.max_veteran_levels();
         levels > 1 && unit.veteran_level + 1 == levels
     }
 
@@ -109,7 +109,7 @@ impl Simulation {
             return;
         }
         if self.tile(winner.x, winner.y).terrain.is_water() {
-            self.bounce_unit(leader_id);
+            self.seek_refuge(leader_id);
         } else if let Some(index) = self.unit_index_by_id(leader_id) {
             (self.units[index].x, self.units[index].y) = (winner.x, winner.y);
         }
@@ -312,29 +312,6 @@ impl Simulation {
         self.units[index].leader_name = name;
         self.units[index].display_name()
     }
-
-    /// Ids and owners of an owner's Leaders, taken before an operation that
-    /// may reassign units.
-    pub(in crate::sim) fn leaders_of(&self, owner: usize) -> Vec<(UnitId, usize)> {
-        self.units
-            .iter()
-            .filter(|unit| unit.owner == owner && unit.kind == UnitKind::Leader)
-            .map(|unit| (unit.id, unit.owner))
-            .collect()
-    }
-
-    /// A Leader never changes owner. When a city trade, incitement or civil
-    /// war reassigns one, it is lost instead.
-    pub(in crate::sim) fn remove_leaders_that_changed_owner(&mut self, before: &[(UnitId, usize)]) {
-        let lost: Vec<UnitId> = before
-            .iter()
-            .filter(|&&(id, owner)| self.unit_by_id(id).is_some_and(|unit| unit.owner != owner))
-            .map(|&(id, _)| id)
-            .collect();
-        if !lost.is_empty() {
-            self.remove_units_with_cargo_because(lost, lifecycle::UnitRemoval::CityLost);
-        }
-    }
 }
 
 /// Great Leader commands: forming an Army and completing production. The
@@ -512,11 +489,10 @@ mod tests {
     use super::*;
     use crate::sim::HUMAN;
     use crate::sim::UnitId;
-    use crate::sim::veterancy::selected_veteran_system;
     use crate::sim::{Command, Pact, Terrain, trace};
 
     fn elite_level(kind: UnitKind) -> usize {
-        selected_veteran_system(kind).levels.len() - 1
+        kind.max_veteran_levels() - 1
     }
 
     fn game() -> Simulation {
@@ -526,6 +502,8 @@ mod tests {
         for x in 10..=16 {
             game.tile_mut(x, 24).terrain = Terrain::Grassland;
         }
+        game.spawn_unit(HUMAN, UnitKind::Settler, 2, 2);
+        game.spawn_unit(1, UnitKind::Settler, 4, 2);
         game
     }
 

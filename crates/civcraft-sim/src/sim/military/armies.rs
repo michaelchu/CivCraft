@@ -210,7 +210,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::engine_rules::ActionId;
+
     use crate::sim::UnitId;
     use crate::sim::{Command, HUMAN, MOVE_FRAGMENTS, Pact};
     use crate::world::topology::TilePos;
@@ -516,16 +516,9 @@ mod tests {
         game.create_city(1, target.0, target.1);
         // An empty Army has no attack, so it cannot take a city either
         // (owner decision, AGENTS.md "Empty Armies").
-        assert!(!game.action_available_for_unit_fail_closed(
-            game.unit_by_id(army).unwrap(),
-            ActionId::ConquerCityShrink,
-            target
-        ));
-        assert!(!game.action_available_for_unit_fail_closed(
-            game.unit_by_id(army).unwrap(),
-            ActionId::Attack,
-            target
-        ));
+        let empty = game.unit_by_id(army).unwrap();
+        assert!(!game.can_overrun(empty));
+        assert!(!game.can_take_city(empty, game.city_at(target.0, target.1).unwrap()));
         let member = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
         assert!(game.board_specific_ship(member, army));
         let ship = game.spawn_unit(HUMAN, UnitKind::Transport, 10, 20);

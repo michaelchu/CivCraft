@@ -13,8 +13,6 @@ use crate::sim::{
     BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, campaign_move_fragments,
 };
 
-const PF_TURN_FACTOR: i64 = 65_536;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum ExploreResult {
     Okay,
@@ -23,44 +21,6 @@ pub(in crate::sim) enum ExploreResult {
     Dead,
 }
 impl Simulation {
-    #[cfg(test)]
-    pub(in crate::sim) fn explorer_stack_risk(&self, unit: &Unit, x: i32, y: i32) -> i64 {
-        self.explorer_stack_risk_with_rate(unit, x, y, self.unit_move_rate(unit))
-    }
-
-    pub(in crate::sim) fn explorer_stack_risk_with_rate(
-        &self,
-        unit: &Unit,
-        x: i32,
-        y: i32,
-        allowance: i32,
-    ) -> i64 {
-        let tile = self.tile(x, y);
-        let stack = if self.any_city_at_cached(x, y) {
-            0
-        } else {
-            self.tile_units_ordered(x, y)
-                .filter(|other| other.owner == unit.owner)
-                .map(|other| other.kind.stats().cost)
-                .sum::<i32>()
-        };
-        let db = 10 + tile.terrain.defense_bonus() / 10;
-        let probability = if tile.terrain.is_water() { 0.05 } else { 0.15 };
-        let allowance = allowance.max(1);
-        let move_fragments = campaign_move_fragments();
-        let fearfulness =
-            PF_TURN_FACTOR as f64 / 36.0 * f64::from(move_fragments) / f64::from(allowance);
-        let mut risk = f64::from(unit.kind.stats().cost + stack) * probability * 10.0
-            / f64::from(db)
-            * fearfulness;
-        // Applied even to units ignoring ZOC: it estimates being delayed,
-        // and is not the PF callback that tests legal movement.
-        if self.under_foreign_control(unit.owner, x, y, None) {
-            risk += (PF_TURN_FACTOR * 20) as f64;
-        }
-        risk as i64
-    }
-
     pub(in crate::sim) fn explorer_danger_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
         if self
             .city_at_cached(x, y)
@@ -69,41 +29,23 @@ impl Simulation {
         {
             return false;
         }
-        let stats = unit.kind.stats();
-        let defense =
-            crate::sim::unit_rating(unit.veteran_defense_power(), unit.hp, stats.firepower);
-        let db = 10 + self.tile(x, y).terrain.defense_bonus() / 10;
-        let has_untransported = self.any_unit_at(x, y, |target| target.transport.is_none());
-        let mut attack = 0_i64;
-        for enemy in self
-            .map_wrap
+        // Use the escort planner's single-fight threshold. A stack of
+        // weak attackers cannot combine their strengths into a single hit.
+        let mut projected = unit.clone();
+        (projected.x, projected.y) = (x, y);
+        self.map_wrap
             .eight_way_neighbors(x, y)
             .flat_map(|(tx, ty)| self.tile_units_ordered(tx, ty))
-        {
-            if self.map_distance(x, y, enemy.x, enemy.y) != 1
-                || !self.at_war(unit.owner, enemy.owner)
-                || enemy.kind.stats().attack <= 0
-                || (!self.is_classic(unit.owner) && !self.viewer_sees_at(enemy.x, enemy.y))
-                || !self.pf_physical_attack(enemy, unit.kind, x, y)
-                || (has_untransported
-                    && !self.any_unit_at(x, y, |target| {
-                        target.transport.is_none()
-                            && self.pf_physical_attack(enemy, target.kind, x, y)
-                    }))
-            {
-                continue;
-            }
-            let rating = crate::sim::unit_rating(
-                enemy.veteran_attack_power(),
-                enemy.hp,
-                enemy.kind.stats().firepower,
-            );
-            attack += i64::from(rating);
-            if attack * attack * 10 >= i64::from(defense) * i64::from(defense) * i64::from(db) {
-                return true;
-            }
-        }
-        false
+            .any(|enemy| {
+                self.at_war(unit.owner, enemy.owner)
+                    && self.spots(unit.owner, enemy)
+                    && self.pf_physical_attack(enemy, unit.kind, x, y)
+                    && (unit.kind.stats().defense <= 0
+                        || self
+                            .fight(enemy, &projected, x, y)
+                            .reckoned_win(self.expects_defensive_hit(enemy, &projected))
+                            >= 512)
+            })
     }
 
     /// State 0x1a. Human automation also represents this order except on

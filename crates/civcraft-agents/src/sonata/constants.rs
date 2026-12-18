@@ -6,7 +6,7 @@
 //! skeleton uses are here, and later steps add the rest. The second group
 //! belongs to the skeleton alone: stand-ins until the view queries the
 //! design asks for exist, and limits on searches and saved memory. None comes
-//! from a Civ III or Freeciv source. Tune them only with the owner.
+//! from a stock ruleset. Tune them only with the owner.
 
 use civcraft_sim::agent_api::Government;
 
@@ -91,7 +91,7 @@ pub(crate) const MAX_RIVALS: usize = 32;
 //
 // The first group is from the design's Constants table; the second is this
 // step's own, where the design names a rule but no number (or a view query
-// is missing). None comes from a Civ III or Freeciv source.
+// is missing). None comes from a stock ruleset.
 
 /// E15: the treasury keeps this many turns of upkeep.
 pub(crate) const RESERVE_TURNS: i32 = 10;
@@ -276,7 +276,7 @@ pub(crate) const BAR_TURNS: u32 = 16;
 //
 // The first group is from the design's Constants table; the second is this
 // step's own, where the design names a rule but no number, or a view query
-// is missing. None comes from a Civ III or Freeciv source.
+// is missing. None comes from a stock ruleset.
 
 /// E8 shares the campaigns' `STRENGTH_DECAY` above.
 /// E11: the share of a given clause's military value added to its cost when
@@ -413,7 +413,7 @@ pub(crate) const MAX_BORDER_BYTES: usize = 1024;
 //
 // Design choices of this step, where the design asks for a force built in
 // peace so that E13's opportunity can rise, but names no number. None comes
-// from a Civ III or Freeciv source. Tune them only with the owner.
+// from a stock ruleset. Tune them only with the owner.
 
 /// Strike forces are planned only once the seat holds this many cities, so
 /// the first cities grow and settle before soldiers are built.
@@ -442,17 +442,11 @@ pub(crate) const STRIKE_TECH_VALUE: f64 = 10.0;
 
 // --- Wave 4B: deals the other side can accept, and fewer avoidable wars ---
 
-/// E11: an advance we receive is worth this share of its research cost to
-/// us. The design's 100% made every market price a loss (a seller asks
-/// more than the bulbs, as the classic AI does: `(3 · bulbs) / 2 · 75%`),
-/// so Sonata bought nothing and fell behind the nations trading among
-/// themselves. An advance received now is used for every turn its research
-/// would have taken, and it does not displace the research under way;
-/// 1.5 is the bulbs-to-gold rate the game's own AI uses
-/// (`daidiplomacy.c`: `3 · bulbs / 2`).
+/// E11: Sonata values an immediate advance at 1.5 times its research
+/// cost. At parity it rejected every purchase in the original trade trials.
 pub(crate) const GET_TECH_SHARE: f64 = 1.5;
 /// E11: what a rival is expected to pay for an advance it lacks, as a share
-/// of the advance's research cost (the published `3 · bulbs / 2`).
+/// of the advance's research cost.
 pub(crate) const RIVAL_BID_SHARE: f64 = 1.5;
 /// E11: what a rival is expected to ask for one of its advances: the same
 /// worth at its seller's share (75%) ...
@@ -495,7 +489,7 @@ pub(crate) const MAP_NEW_SHARE: f64 = 0.3;
 //
 // Design choices of this step, where the design asks for a defence that
 // holds against the classic AI's prepared wars but names no number. None
-// comes from a Civ III or Freeciv source. Tune them only with the owner.
+// comes from a stock ruleset. Tune them only with the owner.
 
 /// E8: defenders a city keeps beyond its minimum on the front of a rival
 /// that menaces us (Annoyed or Furious with us, or expected aggressive)...
@@ -571,8 +565,7 @@ pub(crate) const BOMBARD_MIN_CITY_SIZE: i32 = 3;
 //
 // Design choices of this step, from the 12-seed evidence (cities walked into
 // while empty, last defenders that were Warriors or Archers, science starved
-// by the upkeep of oversized garrisons). None comes from a Civ III or
-// Freeciv source. Tune them only with the owner.
+// by the upkeep of oversized garrisons). None comes from a stock ruleset. Tune them only with the owner.
 
 /// E3: no site within this many tiles of a city of a rival at war with us or
 /// warned to prepare war (menace 2): a new city there starts empty and size
@@ -615,7 +608,7 @@ pub(crate) const WALLS_PERCENT: i32 = 50;
 pub(crate) const WALLS_BOMBARD_DEFENCE: i32 = 8;
 
 // Design choices of this step (owner decisions 2026-12-13: "do what you
-// think is best"). None comes from a Civ III or Freeciv source. Tune them
+// think is best"). None comes from a stock ruleset. Tune them
 // only with the owner.
 
 /// E5 and the siege: an attacker whose chance against the city's best
@@ -645,7 +638,7 @@ pub(crate) const SIEGE_TECH_VALUE: f64 = 10.0;
 
 // --- Wave 7B: hold the home front and keep growing while campaigns run ---
 // Design choices of this step (the lead's choices under the owner's
-// autonomy, 2026-12-13). None comes from a Civ III or Freeciv source.
+// autonomy, 2026-12-13). None comes from a stock ruleset.
 
 /// Wave 7B, Workers: a seen enemy land attacker at war with us threatens a
 /// Worker within its moves plus this many tiles: one for the roads in our
@@ -663,7 +656,7 @@ pub(crate) const ARRANGE_STARVING_FOOD: f64 = 6.0;
 //
 // Design choices of this step, from the 12-seed evidence (campaigns of
 // Spearmen that aborted on sight of veteran defenders, siege units that
-// never fired). None comes from a Civ III or Freeciv source. Tune them only
+// never fired). None comes from a stock ruleset. Tune them only
 // with the owner.
 
 /// E5 and E18: the bombard rounds a siege is expected to spend on a town's
@@ -836,7 +829,7 @@ pub(crate) const MAX_VOYAGE_SHIPS: usize = 12;
 // --- Wave 8A: leave Despotism sensibly, and make peace when a war goes badly ---
 //
 // Design choices of this step, under the owner's autonomy; none comes from
-// a Civ III or Freeciv source unless its comment names one.
+// a stock ruleset unless its comment names one.
 
 /// E10: governments that hurry production with gold (conquests.biq GOVT
 /// `hurrying`, as `crates/civcraft-rules/src/rules/native/governments.rs`
@@ -894,7 +887,7 @@ pub(crate) const MIN_TRIBUTE: i32 = 10;
 // --- Wave 8C: fewer cities lost, cities that grow ---
 //
 // Design choices of this step, under the owner's autonomy; none comes from
-// a Civ III or Freeciv source unless its comment names one.
+// a stock ruleset unless its comment names one.
 
 /// E15: the least science share, in percent, the tax leaves while the
 /// treasury can carry the deficit (`DEFICIT_COVER_TURNS`). In the wave-8
@@ -976,8 +969,8 @@ pub(crate) const MAX_CITY_NOTES: usize = 128;
 
 // --- Wave 14: the Despotism trap ---
 
-/// E10, E15: a taxman's gold (the rules' `taxman` SpecialistOutput row,
-/// `engine_rules/effect_table.rs`). Anarchy wastes every shield and all
+/// Tax Collector gold from CTZN, also used by City::specialist_commerce.
+/// Anarchy wastes every shield and all
 /// trade (`wastes_everything`, so Coinage makes nothing) but not a
 /// taxman's gold, and charges every unit a gold: taxmen pay the units
 /// through it (wave 14).

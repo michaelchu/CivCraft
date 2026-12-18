@@ -193,9 +193,7 @@ impl Simulation {
         path
     }
 
-    /// Select a new target when Freeciv would call choose_tech(). Goal steps
-    /// take precedence; without one, choose_random_tech() reservoir-samples
-    /// every currently researchable advance in source ID order.
+    /// Follow the requested path before choosing among available advances.
     pub(in crate::sim) fn choose_research_target(&mut self, owner: usize) -> Tech {
         let goal = self.players[owner].research_goal;
         if let Some(step) = self.shared_research_path(owner, goal).first().copied() {
@@ -205,17 +203,11 @@ impl Simulation {
     }
 
     fn random_available_research_target(&mut self, owner: usize) -> Tech {
-        let mut choice = Tech::FUTURE;
-        let mut count = 0;
-        for tech in Tech::all() {
-            if self.tech_available(owner, tech) {
-                count += 1;
-                if self.rand_below(count) == 0 {
-                    choice = tech;
-                }
-            }
-        }
-        choice
+        let available: Vec<_> = Tech::all()
+            .filter(|&tech| self.tech_available(owner, tech))
+            .collect();
+        let index = self.rand_below(available.len() as i32) as usize;
+        available.get(index).copied().unwrap_or(Tech::FUTURE)
     }
 
     pub(crate) fn has_contact(&self, owner: usize, other: usize) -> bool {
@@ -495,9 +487,7 @@ impl Simulation {
                 );
             }
         }
-        // techtools.c:found_new_tech clears a completed goal for every
-        // research owner, regardless of whether the discovery was the
-        // current project or a gift/trade.
+        // A gift or trade can also complete a standing research order.
         if self.players[owner].research_goal == tech {
             self.players[owner].research_goal = Tech::UNSET;
         }
@@ -645,13 +635,6 @@ impl Simulation {
         }
     }
 
-    /// The computer's own pick for a first-discovery free advance (its usual
-    /// research target); nothing is granted when only future technology is left.
-    pub(in crate::sim) fn grant_first_discovery_bonus(&mut self, owner: usize) {
-        let bonus = self.choose_research_target(owner);
-        self.give_first_discovery_advance(owner, bonus);
-    }
-
     pub(in crate::sim) fn give_first_discovery_advance(&mut self, owner: usize, bonus: Tech) {
         if bonus != Tech::FUTURE {
             self.discover_with_source(
@@ -722,19 +705,20 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn resolve_research_turn(&mut self, owner: usize, science: i32) {
-        // A choice left unmade through a whole turn (no one at the keyboard,
-        // as in a headless run) is made the way the computer would. An agent
-        // seat's brain settles its own: it takes the pending choice, so the
-        // choice stays pending until then. Any other brain grants whether or
-        // not a choice is pending, so it is cleared first.
+        // An unanswered human prompt uses the same BIQ ranking as a
+        // computer, restricted to choices offered by that prompt.
         if self.players[owner].pending_free_advance.is_some() {
-            // An agent's choice with nothing left to choose from is dropped.
-            if !self.is_agent(owner) || self.free_advance_choices(owner).is_empty() {
-                self.players[owner].pending_free_advance = None;
-            }
-            match self.brain(owner) {
-                Some(brain) => brain.choose_free_advance(self, owner),
-                None => self.grant_first_discovery_bonus(owner),
+            if let Some(brain) = self.brain(owner) {
+                if !self.is_agent(owner) || self.free_advance_choices(owner).is_empty() {
+                    self.players[owner].pending_free_advance = None;
+                }
+                brain.choose_free_advance(self, owner);
+            } else {
+                let choices = self.free_advance_choices(owner);
+                let bonus = self.rank_research(owner, |tech| choices.contains(&tech));
+                if !self.choose_free_advance(owner, bonus) {
+                    self.players[owner].pending_free_advance = None;
+                }
             }
         }
         self.apply_great_library(owner);
@@ -780,12 +764,8 @@ impl Simulation {
             if asked {
                 self.players[owner].pending_free_advance = Some(current);
             }
-            match self.brain(owner) {
-                // The classic brain grants its own pick; an agent's
-                // brain takes the pending choice.
-                Some(brain) => brain.choose_free_advance(self, owner),
-                None if asked => {}
-                None => self.grant_first_discovery_bonus(owner),
+            if let Some(brain) = self.brain(owner) {
+                brain.choose_free_advance(self, owner);
             }
         }
         let next = self.next_research_target(owner);

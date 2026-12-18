@@ -228,7 +228,7 @@ fn a_nation_at_peace_gives_up_a_unit_it_cannot_support_every_fourth_turn() {
     );
     assert_eq!(
         units_after(&|game| {
-            game.spawn_unit(2, UnitKind::Warrior, 30, 30);
+            game.spawn_unit(2, UnitKind::Settler, 30, 30);
             game.make_diplomatic_contact(1, 2);
             game.sign_pact(1, 2, Pact::War);
         }),
@@ -258,4 +258,17 @@ fn emergency_worker_hook_preserves_normal_assignments_but_rearranges_full_granar
     game.arrange_ai_emergency_workers(1);
     assert_eq!(game.cities[0].specialists, [0; 3]);
     assert_eq!(game.cities[0].worked_tiles.len(), 1);
+}
+
+#[test]
+fn only_classic_seats_set_rates_before_commerce() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    crate::sim::fixtures::funding_campaign_fixture(&mut game);
+    for owner in [crate::sim::HUMAN, 1] {
+        game.players[owner].government = Government::during_revolution();
+        game.players[owner].rates = [50, 50, 0];
+        crate::sim::agents::turn::prepare_commerce(&mut game, owner);
+    }
+    assert_eq!(game.players[1].rates, [100, 0, 0]);
+    assert_eq!(game.players[crate::sim::HUMAN].rates, [50, 50, 0]);
 }

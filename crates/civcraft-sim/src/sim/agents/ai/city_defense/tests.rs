@@ -10,8 +10,7 @@ fn city_fixture(size: i32) -> (Simulation, CityId) {
     game.ai.memory.ground_targets.clear();
     game.ai.memory.settlement_targets.clear();
     game.ai.memory.guard_targets.clear();
-    game.ai.memory.unit_guards.clear();
-    game.ai.hunter_targets.clear();
+    game.ai.memory.guard_requests.clear();
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.resource = None;
@@ -146,7 +145,7 @@ fn only_a_spare_defender_sallies() {
 }
 
 #[test]
-fn city_defender_wall_scaling_uses_selected_ruleset_defend_effects() {
+fn city_defender_does_not_apply_an_extra_wall_factor_without_threats() {
     let (mut game, _) = city_fixture(1);
     let (x, y) = (10, 24);
     game.tile_mut(x, y).base = Some(Base::Fortress);
@@ -154,15 +153,17 @@ fn city_defender_wall_scaling_uses_selected_ruleset_defend_effects() {
 
     assert!(game.advisor_city_has_defense_effect(&game.cities[0]));
     let assessment = game.advisor_guard_city_assessment(&game.cities[0]);
-    // Native applies a 0.8 multiplier here because no threat sets wallvalue
-    // to 5; the no-wall score remains the unmodified quadratic assessment.
-    assert!(assessment.defense < assessment.defense_igwall);
+    // Matchup defense is already included. No additional wall multiplier.
+    assert_eq!(assessment.danger, 0);
+    assert_eq!(assessment.defense, 3 * (100 + 10 + 25));
 }
 
 /// The worked example of `0x454600`: a town of five wants two defenders.
 #[test]
 fn a_town_holds_the_defenders_it_wants_and_lets_the_weakest_go() {
     let (mut game, _) = city_fixture(5);
+    // Use the standard Spearman line regardless of the generated civilization.
+    game.use_output_neutral_civilization(1);
     game.players[1].known = vec![Tech::BRONZE_WORKING];
     let first = game.spawn_unit(1, UnitKind::Spearman, 10, 24);
     assert_eq!(game.held_garrisons(1), [first].into());

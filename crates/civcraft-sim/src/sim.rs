@@ -95,7 +95,7 @@ mod science;
 mod state;
 mod unit;
 mod urban;
-use crate::rules::engine_rules::EffectKind;
+
 use crate::rules::{Building, Tech};
 pub(in crate::sim) use agents::advisors;
 pub(in crate::sim) use agents::ai;
@@ -104,7 +104,6 @@ pub(in crate::sim) use agents::ai_strategy;
 use agents::attackers;
 use agents::escorts;
 pub(in crate::sim) use agents::guards;
-pub(in crate::sim) use agents::offense;
 pub(in crate::sim) use agents::ships;
 pub(in crate::sim) use agents::transports;
 use agents::warships;
@@ -170,7 +169,6 @@ pub(in crate::sim) use unit::civilization_start_rules;
 pub(in crate::sim) use unit::combat_rules;
 pub(in crate::sim) use unit::disband_choice;
 pub(in crate::sim) use unit::movement_rules;
-pub(in crate::sim) use unit::veterancy;
 pub(in crate::sim) use urban::buildings;
 pub(in crate::sim) use urban::cities;
 pub(in crate::sim) use urban::city_records;
@@ -193,7 +191,7 @@ pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
 const PERCENT_SCALE: i32 = crate::world::PERCENT_SCALE;
 use combat_rules::{POWER_FACTOR, unit_rating};
 use movement_rules::campaign_move_fragments;
-use random_state::{apply_game_identifier_randomness, apply_player_shuffle_randomness};
+
 // Movement fixtures are written in the campaign's move-fragment scale.
 #[cfg(test)]
 use crate::rules::engine_rules::MOVE_FRAGMENTS;
@@ -287,7 +285,7 @@ pub struct Simulation {
     trace: trace::Collector,
     /// Full caller-provided campaign/game seed used as the reproducible world ID.
     world_seed: u64,
-    /// 32-bit map seed drawn from the initialized Freeciv gameplay stream.
+    /// Map seed recorded with the campaign, independent of later gameplay draws.
     map_seed: u32,
     civilization_count: usize,
     /// Settings chosen at the start of the campaign.
@@ -312,15 +310,12 @@ pub struct Simulation {
     nation_scores: Vec<NationScore>,
     diplomacy: diplomacy::DiplomacyState,
     /// Technologies ever discovered by any civilization, including advances
-    /// later lost to upkeep. Freeciv's `survives=true, range=World` checks use
-    /// this monotonic campaign history.
+    /// later lost to upkeep.
     global_advances: Vec<Tech>,
     players: Vec<Player>,
     government_adoptions: Vec<i32>,
     turn: i32,
     year: i32,
-    /// Freeciv's one-turn state after skipping year zero.
-    year_0_hack: bool,
     ids: ids::Ids,
     random: random_state::RandomState,
     /// Text-only mirror retained for source-adjacent legacy assertions.
@@ -554,10 +549,8 @@ impl Simulation {
             tiles: generated_tiles,
             starts,
             civilization_count,
-            mut game_random,
+            game_random,
         } = map;
-
-        apply_player_shuffle_randomness(&mut game_random);
 
         let tiles = generated_tiles.into_iter().map(Tile::from).collect();
 
@@ -672,7 +665,6 @@ impl Simulation {
             government_adoptions: vec![0; Government::count()],
             turn: 1,
             year: start_year,
-            year_0_hack: false,
             ids: ids::Ids::new(),
             random: random_state::RandomState {
                 legacy: 0x9e37_79b9_7f4a_7c15,
@@ -717,13 +709,6 @@ impl Simulation {
         for owner in 0..civilization_count {
             game.players[owner].researching = game.choose_research_target(owner);
         }
-        let mut game_random = game
-            .random
-            .native
-            .take()
-            .expect("new campaign has an initialized Freeciv random stream");
-        apply_game_identifier_randomness(&mut game_random);
-        game.random.native = Some(game_random);
 
         for (owner, start) in starts.iter().take(civilization_count).enumerate() {
             let profile = game.players[owner]
@@ -761,9 +746,6 @@ impl Simulation {
         }
         game.sync_list_order();
         game.refresh_visibility();
-        // Freeciv's initial begin_turn() calculates score before any player
-        // or AI activity, just as every later turn does.
-        game.refresh_score_snapshot();
         game
     }
 
@@ -828,11 +810,11 @@ impl Simulation {
     }
 
     fn rand_below(&mut self, max: i32) -> i32 {
+        if let Some(random) = &mut self.random.native {
+            return random.draw(max.max(0) as u32) as i32;
+        }
         if max <= 1 {
             return 0;
-        }
-        if let Some(random) = &mut self.random.native {
-            return random.draw(max as u32) as i32;
         }
         self.random.legacy ^= self.random.legacy << 13;
         self.random.legacy ^= self.random.legacy >> 7;
@@ -850,8 +832,7 @@ impl Simulation {
         (self.random.legacy, self.random.native.clone())
     }
 
-    /// Checks the native random stream is seeded per world and matches the
-    /// fc_srand/fc_rand oracle.
+    /// Check campaign seeding and bounded choices.
     #[cfg(test)]
     pub(crate) fn native_random_stream_test(&mut self) {
         let same = Self::new(crate::mapgen::generate_with_wrap(
@@ -866,27 +847,21 @@ impl Simulation {
         ));
         let seed_matters = self.random_snapshot() != other.random_snapshot();
         self.set_random_seed(42);
-        // Literal fc_srand/fc_rand oracle values, independent of this wrapper.
         let oracle = [
             (0, 0),
             (1, 0),
             (2, 0),
             (3, 2),
-            (7, 4),
-            (56, 41),
-            (100, 4),
-            (1000, 186),
+            (7, 2),
+            (56, 1),
+            (100, 41),
+            (1000, 808),
         ];
-        let equal = oracle
-            .into_iter()
-            .all(|(bound, value)| self.rand_below(bound) == value);
-        let before = self.random_snapshot();
-        let trivial =
-            self.rand_below(0) == 0 && self.rand_below(1) == 0 && self.random_snapshot() == before;
+        for (bound, expected) in oracle {
+            assert_eq!(self.rand_below(bound), expected);
+        }
         assert!(reproducible);
         assert!(seed_matters);
-        assert!(equal);
-        assert!(trivial);
     }
 
     /// Checks whether a player has unlocked a unit kind.

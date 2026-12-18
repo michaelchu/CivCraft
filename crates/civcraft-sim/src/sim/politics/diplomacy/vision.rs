@@ -30,9 +30,7 @@ impl crate::sim::diplomacy::DiplomacyState {
 }
 
 impl Simulation {
-    /// Freeciv's server/diplhand.c shares the requester's map with the
-    /// counterpart when a new City clause is added and the counterpart is not
-    /// currently seeing the city center.
+    /// Preview a city using the proposer’s observations when the recipient lacks sight.
     pub(in crate::sim) fn share_treaty_city_map(&mut self, other: usize, city_id: CityId) -> bool {
         if !self.computer_answers_for(other) || !self.can_negotiate(other) {
             return false;
@@ -55,14 +53,14 @@ impl Simulation {
         }
 
         // The city clause shares the fixed two-step neighborhood, independent of culture.
-        let radius = crate::rules::engine_rules::INITIAL_CITY_RADIUS_SQ.isqrt() as i32;
+        let radius = 2;
         let scope: std::collections::BTreeSet<_> = self
             .map_wrap
-            .square_radius_in_source_order(city.x, city.y, radius)
+            .tiles_within_steps(city.x, city.y, radius)
             .into_iter()
-            .map(|(x, y)| self.map_wrap.index(x, y))
+            .map(|(x, y, _)| self.map_wrap.index(x, y))
             .collect();
-        // Freeciv uses the packet sender's private map for a city clause.
+        // Reveal only observations available to the sender.
         for recipient in self.diplomacy.vision_recipients(receiver) {
             self.transfer_map_observations(self.actor(), recipient, TreatyMap::World, |index| {
                 scope.contains(&index)
@@ -129,11 +127,13 @@ mod tests {
             });
         let radius = game
             .map_wrap
-            .square_radius_in_source_order(city.x, city.y, 2);
-        let inside = *radius
-            .iter()
-            .find(|&&(x, y)| (x, y) != (city.x, city.y))
-            .unwrap();
+            .tiles_within_steps(city.x, city.y, 2)
+            .into_iter()
+            .map(|(x, y, _)| (x, y))
+            .collect::<Vec<_>>();
+        // Two steps east was excluded by the former six-direction radius.
+        let inside = (city.x + 2, city.y);
+        assert!(radius.contains(&inside));
         let outside = game.map_wrap.offset(city.x, city.y, 3, 0).unwrap();
         assert!(!radius.contains(&outside));
 

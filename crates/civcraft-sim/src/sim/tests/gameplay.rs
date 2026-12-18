@@ -85,7 +85,7 @@ mod ai_integration_tests {
         );
     }
     #[test]
-    fn combat_population_protection_and_native_worker_rearrangement() {
+    fn bombardment_population_loss_rearranges_workers() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.combat_population_test();
     }
@@ -111,7 +111,6 @@ mod ai_integration_tests {
         Simulation::new(crate::test_support::seeded_map()).native_random_stream_test();
     }
 
-    /// Mirrors the civ2civ3 ruleset and Civ III behavior.
     #[test]
     fn selected_ruleset_obsolete_wonder_requirements_use_the_native_research_tree() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -125,7 +124,6 @@ mod ai_integration_tests {
         assert_eq!(game.obsolete_wonders_test(), (true, true, true));
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn nuclear_ai_role_scenario_matches_the_selected_ruleset_record() {
         let game = Simulation::new(crate::test_support::seeded_map());

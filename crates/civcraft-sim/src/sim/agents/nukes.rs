@@ -1,7 +1,7 @@
 //! Which city a computer nation's nuclear weapons go for (`0x44e8e0`).
 
 use crate::rules::Building;
-use crate::rules::engine_rules::ActionId;
+use crate::sim::military::nuclear::NuclearTarget;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{BARBARIANS, City, Simulation, Unit, UnitId};
 
@@ -92,7 +92,7 @@ impl Simulation {
                 self.declare_ai_war_now(unit.owner, victim);
             }
         }
-        self.nuclear_strike(&unit, ActionId::NukeCity, x, y);
+        self.nuclear_strike(&unit, NuclearTarget::City, x, y);
     }
 
     fn nuke_target(&self, unit: &Unit) -> Option<(i32, i32)> {

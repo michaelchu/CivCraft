@@ -4,12 +4,10 @@ use crate::sim::Tile;
 
 pub use crate::world::topology::{EIGHT_WAY_DIRS, MapWrap, RiverEdgeTile, city_radius_order_key};
 #[cfg(test)]
-pub use crate::world::topology::{ISOHEX_DIRS, MAP_H, MAP_W, map_to_native, native_to_map};
+pub use crate::world::topology::{MAP_H, MAP_W, map_to_native, native_to_map};
 /// Used by tests and the desktop-only UI review fixtures.
 #[cfg(any(test, feature = "desktop"))]
-pub use crate::world::topology::{
-    isohex_vector_distance, offset_native_by_map, rebuild_river_edges,
-};
+pub use crate::world::topology::{offset_native_by_map, rebuild_river_edges};
 
 impl RiverEdgeTile for Tile {
     fn has_river(&self) -> bool {
@@ -68,7 +66,7 @@ mod campaign_boundary_tests {
             edge_city.y = 20;
             edge_city.specialists = [0; 3];
             edge_city.worked_tiles = vec![(wrap.width() - 1, 20)];
-            edge_city.remove_citizen_assignments(1, wrap);
+            edge_city.release_job(0);
             assert!(edge_city.worked_tiles.is_empty());
             // Horizontal wrapping is enabled in both modes.
             assert_eq!(wrap.offset(0, 20, -1, 1), Some((wrap.width() - 1, 20)));

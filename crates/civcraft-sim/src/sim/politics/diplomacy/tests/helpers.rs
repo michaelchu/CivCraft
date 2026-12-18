@@ -68,10 +68,10 @@ impl Simulation {
         self.players[HUMAN].known = vec![Tech::POTTERY];
         self.players[1].known.clear();
         self.players[2].known.clear();
-        let quote = self.tech_trade_quote(HUMAN, 1, Tech::POTTERY);
+        let quote = self.tech_sell_price(HUMAN, 1, Tech::POTTERY);
         let mut gift = TreatyOffer::default();
         gift.terms[0].technology = Some(Tech::POTTERY);
-        let received = quote.is_some_and(|(_, danger)| danger)
+        let received = quote.is_some()
             && self.execute_offer(HUMAN, 1, &gift)
             && self.has_tech(1, Tech::POTTERY);
 
@@ -120,7 +120,7 @@ impl Simulation {
     pub fn city_clause_test(&mut self) {
         self.units.clear();
         // This fixture exercises server-side clause validation and transfer;
-        // AI acceptance of city clauses has its own C2C3-specific checks.
+        // AI acceptance is tested separately.
         self.players[1].control = crate::sim::ControlMode::Inert;
         for (owner, point) in [(HUMAN, (8, 24)), (1, (12, 24)), (1, (14, 24))] {
             self.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
@@ -227,7 +227,7 @@ impl Simulation {
     pub fn city_clause_bundle_test(&mut self) {
         self.units.clear();
         // Keep this fixture focused on atomic server validation/transfer;
-        // C2C3 AI refusal rules are tested separately.
+        // AI refusal rules are tested separately.
         self.players[1].control = crate::sim::ControlMode::Inert;
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (14, 24)), (HUMAN, (10, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;

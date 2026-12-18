@@ -21,7 +21,7 @@ pub enum VictoryKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GovernorSettings {
-    // Freeciv output order: food, shields, trade, gold, luxury, science.
+    // Serialized surplus columns: food, shields, trade, gold, luxury, science.
     pub minimum: [i32; 6],
     pub weight: [i32; 6],
     pub celebration_weight: i32,
@@ -30,25 +30,15 @@ pub struct GovernorSettings {
 }
 
 impl GovernorSettings {
-    pub(in crate::sim) const FOUNDING: Self = Self::preset(0, 0, [10, 5, 0, 4, 0, 4], 25);
-
-    pub const PRESETS: [(&'static str, Self); 5] = [
-        ("Very happy", Self::FOUNDING),
-        ("Food", Self::preset(-20, 0, [25, 5, 0, 4, 0, 4], 0)),
-        ("Production", Self::preset(0, -20, [10, 25, 0, 4, 0, 4], 0)),
-        ("Gold", Self::preset(0, 0, [10, 5, 0, 25, 0, 4], 0)),
-        ("Science", Self::preset(0, 0, [10, 5, 0, 4, 0, 25], 0)),
-    ];
-
-    const fn preset(food: i32, shields: i32, weight: [i32; 6], celebration_weight: i32) -> Self {
-        Self {
-            minimum: [food, shields, 0, -20, 0, 0],
-            weight,
-            celebration_weight,
-            require_celebration: false,
-            fastest_growth: false,
-        }
-    }
+    /// A new town protects food and production. Treasury upkeep is empire-wide.
+    /// Value spendable commerce once, after the player's rate split.
+    pub const FOUNDING: Self = Self {
+        minimum: [0, 0, 0, -20, 0, 0],
+        weight: [4, 16, 0, 1, 1, 1],
+        celebration_weight: 16,
+        require_celebration: false,
+        fastest_growth: false,
+    };
 
     pub(in crate::sim) fn valid(self) -> bool {
         self.minimum.iter().all(|value| (-20..=20).contains(value))

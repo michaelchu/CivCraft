@@ -1,6 +1,6 @@
 //! Civilization score and ranking calculations.
 
-use crate::sim::{BARBARIANS, Simulation, percent_of};
+use crate::sim::{BARBARIANS, Simulation};
 
 pub(in crate::sim) const TURN_LIMIT: i32 = 540;
 /// Percent of the world's land and of its people that dominates it.
@@ -22,14 +22,10 @@ fn citizen_points(size: i32, happy: i32, unhappy: i32, resisters: i32) -> (i64, 
 pub(in crate::sim) struct NationScore {
     pub(in crate::sim) units_built: i32,
     pub(in crate::sim) units_killed: i32,
-    /// Was Freeciv's achievements, never awarded any more; kept so that the
-    /// positional save layout stays frozen.
+    /// Retired fields retained in place for positional campaign saves.
     pub(in crate::sim) retired_achievements: std::collections::BTreeSet<String>,
-    /// Freeciv refreshes score.culture, literacy and the cached score inputs
-    /// at begin_turn, then reads them after the player phase. Keep those
-    /// boundary values across saves made mid-turn.
-    pub(in crate::sim) score_culture: i64,
-    pub(in crate::sim) score_literacy: i32,
+    pub(in crate::sim) retired_culture: i64,
+    pub(in crate::sim) retired_literacy: i32,
     /// Serialized in the V76 suffix to preserve older positional records.
     #[serde(skip)]
     pub(in crate::sim) culture_income: i64,
@@ -48,38 +44,21 @@ pub struct HistoryRecord {
 }
 
 impl Simulation {
-    /// Rebuild the subset of Freeciv's begin-turn score cache consumed by
-    /// culture victory.
-    pub(in crate::sim) fn refresh_score_snapshot(&mut self) {
-        for owner in 0..self.players.len() {
-            let culture = self.civilization_culture(owner);
-            let literacy = self.literacy_score(owner);
-            self.nation_scores[owner].score_culture = culture;
-            self.nation_scores[owner].score_literacy = literacy;
-        }
-    }
-
-    /// Port of common/achievements.c::get_literacy over the inputs built by
-    /// server/score.c::calc_civ_score.
+    /// Live demographic estimate. Population scales with the triangular
+    /// number of citizens. The common scale cancels in the weighted mean.
     pub(in crate::sim) fn literacy_score(&self, owner: usize) -> i32 {
         if owner == BARBARIANS {
-            // calc_civ_score initializes these fields, then returns early for
-            // barbarian players.
             return 0;
         }
-        let mut population = 0;
-        let mut literate = 0;
+        let mut weight = 0i64;
+        let mut education = 0i64;
         for city in self.cities_owned_by(owner) {
-            let city_population = city.size * (city.size + 1) * 5;
-            population += city_population;
-            let bonus = self.science_building_bonus(city).clamp(0, 100);
-            literate += percent_of(city_population, bonus);
+            let size = i64::from(city.size);
+            let residents = size * (size + 1);
+            weight += residents;
+            education += residents * i64::from(self.science_building_bonus(city).clamp(0, 100));
         }
-        match population {
-            0 => 0,
-            1..=9999 => literate * 100 / population,
-            _ => literate / (population / 100),
-        }
+        education.checked_div(weight).unwrap_or_default() as i32
     }
 
     /// What `owner` scores this turn, as Civ III counts it: happy citizens
@@ -394,6 +373,8 @@ mod tests {
         use crate::sim::{Government, UnitKind};
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
+        game.spawn_unit(HUMAN, UnitKind::Settler, 2, 2);
+        game.spawn_unit(1, UnitKind::Settler, 4, 2);
         game.spawn_unit(HUMAN, UnitKind::Horseman, 10, 20);
         game.spawn_unit(HUMAN, UnitKind::Horseman, 12, 20);
         game.spawn_unit(1, UnitKind::Swordsman, 20, 20);
@@ -439,6 +420,12 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         for owner in [HUMAN, 1] {
+            game.spawn_unit(
+                owner,
+                crate::sim::UnitKind::Settler,
+                2 + owner as i32 * 2,
+                2,
+            );
             game.spawn_unit(owner, crate::sim::UnitKind::Warrior, 10, 20);
             game.players[owner].gold = 0;
         }
@@ -571,7 +558,22 @@ mod tests {
     }
 
     #[test]
-    fn begin_turn_snapshot_holds_culture_and_literacy_until_next_refresh() {
+    fn literacy_weights_population_before_division() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        assert_eq!(game.literacy_score(HUMAN), 0);
+        game.create_city(HUMAN, 10, 20);
+        game.create_city(HUMAN, 20, 20);
+        game.cities[0].size = 45;
+        game.cities[1].size = 1;
+        game.cities[0]
+            .buildings
+            .extend([Building::LIBRARY, Building::UNIVERSITY]);
+        // 1035 of 1036 population units. Dividing the denominator first gives 100.
+        assert_eq!(game.literacy_score(HUMAN), 99);
+    }
+
+    #[test]
+    fn demographics_read_live_values_without_rewriting_completed_history() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         game.cities[0].size = 20;
@@ -580,25 +582,18 @@ mod tests {
             .buildings
             .extend([Building::LIBRARY, Building::UNIVERSITY]);
 
-        game.refresh_score_snapshot();
-        let culture = game.nation_scores[HUMAN].score_culture;
-        assert_eq!(game.nation_scores[HUMAN].score_literacy, 100);
-        assert_eq!(culture, game.civilization_culture(HUMAN));
-
+        game.record_turn_score();
+        let recorded = game.nation_scores[HUMAN].history.clone();
+        assert!(!recorded.is_empty());
+        let culture = game.civilization_culture(HUMAN);
+        assert_eq!(game.literacy_score(HUMAN), 100);
         game.players[HUMAN].history += 500;
         game.cities[0]
             .buildings
             .retain(|building| *building != Building::LIBRARY && *building != Building::UNIVERSITY);
         assert_ne!(game.civilization_culture(HUMAN), culture);
-        assert_eq!(game.nation_scores[HUMAN].score_culture, culture);
-        assert_eq!(game.nation_scores[HUMAN].score_literacy, 100);
-
-        game.refresh_score_snapshot();
-        assert_eq!(
-            game.nation_scores[HUMAN].score_culture,
-            game.civilization_culture(HUMAN)
-        );
-        assert_eq!(game.nation_scores[HUMAN].score_literacy, 0);
+        assert_eq!(game.literacy_score(HUMAN), 0);
+        assert_eq!(game.nation_scores[HUMAN].history, recorded);
     }
 
     #[test]

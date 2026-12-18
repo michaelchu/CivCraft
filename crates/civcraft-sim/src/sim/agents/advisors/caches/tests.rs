@@ -50,12 +50,10 @@ fn active_advisor_caches_clone_independently_and_leave_saves_and_future_turns_un
     warm.begin_ai_advisor_cache();
     let city = warm.cities[0].clone();
     warm.advisor_guard_city_assessment(&city);
-    let labels = warm.advisor_continent_labels();
     assert_eq!(warm.encode_campaign().unwrap(), saved);
     let mut cold = warm.clone();
     cold.end_ai_advisor_cache();
     assert!(warm.ai.advisor_cache.active());
-    assert!(Arc::ptr_eq(&labels, &warm.advisor_continent_labels()));
     assert!(
         warm.ai
             .advisor_cache

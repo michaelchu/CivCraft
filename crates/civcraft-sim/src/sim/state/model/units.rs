@@ -151,7 +151,7 @@ impl UnitKind {
                 *kind != Self::Army
                     && !kind.is_civilian()
                     && !kind.is_missile()
-                    && kind.fuel_capacity() == 0
+                    && !kind.is_air_type()
                     && kind.transport_capacity() < 8
                     && (class.is_ground()
                         || matches!(
@@ -212,13 +212,14 @@ impl UnitKind {
             .and_then(Self::from_conquests_id)
     }
 
+    /// Readiness marker for the scenario and client interfaces. It does not limit travel.
     pub fn fuel_capacity(self) -> u8 {
-        crate::sim::unit_lookups::unit_type_fuel_capacity(self).expect("native unit mission budget")
+        u8::from(self.is_air_type())
     }
 
     /// Whether a unit may start Automate: aircraft never explore.
     pub(crate) fn can_automate(self) -> bool {
-        self.fuel_capacity() == 0
+        !self.is_air_type()
     }
 
     pub(in crate::sim) fn operational_range(self) -> i32 {
@@ -263,7 +264,7 @@ impl UnitKind {
     }
 
     pub(crate) fn is_aircraft(self) -> bool {
-        self.fuel_capacity() > 0
+        self.is_air_type()
     }
 
     pub(in crate::sim) fn can_attack_aircraft(self) -> bool {

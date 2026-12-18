@@ -167,7 +167,7 @@ impl Land<'_> {
         let mut rng = self.rng(0x8ace);
         let count = self.tiles.len();
         for _ in 0..count / 32 {
-            let tile = rng.below(count);
+            let tile = rng.map_index(count);
             if !self.is_water(tile)
                 && self.tiles[tile].resource.is_none()
                 && !self.g.within(tile, 3).any(|near| self.tiles[near].hut)

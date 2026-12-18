@@ -1,17 +1,17 @@
 //! Regression tests for diplomacy behavior, including edge cases and interactions with the simulation.
 
 use super::*;
-use crate::rules::engine_rules::ActionId;
+
 use crate::sim::{Building, Command, Government, Terrain, UnitKind, offset_native_by_map};
 use crate::world::topology::TilePos;
 
 #[test]
-fn selected_no_diplomacy_effect_blocks_barbarian_meetings_and_contact_timers() {
+fn barbarians_have_no_meetings_or_contact_timers() {
     let mut game = war_planning_game();
     game.create_city(BARBARIANS, 28, 24);
 
-    assert_eq!(game.player_effect(BARBARIANS, EffectKind::NoDiplomacy), 1);
-    assert_eq!(game.player_effect(HUMAN, EffectKind::NoDiplomacy), 0);
+    assert!(game.player_has_no_diplomacy(BARBARIANS));
+    assert!(!game.player_has_no_diplomacy(HUMAN));
     game.make_diplomatic_contact(HUMAN, BARBARIANS);
 
     assert_eq!(
@@ -68,11 +68,7 @@ fn conquest_beside_a_third_nation_makes_contact() {
         .best_defender_id(&attacker, target.0, target.1)
         .unwrap();
     let defender = game.unit_by_id(defender_id).unwrap();
-    assert!(
-        game.action_available_for_unit_against_unit(&attacker, ActionId::Attack, defender)
-            .unwrap()
-    );
-    assert!(game.physical_attack_stack_allowed(&attacker, target.0, target.1));
+    assert!(game.can_fight_defender(&attacker, defender));
     assert!(game.apply(Command::move_by_offset(&game, actor, 1, 0)));
     assert_eq!(
         game.cities
@@ -216,6 +212,21 @@ impl Simulation {
             .get(&Self::relation_key(a, b))
             .is_some_and(|relation| relation.first_contact.is_some())
     }
+}
+
+#[test]
+fn immediate_contact_uses_territory_and_units_instead_of_city_proximity() {
+    let (mut game, _) = unmet_neighbors();
+    for tile in &mut game.tiles {
+        tile.owner = None;
+        tile.terrain = Terrain::Grassland;
+    }
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
+    game.refresh_diplomatic_contact_at(HUMAN, 11, 20);
+    assert!(!game.has_met(HUMAN, 1));
+    game.tile_mut(12, 20).owner = Some(1);
+    game.refresh_diplomatic_contact_at(HUMAN, 11, 20);
+    assert!(game.has_met(HUMAN, 1));
 }
 
 #[test]

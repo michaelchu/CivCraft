@@ -501,7 +501,7 @@ mod tests {
         theirs.road = true;
         theirs.owner = Some(1);
         let warrior = sim.spawn_unit(HUMAN, UnitKind::Warrior, 5, 9);
-        sim.spawn_unit(1, UnitKind::Warrior, 30, 30);
+        sim.spawn_unit(1, UnitKind::Settler, 30, 30);
         sim.sign_pact(HUMAN, 1, Pact::Peace);
         let pillage = Command::Work(warrior, WorkKind::Pillage(PillageTarget::Road));
         assert_eq!(sim.peace_broken_on_land(&sim.units[0]), Some(1));
@@ -524,7 +524,7 @@ mod tests {
         sim.units[0].moves_left = moves;
         // Founding on another's land at peace is open to a person, and is
         // war.
-        sim.spawn_unit(1, UnitKind::Warrior, 5, 9);
+        sim.spawn_unit(1, UnitKind::Settler, 5, 9);
         sim.sign_pact(HUMAN, 1, Pact::Peace);
         sim.tile_mut(20, 24).owner = Some(1);
         assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(true));

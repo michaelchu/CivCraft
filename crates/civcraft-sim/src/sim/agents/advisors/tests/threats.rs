@@ -106,11 +106,10 @@ fn counter_defender_selection_accounts_for_attacker_class_and_naval_city_penalty
         game.defender_versus(city, &air).unwrap().kind,
         UnitKind::AegisCruiser
     );
-    // Against a land attacker, AegisCruiser (Modern Era, AirDefense) sets the
-    // era floor in defender_versus when ROBOTICS is known.
+    // A ship in port cannot replace the land garrison.
     assert_eq!(
         game.defender_versus(city, &land).unwrap().kind,
-        UnitKind::AegisCruiser
+        UnitKind::Musketman
     );
     assert!(game.production_city_defender(city).is_some_and(|kind| {
         crate::sim::action_rules::unit_has_role(kind, "DefendGood")
@@ -182,7 +181,7 @@ fn counter_defender_versus_aircraft_is_never_a_ground_unit() {
 }
 
 #[test]
-fn threat_arrival_uses_source_pf_floor_and_retains_road_turn_zero() {
+fn threat_arrival_counts_partial_and_full_movement_turns() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -221,7 +220,7 @@ fn threat_arrival_uses_source_pf_floor_and_retains_road_turn_zero() {
         .find(|(u, _, _)| u.id == id)
         .unwrap()
         .2;
-    assert_eq!(turn, 0);
+    assert_eq!(turn, 1);
     let third = offset_native_by_map(home.0, home.1, 3, 0);
     let unit = game.units.iter_mut().find(|u| u.id == id).unwrap();
     unit.kind = UnitKind::Warrior;
@@ -241,7 +240,32 @@ fn threat_arrival_uses_source_pf_floor_and_retains_road_turn_zero() {
 }
 
 #[test]
-fn city_threat_vulnerability_hoists_only_city_local_special_defenders() {
+fn only_first_turn_occupiers_are_grave_and_third_turn_is_inclusive() {
+    for (distance, expected, grave) in [
+        (2, Some(1), true),
+        (3, Some(2), false),
+        (6, Some(3), false),
+        (7, None, false),
+    ] {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(1, 10, 24);
+        game.sign_pact(1, HUMAN, crate::sim::Pact::War);
+        let (x, y) = offset_native_by_map(10, 24, distance, 0);
+        let id = game.spawn_unit(HUMAN, UnitKind::Horseman, x, y);
+        let city = &game.cities[0];
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!(game.city_danger_arrival(unit, city), expected);
+        assert_eq!(game.city_has_grave_danger(city), grave);
+        game.begin_ai_advisor_cache();
+        assert_eq!(game.city_danger_arrival(unit, city), expected);
+        let assessment = game.advisor_guard_city_assessment(city);
+        assert_eq!(assessment.grave > 0, grave);
+        assert_eq!(assessment.urgency > 0, expected.is_some());
+    }
+}
+
+#[test]
+fn city_threat_uses_four_strongest_local_aa_units_and_no_ship_type_multiplier() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 24);
     let city = game.cities[0].clone();
@@ -254,14 +278,32 @@ fn city_threat_vulnerability_hoists_only_city_local_special_defenders() {
         game.advisor_threat_vulnerability(&city, &swordsman),
     ];
 
+    let mut flak = game.clone();
+    flak.spawn_unit(HUMAN, UnitKind::Flak, city.x, city.y);
+    assert!(flak.advisor_threat_vulnerability(&city, &fighter) < baseline[0]);
     game.spawn_unit(HUMAN, UnitKind::AegisCruiser, city.x, city.y);
     game.spawn_unit(HUMAN, UnitKind::Destroyer, city.x, city.y);
+    assert_eq!(
+        game.advisor_guard_city_assessment(&city).defense,
+        0,
+        "ships in port do not defend against occupation"
+    );
     let protected = [
         game.advisor_threat_vulnerability(&city, &fighter),
         game.advisor_threat_vulnerability(&city, &submarine),
         game.advisor_threat_vulnerability(&city, &swordsman),
     ];
 
+    let aa = UnitKind::all()
+        .max_by_key(|kind| kind.air_defense())
+        .unwrap();
+    for _ in 0..4 {
+        game.spawn_unit(HUMAN, aa, city.x, city.y);
+    }
+    let full = game.advisor_threat_vulnerability(&city, &fighter);
+    assert!(full < protected[0]);
+    game.spawn_unit(HUMAN, aa, city.x, city.y);
+    assert_eq!(full, game.advisor_threat_vulnerability(&city, &fighter));
     assert!(
         protected[0] < baseline[0],
         "Aegis Cruiser protects against air"
@@ -325,9 +367,9 @@ fn naval_threat_map_can_attack_a_coastal_city_but_cannot_route_through_it() {
             .map(|city| game.danger_route_turns(&ship, city))
             .collect::<Vec<_>>()
     };
-    assert_eq!(arrivals(), [Some(0), None]);
+    assert_eq!(arrivals(), [Some(1), None]);
     game.begin_ai_advisor_cache();
-    assert_eq!(arrivals(), [Some(0), None]);
+    assert_eq!(arrivals(), [Some(1), None]);
     assert_eq!(game.ai.advisor_cache.threats().route_sizes(), (1, 1));
 }
 
@@ -375,7 +417,7 @@ fn danger_route_bound_keeps_rail_routes_at_the_horizon_across_wrap() {
 }
 
 #[test]
-fn transported_troops_and_paradrops_enter_city_danger_without_illegal_moves() {
+fn danger_counts_the_ship_and_paradrops_without_revealing_cargo() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.ai_embarked_paradrop_danger_test();
 }
@@ -396,46 +438,40 @@ fn cargo_danger_forecast_accounts_for_transport_capacity_and_disembark() {
     let city = game.cities[0].clone();
     let soldier = game.unit_by_id(troop).unwrap();
     assert!(game.danger_route_turns(soldier, &city).is_none());
-    assert_eq!(game.city_danger_arrival(soldier, &city), Some(1));
+    assert_eq!(game.city_danger_arrival(soldier, &city), Some(2));
+    let marine = game.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
+    assert!(game.board_specific_ship(marine, ferry));
+    assert_eq!(
+        game.city_danger_arrival(game.unit_by_id(marine).unwrap(), &city),
+        Some(1)
+    );
     assert_eq!(UnitKind::Transport.transport_capacity(), 6);
     assert_eq!(UnitKind::Transport.stats().moves, 6);
     assert_eq!(UnitKind::Warrior.transport_capacity(), 0);
 }
 
 #[test]
-fn paradrop_estimate_uses_source_integer_range_and_full_movement_assumption() {
+fn paradrop_forecast_requires_a_base_and_adjacent_landing_and_spends_a_turn() {
     let mut game = Simulation::flat_world(Terrain::Sea);
     let home = (10, 24);
     game.tile_mut(home.0, home.1).terrain = Terrain::Grassland;
     game.create_city(1, home.0, home.1);
     let city = game.cities[0].clone();
-    for (distance, expected) in [(9, 0), (10, 1), (20, 2)] {
-        let point = offset_native_by_map(home.0, home.1, distance, 0);
-        let para = game.make_unit(
-            UnitId::VIRTUAL,
-            HUMAN,
-            UnitKind::Paratrooper,
-            point.0,
-            point.1,
-        );
-        assert_eq!(game.city_danger_arrival(&para, &city), Some(expected));
+    let landing = offset_native_by_map(home.0, home.1, 1, 0);
+    for kind in [UnitKind::Paratrooper, UnitKind::ModernParatrooper] {
+        let (x, y) = offset_native_by_map(landing.0, landing.1, kind.operational_range(), 0);
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(x, y).base = None;
+        let mut para = game.make_unit(UnitId::VIRTUAL, HUMAN, kind, x, y);
+        para.moves_left = 0;
+        game.tile_mut(landing.0, landing.1).terrain = Terrain::Grassland;
+        assert_eq!(game.city_danger_arrival(&para, &city), None);
+        game.tile_mut(x, y).base = Some(crate::sim::Base::Airfield);
+        assert_eq!(game.city_danger_arrival(&para, &city), Some(2));
+        game.tile_mut(landing.0, landing.1).terrain = Terrain::Sea;
+        assert_eq!(game.city_danger_arrival(&para, &city), None);
+        assert_eq!(para.moves_left, 0);
     }
-    let point = offset_native_by_map(home.0, home.1, 10, 0);
-    let mut para = game.make_unit(
-        UnitId::VIRTUAL,
-        HUMAN,
-        UnitKind::Paratrooper,
-        point.0,
-        point.1,
-    );
-    for step in 0..=10 {
-        let (x, y) = offset_native_by_map(home.0, home.1, step, 0);
-        let tile = game.tile_mut(x, y);
-        tile.terrain = Terrain::Grassland;
-        tile.railroad = true;
-    }
-    para.moves_left = 0;
-    assert_eq!(game.city_danger_arrival(&para, &city), Some(1));
 }
 
 #[test]
@@ -467,7 +503,7 @@ fn danger_counter_choice_assumes_the_next_full_turn_without_mutating_the_enemy()
         tile.owner = Some(1);
         tile.road = true;
     }
-    assert!(game.native_city_defense_choice(&game.cities[0]).0.is_some());
+    assert!(game.best_city_defender(&game.cities[0]).is_some());
     assert_eq!(game.unit_by_id(id).unwrap().moves_left, 0);
 }
 
@@ -497,8 +533,6 @@ fn arrival(game: &Simulation, id: UnitId) -> Option<(i32, i32)> {
         .map(|(_, rating, turns)| (rating, turns))
 }
 
-/// Freeciv's assess_danger counts aircraft: the reverse danger map moves an
-/// air unit at its move rate, ignoring refuelling, and rates it by its attack.
 /// A Civ III aircraft reaches any tile within its operational range each
 /// turn and strikes with its bombard strength (Bomber attack 0, bombard 12).
 #[test]
@@ -520,7 +554,7 @@ fn danger_counts_aircraft_by_operational_range_and_bombard_strength() {
         UnitKind::Bomber.bombard_strength() * POWER_FACTOR
     );
     let (rating, turns) = arrival(&game, bomber).expect("raiding bomber is a danger");
-    assert_eq!(turns, 0, "8 steps is inside the Bomber's range of 10");
+    assert_eq!(turns, 1, "8 steps is inside the Bomber's range of 10");
     assert!(rating > 0);
     assert!(game.advisor_threat_vulnerability(&game.cities[0], &plane) > 0);
     // Bombers cannot take a city: no urgency or grave danger.
@@ -529,11 +563,9 @@ fn danger_counts_aircraft_by_operational_range_and_bombard_strength() {
     assert!(assessment.danger > 0);
     assert_eq!((assessment.urgency, assessment.grave), (0, 0));
 
-    // Operational range stands in for the move rate: a Fighter (range 6)
-    // eight steps out strikes next turn, 20 steps out in three turns, and
-    // past the three-turn horizon it is no danger.
+    // Reaching a target beyond mission range would require a rebase.
     let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, base.0, base.1);
-    assert_eq!(arrival(&game, fighter).map(|(_, turns)| turns), Some(1));
+    assert_eq!(arrival(&game, fighter).map(|(_, turns)| turns), None);
     let fighter_power = Simulation::threat_attack_power(&game.unit_by_id(fighter).unwrap().clone());
     assert_eq!(
         fighter_power,
@@ -545,7 +577,7 @@ fn danger_counts_aircraft_by_operational_range_and_bombard_strength() {
             .find(|&(x, y)| game.map_wrap.step_distance(home.0, home.1, x, y) == distance)
             .unwrap()
     };
-    for (distance, expected) in [(20, Some(3)), (24, None)] {
+    for (distance, expected) in [(6, Some(1)), (7, None), (20, None)] {
         let at = far(distance);
         let unit = game.units.iter_mut().find(|u| u.id == fighter).unwrap();
         (unit.x, unit.y) = at;
@@ -572,11 +604,8 @@ fn danger_counts_zero_attack_bombard_units() {
     );
 }
 
-/// dai_reevaluate_building: the danger an aircraft poses goes to the first
-/// defense building that helps against it, not to City Walls, and raises the
-/// battery's domestic want. The SAM Battery has no DefendBonus (AGENTS.md
-/// aircraft exception); it helps through its anti-air shot at fixed-wing
-/// aircraft, which the domestic want values as a +100 Air row.
+/// Only the SAM Battery reduces expected fixed-wing bombardment through
+/// interception. Walls supply no protection from these missions.
 #[test]
 fn air_danger_raises_the_sam_battery_want_and_not_walls() {
     let (mut game, home) = air_danger_world();
@@ -585,6 +614,10 @@ fn air_danger_raises_the_sam_battery_want_and_not_walls() {
     game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
     let city = game.cities[0].clone();
     assert!(game.defense_building_danger_reduced(&city).is_empty());
+    assert_eq!(
+        game.defensive_building_effect_want(&city, Building::SAM_BATTERY),
+        0.0
+    );
     // The shot fires at every aircraft, and the battery changes no unit's
     // DefendBonus.
     for kind in [UnitKind::Bomber, UnitKind::Helicopter] {
@@ -605,6 +638,14 @@ fn air_danger_raises_the_sam_battery_want_and_not_walls() {
     );
 
     game.ai.memory.air_raid_turn.insert((1, HUMAN), game.turn);
+    assert_eq!(
+        game.defensive_building_effect_want(&city, Building::SAM_BATTERY),
+        50.0
+    );
+    assert_eq!(
+        game.defensive_building_effect_want(&city, Building::CITY_WALLS),
+        0.0
+    );
     let reduced = game.defense_building_danger_reduced(&city);
     assert_eq!(reduced.len(), 1, "{reduced:?}");
     assert_eq!(reduced[0].0, Building::SAM_BATTERY);

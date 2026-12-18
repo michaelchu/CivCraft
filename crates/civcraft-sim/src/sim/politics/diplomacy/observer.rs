@@ -18,8 +18,6 @@ impl Simulation {
             .sum()
     }
 
-    // common/player.c:can_player_see_unit_at. known_by is remembered map
-    // knowledge, not current sight; reconstruct the observer's live layers.
     /// Whether `observer` takes the unit into account: a computer nation knows
     /// where every unit is that is not Invisible (`0x5ca190`).
     pub(in crate::sim) fn spots(&self, observer: usize, unit: &Unit) -> bool {
@@ -98,7 +96,7 @@ mod tests {
     fn source_city_concealment_precedes_even_own_unit_exemption() {
         let mut game = observers();
         let id = game.spawn_unit(1, UnitKind::Warrior, 8, 24);
-        // common/player.c checks city visibility before its allied-unit return.
+        // City concealment takes priority over alliance visibility.
         assert!(!game.unit_visible_to(1, game.unit_by_id(id).unwrap()));
         // An alliance opens no foreign city to view.
         game.sign_pact(HUMAN, 1, Pact::Peace);

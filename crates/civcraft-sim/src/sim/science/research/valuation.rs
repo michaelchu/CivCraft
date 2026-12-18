@@ -60,6 +60,11 @@ impl Simulation {
     /// score among those it can research now, the first in the BIQ's order on
     /// a tie. It looks at no later goal, and keeps the project until learned.
     pub(in crate::sim) fn best_research(&mut self, owner: usize) -> Tech {
+        self.rank_research(owner, |_| true)
+    }
+
+    /// Preserve BIQ order and draw only for candidates in this decision.
+    pub(super) fn rank_research(&mut self, owner: usize, allowed: impl Fn(Tech) -> bool) -> Tech {
         let science = self
             .cities_owned_by(owner)
             .map(|city| self.city_forecast(city).science)
@@ -67,7 +72,7 @@ impl Simulation {
         let science = self.with_age_of_science(owner, science);
         let mut best = (Tech::FUTURE, 0);
         for profile in stock::PROFILES {
-            if self.tech_available(owner, profile.tech) {
+            if allowed(profile.tech) && self.tech_available(owner, profile.tech) {
                 let luck = self.rand_below(32) + self.rand_below(32);
                 let score = self.research_score(owner, profile, science, luck);
                 if score > best.1 {
@@ -223,6 +228,22 @@ mod tests {
         sim
     }
 
+    #[test]
+    fn restricted_ranking_rolls_only_for_eligible_choices() {
+        let mut sim = nation("rome", &[Tech::WARRIOR_CODE, Tech::ALPHABET]);
+        sim.random.native = Some(crate::sim::GameRng::new(7));
+        let mut expected = sim.clone();
+        assert_eq!(sim.rank_research(1, |_| false), Tech::FUTURE);
+        assert_eq!(sim.random_snapshot(), expected.random_snapshot());
+        assert_eq!(
+            sim.rank_research(1, |tech| tech == Tech::WRITING),
+            Tech::WRITING
+        );
+        expected.rand_below(32);
+        expected.rand_below(32);
+        assert_eq!(sim.random_snapshot(), expected.random_snapshot());
+    }
+
     /// Worked through `0x44ab10` by hand: Rome on its first turn, with a
     /// Warrior and no defender, at one beaker a turn.
     #[test]
@@ -293,7 +314,8 @@ mod tests {
         sim.players[1].research = 1;
         sim.players[1].research_turns = 1;
         assert_eq!(sim.best_research(1), Tech::BRONZE_WORKING);
-        sim.run_ai_last_activities(1);
+        crate::sim::agents::turn::review_government(&mut sim, 1);
+        crate::sim::agents::turn::prepare_commerce(&mut sim, 1);
         sim.resolve_research_turn(1, 1);
         assert_eq!(sim.players[1].researching, Tech::POTTERY);
         assert_eq!(sim.players[1].research, 2);

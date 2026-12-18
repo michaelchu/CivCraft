@@ -221,6 +221,7 @@ impl Simulation {
                 !matches!(
                     t,
                     crate::sim::Terrain::Grassland
+                        | crate::sim::Terrain::GrasslandShield
                         | crate::sim::Terrain::Plains
                         | crate::sim::Terrain::Tundra
                 )
@@ -505,7 +506,6 @@ impl Simulation {
             || notification_ids.contains(&0)
             || self.ids.notification_bound() <= max_notification_id
             || self.notifications.len() > 500
-            || (self.year_0_hack && self.year != 1)
             || self
                 .global_advances
                 .iter()
@@ -513,11 +513,7 @@ impl Simulation {
                 .any(|(index, tech)| {
                     tech.data().is_none() || self.global_advances[..index].contains(tech)
                 })
-            || self
-                .random
-                .native
-                .as_ref()
-                .map_or(self.random.legacy == 0, |random| !random.is_initialized())
+            || (self.random.native.is_none() && self.random.legacy == 0)
             || self.climate.current().iter().any(|&count| {
                 !(0..=self.map_wrap.width() * self.map_wrap.height()).contains(&count)
             })

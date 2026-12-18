@@ -1,5 +1,4 @@
-//! The decision code behind a computer seat (Freeciv's `struct ai_type`,
-//! common/ai.h).
+//! Decision policies for computer seats.
 //!
 //! Rule code asks a seat's [`Brain`] for every computer decision, through
 //! `Simulation::brain` (`state/seats.rs`), and never names the classic AI in
@@ -30,11 +29,10 @@ impl CaptureResponse {
 pub(in crate::sim) trait Brain: Sync {
     /// The turn opens, before the seat's units get their moves back.
     fn open_turn(&self, _sim: &mut Simulation, _owner: usize) {}
-    /// Freeciv `phase_begin` / `first_activities`: the seat's turn. True when
-    /// planning ran.
+    /// Plan the seat’s orders. Return whether planning ran.
     fn plan_turn(&self, sim: &mut Simulation, owner: usize) -> bool;
-    /// Freeciv `last_activities`: government, rates, city management, research.
-    fn last_activities(&self, sim: &mut Simulation, owner: usize);
+    /// Review government after this seat’s workers have moved.
+    fn after_workers(&self, sim: &mut Simulation, owner: usize);
     /// What `city` builds next.
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production;
     /// `city`'s turn, after its growth and before its shields are added.
@@ -87,8 +85,7 @@ pub(in crate::sim) struct BrainTable {
     pub agent: &'static dyn Brain,
 }
 
-/// A brain that does nothing and answers with neutral defaults (Freeciv
-/// `ai/stub`): it plans nothing, builds Coinage, researches the cheapest
+/// The fallback brain makes no plans, builds Coinage, researches the cheapest
 /// advance, consents to nothing, keeps captured cities, holds no election and
 /// abstains. It runs an agent seat bound to no registered agent (only
 /// fixtures that set the control directly), and gives `AgentBrain` its
@@ -105,7 +102,7 @@ impl Brain for StubBrain {
         false
     }
 
-    fn last_activities(&self, _sim: &mut Simulation, _owner: usize) {}
+    fn after_workers(&self, _sim: &mut Simulation, _owner: usize) {}
 
     fn choose_production(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> Production {
         Production::Building(Building::COINAGE)

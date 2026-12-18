@@ -473,15 +473,6 @@ impl Simulation {
         self.bad_name(observer, other, Deed::BrokeDeal).is_some()
     }
 
-    /// What a side's terms pay over time to `receiver`.
-    pub(in crate::sim) fn worth_over_time(&self, terms: &Concessions, receiver: usize) -> i64 {
-        let goods = terms.resources().iter();
-        i64::from(terms.gold_per_turn) * GPT_VALUE
-            + goods
-                .map(|&resource| self.resource_value(receiver, resource))
-                .sum::<i64>()
-    }
-
     /// Why a deal can no longer run, through nobody's choice at this moment.
     /// The nation that sends the resource is blamed for a cut route or a
     /// source it lost (`0x58b78b`).
@@ -879,41 +870,6 @@ impl Simulation {
             Genus::SmallWonder => !owns(building) && !queued(),
             _ => true,
         }
-    }
-
-    /// The AI's gains and losses from the per-turn items, or `None` when it
-    /// will not deal at all.
-    pub(in crate::sim) fn per_turn_clause_values(
-        &self,
-        owner: usize,
-        other: usize,
-        give: &Concessions,
-        receive: &Concessions,
-        after: Pact,
-    ) -> Option<Vec<i64>> {
-        if give.gold_per_turn > self.trade_income(owner)
-            || !self.per_turn_terms_valid(owner, other, give, after)
-            || !self.per_turn_terms_valid(other, owner, receive, after)
-        {
-            return None;
-        }
-        let paid = i64::from(give.gold_per_turn) * GPT_VALUE;
-        let credit = i64::from(receive.gold_per_turn.min(self.trade_income(other))) * GPT_VALUE;
-        // Both directions use the recipient's price, including deals
-        // against immediate payments (0x442f13 and 0x443408).
-        let mut values = vec![credit, -paid];
-        values.extend(
-            give.resources()
-                .iter()
-                .map(|&r| -self.resource_value(other, r)),
-        );
-        values.extend(
-            receive
-                .resources()
-                .iter()
-                .map(|&r| self.resource_value(owner, r)),
-        );
-        Some(values)
     }
 
     /// Starts the deal for an accepted offer's per-turn items, if it has any.

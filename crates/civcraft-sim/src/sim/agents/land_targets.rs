@@ -2,7 +2,7 @@
 //! landmass (`0x44a3b0`, `0x445d70`).
 
 use crate::rules::Genus;
-use crate::rules::engine_rules::extra_by_name;
+use crate::rules::engine_rules::RIVER_DEFENSE;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::unit_rules::experience_rank;
 use crate::sim::{BARBARIANS, City, CityId, Simulation, UnitKind};
@@ -176,11 +176,7 @@ impl Simulation {
             .map(|unit| self.standing_defense(unit))
             .sum();
         let tile = self.tile(city.x, city.y);
-        let river = if tile.river {
-            extra_by_name("River").map_or(0, |river| river.defense_bonus / 2)
-        } else {
-            0
-        };
+        let river = if tile.river { RIVER_DEFENSE / 2 } else { 0 };
         let place = self.defend_bonus_against_city(
             city.owner,
             UnitKind::Swordsman,
@@ -190,5 +186,29 @@ impl Simulation {
             None,
         );
         units * (100 + tile.terrain.defense_bonus() + river + place) / 100
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{HUMAN, Terrain, offset_native_by_map};
+
+    #[test]
+    fn only_adjacent_reinforcements_get_double_weight() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let at = (20, 24);
+        game.create_city(HUMAN, at.0, at.1);
+        let adjacent = offset_native_by_map(at.0, at.1, 1, 0);
+        let distant = offset_native_by_map(at.0, at.1, 4, 0);
+        let city = &game.cities[0];
+        // An empty garrison adds three to the divisor. Each force
+        // contributes attack times remaining hit points exactly once.
+        assert_eq!(game.land_target_score(city, &[(adjacent, 9)]), 600);
+        assert_eq!(game.land_target_score(city, &[(distant, 9)]), 75);
+        assert_eq!(
+            game.land_target_score(city, &[(adjacent, 9), (distant, 9)]),
+            675
+        );
     }
 }

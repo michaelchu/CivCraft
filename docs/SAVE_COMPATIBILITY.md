@@ -1,9 +1,22 @@
 # Campaign save compatibility
 
-CivCraft writes **0x4D** and reads **0x3E through 0x4D**. To continue a
-campaign from 0x3D or earlier, use the build that wrote it. Keep a copy of
-an older campaign if you intend to return to that build. Saving again with
-this build writes the current format.
+CivCraft writes **0x4E**. The loader recognizes layouts **0x3E through
+0x4E**, but rejects the retired 56-word random stream in every layout.
+Use the build that wrote those campaigns, or any campaign from 0x3D or
+earlier. Single-word Conquests and xorshift states still load. Random
+calls with bounds zero and one now advance the Conquests stream, so
+future turns can differ even when a save loads successfully.
+
+Existing maps load from their stored tiles. Starting
+a fresh campaign from an old seed can produce a different map. Routing,
+governor and AI changes can also change future turns in a loaded game.
+Keep an original copy for use with 0x4D builds.
+
+The two former begin-turn culture and literacy fields keep their positions.
+Old values round-trip unchanged. New campaigns leave them at zero and
+read live values instead. The byte-stability fixture supplies historical
+culture values to check the original fingerprints. The layout is unchanged.
+City handovers, displacement destinations and AI offers can differ on resume.
 
 ## What survives a load
 
@@ -39,6 +52,7 @@ the declared layout are an error.
 | 0x4A | Disease source in the former one-byte pending-outbreak slot |
 | 0x4B | Exhausted land and sea exploration regions by player |
 | 0x4C | Active AI explorers, culture income and peace clauses in mixed deals |
+| 0x4E | Single-word Conquests stream. Multiword states no longer load |
 | 0x4D | Queued Explore directions and optional Turnless clock with pending events |
 
 Before 0x41, saved camps lack a tile and cannot be restored. A city without
@@ -103,3 +117,10 @@ can also indicate changed simulation behavior during the opening turns.
 Investigate before updating it. A decoder-only refactor should preserve every
 fingerprint. The current byte stability fixture clears interactive orders
 before the round trip so cancellation does not affect the comparison.
+
+After [military pursuit changed](civ3-rules-audit/dependency-replacements.md#military-pursuit-and-offensive-reinforcements),
+the two pursuit maps remain in their original slots. The loader discards
+their contents and the writer emits empty maps. Removing the position
+snapshot shortens the eight-turn fixture by 39 bytes. The version 65 test
+also reconstructs the populated snapshot, checks the original fingerprint
+and compares the campaigns after loading both forms.

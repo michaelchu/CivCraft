@@ -11,17 +11,21 @@ use crate::sim::{
 };
 
 mod bombard;
+pub(in crate::sim) fn sam_fire_chance(city: &crate::sim::City, kind: UnitKind) -> i32 {
+    if !city.has_building(crate::rules::Building::SAM_BATTERY) {
+        0
+    } else if kind.is_stealth_aircraft() {
+        SAM_BATTERY_STEALTH_FIRE_PERCENT
+    } else {
+        SAM_BATTERY_FIRE_PERCENT
+    }
+}
 mod paradrop;
 mod refuel;
 
 // What the AI aircraft planner (`agents/aircraft_ai.rs`) reads from the
 // bombard rules.
 pub(in crate::sim) use bombard::{bombardable_terrain_improvements, missile_hits_place};
-
-#[cfg(test)]
-fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {
-    crate::sim::action_rules::unit_class_flag(kind, flag)
-}
 
 /// A city SAM Battery's anti-air strength (Civ III airPower 8), rolled
 /// against the plane's defense. The battery's only effect (AGENTS.md
@@ -462,6 +466,25 @@ impl Simulation {
         self.unit_by_id(attacking_id).is_some()
     }
 
+    /// Share the four firing positions between combat and threat forecasts.
+    pub(in crate::sim) fn strongest_air_defenses(
+        &self,
+        x: i32,
+        y: i32,
+        eligible: impl Fn(usize) -> bool,
+    ) -> Vec<(i32, UnitId, usize, UnitKind)> {
+        let mut aa_units: Vec<_> = self
+            .tile_units_ordered(x, y)
+            .filter(|unit| {
+                eligible(unit.owner) && unit.transport.is_none() && unit.kind.air_defense() > 0
+            })
+            .map(|unit| (unit.kind.air_defense(), unit.id, unit.owner, unit.kind))
+            .collect();
+        aa_units.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        aa_units.truncate(4);
+        aa_units
+    }
+
     /// Resolve Civ III: Conquests passive anti-aircraft defense for a fixed-wing
     /// bombard run: city SAM Battery first (50% normal / 5% stealth fire chance,
     /// AA 8 vs aircraft defense; firing aborts the run even if the plane
@@ -480,20 +503,12 @@ impl Simulation {
         let plane_defense = attacker.kind.stats().defense.max(1);
 
         // 1. City SAM Battery check.
-        if let Some((city_owner, city_name)) = self
-            .city_at(x, y)
-            .filter(|city| {
-                city.owner != attacker.owner
-                    && self.at_war(attacker.owner, city.owner)
-                    && city.has_building(crate::rules::Building::SAM_BATTERY)
-            })
-            .map(|city| (city.owner, city.name.clone()))
+        if let Some(city) = self.city_at(x, y)
+            && city.owner != attacker.owner
+            && self.at_war(attacker.owner, city.owner)
+            && let fire_chance @ 1.. = sam_fire_chance(city, attacker.kind)
         {
-            let fire_chance = if attacker.kind.is_stealth_aircraft() {
-                SAM_BATTERY_STEALTH_FIRE_PERCENT
-            } else {
-                SAM_BATTERY_FIRE_PERCENT
-            };
+            let (city_owner, city_name) = (city.owner, city.name.clone());
             if self.rand_below(100) < fire_chance {
                 let shot_down = self.rand_below(SAM_BATTERY_AA + plane_defense) < SAM_BATTERY_AA;
                 if shot_down {
@@ -546,18 +561,9 @@ impl Simulation {
         }
 
         // 2. Tile AA units (up to 4 strongest hostile units with air_defense > 0).
-        let mut aa_units: Vec<_> = self
-            .tile_units_ordered(x, y)
-            .filter(|unit| {
-                unit.owner != attacker.owner
-                    && self.at_war(attacker.owner, unit.owner)
-                    && unit.transport.is_none()
-                    && unit.kind.air_defense() > 0
-            })
-            .map(|unit| (unit.kind.air_defense(), unit.id, unit.owner, unit.kind))
-            .collect();
-        aa_units.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-        aa_units.truncate(4);
+        let aa_units = self.strongest_air_defenses(x, y, |owner| {
+            owner != attacker.owner && self.at_war(attacker.owner, owner)
+        });
         for (aa_value, aa_id, aa_owner, aa_kind) in aa_units {
             let (hits, of) = anti_air_odds(aa_value, &attacker);
             if self.rand_below(of) < hits {
@@ -633,28 +639,6 @@ impl Simulation {
             for id in ids {
                 self.restore_aircraft_unit(id);
             }
-            self.finish_aircraft_fuel_deaths(owner);
-        }
-    }
-
-    pub(in crate::sim) fn finish_aircraft_fuel_deaths(&mut self, owner: usize) {
-        let dead: Vec<_> = self
-            .player_units_ordered(owner)
-            .filter(|unit| {
-                unit.kind.fuel_capacity() > 0
-                    && !unit.kind.is_fixed_wing_aircraft()
-                    && unit.fuel == 0
-            })
-            .map(|unit| (unit.id, unit.kind))
-            .collect();
-        for (id, kind) in dead {
-            if !self.units.iter().any(|unit| unit.id == id) {
-                continue;
-            }
-            self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::FuelExhausted);
-            if self.is_viewer(owner) {
-                self.add_event(format!("Your {} crashed.", kind.name()));
-            }
         }
     }
 
@@ -662,103 +646,17 @@ impl Simulation {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
-        let max_fuel = unit.kind.fuel_capacity();
-        if unit.kind.is_fixed_wing_aircraft() {
-            // Civ III fixed-wing aircraft are base-only, heal at base, and never
-            // auto-fly or crash from fuel exhaustion.
-            let hp = unit.hp + self.unit_hitpoint_gain_at(&unit, unit.x, unit.y);
-            if let Some(live) = self.units.iter_mut().find(|actor| actor.id == id) {
-                live.hp = hp.max(1);
-                live.moved = false;
-                live.paradropped = false;
-                live.attacked = false;
-                live.promotion_due = false;
-                live.fuel = max_fuel;
-            }
-            return;
-        }
-        let site = self.refuel_site(unit.owner, unit.kind, unit.x, unit.y);
-        let refueled = site || self.aboard_refueling_transport(&unit);
-        // player_restore_units calls unit_gain_hitpoints before refueling.
-        // The same ruleset effects now drive aircraft and other unit recovery.
+        // Missions consume actions, not a flight endurance countdown.
+        // A missile remains on its tile until moved or expended.
         let hp = unit.hp + self.unit_hitpoint_gain_at(&unit, unit.x, unit.y);
         if let Some(live) = self.units.iter_mut().find(|actor| actor.id == id) {
-            live.hp = hp;
+            live.hp = hp.max(1);
             live.moved = false;
             live.paradropped = false;
             live.attacked = false;
             live.promotion_due = false;
-            if refueled {
-                live.fuel = max_fuel;
-            }
+            live.fuel = unit.kind.fuel_capacity();
         }
-        if hp <= 0 {
-            self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::Attrition);
-            if self.is_viewer(unit.owner) {
-                self.add_event(format!("Your {} crashed.", unit.kind.name()));
-            }
-            return;
-        }
-        if !refueled
-            && max_fuel > 0
-            && unit.fuel <= 1
-            && self.boarding_target(&unit, unit.x, unit.y).is_some()
-        {
-            self.board_or_deboard(id);
-            self.units
-                .iter_mut()
-                .find(|unit| unit.id == id)
-                .unwrap()
-                .fuel = max_fuel;
-            return;
-        }
-        if !refueled
-            && max_fuel > 0
-            && unit.fuel <= 1
-            && unit.moves_left > 0
-            && let Some(mut map) =
-                super::fuel_paths::FuelPaths::new(self, &unit, self.is_classic(unit.owner))
-        {
-            let destination = map
-                .reachable_within(self, unit.moves_left, false, true)
-                .into_iter()
-                .find(|&(x, y, _)| {
-                    !self
-                        .tile_units_ordered(x, y)
-                        .any(|other| unit.owner != other.owner)
-                        && (self.refuel_site(unit.owner, unit.kind, x, y)
-                            || self.boarding_target(&unit, x, y).is_some())
-                });
-            if let Some((x, y, _)) = destination
-                && let Some(path) = map.path(self, x, y)
-            {
-                self.follow_source_ai_path(id, path);
-                if let Some(live) = self.unit_by_id(id).cloned() {
-                    if (live.x, live.y) == (x, y)
-                        && self.boarding_target(&live, x, y).is_some()
-                        && !self.refuel_site(live.owner, live.kind, x, y)
-                    {
-                        self.board_or_deboard(id);
-                    }
-                    if let Some(actor) = self.units.iter_mut().find(|actor| actor.id == id) {
-                        actor.state = UnitState::Idle;
-                    }
-                }
-            }
-        }
-
-        let Some(index) = self.unit_index_by_id(id) else {
-            return;
-        };
-        let unit = &self.units[index];
-        let refueled = self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
-            || self.aboard_refueling_transport(unit);
-        let unit = &mut self.units[index];
-        unit.fuel = if refueled {
-            max_fuel
-        } else {
-            unit.fuel.saturating_sub(1)
-        };
     }
 }
 

@@ -2,7 +2,6 @@
 
 use crate::sim::{City, Unit, list_order::ListOrder};
 use crate::world::topology::MapWrap;
-use std::sync::Arc;
 
 #[derive(Clone, Default)]
 pub(super) struct SpatialSnapshot {
@@ -12,8 +11,6 @@ pub(super) struct SpatialSnapshot {
     owner_units: Option<Vec<Vec<usize>>>,
     tile_revision: u64,
     city_at: Vec<Option<usize>>,
-    continents: Arc<[usize]>,
-    sea_regions: (usize, Arc<[usize]>),
 }
 
 impl SpatialSnapshot {
@@ -22,8 +19,6 @@ impl SpatialSnapshot {
         cities: &[City],
         topology: MapWrap,
         order: &ListOrder,
-        continents: Arc<[usize]>,
-        sea_regions: Arc<[usize]>,
     ) -> Self {
         let tile_count = topology.tile_count();
         let mut tile_units = vec![Vec::new(); tile_count];
@@ -68,8 +63,6 @@ impl SpatialSnapshot {
             owner_units: Some(owner_units),
             tile_revision: order.tile_revision(),
             city_at,
-            continents,
-            sea_regions: (cities.len(), sea_regions),
         }
     }
 
@@ -91,14 +84,6 @@ impl SpatialSnapshot {
 
     pub(super) fn city_index_at(&self, tile: usize) -> Option<usize> {
         self.city_at[tile]
-    }
-
-    pub(super) fn continent_labels(&self) -> Arc<[usize]> {
-        self.continents.clone()
-    }
-
-    pub(super) fn sea_region_labels(&self, city_count: usize) -> Option<Arc<[usize]>> {
-        (self.sea_regions.0 == city_count).then(|| self.sea_regions.1.clone())
     }
 
     pub(super) fn ordered_tile_units<'a>(

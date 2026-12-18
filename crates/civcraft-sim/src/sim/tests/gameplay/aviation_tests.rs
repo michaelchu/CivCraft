@@ -30,8 +30,7 @@ impl Simulation {
         self.completed_wonders.push(Building::MANHATTAN_PROJECT);
         let missile = self.spawn_unit(HUMAN, UnitKind::ICBM, sx, sy);
         let defender = self.spawn_unit(1, UnitKind::Musketman, target.0, target.1);
-        // Nuke_Proof consumes a Freeciv RNG draw for each nearby city. An SDI
-        // city has 100% protection in the selected C2C3 ruleset.
+        // SDI uses one interception roll for the first eligible victim.
         self.random.native = None;
         self.random.legacy = 2;
         (missile, defender, city_id)
@@ -46,8 +45,7 @@ impl Simulation {
             tile.hut = false;
             tile.base = None;
         }
-        // C2C3 carriers and submarines carry missile-class cargo; transports
-        // do not. The submarine scenario below changes this carrier to a sub.
+        // The submarine scenario below replaces this carrier with a submarine.
         let carrier = self.spawn_unit(HUMAN, UnitKind::Carrier, x, y);
         let missile = self.spawn_unit(HUMAN, UnitKind::CruiseMissile, x, y);
         let target = self.spawn_unit(1, UnitKind::Transport, nx, ny);

@@ -28,7 +28,7 @@ pub const PERCENT_SCALE: i32 = 100;
 /// visibility, and improvement state.
 pub struct GeneratedMap {
     /// Caller-provided campaign/game seed retained as the reproducible world
-    /// identity. The Freeciv generator uses a separate 32-bit map seed.
+    /// identity.
     pub seed: u64,
     /// Distinct value drawn from the initialized gameplay stream for map work.
     pub map_seed: u32,
