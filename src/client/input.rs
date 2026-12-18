@@ -12,7 +12,6 @@ use crate::sim::{Base, UnitActionView, UnitId};
 /// Modifier requirement for a keyboard binding.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum KeyMod {
-    Any,
     Plain,
     Shift,
     Ctrl,
@@ -22,7 +21,6 @@ enum KeyMod {
 impl KeyMod {
     const fn matches(self, ctrl: bool, shift: bool) -> bool {
         match self {
-            Self::Any => true,
             Self::Plain => !ctrl && !shift,
             Self::Shift => !ctrl && shift,
             Self::Ctrl => ctrl && !shift,
@@ -114,7 +112,7 @@ const UNIT_VIEW_BINDINGS: &[UnitViewBinding] = &[
         },
     },
     UnitViewBinding {
-        mods: KeyMod::Any,
+        mods: KeyMod::Plain,
         key: KeyCode::B,
         action: |v| {
             if v.bombard {
