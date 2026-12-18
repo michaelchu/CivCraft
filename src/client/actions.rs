@@ -370,6 +370,27 @@ impl Game {
         !self.sim.is_over() || always || matches!(action, UiAction::EndTurn | UiAction::LoadGame)
     }
 
+    pub(super) fn active_unit_view(&self) -> Option<std::rc::Rc<crate::sim::UnitActionView>> {
+        self.play
+            .selection
+            .active_unit()
+            .and_then(|id| self.sim.unit_action_view(id))
+    }
+
+    fn apply_unit_command(&mut self, advance: bool, command: impl FnOnce(UnitId) -> Command) {
+        if let Some(id) = self.play.selection.active_unit()
+            && self.sim.apply(command(id))
+            && advance
+        {
+            self.select_next_unit();
+        }
+    }
+
+    fn toggle_list_overlay(&mut self, overlay: Overlay) {
+        self.screens.overlay.toggle(overlay);
+        self.play.pointer.dragging = false;
+    }
+
     fn finish_targeting(
         &mut self,
         mode: TargetingMode,
@@ -529,40 +550,18 @@ impl Game {
                     self.ask_to_upgrade(id, target, price);
                 }
             }
-            UiAction::FormArmy => {
-                if let Some(id) = self.play.selection.active_unit()
-                    && self.sim.apply(Command::FormArmy(id))
-                {
-                    self.select_next_unit();
-                }
-            }
+            UiAction::FormArmy => self.apply_unit_command(true, Command::FormArmy),
             UiAction::StartAgeOfScience => {
-                if let Some(id) = self.play.selection.active_unit()
-                    && self.sim.apply(Command::StartAgeOfScience(id))
-                {
-                    self.select_next_unit();
-                }
+                self.apply_unit_command(true, Command::StartAgeOfScience);
             }
             UiAction::CompleteProduction(city) => {
-                if let Some(id) = self.play.selection.active_unit()
-                    && self.sim.apply(Command::CompleteProduction {
-                        unit_id: id,
-                        city_id: city,
-                    })
-                {
-                    self.select_next_unit();
-                }
+                self.apply_unit_command(true, |id| Command::CompleteProduction {
+                    unit_id: id,
+                    city_id: city,
+                });
             }
-            UiAction::CancelUnitOrder => {
-                if let Some(id) = self.play.selection.active_unit() {
-                    self.sim.apply(Command::CancelOrder(id));
-                }
-            }
-            UiAction::AirSuperiority => {
-                if let Some(id) = self.play.selection.active_unit() {
-                    self.sim.apply(Command::AirSuperiority(id));
-                }
-            }
+            UiAction::CancelUnitOrder => self.apply_unit_command(false, Command::CancelOrder),
+            UiAction::AirSuperiority => self.apply_unit_command(false, Command::AirSuperiority),
             UiAction::Airlift(city) => {
                 if let Some(id) = self.play.selection.active_unit()
                     && self.sim.apply(Command::Airlift(id, city))
@@ -579,32 +578,14 @@ impl Game {
                 }
             }
             UiAction::JoinCity(city) => {
-                if let Some(id) = self.play.selection.active_unit()
-                    && self.sim.apply(Command::JoinCity {
-                        unit_id: id,
-                        city_id: city,
-                    })
-                {
-                    self.select_next_unit();
-                }
+                self.apply_unit_command(true, |id| Command::JoinCity {
+                    unit_id: id,
+                    city_id: city,
+                });
             }
-            UiAction::BoardOrDeboard => {
-                if let Some(id) = self.play.selection.active_unit() {
-                    self.sim.apply(Command::BoardOrDeboard(id));
-                }
-            }
-            UiAction::UnloadAll => {
-                if let Some(id) = self.play.selection.active_unit()
-                    && self.sim.apply(Command::UnloadAll(id))
-                {
-                    self.select_next_unit();
-                }
-            }
-            UiAction::HomeCity => {
-                if let Some(id) = self.play.selection.active_unit() {
-                    self.sim.apply(Command::HomeCity(id));
-                }
-            }
+            UiAction::BoardOrDeboard => self.apply_unit_command(false, Command::BoardOrDeboard),
+            UiAction::UnloadAll => self.apply_unit_command(true, Command::UnloadAll),
+            UiAction::HomeCity => self.apply_unit_command(false, Command::HomeCity),
             UiAction::FoundCity => {
                 if let Some(id) = self.play.selection.active_unit()
                     && !self.ask_to_trespass(Trespass::Found(id))
@@ -646,13 +627,7 @@ impl Game {
                     self.order_work(id, view.mine_work);
                 }
             }
-            UiAction::Fortify => {
-                if let Some(id) = self.play.selection.active_unit()
-                    && self.sim.apply(Command::Fortify(id))
-                {
-                    self.select_next_unit();
-                }
-            }
+            UiAction::Fortify => self.apply_unit_command(true, Command::Fortify),
             UiAction::Automate => {
                 if let Some(id) = self.play.selection.active_unit()
                     && self.sim.apply(Command::Automate(id))
@@ -990,23 +965,19 @@ impl Game {
                 self.screens.overlay = Overlay::None;
             }
             UiAction::ToggleCityList => {
-                self.screens.overlay.toggle(Overlay::Cities);
-                self.play.pointer.dragging = false;
+                self.toggle_list_overlay(Overlay::Cities);
                 self.screens.lists.city_scroll = 0;
             }
             UiAction::ToggleUnitList => {
-                self.screens.overlay.toggle(Overlay::Units);
-                self.play.pointer.dragging = false;
+                self.toggle_list_overlay(Overlay::Units);
                 self.screens.lists.unit_scroll = [0; 2];
             }
             UiAction::ToggleCultureList => {
-                self.screens.overlay.toggle(Overlay::Culture);
-                self.play.pointer.dragging = false;
+                self.toggle_list_overlay(Overlay::Culture);
                 self.screens.lists.culture_scroll = [0; 2];
             }
             UiAction::ToggleTradeList => {
-                self.screens.overlay.toggle(Overlay::Trade);
-                self.play.pointer.dragging = false;
+                self.toggle_list_overlay(Overlay::Trade);
                 self.screens.lists.trade_scroll = [0; 3];
             }
 

@@ -28,222 +28,220 @@ impl Game {
     ) {
         let mut entries: Vec<(String, UiAction, bool)> = Vec::new();
         let mut automate_explores = false;
-        if let Some(unit_id) = self.play.selection.active_unit() {
-            if let Some(view) = self.sim.unit_action_view(unit_id) {
-                if let Some((target, price, affordable)) = view.upgrade {
-                    entries.push((
-                        format!("Upgrade {price}g [U]"),
-                        UiAction::UpgradeUnit(target, price),
-                        affordable,
-                    ));
+        if let Some(view) = self.active_unit_view() {
+            if let Some((target, price, affordable)) = view.upgrade {
+                entries.push((
+                    format!("Upgrade {price}g [U]"),
+                    UiAction::UpgradeUnit(target, price),
+                    affordable,
+                ));
+            }
+            for (offered, label, action) in [
+                (view.paradrop, "Paradrop [A]", UiAction::BeginParadrop),
+                (
+                    view.capture_units,
+                    "Capture Units",
+                    UiAction::BeginCaptureUnits,
+                ),
+            ] {
+                if offered {
+                    entries.insert(0, (label.to_owned(), action, true));
                 }
-                for (offered, label, action) in [
-                    (view.paradrop, "Paradrop [A]", UiAction::BeginParadrop),
+            }
+            if view.bombard {
+                entries.insert(0, ("Bombard [B]".to_owned(), UiAction::BeginBombard, true));
+                entries.insert(
+                    0,
+                    ("Auto Bombard".to_owned(), UiAction::BeginAutoBombard, true),
+                );
+            }
+            if view.precision_bombard {
+                entries.insert(
+                    0,
                     (
-                        view.capture_units,
-                        "Capture Units",
-                        UiAction::BeginCaptureUnits,
+                        "Precision Bombing".to_owned(),
+                        UiAction::BeginPrecisionBombard,
+                        true,
                     ),
-                ] {
-                    if offered {
-                        entries.insert(0, (label.to_owned(), action, true));
-                    }
-                }
-                if view.bombard {
-                    entries.insert(0, ("Bombard [B]".to_owned(), UiAction::BeginBombard, true));
-                    entries.insert(
-                        0,
-                        ("Auto Bombard".to_owned(), UiAction::BeginAutoBombard, true),
-                    );
-                }
-                if view.precision_bombard {
-                    entries.insert(
-                        0,
-                        (
-                            "Precision Bombing".to_owned(),
-                            UiAction::BeginPrecisionBombard,
-                            true,
-                        ),
-                    );
-                    entries.insert(
-                        0,
-                        (
-                            "Auto Precision Bombing".to_owned(),
-                            UiAction::BeginAutoPrecisionBombard,
-                            true,
-                        ),
-                    );
-                }
-                for (offered, label, action) in [
+                );
+                entries.insert(
+                    0,
                     (
-                        view.air_superiority,
-                        "Air Superiority [S]",
-                        UiAction::AirSuperiority,
+                        "Auto Precision Bombing".to_owned(),
+                        UiAction::BeginAutoPrecisionBombard,
+                        true,
                     ),
-                    (view.recon, "Recon [R]", UiAction::BeginRecon),
-                    (view.rebase, "Rebase [Shift-R]", UiAction::BeginRebase),
-                ] {
-                    if offered {
-                        entries.insert(0, (label.to_owned(), action, true));
-                    }
+                );
+            }
+            for (offered, label, action) in [
+                (
+                    view.air_superiority,
+                    "Air Superiority [S]",
+                    UiAction::AirSuperiority,
+                ),
+                (view.recon, "Recon [R]", UiAction::BeginRecon),
+                (view.rebase, "Rebase [Shift-R]", UiAction::BeginRebase),
+            ] {
+                if offered {
+                    entries.insert(0, (label.to_owned(), action, true));
                 }
-                if view.has_order {
+            }
+            if view.has_order {
+                entries.push((
+                    "Cancel unit order".to_owned(),
+                    UiAction::CancelUnitOrder,
+                    true,
+                ));
+            }
+            if view.form_army {
+                entries.push(("Form Army [B]".to_owned(), UiAction::FormArmy, true));
+            }
+            if view.start_age_of_science {
+                entries.push((
+                    "Increase Scientific Output".to_owned(),
+                    UiAction::StartAgeOfScience,
+                    true,
+                ));
+            }
+            for ((x, y), name) in &view.airlift_airfields {
+                entries.push((
+                    format!("Airlift to {name}"),
+                    UiAction::AirliftToAirfield(*x, *y),
+                    true,
+                ));
+            }
+            for city in &view.cities {
+                if city.can_airlift {
                     entries.push((
-                        "Cancel unit order".to_owned(),
-                        UiAction::CancelUnitOrder,
+                        format!("Airlift to {}", city.name),
+                        UiAction::Airlift(city.id),
                         true,
                     ));
                 }
-                if view.form_army {
-                    entries.push(("Form Army [B]".to_owned(), UiAction::FormArmy, true));
-                }
-                if view.start_age_of_science {
+                if city.can_join {
                     entries.push((
-                        "Increase Scientific Output".to_owned(),
-                        UiAction::StartAgeOfScience,
+                        format!("Join {}", city.name),
+                        UiAction::JoinCity(city.id),
                         true,
                     ));
                 }
-                for ((x, y), name) in &view.airlift_airfields {
+                if city.can_complete_production {
                     entries.push((
-                        format!("Airlift to {name}"),
-                        UiAction::AirliftToAirfield(*x, *y),
+                        format!("Complete production: {}", city.name),
+                        UiAction::CompleteProduction(city.id),
                         true,
                     ));
                 }
-                for city in &view.cities {
-                    if city.can_airlift {
-                        entries.push((
-                            format!("Airlift to {}", city.name),
-                            UiAction::Airlift(city.id),
-                            true,
-                        ));
-                    }
-                    if city.can_join {
-                        entries.push((
-                            format!("Join {}", city.name),
-                            UiAction::JoinCity(city.id),
-                            true,
-                        ));
-                    }
-                    if city.can_complete_production {
-                        entries.push((
-                            format!("Complete production: {}", city.name),
-                            UiAction::CompleteProduction(city.id),
-                            true,
-                        ));
-                    }
+            }
+            if view.nuclear_weapon {
+                entries.push((
+                    "Launch nuclear strike".to_owned(),
+                    UiAction::BeginNuclearStrike,
+                    view.nuclear_strike,
+                ));
+            }
+            if let Some(action) = view.transport_action {
+                entries.push((
+                    transport_label(action).to_owned(),
+                    UiAction::BoardOrDeboard,
+                    true,
+                ));
+            }
+            if view.unload_all {
+                entries.push(("Unload all".to_owned(), UiAction::UnloadAll, true));
+            }
+            if view.can_connect {
+                entries.push((
+                    "Connect by road [Ctrl-R]".to_owned(),
+                    UiAction::BeginConnect,
+                    true,
+                ));
+            }
+            if view.can_patrol {
+                entries.push(("Patrol".to_owned(), UiAction::BeginPatrol, true));
+            }
+            if let Some(enabled) = view.found_city {
+                entries.push(("Found city [B]".to_owned(), UiAction::FoundCity, enabled));
+            }
+            if let Some(enabled) = view.colony_action {
+                entries.push(("Build colony [B]".to_owned(), UiAction::Colony, enabled));
+            }
+            for (work, offered, action) in [
+                (view.road_work, view.road_action, UiAction::Road),
+                (
+                    view.irrigation_work,
+                    view.irrigation_action,
+                    UiAction::Irrigate,
+                ),
+                (view.mine_work, view.mine_action, UiAction::Mine),
+            ] {
+                if let Some(enabled) = offered {
+                    entries.push((work_order_label(work), action, enabled));
                 }
-                if view.nuclear_weapon {
-                    entries.push((
-                        "Launch nuclear strike".to_owned(),
-                        UiAction::BeginNuclearStrike,
-                        view.nuclear_strike,
-                    ));
-                }
-                if let Some(action) = view.transport_action {
-                    entries.push((
-                        transport_label(action).to_owned(),
-                        UiAction::BoardOrDeboard,
-                        true,
-                    ));
-                }
-                if view.unload_all {
-                    entries.push(("Unload all".to_owned(), UiAction::UnloadAll, true));
-                }
-                if view.can_connect {
-                    entries.push((
-                        "Connect by road [Ctrl-R]".to_owned(),
-                        UiAction::BeginConnect,
-                        true,
-                    ));
-                }
-                if view.can_patrol {
-                    entries.push(("Patrol".to_owned(), UiAction::BeginPatrol, true));
-                }
-                if let Some(enabled) = view.found_city {
-                    entries.push(("Found city [B]".to_owned(), UiAction::FoundCity, enabled));
-                }
-                if let Some(enabled) = view.colony_action {
-                    entries.push(("Build colony [B]".to_owned(), UiAction::Colony, enabled));
-                }
-                for (work, offered, action) in [
-                    (view.road_work, view.road_action, UiAction::Road),
+            }
+            for &kind in &view.terrain_work {
+                let label = match kind {
+                    WorkKind::Cultivate => "Cultivate [Shift-C]",
+                    WorkKind::Plant => "Plant [N]",
+                    _ => continue,
+                };
+                entries.push((
+                    label.to_owned(),
+                    UiAction::TerrainWork(kind),
+                    view.work_left == 0,
+                ));
+            }
+            for &target in &view.clean_targets {
+                entries.insert(
+                    0,
                     (
-                        view.irrigation_work,
-                        view.irrigation_action,
-                        UiAction::Irrigate,
+                        format!("Clean {} [Shift-C]", target.name()),
+                        UiAction::TerrainWork(WorkKind::Clean(target)),
+                        view.work_left == 0,
                     ),
-                    (view.mine_work, view.mine_action, UiAction::Mine),
-                ] {
-                    if let Some(enabled) = offered {
-                        entries.push((work_order_label(work), action, enabled));
-                    }
-                }
-                for &kind in &view.terrain_work {
-                    let label = match kind {
-                        WorkKind::Cultivate => "Cultivate [Shift-C]",
-                        WorkKind::Plant => "Plant [N]",
-                        _ => continue,
-                    };
-                    entries.push((
-                        label.to_owned(),
-                        UiAction::TerrainWork(kind),
-                        view.work_left == 0,
-                    ));
-                }
-                for &target in &view.clean_targets {
-                    entries.insert(
-                        0,
-                        (
-                            format!("Clean {} [Shift-C]", target.name()),
-                            UiAction::TerrainWork(WorkKind::Clean(target)),
-                            view.work_left == 0,
-                        ),
-                    );
-                }
-                for &base in &view.base_work {
-                    entries.push((
-                        format!("Build {}{}", base.name(), base_hotkey(base)),
-                        UiAction::TerrainWork(WorkKind::BuildBase(base)),
-                        view.work_left == 0,
-                    ));
-                }
-                for &target in &view.pillage_targets {
-                    entries.push((
-                        format!("Pillage {} [P]", target.name()),
-                        UiAction::TerrainWork(WorkKind::Pillage(target)),
-                        view.work_left == 0,
-                    ));
-                }
-                entries.push(("Go to [G]".to_owned(), UiAction::BeginGoto, true));
-                entries.push(("Sentry [Y]".to_owned(), UiAction::Sentry, true));
-                automate_explores = view.automate_explores;
-                if view.fortify {
-                    entries.push(("Fortify [F]".to_owned(), UiAction::Fortify, true));
-                }
-                if view.set_home_city {
-                    entries.push(("Set home city".to_owned(), UiAction::HomeCity, true));
-                }
-                if view.automate {
-                    entries.push((
-                        automate_label(view.automate_explores).to_owned(),
-                        UiAction::Automate,
-                        true,
-                    ));
-                }
-                entries.push(("Skip turn [Space]".to_owned(), UiAction::Skip, true));
-                entries.push(("Wait [W]".to_owned(), UiAction::Wait, true));
-                for (city_id, name) in &view.disband_cities {
-                    entries.push((
-                        format!("Recycle: {name}"),
-                        UiAction::Disband(Some(*city_id)),
-                        true,
-                    ));
-                }
-                if view.can_disband {
-                    entries.push(("Disband [D]".to_owned(), UiAction::Disband(None), true));
-                }
+                );
+            }
+            for &base in &view.base_work {
+                entries.push((
+                    format!("Build {}{}", base.name(), base_hotkey(base)),
+                    UiAction::TerrainWork(WorkKind::BuildBase(base)),
+                    view.work_left == 0,
+                ));
+            }
+            for &target in &view.pillage_targets {
+                entries.push((
+                    format!("Pillage {} [P]", target.name()),
+                    UiAction::TerrainWork(WorkKind::Pillage(target)),
+                    view.work_left == 0,
+                ));
+            }
+            entries.push(("Go to [G]".to_owned(), UiAction::BeginGoto, true));
+            entries.push(("Sentry [Y]".to_owned(), UiAction::Sentry, true));
+            automate_explores = view.automate_explores;
+            if view.fortify {
+                entries.push(("Fortify [F]".to_owned(), UiAction::Fortify, true));
+            }
+            if view.set_home_city {
+                entries.push(("Set home city".to_owned(), UiAction::HomeCity, true));
+            }
+            if view.automate {
+                entries.push((
+                    automate_label(view.automate_explores).to_owned(),
+                    UiAction::Automate,
+                    true,
+                ));
+            }
+            entries.push(("Skip turn [Space]".to_owned(), UiAction::Skip, true));
+            entries.push(("Wait [W]".to_owned(), UiAction::Wait, true));
+            for (city_id, name) in &view.disband_cities {
+                entries.push((
+                    format!("Recycle: {name}"),
+                    UiAction::Disband(Some(*city_id)),
+                    true,
+                ));
+            }
+            if view.can_disband {
+                entries.push(("Disband [D]".to_owned(), UiAction::Disband(None), true));
             }
         } else if let Some(city_id) = self.play.selection.city
             && let Some(city) = self.sim.city_manager_view(city_id)

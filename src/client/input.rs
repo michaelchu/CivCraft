@@ -514,11 +514,7 @@ impl Game {
             return true;
         }
 
-        if let Some(view) = self
-            .play
-            .selection
-            .active_unit()
-            .and_then(|id| self.sim.unit_action_view(id))
+        if let Some(view) = self.active_unit_view()
             && let Some(action) = UNIT_VIEW_BINDINGS.iter().find_map(|binding| {
                 (binding.mods.matches(control, shift_down) && is_key_pressed(binding.key))
                     .then(|| (binding.action)(&view))
