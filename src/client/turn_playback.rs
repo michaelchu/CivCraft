@@ -113,7 +113,15 @@ impl Game {
         if !(own.is_empty() && turn.is_empty()) {
             playback.stage_turn(own, turn, clock);
         }
-        playback.release_next(clock);
+        // Show war declarations before rival moves and attacks begin playing.
+        let hold_for_war_declaration = !paused
+            && !self.turn_busy()
+            && !playback.pending()
+            && playback.holding()
+            && self.has_urgent_war_declaration_news();
+        if !hold_for_war_declaration {
+            playback.release_next(clock);
+        }
         playback.enqueue(events, clock);
         if !paused {
             playback.advance(clock, sound_unit, |event| self.cue(assets, event, clock));
@@ -144,8 +152,11 @@ impl Game {
         let urgent_now = !city_open
             && !self.turn_busy()
             && self.screens.overlay == Overlay::None
-            && ((self.has_urgent_city_loss_news()
-                && !self.presentation.playback.has_pending_rival_capture())
+            && ((self.has_urgent_war_declaration_news()
+                && !(self.presentation.playback.pending()
+                    && self.presentation.playback.holding()))
+                || (self.has_urgent_city_loss_news()
+                    && !self.presentation.playback.has_pending_rival_capture())
                 || (!showing && self.has_immediate_feedback_news()));
         if urgent_now || (!held && (quiet || city_open)) {
             self.open_due_popup(now);
@@ -422,5 +433,62 @@ mod tests {
         game.follow_up(1.0);
         let (x, y) = native_to_map(3, 3);
         assert_eq!(game.play.map_camera.position, vec2(x as f32, y as f32));
+    }
+
+    #[test]
+    fn a_war_declaration_opens_before_the_rivals_attacks_play() {
+        let mut game = game();
+        game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
+        game.open_advisor_prompt();
+        game.presentation.ceremonies.prompts.clear();
+        game.screens.overlay = Overlay::None;
+
+        game.sim.review_fixture().rival_declares_war(1);
+        game.presentation.turn_flow.playing = true;
+        game.presentation
+            .playback
+            .stage_turn(VecDeque::new(), eruption(7), 0.0);
+
+        game.follow_up(1.0);
+        assert_eq!(game.screens.overlay, Overlay::AdvisorPrompt);
+        assert!(game.presentation.playback.holding());
+        assert!(!game.presentation.playback.pending());
+
+        game.perform_action(UiAction::AnswerPrompt);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        game.presentation.playback.release_next(1.0);
+        assert!(game.presentation.playback.pending());
+        game.follow_up(2.0);
+        assert_eq!(game.screens.overlay, Overlay::None);
+    }
+
+    #[test]
+    fn a_war_declaration_waits_for_our_own_moves_then_opens_before_rivals() {
+        let mut game = game();
+        game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
+        game.open_advisor_prompt();
+        game.presentation.ceremonies.prompts.clear();
+        game.screens.overlay = Overlay::None;
+
+        game.sim.review_fixture().rival_declares_war(1);
+        game.presentation.turn_flow.playing = true;
+        game.presentation
+            .playback
+            .stage_turn(eruption(5), eruption(7), 0.0);
+
+        game.follow_up(1.0);
+        assert_eq!(
+            game.screens.overlay,
+            Overlay::None,
+            "our own move plays first"
+        );
+        game.skip_events();
+        game.follow_up(2.0);
+        assert_eq!(
+            game.screens.overlay,
+            Overlay::AdvisorPrompt,
+            "war declaration opens before rival moves are released"
+        );
+        assert!(game.presentation.playback.holding());
     }
 }

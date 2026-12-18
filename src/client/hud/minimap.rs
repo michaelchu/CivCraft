@@ -17,7 +17,7 @@ fn tile_color(
         return terrain;
     };
     let player = cached_owner_color(owner_colors, sim, owner);
-    let blend = |a: f32, b: f32| a * 0.375 + b * 0.625;
+    let blend = |a: f32, b: f32| a * 0.25 + b * 0.75;
     Color::new(
         blend(terrain.r, player.r),
         blend(terrain.g, player.g),

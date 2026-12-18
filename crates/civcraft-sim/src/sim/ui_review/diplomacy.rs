@@ -35,6 +35,13 @@ impl ReviewFixture<'_> {
         self.0.set_tribute_demand(other, HUMAN, 10);
     }
 
+    /// `other` declares war on us, queuing `SUMMARY_THEY_DECLARE_WAR_ON_US`.
+    pub fn rival_declares_war(&mut self, other: usize) {
+        self.0.make_diplomatic_contact(HUMAN, other);
+        self.0.sign_pact(HUMAN, other, Pact::Peace);
+        self.0.declare_ai_war_now(other, HUMAN);
+    }
+
     /// Goods at home, a running swap, a cut-off city and a rival with spares.
     pub fn trade(&mut self, long_lists: bool) {
         let sim = &mut self.0;

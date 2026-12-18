@@ -466,6 +466,17 @@ impl Game {
         })
     }
 
+    pub(in crate::client) fn has_urgent_war_declaration_news(&mut self) -> bool {
+        self.queue_news();
+        matches!(
+            self.presentation.ceremonies.prompts.front(),
+            Some(Prompt::News { id })
+                if self
+                    .news_tag(*id)
+                    .is_some_and(|tag| super::notices::is_war_declaration_tag(&tag))
+        )
+    }
+
     pub(in crate::client) fn has_immediate_feedback_news(&mut self) -> bool {
         self.queue_news();
         self.presentation.ceremonies.prompts.iter().any(|prompt| {
@@ -492,11 +503,13 @@ impl Game {
     pub(in crate::client) fn open_advisor_prompt(&mut self) {
         self.queue_gained_advances();
         let urgent_city_loss = self.has_urgent_city_loss_news();
+        let urgent_war_declaration = self.has_urgent_war_declaration_news();
         let urgent_news = self.has_urgent_news_prompt();
         if self.screens.overlay != Overlay::None
             || self.play.selection.city.is_some()
             || self.turn_busy()
             || (self.presentation.playback.pending()
+                && !(urgent_war_declaration && !self.presentation.playback.holding())
                 && (!urgent_city_loss || self.presentation.playback.has_pending_rival_capture()))
             || (!urgent_news && !self.presentation.ceremonies.city_notices.is_empty())
         {

@@ -323,6 +323,15 @@ impl PointerState {
     }
 }
 
+/// Civ III ends the turn on Shift+Enter at any time, and on Enter or Space
+/// when no unit or city is awaiting input.
+fn end_turn_hotkey(enter: bool, space: bool, shift: bool, control: bool, turn_ready: bool) -> bool {
+    if control {
+        return false;
+    }
+    (enter && (shift || turn_ready)) || (space && !shift && turn_ready)
+}
+
 impl Game {
     pub(crate) fn handle_keyboard(&mut self) {
         if self.turn_busy() {
@@ -548,7 +557,15 @@ impl Game {
     /// ended the frame's input (end turn).
     fn handle_unit_hotkeys(&mut self, shift_down: bool) -> bool {
         let control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
-        if is_key_pressed(KeyCode::Enter) && shift_down && !control {
+        let turn_ready =
+            self.play.selection.active_unit().is_none() && self.play.selection.city.is_none();
+        if end_turn_hotkey(
+            is_key_pressed(KeyCode::Enter),
+            is_key_pressed(KeyCode::Space),
+            shift_down,
+            control,
+            turn_ready,
+        ) {
             self.perform_action(UiAction::EndTurn);
             return true;
         }
@@ -1222,5 +1239,21 @@ mod tests {
                 .flatten()
         });
         assert!(b_action.is_none());
+    }
+
+    #[test]
+    fn end_turn_hotkey_matches_civ3_rules() {
+        // Shift+Enter ends the turn even when a unit is still active.
+        assert!(super::end_turn_hotkey(true, false, true, false, false));
+        assert!(super::end_turn_hotkey(true, false, true, false, true));
+        // Unmodified Enter or Space ends the turn only when no unit/city is waiting.
+        assert!(!super::end_turn_hotkey(true, false, false, false, false));
+        assert!(!super::end_turn_hotkey(false, true, false, false, false));
+        assert!(super::end_turn_hotkey(true, false, false, false, true));
+        assert!(super::end_turn_hotkey(false, true, false, false, true));
+        // Control or Shift+Space does not end the turn.
+        assert!(!super::end_turn_hotkey(true, false, true, true, true));
+        assert!(!super::end_turn_hotkey(true, false, false, true, true));
+        assert!(!super::end_turn_hotkey(false, true, true, false, true));
     }
 }

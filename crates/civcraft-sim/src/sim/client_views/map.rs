@@ -96,6 +96,7 @@ pub struct RenderedCityView {
     pub barracks: bool,
     pub airport: bool,
     pub capital: bool,
+    pub palace: bool,
     /// The city wears Civ III's espionage shield: our Intelligence Agency, or
     /// a rival's capital we have an embassy or a spy in.
     pub espionage: bool,
@@ -458,6 +459,7 @@ impl Simulation {
             airport: city.buildings.contains(&Building::AIRPORT),
             capital: city.buildings.contains(&Building::PALACE)
                 || city.buildings.contains(&Building::FORBIDDEN_PALACE),
+            palace: city.buildings.contains(&Building::PALACE),
             espionage: self.shows_espionage_shield(city),
             growth,
             production,

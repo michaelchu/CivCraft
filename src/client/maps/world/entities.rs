@@ -35,9 +35,9 @@ fn city_size_shadow_color(text: Color) -> Color {
     }
 }
 
-/// Capitals render one size tier larger, clamped to the metropolis tier.
-fn city_sprite_size(size: i32, capital: bool) -> i32 {
-    if !capital {
+/// Capitals with a Palace render one size tier larger, clamped to metropolis (`0x4c71b0`).
+fn city_sprite_size(size: i32, palace: bool) -> i32 {
+    if !palace {
         return size;
     }
     match size {
@@ -75,7 +75,7 @@ impl Game {
         let world_zoom = zoom;
         let zoom = zoom * WORLD_ART_SCALE;
         let picture = city_picture(
-            city_sprite_size(city.size, city.capital),
+            city_sprite_size(city.size, city.palace),
             city.art_era,
             city.walled,
         );
@@ -491,7 +491,7 @@ mod tests {
     }
 
     #[test]
-    fn capitals_bump_city_sprite_size_tier_clamped_to_metropolis() {
+    fn palace_capitals_bump_city_sprite_size_tier_clamped_to_metropolis() {
         assert_eq!(
             city_picture(city_sprite_size(3, false), 0, true).source.x,
             0.0

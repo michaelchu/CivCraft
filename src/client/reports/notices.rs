@@ -143,20 +143,26 @@ pub(in crate::client) fn is_immediate_feedback_tag(tag: &str) -> bool {
     )
 }
 
+/// Tags for another civilization declaring war on us.
+pub(in crate::client) fn is_war_declaration_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "SUMMARY_THEY_DECLARE_WAR_ON_US"
+            | "MILITARYALLIANCEWARONUS"
+            | "MUTUALPROTECTIONWARONUS"
+            | "MILITARYALLIANCEAGAINSTUS"
+    )
+}
+
 /// Urgent military and diplomatic news that should surface ahead of domestic
 /// popups such as celebrations, city notices, production, and research.
 pub(in crate::client) fn is_urgent_news_tag(tag: &str) -> bool {
     is_city_loss_tag(tag)
         || is_immediate_feedback_tag(tag)
+        || is_war_declaration_tag(tag)
         || matches!(
             tag,
-            "SUMMARY_THEY_DECLARE_WAR_ON_US"
-                | "MILITARYALLIANCEWARONUS"
-                | "MUTUALPROTECTIONWARONUS"
-                | "MILITARYALLIANCEAGAINSTUS"
-                | "CIV_DESTROYED_BY_PLAYER"
-                | "VERBOSE_CIV_DESTROYED"
-                | "VERBOSE_CIV_DESTROYED_BY_CIV"
+            "CIV_DESTROYED_BY_PLAYER" | "VERBOSE_CIV_DESTROYED" | "VERBOSE_CIV_DESTROYED_BY_CIV"
         )
 }
 

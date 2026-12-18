@@ -103,7 +103,26 @@ impl Game {
     /// The left box's window, which the map fills edge to edge.
     pub(in crate::client) fn minimap_rect(&self) -> Rect {
         let frame = Self::minimap_frame_rect();
-        Rect::new(frame.x + 25.0, frame.y + 12.0, 229.0, 105.0)
+        let box_x = frame.x + 25.0;
+        let box_y = frame.y + 12.0;
+        let (box_w, box_h) = (229.0_f32, 105.0_f32);
+        let wrap = self.sim.map_wrap();
+        let staggered_w = (2 * wrap.width()).max(1);
+        let map_h = wrap.height().max(1);
+        let ratio = staggered_w / map_h;
+        let (mut w, mut h) = (box_w, box_h);
+        if ratio > 1 {
+            h = (box_h / ratio as f32).floor().max(1.0);
+        } else if ratio < 1 {
+            let inv = (map_h / staggered_w).max(1);
+            w = (box_w / inv as f32).floor().max(2.0);
+        }
+        if (w as i32) % 2 != 0 {
+            w += 1.0;
+        }
+        let x = box_x + ((box_w - w) * 0.5).floor();
+        let y = box_y + ((box_h - h) * 0.5).floor();
+        Rect::new(x, y, w, h)
     }
 
     /// Minimap pixels per half tile across and per row down. The map is
@@ -238,15 +257,6 @@ impl Game {
             Rect::new(47.0 * state as f32, 0.0, 47.0, 28.0),
             swirl.point(),
         );
-        if turn_ready {
-            draw_text(
-                "ENTER / SPACE",
-                info.x + 52.0,
-                info.y + 20.0,
-                12.0,
-                DARK_INK,
-            );
-        }
         hits.push((swirl, UiAction::EndTurn));
 
         self.draw_cycle_buttons(art, info, &mut hits);
