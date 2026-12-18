@@ -390,22 +390,22 @@ impl Game {
 
     /// Keys while the menu is open.
     pub(in crate::client) fn handle_menu_keys(&mut self) {
-        if self.shell.menu_page == MenuPage::Preferences {
-            if is_key_pressed(KeyCode::Escape) {
-                self.perform_action(UiAction::ClosePreferences(false));
-            } else if is_key_pressed(KeyCode::Enter) {
-                self.perform_action(UiAction::ClosePreferences(true));
+        let (escape, enter) = (
+            is_key_pressed(KeyCode::Escape),
+            is_key_pressed(KeyCode::Enter),
+        );
+        let action = match (self.shell.menu_page, escape, enter) {
+            (MenuPage::Preferences, true, _) => Some(UiAction::ClosePreferences(false)),
+            (MenuPage::Preferences, false, true) => Some(UiAction::ClosePreferences(true)),
+            (MenuPage::Main, true, _) => {
+                Some(UiAction::MenuPage(MenuPage::Confirm(AppRequest::Quit)))
             }
-        } else if is_key_pressed(KeyCode::Escape) {
-            let back = match self.shell.menu_page {
-                MenuPage::Main => MenuPage::Confirm(AppRequest::Quit),
-                MenuPage::Preferences | MenuPage::Confirm(_) => MenuPage::Main,
-            };
-            self.perform_action(UiAction::MenuPage(back));
-        } else if is_key_pressed(KeyCode::Enter)
-            && let MenuPage::Confirm(request) = self.shell.menu_page
-        {
-            self.perform_action(UiAction::Confirmed(request));
+            (MenuPage::Confirm(_), true, _) => Some(UiAction::MenuPage(MenuPage::Main)),
+            (MenuPage::Confirm(request), false, true) => Some(UiAction::Confirmed(request)),
+            _ => None,
+        };
+        if let Some(action) = action {
+            self.perform_action(action);
         }
     }
 }

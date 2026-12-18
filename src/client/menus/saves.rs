@@ -306,21 +306,19 @@ impl SaveDialog {
         if is_key_pressed(KeyCode::Backspace) {
             self.backspace();
         }
+        const KEYS: [(KeyCode, UiAction); 4] = [
+            (KeyCode::Up, UiAction::SavesStep(-1)),
+            (KeyCode::Down, UiAction::SavesStep(1)),
+            (KeyCode::Enter, UiAction::SavesAccept),
+            (KeyCode::Escape, UiAction::SavesCancel),
+        ];
         let wheel = mouse_wheel().1;
-        if wheel > 0.0 {
-            Some(UiAction::SavesScroll(-1))
-        } else if wheel < 0.0 {
-            Some(UiAction::SavesScroll(1))
-        } else if is_key_pressed(KeyCode::Up) {
-            Some(UiAction::SavesStep(-1))
-        } else if is_key_pressed(KeyCode::Down) {
-            Some(UiAction::SavesStep(1))
-        } else if is_key_pressed(KeyCode::Enter) {
-            Some(UiAction::SavesAccept)
-        } else if is_key_pressed(KeyCode::Escape) {
-            Some(UiAction::SavesCancel)
+        if wheel != 0.0 {
+            Some(UiAction::SavesScroll(if wheel > 0.0 { -1 } else { 1 }))
         } else {
-            None
+            KEYS.iter()
+                .find(|(key, _)| is_key_pressed(*key))
+                .map(|(_, action)| action.clone())
         }
     }
 

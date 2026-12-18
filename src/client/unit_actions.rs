@@ -9,6 +9,16 @@ use super::{
 };
 use crate::client::ui::sprite;
 
+fn base_hotkey(base: Base) -> &'static str {
+    match base {
+        _ if base.has_fortress() => " [Ctrl-F]",
+        Base::RadarTower => " [Ctrl-T]",
+        Base::Airfield => " [Ctrl-Shift-A]",
+        Base::Outpost => " [Ctrl-O]",
+        _ => "",
+    }
+}
+
 impl Game {
     pub(super) fn draw_action_strip(
         &self,
@@ -27,21 +37,17 @@ impl Game {
                         affordable,
                     ));
                 }
-                if view.paradrop {
-                    entries.insert(
-                        0,
-                        ("Paradrop [A]".to_owned(), UiAction::BeginParadrop, true),
-                    );
-                }
-                if view.capture_units {
-                    entries.insert(
-                        0,
-                        (
-                            "Capture Units".to_owned(),
-                            UiAction::BeginCaptureUnits,
-                            true,
-                        ),
-                    );
+                for (offered, label, action) in [
+                    (view.paradrop, "Paradrop [A]", UiAction::BeginParadrop),
+                    (
+                        view.capture_units,
+                        "Capture Units",
+                        UiAction::BeginCaptureUnits,
+                    ),
+                ] {
+                    if offered {
+                        entries.insert(0, (label.to_owned(), action, true));
+                    }
                 }
                 if view.bombard {
                     entries.insert(0, ("Bombard [B]".to_owned(), UiAction::BeginBombard, true));
@@ -68,24 +74,18 @@ impl Game {
                         ),
                     );
                 }
-                if view.air_superiority {
-                    entries.insert(
-                        0,
-                        (
-                            "Air Superiority [S]".to_owned(),
-                            UiAction::AirSuperiority,
-                            true,
-                        ),
-                    );
-                }
-                if view.recon {
-                    entries.insert(0, ("Recon [R]".to_owned(), UiAction::BeginRecon, true));
-                }
-                if view.rebase {
-                    entries.insert(
-                        0,
-                        ("Rebase [Shift-R]".to_owned(), UiAction::BeginRebase, true),
-                    );
+                for (offered, label, action) in [
+                    (
+                        view.air_superiority,
+                        "Air Superiority [S]",
+                        UiAction::AirSuperiority,
+                    ),
+                    (view.recon, "Recon [R]", UiAction::BeginRecon),
+                    (view.rebase, "Rebase [Shift-R]", UiAction::BeginRebase),
+                ] {
+                    if offered {
+                        entries.insert(0, (label.to_owned(), action, true));
+                    }
                 }
                 if view.has_order {
                     entries.push((
@@ -203,19 +203,8 @@ impl Game {
                     );
                 }
                 for &base in &view.base_work {
-                    let key = if base.has_fortress() {
-                        " [Ctrl-F]"
-                    } else if base == Base::RadarTower {
-                        " [Ctrl-T]"
-                    } else if base == Base::Airfield {
-                        " [Ctrl-Shift-A]"
-                    } else if base == Base::Outpost {
-                        " [Ctrl-O]"
-                    } else {
-                        ""
-                    };
                     entries.push((
-                        format!("Build {}{key}", base.name()),
+                        format!("Build {}{}", base.name(), base_hotkey(base)),
                         UiAction::TerrainWork(WorkKind::BuildBase(base)),
                         view.work_left == 0,
                     ));

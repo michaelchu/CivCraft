@@ -370,6 +370,21 @@ impl Game {
         !self.sim.is_over() || always || matches!(action, UiAction::EndTurn | UiAction::LoadGame)
     }
 
+    fn finish_targeting(
+        &mut self,
+        mode: TargetingMode,
+        command: impl FnOnce(UnitId) -> Command,
+    ) -> bool {
+        let moved = self.play.targeting == mode
+            && self
+                .play
+                .selection
+                .active_unit()
+                .is_some_and(|id| self.move_selected(command(id), id));
+        self.end_targeting(mode);
+        moved
+    }
+
     pub(crate) fn perform_action(&mut self, action: UiAction) {
         if let UiAction::Choice { row, pick, accept } = action {
             let now = macroquad::prelude::get_time();
@@ -653,23 +668,15 @@ impl Game {
                 self.begin_targeting(TargetingMode::Paradrop, |view| view.paradrop);
             }
             UiAction::ParadropTo(x, y) => {
-                if self.play.targeting == TargetingMode::Paradrop
-                    && let Some(id) = self.play.selection.active_unit()
-                {
-                    self.move_selected(Command::Paradrop(id, x, y), id);
-                }
-                self.end_targeting(TargetingMode::Paradrop);
+                self.finish_targeting(TargetingMode::Paradrop, |id| Command::Paradrop(id, x, y));
             }
             UiAction::BeginCaptureUnits => {
                 self.begin_targeting(TargetingMode::CaptureUnits, |view| view.capture_units);
             }
             UiAction::CaptureUnitsTo(x, y) => {
-                if self.play.targeting == TargetingMode::CaptureUnits
-                    && let Some(id) = self.play.selection.active_unit()
-                {
-                    self.move_selected(Command::CaptureUnits(id, x, y), id);
-                }
-                self.end_targeting(TargetingMode::CaptureUnits);
+                self.finish_targeting(TargetingMode::CaptureUnits, |id| {
+                    Command::CaptureUnits(id, x, y)
+                });
             }
             UiAction::BeginBombard => self.begin_bombard(false, false),
             UiAction::BeginAutoBombard => self.begin_bombard(false, true),
@@ -680,24 +687,15 @@ impl Game {
                 self.begin_targeting(TargetingMode::Rebase, |view| view.rebase);
             }
             UiAction::RebaseTo(x, y) => {
-                if self.play.targeting == TargetingMode::Rebase
-                    && let Some(id) = self.play.selection.active_unit()
-                    && self.move_selected(Command::Rebase(id, x, y), id)
-                {
+                if self.finish_targeting(TargetingMode::Rebase, |id| Command::Rebase(id, x, y)) {
                     self.focus_camera_on(x, y);
                 }
-                self.end_targeting(TargetingMode::Rebase);
             }
             UiAction::BeginRecon => {
                 self.begin_targeting(TargetingMode::Recon, |view| view.recon);
             }
             UiAction::ReconTo(x, y) => {
-                if self.play.targeting == TargetingMode::Recon
-                    && let Some(id) = self.play.selection.active_unit()
-                {
-                    self.move_selected(Command::Recon(id, x, y), id);
-                }
-                self.end_targeting(TargetingMode::Recon);
+                self.finish_targeting(TargetingMode::Recon, |id| Command::Recon(id, x, y));
             }
             UiAction::NuclearStrikeTo(x, y) => {
                 if self.play.targeting == TargetingMode::NuclearStrike
@@ -715,25 +713,17 @@ impl Game {
                 self.begin_targeting(TargetingMode::Connect, |view| view.can_connect);
             }
             UiAction::ConnectTo(x, y) => {
-                if self.play.targeting == TargetingMode::Connect
-                    && let Some(id) = self.play.selection.active_unit()
-                    && self.move_selected(Command::Connect(id, x, y), id)
-                {
+                if self.finish_targeting(TargetingMode::Connect, |id| Command::Connect(id, x, y)) {
                     self.select_next_unit();
                 }
-                self.end_targeting(TargetingMode::Connect);
             }
             UiAction::BeginPatrol => {
                 self.begin_targeting(TargetingMode::Patrol, |view| view.can_patrol);
             }
             UiAction::PatrolTo(x, y) => {
-                if self.play.targeting == TargetingMode::Patrol
-                    && let Some(id) = self.play.selection.active_unit()
-                    && self.move_selected(Command::Patrol(id, x, y), id)
-                {
+                if self.finish_targeting(TargetingMode::Patrol, |id| Command::Patrol(id, x, y)) {
                     self.select_next_unit();
                 }
-                self.end_targeting(TargetingMode::Patrol);
             }
 
             // Unit selection, cycling, the spaceship, and turn end.

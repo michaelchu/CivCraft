@@ -426,61 +426,42 @@ impl Game {
             }
         }
         // The map stays lit behind these, but its keys must not reach it.
-        if self.screens.overlay == Overlay::EraSplash {
-            self.era_splash_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::WonderSplash {
-            self.wonder_splash_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::EndGame {
-            self.end_game_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::Celebration {
-            self.celebration_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::AdvisorPrompt {
-            let step =
-                i32::from(is_key_pressed(KeyCode::Down)) - i32::from(is_key_pressed(KeyCode::Up));
-            self.prompt_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-                step,
-                mouse_wheel().1,
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::Confirm {
-            let step =
-                i32::from(is_key_pressed(KeyCode::Down)) - i32::from(is_key_pressed(KeyCode::Up));
-            self.confirm_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-                step,
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::CityNotice {
-            self.city_notice_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
+        let (enter, escape) = (
+            is_key_pressed(KeyCode::Enter),
+            is_key_pressed(KeyCode::Escape),
+        );
+        let step =
+            i32::from(is_key_pressed(KeyCode::Down)) - i32::from(is_key_pressed(KeyCode::Up));
+        match self.screens.overlay {
+            Overlay::EraSplash => {
+                self.era_splash_keys(enter, escape);
+                return true;
+            }
+            Overlay::WonderSplash => {
+                self.wonder_splash_keys(enter, escape);
+                return true;
+            }
+            Overlay::EndGame => {
+                self.end_game_keys(enter, escape);
+                return true;
+            }
+            Overlay::Celebration => {
+                self.celebration_keys(enter, escape);
+                return true;
+            }
+            Overlay::AdvisorPrompt => {
+                self.prompt_keys(enter, escape, step, mouse_wheel().1);
+                return true;
+            }
+            Overlay::Confirm => {
+                self.confirm_keys(enter, escape, step);
+                return true;
+            }
+            Overlay::CityNotice => {
+                self.city_notice_keys(enter, escape);
+                return true;
+            }
+            _ => {}
         }
         if self.screens.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
