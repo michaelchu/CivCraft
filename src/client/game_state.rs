@@ -131,6 +131,7 @@ pub(crate) struct Presentation {
     pub(super) overlay_cache: std::cell::RefCell<super::tileset::OverlayCache>,
     pub(super) ground_pattern: std::cell::RefCell<super::tileset::GroundPattern>,
     pub(super) minimap_cache: std::cell::RefCell<hud::MinimapCache>,
+    pub(super) fog_snapshot: Option<super::maps::fog::FogSnapshot>,
     pub(crate) hud_elements_drawn: usize,
     /// Notices said above their tiles on the map.
     pub(super) captions: Vec<presentation::captions::MapCaption>,
@@ -185,6 +186,7 @@ impl Presentation {
             overlay_cache: Default::default(),
             ground_pattern: Default::default(),
             minimap_cache: Default::default(),
+            fog_snapshot: None,
             hud_elements_drawn: 0,
             captions: Vec::new(),
             caption_clock: None,

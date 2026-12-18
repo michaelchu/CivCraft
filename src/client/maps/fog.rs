@@ -8,6 +8,13 @@ pub(in crate::client) enum Knowledge {
     Visible,
 }
 
+#[derive(Clone, Debug)]
+pub(in crate::client) struct FogSnapshot {
+    pub(super) width: i32,
+    pub(super) height: i32,
+    pub(super) tiles: Vec<Knowledge>,
+}
+
 /// Batches `source_fog` intersection quads into a single Macroquad `Mesh` draw
 /// call per frame instead of issuing one `draw_texture_ex` per visible tile.
 pub(in crate::client) struct FogBatch {
@@ -87,10 +94,54 @@ impl FogBatch {
 }
 
 impl Game {
+    pub(in crate::client) fn refresh_fog_snapshot(&mut self) {
+        if self.turn_busy()
+            || !self.presentation.playback.is_idle()
+            || self.presentation.playback.holding()
+        {
+            return;
+        }
+        let wrap = self.sim.map_wrap();
+        let width = wrap.width();
+        let height = wrap.height();
+        let mut tiles = self
+            .presentation
+            .fog_snapshot
+            .take()
+            .map(|snapshot| snapshot.tiles)
+            .unwrap_or_default();
+        tiles.clear();
+        tiles.reserve((width * height) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                tiles.push(self.live_fog_knowledge(x, y));
+            }
+        }
+        self.presentation.fog_snapshot = Some(FogSnapshot {
+            width,
+            height,
+            tiles,
+        });
+    }
+
     pub(in crate::client) fn fog_knowledge(&self, x: i32, y: i32) -> Knowledge {
-        let Some((x, y)) = self.sim.map_wrap().normalize(x, y) else {
+        let wrap = self.sim.map_wrap();
+        let Some((x, y)) = wrap.normalize(x, y) else {
             return Knowledge::Remembered;
         };
+        if (self.turn_busy()
+            || !self.presentation.playback.is_idle()
+            || self.presentation.playback.holding())
+            && let Some(snapshot) = &self.presentation.fog_snapshot
+            && snapshot.width == wrap.width()
+            && snapshot.height == wrap.height()
+        {
+            return snapshot.tiles[(y * snapshot.width + x) as usize];
+        }
+        self.live_fog_knowledge(x, y)
+    }
+
+    fn live_fog_knowledge(&self, x: i32, y: i32) -> Knowledge {
         let tile = self.sim.render_tile_view(x, y);
         if !tile.seen {
             Knowledge::Unknown
@@ -163,5 +214,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn fog_knowledge_holds_pre_battle_snapshot_while_playback_is_active() {
+        let mut sim = crate::sim::Simulation::new(crate::test_support::seeded_map());
+        let (id, target) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
+        let attacker = sim.unit(id).unwrap().clone();
+        let defender = sim
+            .units()
+            .iter()
+            .find(|u| u.owner != crate::client::HUMAN)
+            .unwrap()
+            .clone();
+        let event = sim.presentation_event_view_for_test(crate::sim::VisualEvent::Combat(
+            Box::new(civcraft_sim::review::CombatVisual {
+                attacker,
+                defender,
+                hp: vec![(3, 3), (0, 3)],
+                city: None,
+                trajectory: None,
+                battle_ended: true,
+            }),
+        ));
+        let mut game = Game::new(sim);
+        game.refresh_fog_snapshot();
+        assert_eq!(game.fog_knowledge(target.0, target.1), Knowledge::Visible);
+
+        // Simulate playback starting while the underlying sim tile visibility changes.
+        let mut events = std::collections::VecDeque::from([event]);
+        if let Some(crate::sim::PresentationEventView::Combat(combat)) = events.front_mut() {
+            combat.duration = 1.0;
+        }
+        game.presentation.playback.enqueue(events, 0.0);
+        assert!(game.sim.apply(crate::sim::Command::Disband {
+            unit_id: id,
+            city_id: None,
+        }));
+        game.refresh_fog_snapshot();
+
+        assert_eq!(
+            game.live_fog_knowledge(target.0, target.1),
+            Knowledge::Remembered
+        );
+        assert_eq!(game.fog_knowledge(target.0, target.1), Knowledge::Visible);
+
+        game.presentation.playback.finish();
+        game.refresh_fog_snapshot();
+        assert_eq!(
+            game.fog_knowledge(target.0, target.1),
+            Knowledge::Remembered
+        );
     }
 }

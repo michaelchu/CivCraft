@@ -772,6 +772,7 @@ impl Game {
             self.drop_wonders_without_splash(|wonder| art.has_splash(wonder));
         }
         let quiet = self.follow_up(now);
+        self.refresh_fog_snapshot();
         self.hear_the_map(now);
         if !self.turn_busy()
             && !self.screens.overlay.hides_map()
