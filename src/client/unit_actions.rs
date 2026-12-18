@@ -22,13 +22,16 @@ impl Game {
             if let Some(view) = self.sim.unit_action_view(unit_id) {
                 if let Some((target, price, affordable)) = view.upgrade {
                     entries.push((
-                        format!("Upgrade {price}g"),
+                        format!("Upgrade {price}g [U]"),
                         UiAction::UpgradeUnit(target, price),
                         affordable,
                     ));
                 }
                 if view.paradrop {
-                    entries.insert(0, ("Paradrop".to_owned(), UiAction::BeginParadrop, true));
+                    entries.insert(
+                        0,
+                        ("Paradrop [A]".to_owned(), UiAction::BeginParadrop, true),
+                    );
                 }
                 if view.capture_units {
                     entries.insert(
@@ -41,7 +44,7 @@ impl Game {
                     );
                 }
                 if view.bombard {
-                    entries.insert(0, ("Bombard".to_owned(), UiAction::BeginBombard, true));
+                    entries.insert(0, ("Bombard [B]".to_owned(), UiAction::BeginBombard, true));
                     entries.insert(
                         0,
                         ("Auto Bombard".to_owned(), UiAction::BeginAutoBombard, true),
@@ -68,14 +71,21 @@ impl Game {
                 if view.air_superiority {
                     entries.insert(
                         0,
-                        ("Air Superiority".to_owned(), UiAction::AirSuperiority, true),
+                        (
+                            "Air Superiority [S]".to_owned(),
+                            UiAction::AirSuperiority,
+                            true,
+                        ),
                     );
                 }
                 if view.recon {
-                    entries.insert(0, ("Recon".to_owned(), UiAction::BeginRecon, true));
+                    entries.insert(0, ("Recon [R]".to_owned(), UiAction::BeginRecon, true));
                 }
                 if view.rebase {
-                    entries.insert(0, ("Rebase".to_owned(), UiAction::BeginRebase, true));
+                    entries.insert(
+                        0,
+                        ("Rebase [Shift-R]".to_owned(), UiAction::BeginRebase, true),
+                    );
                 }
                 if view.has_order {
                     entries.push((
@@ -85,7 +95,7 @@ impl Game {
                     ));
                 }
                 if view.form_army {
-                    entries.push(("Form Army".to_owned(), UiAction::FormArmy, true));
+                    entries.push(("Form Army [B]".to_owned(), UiAction::FormArmy, true));
                 }
                 if view.start_age_of_science {
                     entries.push((
@@ -142,7 +152,11 @@ impl Game {
                     entries.push(("Unload all".to_owned(), UiAction::UnloadAll, true));
                 }
                 if view.can_connect {
-                    entries.push(("Connect by road".to_owned(), UiAction::BeginConnect, true));
+                    entries.push((
+                        "Connect by road [Ctrl-R]".to_owned(),
+                        UiAction::BeginConnect,
+                        true,
+                    ));
                 }
                 if view.can_patrol {
                     entries.push(("Patrol".to_owned(), UiAction::BeginPatrol, true));
@@ -168,8 +182,8 @@ impl Game {
                 }
                 for &kind in &view.terrain_work {
                     let label = match kind {
-                        WorkKind::Cultivate => "Cultivate [V]",
-                        WorkKind::Plant => "Plant [P]",
+                        WorkKind::Cultivate => "Cultivate [Shift-C]",
+                        WorkKind::Plant => "Plant [N]",
                         _ => continue,
                     };
                     entries.push((
@@ -182,7 +196,7 @@ impl Game {
                     entries.insert(
                         0,
                         (
-                            format!("Clean {}", target.name()),
+                            format!("Clean {} [Shift-C]", target.name()),
                             UiAction::TerrainWork(WorkKind::Clean(target)),
                             view.work_left == 0,
                         ),
@@ -208,7 +222,7 @@ impl Game {
                 }
                 for &target in &view.pillage_targets {
                     entries.push((
-                        format!("Pillage {}", target.name()),
+                        format!("Pillage {} [P]", target.name()),
                         UiAction::TerrainWork(WorkKind::Pillage(target)),
                         view.work_left == 0,
                     ));
@@ -220,7 +234,7 @@ impl Game {
                     entries.push(("Fortify [F]".to_owned(), UiAction::Fortify, true));
                 }
                 if view.set_home_city {
-                    entries.push(("Set home city [H]".to_owned(), UiAction::HomeCity, true));
+                    entries.push(("Set home city".to_owned(), UiAction::HomeCity, true));
                 }
                 if view.automate {
                     entries.push((
@@ -239,7 +253,7 @@ impl Game {
                     ));
                 }
                 if view.can_disband {
-                    entries.push(("Disband".to_owned(), UiAction::Disband(None), true));
+                    entries.push(("Disband [D]".to_owned(), UiAction::Disband(None), true));
                 }
             }
         } else if let Some(city_id) = self.play.selection.city

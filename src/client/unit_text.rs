@@ -22,9 +22,9 @@ pub(super) fn transport_label(action: TransportAction) -> &'static str {
 
 pub(super) fn automate_label(explores: bool) -> &'static str {
     if explores {
-        "Explore [A / X]"
+        "Explore [E]"
     } else {
-        "Automate [A / X]"
+        "Automate [A]"
     }
 }
 
