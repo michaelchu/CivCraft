@@ -588,6 +588,10 @@ impl Game {
             UiAction::HomeCity => self.apply_unit_command(false, Command::HomeCity),
             UiAction::FoundCity => {
                 if let Some(id) = self.play.selection.active_unit()
+                    && self
+                        .sim
+                        .unit_action_view(id)
+                        .is_some_and(|view| view.found_city == Some(true))
                     && !self.ask_to_trespass(Trespass::Found(id))
                 {
                     self.found_city(id);

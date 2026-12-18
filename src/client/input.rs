@@ -78,22 +78,31 @@ const UNIT_VIEW_BINDINGS: &[UnitViewBinding] = &[
     },
     UnitViewBinding {
         mods: KeyMod::Ctrl,
+        key: KeyCode::R,
+        action: |v| v.can_connect.then_some(UiAction::BeginConnect),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Ctrl,
         key: KeyCode::B,
-        action: |v| v.colony_action.map(|_| UiAction::Colony),
+        action: |v| (v.colony_action == Some(true)).then_some(UiAction::Colony),
     },
     UnitViewBinding {
         mods: KeyMod::Shift,
         key: KeyCode::C,
         action: |v| {
-            v.clean_targets
-                .first()
-                .copied()
-                .map(|target| UiAction::TerrainWork(WorkKind::Clean(target)))
-                .or_else(|| {
-                    v.terrain_work
-                        .contains(&WorkKind::Cultivate)
-                        .then_some(UiAction::TerrainWork(WorkKind::Cultivate))
+            (v.work_left == 0)
+                .then(|| {
+                    v.clean_targets
+                        .first()
+                        .copied()
+                        .map(|target| UiAction::TerrainWork(WorkKind::Clean(target)))
+                        .or_else(|| {
+                            v.terrain_work
+                                .contains(&WorkKind::Cultivate)
+                                .then_some(UiAction::TerrainWork(WorkKind::Cultivate))
+                        })
                 })
+                .flatten()
         },
     },
     UnitViewBinding {
@@ -108,47 +117,85 @@ const UNIT_VIEW_BINDINGS: &[UnitViewBinding] = &[
         mods: KeyMod::Any,
         key: KeyCode::B,
         action: |v| {
-            Some(if v.bombard {
-                UiAction::BeginBombard
+            if v.bombard {
+                Some(UiAction::BeginBombard)
             } else if v.form_army {
-                UiAction::FormArmy
-            } else if v.colony_action.is_some() {
-                UiAction::Colony
+                Some(UiAction::FormArmy)
+            } else if v.colony_action == Some(true) {
+                Some(UiAction::Colony)
+            } else if v.found_city == Some(true) {
+                Some(UiAction::FoundCity)
             } else {
-                UiAction::FoundCity
-            })
+                None
+            }
         },
     },
     UnitViewBinding {
         mods: KeyMod::Shift,
         key: KeyCode::R,
         action: |v| {
-            Some(if v.rebase {
-                UiAction::BeginRebase
+            if v.rebase {
+                Some(UiAction::BeginRebase)
+            } else if v.road_action == Some(true) {
+                Some(UiAction::Road)
             } else {
-                UiAction::Road
-            })
+                None
+            }
         },
     },
     UnitViewBinding {
         mods: KeyMod::Plain,
         key: KeyCode::R,
         action: |v| {
-            Some(if v.recon {
-                UiAction::BeginRecon
+            if v.recon {
+                Some(UiAction::BeginRecon)
+            } else if v.road_action == Some(true) {
+                Some(UiAction::Road)
             } else {
-                UiAction::Road
-            })
+                None
+            }
         },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::I,
+        action: |v| (v.irrigation_action == Some(true)).then_some(UiAction::Irrigate),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::N,
+        action: |v| {
+            (v.work_left == 0 && v.terrain_work.contains(&WorkKind::Plant))
+                .then_some(UiAction::TerrainWork(WorkKind::Plant))
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::M,
+        action: |v| (v.mine_action == Some(true)).then_some(UiAction::Mine),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::F,
+        action: |v| v.fortify.then_some(UiAction::Fortify),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::L,
+        action: |v| v.transport_action.map(|_| UiAction::BoardOrDeboard),
     },
     UnitViewBinding {
         mods: KeyMod::Plain,
         key: KeyCode::P,
         action: |v| {
-            v.pillage_targets
-                .first()
-                .copied()
-                .map(|target| UiAction::TerrainWork(WorkKind::Pillage(target)))
+            (v.work_left == 0)
+                .then(|| {
+                    v.pillage_targets
+                        .first()
+                        .copied()
+                        .map(|target| UiAction::TerrainWork(WorkKind::Pillage(target)))
+                })
+                .flatten()
         },
     },
     UnitViewBinding {
@@ -525,19 +572,11 @@ impl Game {
             return false;
         }
         if control {
-            if is_key_pressed(KeyCode::R) {
-                self.perform_action(UiAction::BeginConnect);
-            }
             return false;
         }
 
-        const UNIT_ACTIONS: [(KeyCode, UiAction); 10] = [
+        const UNIT_ACTIONS: [(KeyCode, UiAction); 5] = [
             (KeyCode::Tab, UiAction::Wait),
-            (KeyCode::L, UiAction::BoardOrDeboard),
-            (KeyCode::I, UiAction::Irrigate),
-            (KeyCode::N, UiAction::TerrainWork(WorkKind::Plant)),
-            (KeyCode::M, UiAction::Mine),
-            (KeyCode::F, UiAction::Fortify),
             (KeyCode::J, UiAction::SelectStack(false)),
             (KeyCode::Y, UiAction::Sentry),
             (KeyCode::Space, UiAction::Skip),
@@ -1140,5 +1179,48 @@ mod tests {
         assert_eq!(at, None);
         // A key held again without a fresh press does not pan on its own.
         assert!(!pan_due(&mut at, 2.0, false, true));
+    }
+
+    #[test]
+    fn unit_hotkeys_ignore_actions_the_unit_cannot_perform() {
+        let sim = crate::sim::ClientSimulation::from_simulation(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let settler = sim
+            .selectable_unit_ids_view()
+            .find(|&id| sim.unit_kind_view(id) == Some(crate::sim::UnitKind::Settler))
+            .unwrap();
+        let view = sim.unit_action_view(settler).unwrap();
+        for (ctrl, shift, key) in [
+            (false, false, super::KeyCode::R),
+            (false, true, super::KeyCode::R),
+            (false, false, super::KeyCode::I),
+            (false, false, super::KeyCode::M),
+            (false, false, super::KeyCode::N),
+            (false, false, super::KeyCode::L),
+            (false, false, super::KeyCode::P),
+            (false, true, super::KeyCode::C),
+            (true, false, super::KeyCode::R),
+            (true, false, super::KeyCode::B),
+        ] {
+            let matched = super::UNIT_VIEW_BINDINGS.iter().find_map(|binding| {
+                (binding.mods.matches(ctrl, shift) && binding.key == key)
+                    .then(|| (binding.action)(&view))
+                    .flatten()
+            });
+            assert!(matched.is_none(), "unexpected action for {key:?}");
+        }
+
+        let worker = sim
+            .selectable_unit_ids_view()
+            .find(|&id| sim.unit_kind_view(id) == Some(crate::sim::UnitKind::Worker))
+            .unwrap();
+        let worker_view = sim.unit_action_view(worker).unwrap();
+        let b_action = super::UNIT_VIEW_BINDINGS.iter().find_map(|binding| {
+            (binding.mods.matches(false, false) && binding.key == super::KeyCode::B)
+                .then(|| (binding.action)(&worker_view))
+                .flatten()
+        });
+        assert!(b_action.is_none());
     }
 }
