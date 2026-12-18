@@ -28,4 +28,4 @@ Autosave is off by default. Use `cargo play --autosave true` to save after each 
 
 The Civilopedia is unavailable, and campaigns end at victory or defeat. Some rules and AI decisions differ from the original. See the [rules comparison](https://github.com/michaelchu/CivCraft/blob/v1.0.0/docs/CIV3_RULES_AUDIT.md) for details.
 
-Thanks to Firaxis Games, the C3X and Freeciv communities, Snoopy, and the Civ III modders whose work helped make this release possible.
+Thanks to Firaxis Games, the C3X community, Snoopy, and the Civ III modders whose work helped make this release possible.
