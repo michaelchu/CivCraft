@@ -24,6 +24,9 @@ pub struct CityManagerView {
     /// 0 to 4: American, European, Roman, Mideast, Asian.
     pub culture_group: usize,
     pub size: i32,
+    pub founded_year: i32,
+    pub wasted_shields: i32,
+    pub corrupted_commerce: i32,
     pub culture: i64,
     pub culture_per_turn: i64,
     pub next_border_threshold: Option<i64>,
@@ -138,6 +141,7 @@ impl Simulation {
     pub fn city_manager_view(&self, city_id: CityId) -> Option<CityManagerView> {
         let city = self.city(city_id)?;
         let forecast = self.city_forecast(city);
+        let (wasted_shields, corrupted_commerce) = self.city_waste_and_corruption(city);
         let governor = self
             .governors
             .cities
@@ -276,6 +280,9 @@ impl Simulation {
                 .unwrap_or(1)
                 .clamp(0, 4) as usize,
             size: city.size,
+            founded_year: self.year_at_turn(city.founded_turn),
+            wasted_shields,
+            corrupted_commerce,
             culture: self.city_culture_score(city),
             culture_per_turn: self.city_culture_per_turn(city),
             next_border_threshold: crate::sim::culture::next_city_culture_border_threshold(

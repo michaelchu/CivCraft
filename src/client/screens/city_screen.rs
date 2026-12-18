@@ -10,15 +10,21 @@ use super::media::MediaResolver;
 use super::unit_list::draw_small_unit;
 use super::view_text;
 use super::{
-    Assets, BLACK, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode, Production,
-    Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_line, draw_rectangle,
-    draw_rectangle_lines, draw_text, draw_texture_ex, fit_text, is_key_down, measure_cached,
-    measure_text, mouse_wheel, research_art, screen_height, screen_width, ui::vertical_scrollbar,
-    ui_pointer, vec2, year_label,
+    Assets, BLACK, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode, MouseButton,
+    Production, Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_line,
+    draw_rectangle, draw_rectangle_lines, draw_text, draw_texture_ex, fit_text, is_key_down,
+    measure_cached, measure_text, mouse_wheel, research_art, screen_height, screen_width,
+    ui::vertical_scrollbar, ui_pointer, vec2, year_label,
 };
 use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
+use std::cell::Cell;
 use std::collections::HashMap;
+
+thread_local! {
+    /// Scroll offset for the garrison strip when a city holds more units than fit in 460px.
+    static GARRISON_SCROLL: Cell<(Option<u32>, usize)> = const { Cell::new((None, 0)) };
+}
 
 pub(in crate::client) struct CityScreenArt {
     background: Texture2D,
@@ -297,6 +303,80 @@ fn spread(left: f32, width: f32, icon: f32, spacing: f32, count: i32) -> impl It
     (0..count).map(move |index| (left + index as f32 * step).floor())
 }
 
+/// Mood group order for citizen display: Happy, Content, Unhappy, Angry, Resister, specialists.
+fn citizen_group(citizen: Citizen) -> usize {
+    match citizen {
+        Citizen::Happy => 0,
+        Citizen::Content => 1,
+        Citizen::Unhappy => 2,
+        Citizen::Angry => 3,
+        Citizen::Resister(_) => 4,
+        Citizen::Entertainer
+        | Citizen::Scientist
+        | Citizen::Taxman
+        | Citizen::Policeman
+        | Citizen::CivilEngineer => 5,
+    }
+}
+
+/// X coordinates for grouped citizens centered at `center_x` within 900px, inserting an
+/// inter-group gap between non-empty mood groups.
+fn citizen_positions(groups: &[usize], center_x: f32) -> Vec<f32> {
+    const HEAD_W: f32 = 49.0;
+    const BASE_STEP: f32 = 38.0;
+    const GROUP_GAP: f32 = 14.0;
+    const MAX_WIDTH: f32 = 900.0;
+
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let gaps = groups.windows(2).filter(|pair| pair[0] != pair[1]).count();
+    let unscaled_span = (groups.len() - 1) as f32 * BASE_STEP + gaps as f32 * GROUP_GAP;
+    let available = MAX_WIDTH - HEAD_W;
+    let scale = if unscaled_span > available && unscaled_span > 0.0 {
+        available / unscaled_span
+    } else {
+        1.0
+    };
+    let step = BASE_STEP * scale;
+    let gap = GROUP_GAP * scale;
+    let total_width = (unscaled_span * scale + HEAD_W).min(MAX_WIDTH);
+    let left = center_x - total_width * 0.5;
+
+    let mut xs = Vec::with_capacity(groups.len());
+    let mut offset = 0.0_f32;
+    for (i, &group) in groups.iter().enumerate() {
+        if i > 0 {
+            offset += step;
+            if group != groups[i - 1] {
+                offset += gap;
+            }
+        }
+        xs.push((left + offset).floor());
+    }
+    xs
+}
+
+fn specialist_yield_icon(citizen: Citizen) -> Option<u32> {
+    match citizen {
+        Citizen::Entertainer => Some(icon::HAPPY),
+        Citizen::Scientist => Some(icon::BEAKER),
+        Citizen::Taxman => Some(icon::COIN),
+        Citizen::Policeman => Some(icon::POLICE),
+        Citizen::CivilEngineer => Some(icon::SHIELD),
+        Citizen::Content
+        | Citizen::Happy
+        | Citizen::Angry
+        | Citizen::Unhappy
+        | Citizen::Resister(_) => None,
+    }
+}
+
+fn garrison_window(len: usize, offset: usize, visible: usize) -> std::ops::Range<usize> {
+    let start = offset.min(len.saturating_sub(visible));
+    start..len.min(start + visible)
+}
+
 fn turns_label(verb: &str, turns: Option<i32>) -> String {
     match turns {
         Some(1) => format!("{verb} in 1 turn"),
@@ -409,7 +489,7 @@ impl Game {
                 DARK_INK,
             );
             centred(
-                &format!("SIZE {}      {}", city.size, year_label(top.year)),
+                &format!("SIZE {}      {}", city.size, year_label(city.founded_year)),
                 at(512.0, 77.0),
                 14,
                 DARK_INK,
@@ -437,8 +517,9 @@ impl Game {
             Some(target) if city.culture_per_turn > 0 => {
                 let missing = (target - city.culture).max(0);
                 let turns = (missing + city.culture_per_turn - 1) / city.culture_per_turn;
+                let suffix = if turns == 1 { "turn" } else { "turns" };
                 (
-                    format!("Expand in {turns} turns"),
+                    format!("Expand in {turns} {suffix}"),
                     city.culture as f32 / target as f32,
                 )
             }
@@ -452,7 +533,9 @@ impl Game {
             15.0,
             Color::from_rgba(232, 210, 90, 255),
         );
-        centred(&label, at(773.0, 49.0), 12, DARK_INK);
+        if !label.is_empty() {
+            centred(&label, at(773.0, 49.0), 12, DARK_INK);
+        }
         let total = match city.next_border_threshold {
             Some(target) => format!("Total: {}/{target}", city.culture),
             None => format!("Total: {}", city.culture),
@@ -478,15 +561,17 @@ impl Game {
         origin: Vec2,
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
-        let count = row.citizens.len() as i32;
-        let width = (count as f32 * 38.0 + 11.0).min(900.0);
-        let left = origin.x + 512.0 - width * 0.5;
+        let mut grouped: Vec<(usize, Citizen)> = row.citizens.iter().copied().enumerate().collect();
+        grouped.sort_by_key(|&(index, citizen)| (citizen_group(citizen), index));
+        let group_ids: Vec<usize> = grouped
+            .iter()
+            .map(|&(_, citizen)| citizen_group(citizen))
+            .collect();
+        let xs = citizen_positions(&group_ids, origin.x + 512.0);
+
         let mut resister_under_pointer = None;
         let mut highlighted = None;
-        for (index, (x, &citizen)) in spread(left, width, 49.0, 38.0, count)
-            .zip(&row.citizens)
-            .enumerate()
-        {
+        for (x, (index, citizen)) in xs.into_iter().zip(grouped) {
             let person = (city.id.get() as usize + index) % 10;
             let specialist = |job: usize| (era + 5 * (person % 2), 16 + job);
             let (column, line, job) = match citizen {
@@ -518,6 +603,19 @@ impl Game {
                 ),
                 at,
             );
+            if let Some(badge) = specialist_yield_icon(citizen) {
+                draw_texture_ex(
+                    &art.icons,
+                    at.x + 26.0,
+                    at.y + 28.0,
+                    WHITE,
+                    DrawTextureParams {
+                        source: Some(icon_source(badge)),
+                        dest_size: Some(vec2(18.0, 18.0)),
+                        ..Default::default()
+                    },
+                );
+            }
             if let Some(job) = job
                 && city.owner == HUMAN
             {
@@ -559,17 +657,29 @@ impl Game {
                 sprite(&art.icons, icon_source(cell), vec2(x, origin.y + y));
             }
         };
-        let heading = |name: &str, rate: i32, y: f32, after: f32| {
+        let heading = |name: &str, rate: i32, loss: i32, loss_word: &str, y: f32, after: f32| {
             draw_text(name, origin.x + 294.0, origin.y + y, 13.0, DARK_INK);
+            let detail = if loss > 0 {
+                format!("{rate} per turn ({loss} {loss_word})")
+            } else {
+                format!("{rate} per turn")
+            };
             draw_text(
-                format!("{rate} per turn"),
+                &detail,
                 origin.x + after,
                 origin.y + y - 2.0,
                 12.0,
                 DARK_INK,
             );
         };
-        heading("PRODUCTION", row.shields, 523.0, 380.0);
+        heading(
+            "PRODUCTION",
+            row.shields,
+            city.wasted_shields,
+            "wasted",
+            523.0,
+            380.0,
+        );
         let shields = row.shields.max(0);
         icons(
             icon::SHIELD,
@@ -580,7 +690,7 @@ impl Game {
         );
 
         let eaten = city.food_eaten;
-        heading("FOOD", eaten + city.food_net, 569.0, 338.0);
+        heading("FOOD", eaten + city.food_net, 0, "", 569.0, 338.0);
         let eaten_shown = eaten + city.food_net.min(0);
         icons(icon::FOOD, 292.0, 300.0, 566.0, eaten_shown);
         let surplus = city.food_net.max(0);
@@ -590,6 +700,8 @@ impl Game {
         heading(
             "COMMERCE",
             row.gold + row.science + row.luxury,
+            city.corrupted_commerce,
+            "corrupted",
             623.0,
             371.0,
         );
@@ -691,11 +803,11 @@ impl Game {
             "Growth limited".to_owned()
         } else if city.food_net < 0 {
             "SHORTAGE".to_owned()
+        } else if city.food_net == 0 {
+            "Zero Income".to_owned()
         } else {
-            let turns = (city.food_net > 0).then(|| {
-                ((city.growth_box - city.food + city.food_net - 1) / city.food_net).max(1)
-            });
-            turns_label("Growth", turns)
+            let turns = ((city.growth_box - city.food + city.food_net - 1) / city.food_net).max(1);
+            turns_label("Growth", Some(turns))
         };
         centred(&growth, origin + vec2(835.0, 571.0), 12, DARK_INK);
         let width = 16.0 * columns as f32;
@@ -824,12 +936,69 @@ impl Game {
         text("GARRISON", 304.0, 727.0, 13.0, DARK_INK);
         let garrison = self.sim.human_units_at_view(city.x, city.y);
         let police = self.sim.city_police(city.id);
-        let units = garrison.iter().filter_map(|unit| {
-            let view = self.sim.unit_context_view_by_id(unit.id)?;
-            Some((unit.id, view))
-        });
-        let count = garrison.len() as i32;
-        for (x, (id, view)) in spread(296.0, 460.0, 32.0, 32.0, count).zip(units) {
+        let units: Vec<_> = garrison
+            .iter()
+            .filter_map(|unit| {
+                let view = self.sim.unit_context_view_by_id(unit.id)?;
+                Some((unit.id, view))
+            })
+            .collect();
+        const GARRISON_FIT: usize = 14;
+        const GARRISON_VISIBLE: usize = 13;
+        let overflowing = units.len() > GARRISON_FIT;
+        let window = if overflowing {
+            let max_offset = units.len().saturating_sub(GARRISON_VISIBLE);
+            let mut offset = GARRISON_SCROLL.with(|cell| {
+                let (saved_city, saved_offset) = cell.get();
+                if saved_city == Some(city.id.get()) {
+                    saved_offset.min(max_offset)
+                } else {
+                    0
+                }
+            });
+            let left_btn = Rect::new(origin.x + 296.0, origin.y + 734.0, 16.0, 24.0);
+            let right_btn = Rect::new(origin.x + 738.0, origin.y + 734.0, 16.0, 24.0);
+            let strip_rect = Rect::new(origin.x + 296.0, origin.y + 728.0, 460.0, 36.0);
+            let pointer = ui_pointer();
+            if macroquad::prelude::is_mouse_button_pressed(MouseButton::Left) {
+                if left_btn.contains(pointer) {
+                    offset = offset.saturating_sub(1);
+                } else if right_btn.contains(pointer) {
+                    offset = (offset + 1).min(max_offset);
+                }
+            }
+            let (_, wheel) = mouse_wheel();
+            if wheel != 0.0 && strip_rect.contains(pointer) {
+                offset = if wheel > 0.0 {
+                    offset.saturating_sub(1)
+                } else {
+                    (offset + 1).min(max_offset)
+                };
+            }
+            GARRISON_SCROLL.with(|cell| cell.set((Some(city.id.get()), offset)));
+
+            let mut draw_arrow = |btn: Rect, label: &str, enabled: bool| {
+                let color = if !enabled {
+                    FAINT
+                } else if button_state(btn) > 0 {
+                    BLACK
+                } else {
+                    DARK_INK
+                };
+                draw_rectangle_lines(btn.x, btn.y, btn.w, btn.h, 1.0, color);
+                centred(label, vec2(btn.center().x, btn.y + 16.0), 14, color);
+                actions.push((btn, UiAction::BlockMapClick));
+            };
+            draw_arrow(left_btn, "<", offset > 0);
+            draw_arrow(right_btn, ">", offset < max_offset);
+            garrison_window(units.len(), offset, GARRISON_VISIBLE)
+        } else {
+            GARRISON_SCROLL.with(|cell| cell.set((Some(city.id.get()), 0)));
+            0..units.len()
+        };
+        let start_x = if overflowing { 316.0 } else { 296.0 };
+        for (slot, (id, view)) in units[window].iter().enumerate() {
+            let x = start_x + slot as f32 * 32.0;
             let centre = origin + vec2(x + 14.0, 746.0);
             let palette = self.sim.player_team_palette_view(view.owner);
             draw_small_unit(assets, view.kind.name(), palette, centre);
@@ -840,7 +1009,7 @@ impl Game {
             };
             let foot = centre + vec2(-14.0, 9.0);
             draw_health_segments(foot, vec2(2.0, height), 1.0, view.hp, view.max_hp);
-            if police.contains(&id) {
+            if police.contains(id) {
                 draw_texture_ex(
                     &assets.city_screen.icons,
                     centre.x,
@@ -1169,5 +1338,22 @@ mod tests {
         let tight: Vec<_> = spread(0.0, 300.0, 30.0, 30.0, 28).collect();
         assert_eq!(*tight.last().unwrap(), 270.0);
         assert_eq!(spread(0.0, 300.0, 30.0, 30.0, -2).count(), 0);
+    }
+
+    #[test]
+    fn citizen_mood_groups_insert_inter_group_gaps() {
+        let xs = citizen_positions(&[0, 0, 1, 5], 512.0);
+        assert_eq!(xs.len(), 4);
+        assert_eq!(xs[1] - xs[0], 38.0);
+        assert!(xs[2] - xs[1] > 38.0);
+        assert!(xs[3] - xs[2] > 38.0);
+    }
+
+    #[test]
+    fn garrison_window_clamps_to_visible_slice() {
+        assert_eq!(garrison_window(20, 0, 13), 0..13);
+        assert_eq!(garrison_window(20, 4, 13), 4..17);
+        assert_eq!(garrison_window(20, 99, 13), 7..20);
+        assert_eq!(garrison_window(5, 3, 13), 0..5);
     }
 }

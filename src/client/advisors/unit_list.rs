@@ -139,15 +139,16 @@ impl Game {
 
         let rival = self.shown_rival(&view);
 
-        // The advisor compares the two armies on screen.
-        // In Civ III's words (`MILITARYADVICERANK_*`).
+        // The advisor compares the two armies on screen by weighted military power.
+        // In Civ III's words (`MILITARYADVICERANK_*`, `0x42b57e..0x42b636`).
+        let our_power = view.army.power;
         let rank = match rival {
-            Some(rival) if total > rival.total() * 5 / 4 => Some((
+            Some(rival) if 4 * our_power / 5 > rival.power => Some((
                 "MILITARYADVICERANK_STRONG",
                 "Compared to these guys, we have a strong military!",
                 HAPPY,
             )),
-            Some(rival) if total * 5 / 4 < rival.total() => Some((
+            Some(rival) if 4 * rival.power / 5 > our_power => Some((
                 "MILITARYADVICERANK_WEAK",
                 "Compared to these guys, our military is weak!",
                 ANGRY,
@@ -254,6 +255,25 @@ impl Game {
             let y = tile_y as f32 * scale.y;
             draw_rectangle((at.x + x).floor(), (at.y + y).floor(), 3.0, 3.0, WHITE);
         }
+    }
+
+    /// Highlights a single tile on the dot map.
+    pub(in crate::client) fn draw_dot_map_highlight(
+        &self,
+        (tile_x, tile_y): (i32, i32),
+        at: Vec2,
+        size: Vec2,
+    ) {
+        let wrap = self.sim.map_wrap();
+        let scale = vec2(
+            size.x / (2 * wrap.width()) as f32,
+            size.y / wrap.height() as f32,
+        );
+        let x = (at.x + (2 * tile_x + tile_y.rem_euclid(2)) as f32 * scale.x).floor();
+        let y = (at.y + tile_y as f32 * scale.y).floor();
+        let highlight = Color::from_rgba(255, 220, 40, 255);
+        draw_rectangle(x - 1.0, y - 1.0, 5.0, 5.0, highlight);
+        draw_rectangle(x, y, 3.0, 3.0, WHITE);
     }
 
     fn draw_army(
@@ -393,6 +413,7 @@ mod tests {
                 name: "Warrior",
                 units,
             }],
+            power: 0,
         };
         let rows = army_rows(&army);
         assert_eq!(rows.len(), 6);

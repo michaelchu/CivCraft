@@ -53,14 +53,9 @@ pub(in crate::client) struct Splash {
     pub(in crate::client) from: TechEra,
     pub(in crate::client) to: TechEra,
     pub(in crate::client) picked: usize,
+    pub(in crate::client) line: usize,
     /// When it came on screen.
     pub(in crate::client) opened_at: f64,
-}
-
-/// The historians' words for the first and third advance, the wise men's for
-/// the second.
-fn line_index(to: TechEra) -> usize {
-    usize::from(to == TechEra::Industrial)
 }
 
 fn words(line: &str, ruler: &str) -> String {
@@ -102,10 +97,12 @@ impl Game {
         if era <= self.presentation.ceremonies.seen_era {
             return;
         }
+        let line = (self.popup_roll() % 2) as usize;
         self.presentation.ceremonies.era_splash = Some(Splash {
             from: self.presentation.ceremonies.seen_era,
             to: era,
             picked: PLAY,
+            line,
             opened_at: now,
         });
         self.presentation.ceremonies.seen_era = era;
@@ -146,10 +143,7 @@ impl Game {
         let Some(splash) = self.presentation.ceremonies.era_splash else {
             return vec![];
         };
-        let line = words(
-            &assets.era().lines[line_index(splash.to)],
-            &self.ruler_title(),
-        );
+        let line = words(&assets.era().lines[splash.line.min(1)], &self.ruler_title());
         let labels = [
             assets.standings().label(177, "What's the big picture?"),
             assets.standings().label(176, "Great, let's play the game."),
@@ -306,10 +300,6 @@ mod tests {
         assert_eq!(
             words("$TITLE0, our $WISEMEN1, $RULER_TITLE0!", "Caesar"),
             "Sir, our wise men, Caesar!"
-        );
-        assert_eq!(
-            [TechEra::MiddleAges, TechEra::Industrial, TechEra::Modern].map(line_index),
-            [0, 1, 0]
         );
     }
 }

@@ -17,6 +17,8 @@ const BATTLE_MAX: f64 = 8.0;
 const BATTLE_MIN_ROUND: f64 = 0.5;
 /// Reading one notice said over the map.
 const CAPTION: f64 = 1.5;
+/// Pause for non-animated bombing (`0x5d9922`).
+const UNANIMATED_BOMBING: f64 = 0.2;
 /// The quiet before each popup.
 pub(in crate::client) const POPUP_GAP: f64 = 0.3;
 /// A longer frame than this (a stall) does not run the clock on.
@@ -89,6 +91,17 @@ pub(in crate::client) fn pace(
             PresentationEventView::Caption {
                 notice, duration, ..
             } => *duration = if said(*notice) { CAPTION } else { 0.0 },
+            PresentationEventView::Shot(shot) if shot.duration <= 0.0 => {
+                shot.duration = UNANIMATED_BOMBING;
+            }
+            PresentationEventView::AirMission(mission)
+                if matches!(
+                    mission.kind,
+                    crate::sim::AirMissionPresentationKind::Bombard { .. }
+                ) && mission.duration <= 0.0 =>
+            {
+                mission.duration = UNANIMATED_BOMBING;
+            }
             _ => {}
         }
     }

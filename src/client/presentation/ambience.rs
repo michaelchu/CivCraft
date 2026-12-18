@@ -1,12 +1,14 @@
 //! The birds, crickets and wolves of the map. As in `Civ3Conquests.exe`
 //! (0x4e0840, timer set at 0x4ffabf), one of the eight calls every 30 to 60
-//! seconds, whatever the terrain and whichever screen is open. The original
-//! also varies each call's pitch and side; ours does not.
+//! seconds, whatever the terrain and whichever screen is open, with random
+//! `-600..+600` pitch and pan variation (`0x4e086b..0x4e08eb`).
 
 use super::super::game_sounds::GameSound;
 use super::super::{Game, Overlay};
 
 const WAIT_SECONDS: f64 = 30.0;
+const VARIATION_RANGE: u64 = 1201;
+const VARIATION_BIAS: i32 = 600;
 
 const CALLS: [GameSound; 8] = [
     GameSound::Cricket,
@@ -19,10 +21,18 @@ const CALLS: [GameSound; 8] = [
     GameSound::Woodlark,
 ];
 
+/// Random `-600..=+600` pitch and pan variation (`0x4e086b..0x4e08eb`).
+pub(in crate::client) fn variation(roll: u64) -> (i32, i32) {
+    let pitch = (roll % VARIATION_RANGE) as i32 - VARIATION_BIAS;
+    let pan = ((roll / VARIATION_RANGE) % VARIATION_RANGE) as i32 - VARIATION_BIAS;
+    (pitch, pan)
+}
+
 /// When the next call is due; unset until play begins.
 #[derive(Default)]
 pub(in crate::client) struct Ambience {
     due: Option<f64>,
+    pub(in crate::client) last_variation: (i32, i32),
 }
 
 impl Ambience {
@@ -33,8 +43,10 @@ impl Ambience {
             return None;
         }
         let call = CALLS[(roll % 8) as usize];
-        // The rest of the roll, in milliseconds.
-        self.due = Some(now + WAIT_SECONDS + (roll / 8 % 30_000) as f64 / 1000.0);
+        // The rest of the roll, in milliseconds, and pitch/pan variation.
+        let rest = roll / 8;
+        self.due = Some(now + WAIT_SECONDS + (rest % 30_000) as f64 / 1000.0);
+        self.last_variation = variation(rest / 30_000);
         Some(call)
     }
 }

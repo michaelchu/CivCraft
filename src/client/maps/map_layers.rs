@@ -16,20 +16,20 @@ pub(in crate::client) enum MapLayer {
     City,
     Special2,
 }
-/// Borders lie under roads and buildings, and resource icons over pollution,
-/// as in Civ III Conquests. Unlike there, buildings also lie over pollution,
-/// which hid airfields and mines.
+/// Borders lie under roads and buildings, raised terrain before irrigation,
+/// and buildings before craters/pollution, matching Civ III Conquests (`0x604540`).
+/// Resource icons lie over pollution.
 pub(in crate::client) const MAP_LAYERS: [MapLayer; 13] = [
     MapLayer::Blend,
     MapLayer::Deltas,
     MapLayer::Terrain,
-    MapLayer::Water,
     MapLayer::RaisedTerrain,
+    MapLayer::Water,
     MapLayer::Grid,
     MapLayer::Roads,
-    MapLayer::Contamination,
     MapLayer::Special1,
     MapLayer::Airfields,
+    MapLayer::Contamination,
     MapLayer::Resources,
     MapLayer::City,
     MapLayer::Special2,
@@ -42,14 +42,14 @@ mod tests {
         let index = |layer| MAP_LAYERS.iter().position(|&l| l == layer).unwrap();
         assert!(index(MapLayer::Blend) < index(MapLayer::Deltas));
         assert!(index(MapLayer::Deltas) < index(MapLayer::Terrain));
-        assert!(index(MapLayer::Terrain) < index(MapLayer::Water));
-        assert!(index(MapLayer::Water) < index(MapLayer::RaisedTerrain));
-        assert!(index(MapLayer::RaisedTerrain) < index(MapLayer::Grid));
+        assert!(index(MapLayer::Terrain) < index(MapLayer::RaisedTerrain));
+        assert!(index(MapLayer::RaisedTerrain) < index(MapLayer::Water));
+        assert!(index(MapLayer::Water) < index(MapLayer::Grid));
         assert!(index(MapLayer::Grid) < index(MapLayer::Roads));
-        assert!(index(MapLayer::Roads) < index(MapLayer::Contamination));
-        assert!(index(MapLayer::Contamination) < index(MapLayer::Special1));
+        assert!(index(MapLayer::Roads) < index(MapLayer::Special1));
         assert!(index(MapLayer::Special1) < index(MapLayer::Airfields));
-        assert!(index(MapLayer::Airfields) < index(MapLayer::Resources));
+        assert!(index(MapLayer::Airfields) < index(MapLayer::Contamination));
+        assert!(index(MapLayer::Contamination) < index(MapLayer::Resources));
         assert!(index(MapLayer::Resources) < index(MapLayer::City));
         assert!(index(MapLayer::City) < index(MapLayer::Special2));
     }

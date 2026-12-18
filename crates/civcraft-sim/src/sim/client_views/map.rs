@@ -87,6 +87,7 @@ pub struct RenderedCityView {
     pub art_style: u8,
     pub art_era: u8,
     pub disorder: bool,
+    pub resisting: bool,
     /// One of ours holding We Love the King Day.
     pub celebrating: bool,
     pub walled: bool,
@@ -449,6 +450,7 @@ impl Simulation {
             art_style: observed.art_style,
             art_era: observed.art_era,
             disorder: observed.disorder,
+            resisting: city.resisting() > 0,
             celebrating: self.is_viewer(city.owner) && self.city_records.is_celebrating(city.id),
             walled: city.buildings.contains(&Building::CITY_WALLS),
             harbor: city.buildings.contains(&Building::HARBOR),

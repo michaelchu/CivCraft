@@ -73,6 +73,21 @@ impl Simulation {
         current.saturating_sub(built)
     }
 
+    /// Calendar year for an earlier campaign turn `turn`.
+    pub(in crate::sim) fn year_at_turn(&self, turn: i32) -> i32 {
+        if turn <= self.turn {
+            let elapsed: i32 = (turn..self.turn)
+                .map(|t| Turn::from_counter(t).years())
+                .sum();
+            self.year - elapsed
+        } else {
+            let ahead: i32 = (self.turn..turn)
+                .map(|t| Turn::from_counter(t).years())
+                .sum();
+            self.year + ahead
+        }
+    }
+
     /// Advance using the interval of the turn just played. Diplomacy and
     /// reconnaissance stay in the turn orchestrator on either side of this.
     pub(in crate::sim) fn advance_calendar(&mut self) {

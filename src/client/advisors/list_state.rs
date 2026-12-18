@@ -6,10 +6,44 @@ use super::{Color, Rect, Vec2, draw_rectangle};
 /// Wash over the list row under the pointer.
 const HOVERED_ROW: Color = Color::new(1.0, 0.9, 0.6, 0.35);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(in crate::client) enum CitySortColumn {
+    #[default]
+    Founded,
+    Name,
+    Food,
+    Shields,
+    Gold,
+    Maintenance,
+    Science,
+    Luxury,
+    Culture,
+    Happy,
+    Population,
+    Producing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::client) struct CitySort {
+    pub(in crate::client) column: CitySortColumn,
+    pub(in crate::client) ascending: bool,
+}
+
+impl Default for CitySort {
+    fn default() -> Self {
+        Self {
+            column: CitySortColumn::Founded,
+            ascending: true,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::client) struct ListState {
     /// First city shown in the city list.
     pub(in crate::client) city_scroll: usize,
+    /// Active sort column and direction in the city list.
+    pub(in crate::client) city_sort: CitySort,
     /// First rows shown on each side of the unit list.
     pub(in crate::client) unit_scroll: [usize; 2],
     /// The rival shown on the unit list's second side.

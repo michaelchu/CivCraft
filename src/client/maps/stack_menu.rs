@@ -8,7 +8,7 @@ use super::{
 };
 
 use super::unit_text::move_points;
-use crate::sim::{BuildChoice, BuildSection, MovePoints, UnitId};
+use crate::sim::{BuildChoice, BuildSection, MovePoints, UnitActivity, UnitContextView, UnitId};
 
 const MIN_WIDTH: f32 = 200.0;
 const ROW: f32 = 20.0;
@@ -27,6 +27,7 @@ const MARGIN: f32 = 4.0;
 enum Line {
     Rule,
     Text(String),
+    Disabled(String),
     Choice(String, Box<UiAction>),
     /// Change production, which opens the submenu; greyed when it cannot.
     Submenu {
@@ -60,11 +61,16 @@ impl Line {
         let wide = |text: &str| measure_cached(text, FONT).width;
         match self {
             Self::Rule => 0.0,
-            Self::Text(text) | Self::Choice(text, _) => wide(text),
+            Self::Text(text) | Self::Disabled(text) | Self::Choice(text, _) => wide(text),
             Self::Submenu { .. } => wide(SUBMENU) + GAP,
             Self::Build { name, turns, .. } => wide(name) + GAP + wide(turns),
         }
     }
+}
+
+/// Whether a human unit in the stack menu can be woken or activated (`0x4f14e0`).
+fn unit_activatable(view: &UnitContextView) -> bool {
+    (view.moves_left > 0 || view.resting) && !matches!(view.activity, UnitActivity::Aboard { .. })
 }
 
 /// "Activate Worker (0.0.1/1)": attack, defence, then moves left of a turn's.
@@ -235,12 +241,16 @@ impl Game {
                     (view.attack, view.defense),
                     view.moves,
                 );
-                let action = if view.resting {
-                    UiAction::WakeUnit(id)
+                if unit_activatable(&view) {
+                    let action = if view.resting {
+                        UiAction::WakeUnit(id)
+                    } else {
+                        UiAction::SelectUnit(id)
+                    };
+                    lines.push(Line::choice(label, action));
                 } else {
-                    UiAction::SelectUnit(id)
-                };
-                lines.push(Line::choice(label, action));
+                    lines.push(Line::Disabled(label));
+                }
             } else {
                 lines.push(Line::Text(format!(
                     "{} {} ({}.{}.{})",
@@ -492,6 +502,7 @@ fn draw_menu(panel: Rect, lines: Vec<Line>) -> Vec<(Rect, UiAction)> {
                 draw_line(row.x + 6.0, middle, row.right() - 6.0, middle, 1.0, edge);
             }
             Line::Text(text) => write(&text, left, ink),
+            Line::Disabled(text) => write(&text, left, edge),
             Line::Choice(text, action) => {
                 highlight(hovered);
                 write(&text, left, ink);
@@ -590,5 +601,53 @@ mod tests {
             unit_label(true, "Spearman", (1, 2), moves),
             "Wake Spearman (1.2.1/1)"
         );
+    }
+
+    #[test]
+    fn non_activatable_units_are_disabled_in_stack_menu() {
+        use crate::sim::{
+            HUMAN, MovePoints, UnitActivity, UnitContextView, UnitDress, UnitKind, UnitState,
+        };
+        let base = || UnitContextView {
+            kind: UnitKind::Warrior,
+            name: "Warrior",
+            owner: HUMAN,
+            dress: UnitDress {
+                era: 0,
+                look: Default::default(),
+            },
+            hp: 3,
+            max_hp: 3,
+            terrain_name: "Grassland",
+            activity: UnitActivity::Standing(UnitState::Idle),
+            air: None,
+            moves_left: 3,
+            rank: "Regular",
+            attack: 1,
+            defense: 1,
+            moves: MovePoints {
+                left: 3,
+                fragments: 3,
+                full: 1,
+            },
+            can_march: true,
+            resting: false,
+        };
+
+        assert!(super::unit_activatable(&base()));
+
+        let mut spent = base();
+        spent.moves_left = 0;
+        assert!(!super::unit_activatable(&spent));
+
+        let mut resting_spent = spent.clone();
+        resting_spent.resting = true;
+        assert!(super::unit_activatable(&resting_spent));
+
+        let mut aboard = base();
+        aboard.activity = UnitActivity::Aboard {
+            carrier: Some(UnitKind::Galley),
+        };
+        assert!(!super::unit_activatable(&aboard));
     }
 }

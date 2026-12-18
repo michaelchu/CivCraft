@@ -4,7 +4,6 @@
 //! (`docs/superpowers/specs/2026-12-15-civ3-sounds-design.md`). Screens Civ III
 //! does not have borrow from the nearest one it has.
 
-use super::super::advisor_prompts::Prompt;
 use super::super::game_sounds::GameSound;
 use super::super::new_game;
 use super::super::{Game, HUMAN, Overlay, Rect, UiAction, Vec2, spaceship_view};
@@ -117,10 +116,10 @@ pub(in crate::client) fn click_sound(action: &UiAction) -> Option<GameSound> {
         | A::SelectSameUnitType(_)
         | A::ShowCityInfo(_)
         | A::AbandonCity(_)
-        | A::OpenBuildMenu
         | A::ChangeProduction(..)
         | A::WakeUnit(_)
         | A::FortifyUnits(_) => GameSound::SelectText,
+        A::OpenBuildMenu => GameSound::WhatToBuild,
         A::ResearchAge(_) => GameSound::EraArrow,
         A::PickForeignLeader(_) => GameSound::AddLeader,
 
@@ -298,14 +297,12 @@ impl Game {
                 Some(report) if !report.ended => GameSound::LoveTheKing,
                 _ => GameSound::PopupAdvisor,
             },
-            Overlay::AdvisorPrompt => match ceremonies.prompts.front() {
-                Some(Prompt::Production { .. }) => GameSound::WhatToBuild,
-                _ => GameSound::PopupAdvisor,
-            },
-            // Popups without an advisor.
-            Overlay::EndGame | Overlay::Menu | Overlay::Saves | Overlay::Espionage => {
-                GameSound::PopupInfo
-            }
+            // Popups without an `#advisor` line play `PopupInfo`.
+            Overlay::EndGame
+            | Overlay::Menu
+            | Overlay::Saves
+            | Overlay::Espionage
+            | Overlay::Election => GameSound::PopupInfo,
             _ => GameSound::PopupAdvisor,
         })
     }

@@ -36,6 +36,8 @@ pub struct TopBarView {
     pub gold_per_turn: i32,
     /// `None` while no city produces any research.
     pub research_turns: Option<i32>,
+    pub golden_age: bool,
+    pub anarchy: bool,
 }
 
 pub struct GovernmentView {
@@ -255,6 +257,8 @@ impl Simulation {
                 research,
                 self.research_rate_view(owner),
             ),
+            golden_age: self.in_golden_age(owner),
+            anarchy: player.government == Government::during_revolution(),
         })
     }
 

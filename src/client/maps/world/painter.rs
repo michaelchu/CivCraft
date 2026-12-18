@@ -200,14 +200,22 @@ impl<'a> WorldPainter<'a> {
         for layer in [
             MapLayer::Deltas,
             MapLayer::Terrain,
-            MapLayer::Water,
             MapLayer::RaisedTerrain,
+            MapLayer::Water,
             MapLayer::Roads,
             MapLayer::Special1,
             MapLayer::Resources,
         ] {
             let geometry = TileGeometry::new(center, size.x, size.y);
             self.draw_map_layer(layer, x, y, geometry, false);
+        }
+        let tile = self.game.sim.render_tile_view(x, y);
+        if let Some(defense) =
+            super::super::tileset::TerrainBuilding::defense(tile.base, self.game.human_era())
+        {
+            self.assets
+                .art_tileset
+                .draw_terrain_building(defense, center, size);
         }
     }
 
@@ -326,11 +334,6 @@ impl<'a> WorldPainter<'a> {
         let game = self.game;
         let assets = self.assets;
         let tile = game.sim.render_tile_view(x, y);
-        if let Some(defense) = TerrainBuilding::defense(tile.base, game.human_era()) {
-            assets
-                .art_tileset
-                .draw_terrain_building(defense, geometry.center, geometry.size());
-        }
         let art = &assets.art_tileset;
         if tile.mine {
             art.draw_terrain_building(TerrainBuilding::Mine, geometry.center, geometry.size());

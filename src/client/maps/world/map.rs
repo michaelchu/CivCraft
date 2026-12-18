@@ -4,7 +4,7 @@ use super::super::{Assets, Game, Terrain, TileGeometry, fog, map_view};
 use super::{TILE_H, TILE_W, Vec2, render_neighbor, vec2};
 
 fn should_draw_territory_edge(owner: usize, neighbor: Option<Option<usize>>) -> bool {
-    neighbor != Some(Some(owner))
+    matches!(neighbor, Some(other) if other != Some(owner))
 }
 
 impl Game {
@@ -168,6 +168,6 @@ mod tests {
         assert!(should_draw_territory_edge(1, Some(Some(2))));
         assert!(!should_draw_territory_edge(1, Some(Some(1))));
         assert!(should_draw_territory_edge(1, Some(None)));
-        assert!(should_draw_territory_edge(1, None));
+        assert!(!should_draw_territory_edge(1, None));
     }
 }

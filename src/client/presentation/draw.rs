@@ -27,6 +27,16 @@ impl Game {
             );
             return;
         }
+        if let PresentationEventView::Celebration { x, y, ended, .. } = *event {
+            if !ended {
+                assets.art_tileset.draw_fireworks(
+                    self.presentation.stage_clock.time(),
+                    view.project(self.sim.map_wrap(), x, y),
+                    view.zoom,
+                );
+            }
+            return;
+        }
         if let PresentationEventView::AirMission(mission) = event {
             self.draw_air_mission(assets, view, mission, progress);
             return;

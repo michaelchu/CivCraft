@@ -150,8 +150,17 @@ pub(super) fn sound_requests(
         }
     };
     match event {
-        PresentationEventView::Eruption { .. } => {}
-        PresentationEventView::Celebration { .. } => {} // The clip is silent.
+        PresentationEventView::Eruption { .. } => {
+            requests.push(SoundRequest::game(GameSound::ShotHit, 0.0));
+        }
+        PresentationEventView::Celebration { ended, .. } => {
+            let sound = if *ended {
+                GameSound::PopupConsole
+            } else {
+                GameSound::LoveTheKing
+            };
+            requests.push(SoundRequest::game(sound, 0.0));
+        }
         PresentationEventView::Caption { .. } => {}
         PresentationEventView::Move { unit, .. } => request(unit, "RUN", 0.0),
         PresentationEventView::Capture { unit, .. } => request(unit, "CAPTURE", 0.0),

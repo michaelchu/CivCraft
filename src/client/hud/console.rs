@@ -4,7 +4,8 @@
 use super::super::asset_error::AssetResult;
 use super::super::media::MediaResolver;
 use super::super::{
-    HUMAN, MouseButton, Texture2D, Vec2, is_mouse_button_down, ui_pointer, vec2, year_label,
+    BLACK, HUMAN, MouseButton, Texture2D, Vec2, WHITE, draw_rectangle, draw_rectangle_lines,
+    is_mouse_button_down, map_overlays::draw_health_segments, ui_pointer, vec2, year_label,
 };
 use super::{
     Assets, Game, Rect, UiAction, draw_text, fit_text, measure_cached, screen_height, screen_width,
@@ -185,9 +186,17 @@ impl Game {
                 Some(turns) => format!("{} ({turns} turns)", view.research_name),
                 None => format!("{} (-- turns)", view.research_name),
             };
-            for (y, line) in [
+            let research = if view.anarchy {
+                format!("Anarchy: {research}")
+            } else if view.golden_age {
+                format!("Golden Age: {research}")
+            } else {
+                research
+            };
+            for (y, max_width, line) in [
                 (
                     94.0,
+                    232.0,
                     format!(
                         "{} - {} ({tax}.{science}.{luxury})",
                         view.civ_name, view.government_name
@@ -195,6 +204,7 @@ impl Game {
                 ),
                 (
                     107.0,
+                    232.0,
                     format!(
                         "{}   {} Gold ({:+} per turn)",
                         year_label(view.year),
@@ -202,9 +212,9 @@ impl Game {
                         view.gold_per_turn
                     ),
                 ),
-                (120.0, research),
+                (120.0, 210.0, research),
             ] {
-                let line = fit_text(&line, TEXT, 232.0);
+                let line = fit_text(&line, TEXT, max_width);
                 centred(&line, info.point() + vec2(147.0, y), TEXT as u16, DARK_INK);
             }
             hits.push((
@@ -215,13 +225,11 @@ impl Game {
 
         // The swirl lights up blue once no unit waits for orders.
         let swirl = Rect::new(info.x, info.y, 47.0, 28.0);
+        let turn_ready = self.play.selection.active_unit().is_none()
+            && !self.turn_busy()
+            && !self.presentation.turn_flow.playing;
         let state = match button_state(swirl) {
-            0 if self.play.selection.active_unit().is_none()
-                && !self.turn_busy()
-                && !self.presentation.turn_flow.playing =>
-            {
-                2
-            }
+            0 if turn_ready => 2,
             0 => 0,
             _ => 1,
         };
@@ -230,6 +238,15 @@ impl Game {
             Rect::new(47.0 * state as f32, 0.0, 47.0, 28.0),
             swirl.point(),
         );
+        if turn_ready {
+            draw_text(
+                "ENTER / SPACE",
+                info.x + 52.0,
+                info.y + 20.0,
+                12.0,
+                DARK_INK,
+            );
+        }
         hits.push((swirl, UiAction::EndTurn));
 
         self.draw_cycle_buttons(art, info, &mut hits);
@@ -293,6 +310,51 @@ impl Game {
             vec2(72.0, 54.0),
             view.moves_left > 0,
         );
+        if view.max_hp > 0 {
+            let height = match view.max_hp {
+                ..=6 => 4.0,
+                7..=12 => 2.0,
+                _ => 1.0,
+            };
+            let foot = info.point() + vec2(36.0, 68.0);
+            let total_h = view.max_hp as f32 * (height + 1.0);
+            draw_rectangle(
+                foot.x - 1.0,
+                foot.y - total_h - 1.0,
+                6.0,
+                total_h + 2.0,
+                BLACK,
+            );
+            draw_health_segments(foot, vec2(4.0, height), 1.0, view.hp, view.max_hp);
+        }
+        if let Some((x, y)) = self.sim.unit_position_view(id) {
+            let tile_units = self.sim.human_units_at_view(x, y);
+            let max_strip = 14usize;
+            let shown = tile_units.len().min(max_strip);
+            let step = if shown > 1 {
+                18.0_f32.min(234.0 / (shown - 1) as f32)
+            } else {
+                0.0
+            };
+            for (index, unit) in tile_units.into_iter().take(max_strip).enumerate() {
+                let Some(unit_view) = self.sim.unit_context_view_by_id(unit.id) else {
+                    continue;
+                };
+                let center = info.point() + vec2(18.0 + index as f32 * step, 76.0);
+                assets.art_tileset.draw_unit_icon(
+                    unit_view.kind,
+                    unit_view.owner,
+                    self.sim.player_team_palette_view(unit_view.owner),
+                    unit_view.dress,
+                    center,
+                    vec2(14.0, 14.0),
+                    unit_view.moves_left > 0,
+                );
+                if unit.id == id {
+                    draw_rectangle_lines(center.x - 8.0, center.y - 8.0, 16.0, 16.0, 1.5, WHITE);
+                }
+            }
+        }
         let count = self.play.selection.units().len();
         let name = if count > 1 {
             format!("{} (+{})", view.name, count - 1)

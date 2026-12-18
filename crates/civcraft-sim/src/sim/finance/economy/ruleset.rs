@@ -458,6 +458,18 @@ impl Simulation {
         net_city_outputs(city, gross, bonuses, self.city_losses(city, government))
     }
 
+    /// Shields lost to waste and commerce lost to corruption in `city`.
+    pub(in crate::sim) fn city_waste_and_corruption(&self, city: &City) -> (i32, i32) {
+        let mut gross = self.city_gross_yields_with_tech(city, None);
+        gross.2 += self.tourist_commerce(city);
+        let losses = self.city_losses(city, self.players[city.owner].government);
+        let (kept_shields, kept_trade) = kept_outputs(city, gross.1, gross.2, losses);
+        (
+            (gross.1 - kept_shields).max(0),
+            (gross.2 - kept_trade).max(0),
+        )
+    }
+
     /// The commerce a city's Great Wonders draw as tourist attractions, by
     /// their age in years (`0x4b76c0`, Civilopedia `GCON_Tourist_Attraction`).
     /// An obsolete wonder still draws it.

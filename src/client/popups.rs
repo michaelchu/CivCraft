@@ -86,6 +86,7 @@ impl Game {
         } else if !city_open && !animating && self.sim.outbreak().is_some() {
             self.screens.overlay = Overlay::Outbreak;
             self.roll_ruler_title();
+            self.begin_outbreak_report();
             // Civ III starts on "Continue".
             self.presentation.ceremonies.outbreak_choice = 1;
         } else if !city_open && !animating && self.election_due() {
@@ -147,7 +148,7 @@ impl Game {
 mod tests {
     use crate::client::{Game, UiAction, diplomacy_screen::DiplomacyPage, modes::Overlay};
     use crate::rules::TechEra;
-    use crate::sim::{PresentationEventView, Simulation, VictoryKind};
+    use crate::sim::{Simulation, VictoryKind};
 
     fn game() -> Game {
         let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
@@ -162,13 +163,14 @@ mod tests {
     }
 
     fn queue_celebration(game: &mut Game) {
-        game.queue_celebrations(&[PresentationEventView::Celebration {
-            x: 20,
-            y: 24,
-            city: "Rome".into(),
-            ended: false,
-            duration: 0.0,
-        }]);
+        game.presentation
+            .ceremonies
+            .celebrations
+            .push_back(super::super::celebration::Report {
+                city: "Rome".into(),
+                at: (20, 24),
+                ended: false,
+            });
     }
 
     #[test]

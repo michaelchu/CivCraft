@@ -37,6 +37,8 @@ impl Game {
 
         let mut text = Vec::new();
         let mut rows: Vec<(String, Option<usize>)> = Vec::new();
+        let mut override_caption: Option<&str> = None;
+        let mut second_stage_no_winner = false;
         match self.sim.election_question() {
             Some(ElectionQuestion::Hold) => {
                 text = wrap(
@@ -50,35 +52,47 @@ impl Game {
                 }
             }
             Some(ElectionQuestion::Ballot(candidates)) => {
-                rows.extend(candidates.iter().map(|&owner| (full(owner), Some(owner))));
                 rows.push((words.label(353, "Abstain").to_owned(), None));
+                rows.extend(candidates.iter().map(|&owner| (full(owner), Some(owner))));
             }
             None => {
                 let Some(election) = self.unseen_election() else {
                     return vec![];
                 };
-                for &(voter, choice) in &election.votes {
-                    text.push(match choice {
-                        Some(choice) => format!(
-                            "{} {} {}",
-                            name(voter),
-                            words.label(355, "votes for"),
-                            name(choice)
-                        ),
-                        None => format!("{} {}", name(voter), words.label(354, "abstains")),
-                    });
-                }
-                text.push(String::new());
-                let outcome = match election.winner {
-                    Some(winner) => format!("{} is elected Secretary-General.", full(winner)),
-                    None => words
-                        .popup("NODIPLOVICTORY")
+                if election.winner.is_none() && self.presentation.ceremonies.election_choice != 0 {
+                    second_stage_no_winner = true;
+                    let no_victory = words.popup("NODIPLOVICTORY");
+                    if let Some(c) = no_victory
+                        .map(|p| p.caption.as_str())
+                        .filter(|c| !c.is_empty())
+                    {
+                        override_caption = Some(c);
+                    }
+                    let outcome = no_victory
                         .map_or("No majority was found.", |popup| &popup.words)
-                        .to_owned(),
-                };
-                text.extend(wrap(&outcome, 16, POPUP_TEXT_WIDTH));
+                        .to_owned();
+                    text.extend(wrap(&outcome, 16, POPUP_TEXT_WIDTH));
+                } else {
+                    for &(voter, choice) in &election.votes {
+                        text.push(match choice {
+                            Some(choice) => format!(
+                                "{} {} {}",
+                                name(voter),
+                                words.label(355, "votes for"),
+                                name(choice)
+                            ),
+                            None => format!("{} {}", name(voter), words.label(354, "abstains")),
+                        });
+                    }
+                    if let Some(winner) = election.winner {
+                        text.push(String::new());
+                        let outcome = format!("{} is elected Secretary-General.", full(winner));
+                        text.extend(wrap(&outcome, 16, POPUP_TEXT_WIDTH));
+                    }
+                }
             }
         }
+        let caption = override_caption.unwrap_or(caption);
 
         let picked = self
             .presentation
@@ -90,7 +104,16 @@ impl Game {
             Some(ElectionQuestion::Ballot(_)) => {
                 UiAction::CastVote(rows.get(picked).and_then(|row| row.1))
             }
-            None => UiAction::CloseElection,
+            None => {
+                let has_no_winner = self
+                    .unseen_election()
+                    .is_some_and(|election| election.winner.is_none());
+                if has_no_winner && !second_stage_no_winner {
+                    UiAction::ElectionChoice(1)
+                } else {
+                    UiAction::CloseElection
+                }
+            }
         };
         let labels: Vec<&str> = rows.iter().map(|row| row.0.as_str()).collect();
         choice_popup(

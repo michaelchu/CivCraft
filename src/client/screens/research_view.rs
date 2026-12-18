@@ -30,41 +30,31 @@ pub(in crate::client) const RANK_TAGS: [&str; 6] = [
     "SCIENCEADVICERANK_STRONG_FUNDING",
 ];
 
-/// Ahead or behind by more than this share of the rivals' average, in
-/// percent, makes us strong or weak.
-const RANK_MARGIN_PERCENT: usize = 10;
-/// The science rate, in percent, at and above which funding counts as
-/// generous; below it the advisor asks for more.
-const GENEROUS_SCIENCE_PERCENT: i32 = 50;
-
-/// Owner decision 2026-12-10; no Civ III source defines it. We are weak or
-/// strong when the advances we know fall more than `RANK_MARGIN_PERCENT`
-/// below or above the average of the living rivals we have met. With no
-/// rival met there is nothing to compare.
+/// Civ III's Science Advisor rank (`0x42c28f..0x42c315`): compares the number
+/// of met rivals strictly ahead of us (`ahead_count`) against those behind or
+/// equal (`behind_or_equal_count`). With no rival met there is nothing to compare.
 pub(in crate::client) fn science_rank(known: usize, rivals: &[usize]) -> Option<ScienceRank> {
     if rivals.is_empty() {
         return None;
     }
-    let ours = known * rivals.len() * 100;
-    let theirs: usize = rivals.iter().sum();
-    Some(if ours < theirs * (100 - RANK_MARGIN_PERCENT) {
-        ScienceRank::Weak
-    } else if ours > theirs * (100 + RANK_MARGIN_PERCENT) {
+    let ahead_count = rivals.iter().filter(|&&their| their > known).count();
+    let behind_or_equal_count = rivals.len() - ahead_count;
+    Some(if ahead_count == 0 {
         ScienceRank::Strong
+    } else if ahead_count > behind_or_equal_count {
+        ScienceRank::Weak
     } else {
         ScienceRank::Average
     })
 }
 
-/// The verdict's `script.txt` tag. Behind or level, a science rate under
-/// `GENEROUS_SCIENCE_PERCENT` draws the plea for funds; ahead, a rate at or
-/// over it is praised as generous funding.
+/// The verdict's `script.txt` tag (`0x42c0e7..0x42c16f`). Funding advice is
+/// gated on `< 70%` when weak, `< 30%` when average, and `>= 70%` when strong.
 pub(in crate::client) fn rank_tag(rank: ScienceRank, science_percent: i32) -> &'static str {
-    let generous = science_percent >= GENEROUS_SCIENCE_PERCENT;
     let (index, funding) = match rank {
-        ScienceRank::Weak => (0, !generous),
-        ScienceRank::Average => (2, !generous),
-        ScienceRank::Strong => (4, generous),
+        ScienceRank::Weak => (0, science_percent < 70),
+        ScienceRank::Average => (2, science_percent < 30),
+        ScienceRank::Strong => (4, science_percent >= 70),
     };
     RANK_TAGS[index + usize::from(funding)]
 }
@@ -454,24 +444,24 @@ mod tests {
     use crate::rules::TechEra;
 
     #[test]
-    fn our_rank_is_judged_against_the_rivals_average_with_a_tenth_to_spare() {
+    fn our_rank_is_judged_by_rivals_strictly_ahead_vs_behind_or_equal() {
         assert_eq!(science_rank(10, &[]), None);
-        // Rivals average 20: under 18 is weak, over 22 strong.
+        assert_eq!(science_rank(20, &[20, 19]), Some(ScienceRank::Strong));
+        assert_eq!(science_rank(20, &[21, 20]), Some(ScienceRank::Average));
+        assert_eq!(science_rank(20, &[21, 19, 18]), Some(ScienceRank::Average));
         assert_eq!(science_rank(17, &[20, 20]), Some(ScienceRank::Weak));
-        assert_eq!(science_rank(18, &[20, 20]), Some(ScienceRank::Average));
-        assert_eq!(science_rank(22, &[16, 24]), Some(ScienceRank::Average));
-        assert_eq!(science_rank(23, &[16, 24]), Some(ScienceRank::Strong));
+        assert_eq!(science_rank(18, &[20, 20, 17]), Some(ScienceRank::Weak));
     }
 
     #[test]
-    fn funding_lines_ask_for_more_when_low_and_praise_it_when_generous() {
+    fn funding_lines_gate_on_thirty_and_seventy_percent() {
         use ScienceRank::{Average, Strong, Weak};
-        assert_eq!(rank_tag(Weak, 40), "SCIENCEADVICERANK_WEAK_FUNDING");
-        assert_eq!(rank_tag(Weak, 50), "SCIENCEADVICERANK_WEAK");
-        assert_eq!(rank_tag(Average, 30), "SCIENCEADVICERANK_AVERAGE_FUNDING");
-        assert_eq!(rank_tag(Average, 70), "SCIENCEADVICERANK_AVERAGE");
-        assert_eq!(rank_tag(Strong, 50), "SCIENCEADVICERANK_STRONG_FUNDING");
-        assert_eq!(rank_tag(Strong, 40), "SCIENCEADVICERANK_STRONG");
+        assert_eq!(rank_tag(Weak, 60), "SCIENCEADVICERANK_WEAK_FUNDING");
+        assert_eq!(rank_tag(Weak, 70), "SCIENCEADVICERANK_WEAK");
+        assert_eq!(rank_tag(Average, 20), "SCIENCEADVICERANK_AVERAGE_FUNDING");
+        assert_eq!(rank_tag(Average, 30), "SCIENCEADVICERANK_AVERAGE");
+        assert_eq!(rank_tag(Strong, 60), "SCIENCEADVICERANK_STRONG");
+        assert_eq!(rank_tag(Strong, 70), "SCIENCEADVICERANK_STRONG_FUNDING");
     }
 
     #[test]

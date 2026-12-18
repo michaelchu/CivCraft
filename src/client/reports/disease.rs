@@ -2,12 +2,36 @@
 
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
 use super::advisor_prompts::wise_men;
-use super::{Assets, Game, Rect, UiAction};
+use super::{Assets, Game, HUMAN, Rect, UiAction};
+use std::cell::RefCell;
+use std::collections::HashSet;
 
 const OURS: &str = "$RULER_TITLE1, the people of $CITY0 are dying of disease. \
                     The surrounding $TERRAIN3 may be unhealthy.";
 
+#[derive(Default)]
+struct OutbreakReportState {
+    wise_men_roll: usize,
+    verbose: bool,
+    shown_leaders: HashSet<usize>,
+}
+
+thread_local! {
+    static OUTBREAK_STATE: RefCell<OutbreakReportState> = RefCell::new(OutbreakReportState::default());
+}
+
 impl Game {
+    /// Rolls the `wise_men` variant and tracks per-leader `VERBOSE_DISEASE_TERRAIN`
+    /// display (`0x4bb323`) when an outbreak popup opens.
+    pub(in crate::client) fn begin_outbreak_report(&self) {
+        let roll = self.popup_roll() as usize;
+        OUTBREAK_STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            state.wise_men_roll = roll;
+            state.verbose = state.shown_leaders.insert(HUMAN);
+        });
+    }
+
     pub(in crate::client) fn draw_outbreak(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let Some(outbreak) = self.sim.outbreak() else {
             return vec![];
@@ -15,10 +39,19 @@ impl Game {
         let Some((city, _)) = self.sim.captured_city_view(outbreak.city_id) else {
             return vec![];
         };
-        let popup = assets
-            .standings()
-            .popup("VERBOSE_DISEASE_TERRAIN")
-            .filter(|popup| !popup.words.is_empty());
+        let (wise_roll, verbose) = OUTBREAK_STATE.with(|state| {
+            let state = state.borrow();
+            (state.wise_men_roll, state.verbose)
+        });
+        let standings = assets.standings();
+        let popup = if verbose {
+            standings.popup("VERBOSE_DISEASE_TERRAIN")
+        } else {
+            standings
+                .popup("DISEASE_TERRAIN")
+                .or_else(|| standings.popup("VERBOSE_DISEASE_TERRAIN"))
+        }
+        .filter(|popup| !popup.words.is_empty());
         let words = popup.map_or(OURS, |popup| &popup.words);
         let ruler = self.ruler_title();
         let era = self.human_era().index();
@@ -26,7 +59,7 @@ impl Game {
             ("$RULER_TITLE1", ruler.as_ref()),
             ("$CITY0", city.as_str()),
             ("$TERRAIN3", outbreak.terrain.name()),
-            ("$WISEMEN2", wise_men(era, 0)),
+            ("$WISEMEN2", wise_men(era, wise_roll)),
         ];
         let rows = rows(words, &values, "");
         let labels: Vec<&str> = ["Zoom to city.", "Continue."]

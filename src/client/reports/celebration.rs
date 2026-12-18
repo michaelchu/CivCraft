@@ -1,8 +1,10 @@
 //! The reports that We Love the King Day has started or ended in a city.
 
 use super::{
-    Assets, Game, HUMAN, Overlay, Rect, UiAction, Vec2, screen_height, screen_width, vec2,
+    Assets, Game, GameSound, HUMAN, Overlay, Rect, UiAction, Vec2, screen_height, screen_width,
+    vec2,
 };
+use crate::client::presentation::captions::MapCaption;
 use crate::client::script_text::{HAPPY, SAD};
 use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
 use crate::sim::PresentationEventView;
@@ -48,15 +50,26 @@ impl Game {
         &mut self,
         events: impl IntoIterator<Item = &'a PresentationEventView>,
     ) {
+        let now = self
+            .presentation
+            .caption_clock
+            .unwrap_or(self.presentation.stage_clock.time());
         for event in events {
             if let PresentationEventView::Celebration {
                 x, y, city, ended, ..
             } = event
             {
-                self.presentation.ceremonies.celebrations.push_back(Report {
-                    city: city.clone(),
+                self.focus_camera_on(*x, *y);
+                let sound = if *ended {
+                    GameSound::PopupConsole
+                } else {
+                    GameSound::LoveTheKing
+                };
+                self.play_sound(sound);
+                self.presentation.captions.push(MapCaption {
                     at: (*x, *y),
-                    ended: *ended,
+                    text: report(city, *ended),
+                    born: now,
                 });
             }
         }
@@ -133,20 +146,46 @@ mod tests {
             crate::test_support::seeded_map(),
         ));
         game.perform_action(UiAction::DismissIntro);
-        let events: std::collections::VecDeque<_> = reports
-            .iter()
-            .map(
-                |&(city, (x, y), ended)| PresentationEventView::Celebration {
-                    x,
-                    y,
-                    city: city.into(),
-                    ended,
-                    duration: 0.0,
-                },
-            )
-            .collect();
-        game.queue_celebrations(&events);
+        for &(city, (x, y), ended) in reports {
+            game.presentation.ceremonies.celebrations.push_back(Report {
+                city: city.into(),
+                at: (x, y),
+                ended,
+            });
+        }
         game
+    }
+
+    #[test]
+    fn queue_celebrations_routes_to_map_captions_and_sounds() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        game.perform_action(UiAction::DismissIntro);
+        game.take_game_sounds();
+        let events = [
+            PresentationEventView::Celebration {
+                x: 20,
+                y: 24,
+                city: "Rome".into(),
+                ended: false,
+                duration: 0.0,
+            },
+            PresentationEventView::Celebration {
+                x: 40,
+                y: 30,
+                city: "Veii".into(),
+                ended: true,
+                duration: 0.0,
+            },
+        ];
+        game.queue_celebrations(&events);
+        assert!(game.presentation.ceremonies.celebrations.is_empty());
+        assert_eq!(game.presentation.captions.len(), 2);
+        assert_eq!(
+            game.take_game_sounds(),
+            [GameSound::LoveTheKing, GameSound::PopupConsole]
+        );
     }
 
     fn view_of(game: &mut Game, (x, y): (i32, i32)) -> Vec2 {

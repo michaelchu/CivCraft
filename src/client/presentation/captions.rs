@@ -3,10 +3,10 @@
 //! caption stays on the map for a few seconds; a section marked
 //! `#map_center` also brings the view there.
 
-use super::{Color, Game, world};
-use crate::client::GameSound;
+use super::{Color, Game, Vec2, world};
 use crate::client::resources::font::draw_text;
 use crate::client::ui::{measure_cached, wrap};
+use crate::client::{GameSound, Rect, TILE_H};
 use macroquad::prelude::{draw_rectangle, draw_rectangle_lines};
 
 /// How long a caption stays on the map, its last second fading out.
@@ -36,6 +36,20 @@ fn takes_time(notice: &crate::sim::Notification) -> bool {
             .script
             .as_ref()
             .is_none_or(|line| line.tag != "CITYPRODUCE")
+}
+
+/// Whether `pos` sits inside the viewport's inner `(4, 6)` tile margin
+/// (`0x4ef460`), so the camera does not need to snap for a caption.
+pub(in crate::client) fn in_inner_viewport(viewport: Rect, zoom: f32, pos: Vec2) -> bool {
+    let margin_x = (4.0 * super::TILE_W * 0.5 * zoom).min(viewport.w * 0.4);
+    let margin_y = (6.0 * TILE_H * 0.5 * zoom).min(viewport.h * 0.4);
+    Rect::new(
+        viewport.x + margin_x,
+        viewport.y + margin_y,
+        (viewport.w - margin_x * 2.0).max(0.0),
+        (viewport.h - margin_y * 2.0).max(0.0),
+    )
+    .contains(pos)
 }
 
 impl Game {
@@ -106,7 +120,18 @@ impl Game {
                 .into_owned();
                 // Played in its turn, the view is already on its way there.
                 if center && self.play.map_camera.glide.is_none() {
-                    self.focus_camera_on(at.0, at.1);
+                    let viewport = Self::viewport_rect();
+                    let pos = world::projected_screen_position(
+                        self.sim.map_wrap(),
+                        viewport,
+                        self.camera_overview_position(),
+                        self.play.map_camera.zoom,
+                        at.0,
+                        at.1,
+                    );
+                    if !in_inner_viewport(viewport, self.play.map_camera.zoom, pos) {
+                        self.focus_camera_on(at.0, at.1);
+                    }
                 }
                 self.play_sound(GameSound::PopupConsole);
                 if camp {
