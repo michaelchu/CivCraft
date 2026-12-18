@@ -122,7 +122,10 @@ pub struct CityMapTileView {
 
 impl Simulation {
     pub fn city_has_resource_view(&self, city_id: CityId, resource: Resource) -> bool {
-        self.city_has_connected_resource(city_id, resource)
+        self.city(city_id).is_some_and(|city| {
+            self.resource_visible_to(city.owner, resource)
+                && self.resource_connected_to_city(city, resource)
+        })
     }
 
     /// The city's Civ III pollution points (buildings plus population), one

@@ -23,6 +23,7 @@ impl Simulation {
         for index in order {
             for &resource in self.connected_resources(&self.cities[index]).iter() {
                 if (resource.is_strategic() || resource.is_luxury())
+                    && self.resource_visible_to(owner, resource)
                     && !reached.iter().any(|&(known, _)| known == resource)
                 {
                     reached.push((resource, index));
@@ -202,5 +203,30 @@ mod tests {
         game.announce_new_resources(HUMAN);
         game.announce_new_resources(HUMAN);
         assert_eq!(tags(&game)[before..], ["LOSTGOOD".to_owned()]);
+    }
+
+    #[test]
+    fn a_road_to_an_unrevealed_strategic_resource_is_not_announced_until_discovered() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
+        game.players[HUMAN].known.clear();
+        game.create_city(HUMAN, 10, 20);
+        game.announce_new_resources(HUMAN);
+        let before = tags(&game).len();
+
+        let (x, y) = (game.cities[0].x, game.cities[0].y);
+        let (ux, uy) = game.map_wrap.offset(x, y, 1, 0).unwrap();
+        let uranium = game.tile_mut(ux, uy);
+        uranium.terrain = Terrain::Mountains;
+        uranium.resource = Some(Resource::Uranium);
+        uranium.owner = Some(HUMAN);
+        uranium.road = true;
+
+        game.announce_new_resources(HUMAN);
+        assert!(tags(&game)[before..].is_empty());
+
+        game.discover(HUMAN, crate::rules::Tech::FISSION);
+        game.announce_new_resources(HUMAN);
+        assert_eq!(tags(&game)[before..], ["HAVE_RESOURCE".to_owned()]);
     }
 }
