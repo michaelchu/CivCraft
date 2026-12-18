@@ -4,6 +4,7 @@
 //! (`docs/superpowers/specs/2026-12-15-civ3-sounds-design.md`). Screens Civ III
 //! does not have borrow from the nearest one it has.
 
+use super::super::advisor_prompts::Prompt;
 use super::super::game_sounds::GameSound;
 use super::super::new_game;
 use super::super::{Game, HUMAN, Overlay, Rect, UiAction, Vec2, spaceship_view};
@@ -251,8 +252,8 @@ impl Game {
             seen.due.push(GameSound::PointAt);
         }
         if spaceship && part != was_part {
-            seen.due.extend(part.map(|_| GameSound::SpaceshipOut));
-            seen.due.extend(was_part.map(|_| GameSound::SpaceshipIn));
+            seen.due.extend(part.map(|_| GameSound::SpaceshipIn));
+            seen.due.extend(was_part.map(|_| GameSound::SpaceshipOut));
         }
     }
 
@@ -297,6 +298,10 @@ impl Game {
                 Some(report) if !report.ended => GameSound::LoveTheKing,
                 _ => GameSound::PopupAdvisor,
             },
+            Overlay::AdvisorPrompt => match ceremonies.prompts.front() {
+                Some(Prompt::News { id }) if self.news_lacks_advisor(*id) => GameSound::PopupInfo,
+                _ => GameSound::PopupAdvisor,
+            },
             // Popups without an `#advisor` line play `PopupInfo`.
             Overlay::EndGame
             | Overlay::Menu
@@ -305,6 +310,30 @@ impl Game {
             | Overlay::Election => GameSound::PopupInfo,
             _ => GameSound::PopupAdvisor,
         })
+    }
+
+    fn news_lacks_advisor(&self, id: u64) -> bool {
+        let tag = self
+            .sim
+            .campaign_notifications_view()
+            .iter()
+            .find(|notice| notice.id == id)
+            .and_then(|notice| notice.script.as_ref())
+            .map(|line| line.tag.as_str());
+        let Some(tag) = tag else {
+            return true;
+        };
+        tag.starts_with("GOODY_")
+            || matches!(
+                tag,
+                "NODIPLOMACY"
+                    | "ALREADYMOVED"
+                    | "NONCOMBATANT"
+                    | "NOTAMPHIB"
+                    | "COMBATCONQUER"
+                    | "NOALLIANCE_AGGRESSION"
+                    | "SETTLEMENTTOONEAR"
+            )
     }
 }
 

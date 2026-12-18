@@ -59,6 +59,8 @@ pub enum TileFeature {
     Pollution,
     Fallout,
     Craters,
+    Ruins,
+    Hut,
 }
 
 /// What the Terrain Info card says about a tile.
@@ -71,6 +73,10 @@ pub struct TileInfoView {
     pub food: i32,
     pub shields: i32,
     pub gold: i32,
+    pub defense_bonus: i32,
+    pub movement_cost: i32,
+    pub owner_name: Option<String>,
+    pub city_name: Option<String>,
 }
 
 /// Displayable city identity and appearance, derived from the current or last
@@ -265,11 +271,18 @@ impl Simulation {
             (tile.pollution, TileFeature::Pollution),
             (tile.fallout, TileFeature::Fallout),
             (tile.craters, TileFeature::Craters),
+            (self.ruins_at(x, y).is_some(), TileFeature::Ruins),
+            (tile.hut, TileFeature::Hut),
         ]
         .into_iter()
         .filter(|&(present, _)| present)
         .map(|(_, feature)| feature)
         .collect();
+        let owner_name = tile
+            .owner
+            .and_then(|owner| self.players.get(owner))
+            .map(|player| player.name.clone());
+        let city_name = self.city_at(x, y).map(|city| city.name.clone());
         Some(TileInfoView {
             terrain: tile.terrain,
             resource,
@@ -278,6 +291,10 @@ impl Simulation {
             food,
             shields,
             gold,
+            defense_bonus: tile.terrain.defense_bonus(),
+            movement_cost: tile.terrain.movement_cost(),
+            owner_name,
+            city_name,
         })
     }
 

@@ -16,6 +16,7 @@ const LUXURIES: usize = 6;
 const GOLD: usize = 7;
 const TECHNOLOGY: usize = 8;
 const CITIES: usize = 9;
+const WORKERS: usize = 10;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Pick {
@@ -226,7 +227,7 @@ pub(super) fn groups(
         group(&format!("Gold ({} in treasury)", own.gold), GOLD, gold),
         group("Maps", MAPS, maps),
         group("Contacts", CONTACTS, contacts),
-        group("Workers", CITIES, workers),
+        group("Workers", WORKERS, workers),
         group("Technology", TECHNOLOGY, technology),
         group("Cities", CITIES, cities),
     ]

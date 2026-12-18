@@ -4,8 +4,8 @@
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::{
-    Color, Rect, Texture2D, UiAction, Vec2, draw_text, measure_cached, screen_height, screen_width,
-    ui_pointer, vec2,
+    Color, MouseButton, Rect, Texture2D, UiAction, Vec2, draw_text, is_mouse_button_down,
+    measure_cached, screen_height, screen_width, ui_pointer, vec2,
 };
 use crate::client::ui::{
     COMBO_HEIGHT, COMBO_ROW, DARK_INK, SCREEN_SIZE, centred, combo_edge, combo_row_sized, sprite,
@@ -421,6 +421,7 @@ impl PreferencesArt {
                 );
             }
             let (left, travel) = (origin.x + 281.0, 345.0);
+            let track = Rect::new(left, top, travel + 20.0, 21.0);
             sprite(
                 &self.scroll,
                 Rect::new(46.0, 139.0, 20.0, 20.0),
@@ -433,10 +434,14 @@ impl PreferencesArt {
                 let x = left + 10.0 + travel * f32::from(tick) / 10.0;
                 let hit = Rect::new(x - travel / 20.0, top, travel / 10.0, 21.0);
                 // The end ticks stop where the arrows begin.
-                let hit = hit
-                    .intersect(Rect::new(left, top, travel + 20.0, 21.0))
-                    .unwrap_or(hit);
+                let hit = hit.intersect(track).unwrap_or(hit);
                 actions.push((hit, set(tick * 10)));
+            }
+            let mouse = ui_pointer();
+            if is_mouse_button_down(MouseButton::Left) && track.contains(mouse) {
+                let thumb_center = mouse.x.clamp(left + 10.0, left + 10.0 + travel);
+                let dragged = (((thumb_center - (left + 10.0)) / travel) * 100.0).round() as u8;
+                actions.push((track, set(dragged)));
             }
         }
     }

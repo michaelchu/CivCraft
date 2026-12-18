@@ -216,6 +216,16 @@ const COLUMN_WIDTH: f32 = 194.0;
 const COLUMN_ROWS: usize = 17;
 const TABLE_ROWS: usize = 4;
 
+fn attitude_color(attitude: Attitude) -> Color {
+    match attitude {
+        Attitude::Gracious => Color::new(0.05, 0.45, 0.1, 1.0),
+        Attitude::Polite => TEAL,
+        Attitude::Cautious => DARK_INK,
+        Attitude::Annoyed => Color::new(0.65, 0.28, 0.02, 1.0),
+        Attitude::Furious => RED,
+    }
+}
+
 fn speaker(owner: usize, view: &DiplomacyMeetingView) -> Speaker {
     Speaker {
         civilization: view.civilization_id.clone(),
@@ -461,7 +471,7 @@ impl Game {
         frame.lines(
             &format!("{} ({})", view.civ_name, view_text::attitude(view.attitude)),
             345.0,
-            DARK_INK,
+            attitude_color(view.attitude),
             1,
         );
     }
@@ -794,11 +804,13 @@ impl Game {
             self.sim.vassal_offer_label(terms)
         });
         let open = self.screens.diplomacy.open[side];
-        // (label, indent, icon, what a click does)
-        let mut rows: Vec<(&str, f32, Option<usize>, Option<UiAction>)> = Vec::new();
+        // (label, indent, (icon, large), what a click does)
+        type DealRow<'a> = (&'a str, f32, Option<(usize, bool)>, Option<UiAction>);
+        let mut rows: Vec<DealRow<'_>> = Vec::new();
         for (index, group) in list.iter().enumerate() {
             let click = (!group.is_empty()).then_some(UiAction::DiplomacyGroup(side, index));
-            rows.push((&group.name, 0.0, Some(group.icon), click));
+            let large = open == Some(index) && !group.is_empty();
+            rows.push((&group.name, 0.0, Some((group.icon, large)), click));
             if open == Some(index) {
                 for (label, pick) in &group.items {
                     let action = match pick {
@@ -832,20 +844,32 @@ impl Game {
             } else {
                 DARK_INK
             };
+            let icon_pad = if icon.is_some_and(|(_, large)| large) {
+                40.0
+            } else {
+                24.0
+            };
             text_in(
                 label,
                 at.x + indent,
                 at.y + 16.0,
                 f32::from(TEXT),
-                COLUMN_WIDTH - indent - 24.0,
+                COLUMN_WIDTH - indent - icon_pad,
                 color,
             );
-            if let Some(icon) = icon {
-                sprite(
-                    &art.icons,
-                    Rect::new(231.0, 1.0 + icon as f32 * 19.0, 20.0, 18.0),
-                    at + vec2(COLUMN_WIDTH - 20.0, 1.0),
-                );
+            if let Some((icon, large)) = icon {
+                let (src, offset) = if large {
+                    (
+                        Rect::new(0.0, 1.0 + icon as f32 * 38.0, 37.0, 37.0),
+                        vec2(COLUMN_WIDTH - 37.0, 0.0),
+                    )
+                } else {
+                    (
+                        Rect::new(231.0, 1.0 + icon as f32 * 19.0, 18.0, 18.0),
+                        vec2(COLUMN_WIDTH - 20.0, 1.0),
+                    )
+                };
+                sprite(&art.icons, src, at + offset);
             }
             if let Some(action) = action {
                 frame.actions.push((hit, action));

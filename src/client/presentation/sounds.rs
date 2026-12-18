@@ -151,7 +151,7 @@ pub(super) fn sound_requests(
     };
     match event {
         PresentationEventView::Eruption { .. } => {
-            requests.push(SoundRequest::game(GameSound::ShotHit, 0.0));
+            requests.push(SoundRequest::game(GameSound::PopupConsole, 0.0));
         }
         PresentationEventView::Celebration { ended, .. } => {
             let sound = if *ended {

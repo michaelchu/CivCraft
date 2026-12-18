@@ -1031,15 +1031,6 @@ fn draw_diamond_lines(center: Vec2, width: f32, height: f32, thickness: f32, col
     }
 }
 
-fn darken(color: Color, factor: f32) -> Color {
-    Color::new(
-        color.r * factor,
-        color.g * factor,
-        color.b * factor,
-        color.a,
-    )
-}
-
 fn draw_ui_button(rect: Rect, label: &str, enabled: bool, accent: bool) {
     let mouse = ui_pointer();
     let hovered = enabled && rect.contains(mouse);

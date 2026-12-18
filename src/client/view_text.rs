@@ -105,6 +105,8 @@ fn feature_name(feature: TileFeature) -> &'static str {
         TileFeature::Pollution => "Pollution",
         TileFeature::Fallout => "Fallout",
         TileFeature::Craters => "Craters",
+        TileFeature::Ruins => "Ruins",
+        TileFeature::Hut => "Goody Hut",
     }
 }
 
@@ -296,6 +298,8 @@ mod tests {
             (TileFeature::Pollution, "Pollution"),
             (TileFeature::Fallout, "Fallout"),
             (TileFeature::Craters, "Craters"),
+            (TileFeature::Ruins, "Ruins"),
+            (TileFeature::Hut, "Goody Hut"),
         ];
         for (feature, name) in expected {
             assert_eq!(feature_name(feature), name);
@@ -315,6 +319,10 @@ mod tests {
             food: 0,
             shields: 0,
             gold: 0,
+            defense_bonus: 0,
+            movement_cost: 1,
+            owner_name: None,
+            city_name: None,
         }
     }
 

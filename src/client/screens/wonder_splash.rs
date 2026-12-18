@@ -5,6 +5,7 @@
 //! `#WON_SPLASH_BLDG_<wonder>`; the words are `#WONDERSPLASH` in `script.txt`.
 //! A building with no such entry (the Palace) has no splash.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -13,10 +14,10 @@ use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::ui::{DARK_INK, KEYS, centred, pcx_texture, wrap};
 use super::{
-    Assets, CityId, Game, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text, screen_height,
-    screen_width, vec2,
+    Assets, CityId, Game, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text, get_time,
+    screen_height, screen_width, vec2,
 };
-use macroquad::prelude::{DrawTextureParams, WHITE, draw_texture_ex};
+use macroquad::prelude::{Color, DrawTextureParams, WHITE, draw_texture_ex};
 
 /// The frame's place in `wonderBackground.pcx`, which is a whole 1024 by 768
 /// screen with the frame in its middle.
@@ -25,8 +26,14 @@ const FRAME: Rect = Rect::new(259.0, 42.0, 504.0, 622.0);
 const PICTURE: Rect = Rect::new(92.0, 67.0, 320.0, 320.0);
 const NAME_BASELINE: f32 = 422.0;
 const TEXT: Rect = Rect::new(45.0, 488.0, 338.0, 65.0);
-const EYE: Rect = Rect::new(391.0, 499.0, 66.0, 40.0);
+const EYE: Rect = Rect::new(391.0, 499.0, 66.0, 48.0);
 const CLOSE: Rect = Rect::new(395.0, 563.0, 66.0, 41.0);
+const FADE_STEP: f64 = 0.08;
+const FADE_STEPS: f64 = 10.0;
+
+thread_local! {
+    static OPENED_AT: Cell<Option<(CityId, &'static str, f64)>> = const { Cell::new(None) };
+}
 const NAME_SIZE: f32 = 26.0;
 const TEXT_SIZE: f32 = 16.0;
 const LINE: f32 = 19.0;
@@ -146,8 +153,17 @@ impl Game {
             && self.play.selection.city.is_none()
             && !self.turn_busy()
             && !self.presentation.playback.pending()
-            && !self.presentation.ceremonies.wonder_splashes.is_empty()
+            && let Some(city_id) = self
+                .presentation
+                .ceremonies
+                .wonder_splashes
+                .front()
+                .map(|shown| shown.city)
         {
+            if let Some(city) = self.sim.city_manager_view(city_id) {
+                self.focus_camera_on(city.x, city.y);
+            }
+            OPENED_AT.with(|cell| cell.set(None));
             self.screens.overlay = Overlay::WonderSplash;
             self.roll_ruler_title();
         }
@@ -156,6 +172,7 @@ impl Game {
     /// Closes the splash; the eye also opens the city that built the wonder.
     pub(in crate::client) fn close_wonder_splash(&mut self, zoom: bool) {
         let shown = self.presentation.ceremonies.wonder_splashes.pop_front();
+        OPENED_AT.with(|cell| cell.set(None));
         self.screens.overlay.close(Overlay::WonderSplash);
         if zoom
             && let Some(shown) = shown
@@ -187,12 +204,12 @@ impl Game {
                 part.h * scale,
             )
         };
-        let draw = |texture: &Texture2D, source: Option<Rect>, at: Rect| {
+        let draw = |texture: &Texture2D, source: Option<Rect>, at: Rect, tint: Color| {
             draw_texture_ex(
                 texture,
                 at.x,
                 at.y,
-                WHITE,
+                tint,
                 DrawTextureParams {
                     source,
                     dest_size: Some(at.size()),
@@ -200,16 +217,32 @@ impl Game {
                 },
             );
         };
+        let now = get_time();
+        let elapsed = OPENED_AT.with(|cell| match cell.get() {
+            Some((city, wonder, opened)) if city == shown.city && wonder == shown.wonder => {
+                (now - opened).max(0.0)
+            }
+            _ => {
+                cell.set(Some((shown.city, shown.wonder, now)));
+                0.0
+            }
+        });
+        let fade = ((elapsed / FADE_STEP).floor() / FADE_STEPS).clamp(0.0, 1.0) as f32;
         let frame = place(Rect::new(0.0, 0.0, FRAME.w, FRAME.h));
-        draw(&art.background, Some(FRAME), frame);
+        draw(&art.background, Some(FRAME), frame, WHITE);
         if let Some(picture) = art.picture(shown.wonder) {
-            draw(&picture, None, place(PICTURE));
+            draw(
+                &picture,
+                None,
+                place(PICTURE),
+                Color::new(1.0, 1.0, 1.0, fade),
+            );
         }
         centred(
             shown.wonder,
             vec2(frame.center().x, corner.y + NAME_BASELINE * scale),
             (NAME_SIZE * scale).round() as u16,
-            DARK_INK,
+            Color::new(DARK_INK.r, DARK_INK.g, DARK_INK.b, DARK_INK.a * fade),
         );
         let text = place(TEXT);
         let size = (TEXT_SIZE * scale).round() as u16;
@@ -229,8 +262,9 @@ impl Game {
         let state = super::ui::button_state(eye);
         draw(
             &art.eye,
-            Some(Rect::new(1.0, 1.0 + 48.0 * state as f32, EYE.w, EYE.h)),
+            Some(Rect::new(0.0, 48.0 * state as f32, EYE.w, EYE.h)),
             eye,
+            WHITE,
         );
         actions.push((eye, UiAction::ZoomToWonderCity));
         let close = place(CLOSE);

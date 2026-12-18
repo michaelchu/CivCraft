@@ -115,6 +115,7 @@ impl Game {
         draw_texture(&art.screens[age], origin.x, origin.y, WHITE);
 
         let rate = self.sim.research_rate_view(HUMAN);
+        let queue = research_queue(&self.sim, goal);
         for card in &self.screens.research_tree.cards {
             let tech = card.tech;
             if self.screens.research_tree.age(tech) != age {
@@ -153,24 +154,33 @@ impl Game {
                 draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, thickness, color);
             }
             let width = rect.w - 14.0;
-            let timed = (!technology.known && technology.available).then(|| {
+            let prefix = queue
+                .iter()
+                .position(|&queued| queued == tech)
+                .map(|index| format!("{}. ", index + 1))
+                .unwrap_or_default();
+            let suffix = if !technology.known && technology.available {
                 let turns = turns_label(self.sim.research_turns_left(HUMAN, tech, rate));
-                format!("{} ({turns})", tech.name())
-            });
-            let name = timed
-                .filter(|label| measure_cached(label, 12).width <= width)
-                .unwrap_or_else(|| tech.name().to_owned());
+                format!(" ({turns})")
+            } else {
+                String::new()
+            };
+            let full = format!("{prefix}{}{suffix}", tech.name());
             let mut size: u16 = 12;
-            while size > 10 && measure_cached(&name, size).width > width {
+            while size > 10 && measure_cached(&full, size).width > width {
                 size -= 1;
             }
+            let label = fit_card_label(&prefix, tech.name(), &suffix, width, |text| {
+                measure_cached(text, size).width
+            });
+            let card_hovered = rect.contains(mouse);
             text_in(
-                &name,
+                &label,
                 rect.x + 8.0,
                 rect.y + 19.0,
                 f32::from(size),
                 width,
-                INK,
+                card_text_color(state, card_hovered),
             );
             for (index, icon) in icons.iter().enumerate() {
                 draw_texture_ex(
@@ -185,13 +195,16 @@ impl Game {
                 );
             }
             if tech.optional_for_era() {
+                if let Some(shadow) = &art.optional_shadow {
+                    draw_texture(shadow, rect.right() - 18.0, rect.y - 16.0, WHITE);
+                }
                 sprite(
                     &art.optional,
                     Rect::new(1.0, 1.0, 26.0, 26.0),
                     vec2(rect.right() - 12.0, rect.y - 10.0),
                 );
             }
-            if rect.contains(mouse) {
+            if card_hovered {
                 hovered = Some((tech, technology.target_cost));
             }
             actions.push((rect, UiAction::ResearchGoal(tech)));
@@ -353,6 +366,86 @@ fn turns_label(turns: Option<i32>) -> String {
         Some(1) => "1 turn".to_owned(),
         Some(turns) => format!("{turns} turns"),
     }
+}
+
+/// Ordered unknown technologies along the path to `goal` (1-based queue order).
+fn research_queue(sim: &ClientSimulation, goal: Tech) -> Vec<Tech> {
+    if goal == Tech::UNSET || (!goal.is_researchable_advance() && goal != Tech::FUTURE) {
+        return Vec::new();
+    }
+    fn visit(
+        sim: &ClientSimulation,
+        tech: Tech,
+        queue: &mut Vec<Tech>,
+        visited: &mut std::collections::HashSet<usize>,
+    ) {
+        if !visited.insert(tech.0)
+            || sim
+                .technology_research_view(HUMAN, tech)
+                .is_none_or(|view| view.known)
+        {
+            return;
+        }
+        for required in Tech::all()
+            .filter(|advance| advance.era() < tech.era() && advance.is_required_for_era())
+        {
+            visit(sim, required, queue, visited);
+        }
+        for &req in tech.prerequisites() {
+            visit(sim, req, queue, visited);
+        }
+        queue.push(tech);
+    }
+    let mut queue = Vec::new();
+    let mut visited = std::collections::HashSet::new();
+    if goal == Tech::FUTURE {
+        for advance in Tech::all().filter(|advance| advance.is_researchable_advance()) {
+            visit(sim, advance, &mut queue, &mut visited);
+        }
+    }
+    visit(sim, goal, &mut queue, &mut visited);
+    queue
+}
+
+/// Card label text color by state (known, researching, available, unavailable) and hover.
+fn card_text_color(state: usize, hovered: bool) -> Color {
+    if hovered {
+        Color::new(0.72, 0.18, 0.08, 1.0)
+    } else {
+        match state {
+            0 => Color::new(0.12, 0.35, 0.12, 1.0),
+            1 => Color::new(0.05, 0.25, 0.55, 1.0),
+            2 => INK,
+            _ => Color::new(0.45, 0.4, 0.33, 1.0),
+        }
+    }
+}
+
+/// Fits `<prefix><name><suffix>` within `max_width`, truncating `<name>` with `"..."`
+/// rather than dropping `<suffix>`.
+fn fit_card_label(
+    prefix: &str,
+    name: &str,
+    suffix: &str,
+    max_width: f32,
+    measure: impl Fn(&str) -> f32,
+) -> String {
+    let full = format!("{prefix}{name}{suffix}");
+    if measure(&full) <= max_width {
+        return full;
+    }
+    let mut end = name.len();
+    while end > 0 {
+        while end > 0 && !name.is_char_boundary(end) {
+            end -= 1;
+        }
+        let candidate = format!("{prefix}{}...{suffix}", &name[..end]);
+        if measure(&candidate) <= max_width {
+            return candidate;
+        }
+        end = end.saturating_sub(1);
+    }
+    format!("{prefix}...{suffix}")
 }
 
 /// Left, top, width and height of each size's art within its cell, per era.

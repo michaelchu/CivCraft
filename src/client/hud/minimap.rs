@@ -2,9 +2,20 @@
 
 use super::super::{
     BLACK, ClientSimulation, DrawTextureParams, FilterMode, Image, TILE_H, TILE_W, Texture2D,
-    darken, draw_line, draw_texture_ex, minimap_color, player_color, vec2,
+    draw_line, draw_texture_ex, minimap_color, player_color, vec2,
 };
 use super::{Color, Game, Rect, WHITE, draw_rectangle};
+
+/// 50/50 blend toward `Color::from_rgba(56, 60, 56, 255)` for explored fogged tiles.
+fn fog_tint(color: Color) -> Color {
+    let fog = Color::from_rgba(56, 60, 56, 255);
+    Color::new(
+        (color.r + fog.r) * 0.5,
+        (color.g + fog.g) * 0.5,
+        (color.b + fog.b) * 0.5,
+        1.0,
+    )
+}
 
 /// Terrain, blended toward the civilization color on claimed tiles.
 fn tile_color(
@@ -59,7 +70,7 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
             } else if tile.visible {
                 tile_color(&mut owner_colors, sim, &tile)
             } else {
-                darken(tile_color(&mut owner_colors, sim, &tile), 0.53)
+                fog_tint(tile_color(&mut owner_colors, sim, &tile))
             };
             let pixel = 2 * x + y % 2;
             image.set_pixel(pixel as u32, y as u32, color);
@@ -212,7 +223,7 @@ mod tests {
                 let expected = if tile.visible {
                     minimap_color(tile.terrain)
                 } else {
-                    darken(minimap_color(tile.terrain), 0.53)
+                    fog_tint(minimap_color(tile.terrain))
                 };
                 let pixel = (2 * x + y % 2) as u32;
                 assert_eq!(

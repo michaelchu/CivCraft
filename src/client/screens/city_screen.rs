@@ -657,6 +657,33 @@ impl Game {
                 sprite(&art.icons, icon_source(cell), vec2(x, origin.y + y));
             }
         };
+        let draw_yield_icons =
+            |cell: u32, right: f32, max_w: f32, y: f32, net: i32, wasted: i32| {
+                let net = net.max(0);
+                let wasted = wasted.max(0);
+                let total = net + wasted;
+                let width = (30.0 * total as f32).min(max_w);
+                let waste_tint = Color::from_rgba(140, 50, 50, 220);
+                for (index, x) in
+                    spread(origin.x + right - width, width, 30.0, 30.0, total).enumerate()
+                {
+                    let tint = if (index as i32) < wasted {
+                        waste_tint
+                    } else {
+                        WHITE
+                    };
+                    draw_texture_ex(
+                        &art.icons,
+                        x,
+                        origin.y + y,
+                        tint,
+                        DrawTextureParams {
+                            source: Some(icon_source(cell)),
+                            ..Default::default()
+                        },
+                    );
+                }
+            };
         let heading = |name: &str, rate: i32, loss: i32, loss_word: &str, y: f32, after: f32| {
             draw_text(name, origin.x + 294.0, origin.y + y, 13.0, DARK_INK);
             let detail = if loss > 0 {
@@ -680,13 +707,13 @@ impl Game {
             523.0,
             380.0,
         );
-        let shields = row.shields.max(0);
-        icons(
+        draw_yield_icons(
             icon::SHIELD,
-            830.0 - 30.0 * shields.min(18) as f32,
-            30.0 * shields.min(18) as f32,
+            830.0,
+            30.0 * 18.0,
             520.0,
-            shields,
+            row.shields,
+            city.wasted_shields,
         );
 
         let eaten = city.food_eaten;
@@ -709,13 +736,19 @@ impl Game {
             .sim
             .top_bar_view(city.owner)
             .map_or([0; 3], |top| top.rates);
-        for (y, cell, symbol, amount, rate) in [
-            (636.0, icon::COIN, icon::TREASURY, row.gold, rates[1]),
-            (668.0, icon::COIN, icon::BEAKER, row.science, rates[0]),
-            (700.0, icon::COIN, icon::HAPPY, row.luxury, rates[2]),
+        for (y, cell, symbol, amount, rate, corrupted) in [
+            (
+                636.0,
+                icon::COIN,
+                icon::TREASURY,
+                row.gold,
+                rates[1],
+                city.corrupted_commerce,
+            ),
+            (668.0, icon::COIN, icon::BEAKER, row.science, rates[0], 0),
+            (700.0, icon::COIN, icon::HAPPY, row.luxury, rates[2], 0),
         ] {
-            let width = (30.0 * amount.max(0) as f32).min(380.0);
-            icons(cell, 675.0 - width, width, y - 15.0, amount);
+            draw_yield_icons(cell, 675.0, 380.0, y - 15.0, amount, corrupted);
             sprite(
                 &art.icons,
                 icon_source(symbol),
@@ -744,6 +777,16 @@ impl Game {
             hit
         };
         let governor = cell(&art.governor, 841.0, 20.0, 22.0, 21.0, true);
+        if city.governor.active {
+            draw_rectangle_lines(
+                governor.x - 1.0,
+                governor.y - 1.0,
+                governor.w + 2.0,
+                governor.h + 2.0,
+                2.0,
+                Color::from_rgba(60, 180, 75, 255),
+            );
+        }
         actions.push((governor, UiAction::CityGovernorPage));
         let can_rush = city.rush_cost.is_some_and(|cost| cost <= city.treasury)
             || city.pop_rush_cost.is_some();
@@ -756,11 +799,28 @@ impl Game {
         if city.can_draft {
             actions.push((draft, UiAction::DraftCitizen(city.id)));
         }
+        if governor.contains(ui_pointer()) {
+            let tip = if city.governor.active {
+                "City Governor (active)"
+            } else {
+                "City Governor (inactive)"
+            };
+            draw_city_tip(tip, governor);
+        }
         if draft.contains(ui_pointer()) {
-            draw_city_tip("Draft a citizen", draft);
+            let tip = if city.can_draft {
+                "Draft a citizen"
+            } else if city.disorder {
+                "Cannot draft during civil disorder"
+            } else {
+                "Cannot draft a citizen"
+            };
+            draw_city_tip(tip, draft);
         }
         if hurry.contains(ui_pointer()) {
-            let tip = if let Some(cost) = city.rush_cost {
+            let tip = if let Some(refused) = city.hurry_refusal {
+                hurry_refusal_tip(refused)
+            } else if let Some(cost) = city.rush_cost {
                 format!("Hurry: {cost} gold")
             } else if let Some(pop) = city.pop_rush_cost {
                 format!("Hurry: {pop} citizen{}", if pop == 1 { "" } else { "s" })
@@ -833,14 +893,29 @@ impl Game {
         // leaves room for their own width inside the panel.
         let step = (97.0 / (columns - 1).max(1) as f32).min(14.0);
         let width = step * columns as f32;
+        let progress = city.progress_on(city.production).0;
         boxes(
             icon::SHIELD,
             icon::SHIELD_SLOT,
             Rect::new(963.0 - width * 0.5, 628.0, width, 135.0),
             columns,
             cost,
-            city.progress_on(city.production).0,
+            progress,
         );
+        if city.production_cost > 0 && progress >= city.production_cost {
+            let overflow = progress - city.production_cost;
+            let text = if overflow > 0 {
+                format!("+{overflow} overflow")
+            } else {
+                "Box full".to_owned()
+            };
+            centred(
+                &text,
+                origin + vec2(963.0, 761.0),
+                11,
+                Color::from_rgba(20, 110, 30, 255),
+            );
+        }
     }
 
     /// Improvements, luxuries, pollution and the garrison.
@@ -1047,12 +1122,16 @@ impl Game {
         if !assets.city_screen.draw_building(name, look, picture, true) {
             draw_small_icon(assets, name, look, picture + vec2(9.0, 4.0));
         }
-        centred(
-            &fit_text(name, 12.0, 100.0),
-            hit.point() + vec2(58.0, 76.0),
-            12,
-            DARK_INK,
-        );
+        let label = match row.and_then(|row| row.turns) {
+            Some(turns) => {
+                let unit = if turns == 1 { "turn" } else { "turns" };
+                let suffix = format!(" ({turns} {unit})");
+                let name_w = (104.0 - measure_cached(&suffix, 12).width).max(20.0);
+                format!("{}{suffix}", fit_text(name, 12.0, name_w))
+            }
+            None => fit_text(name, 12.0, 104.0).into_owned(),
+        };
+        centred(&label, hit.point() + vec2(58.0, 76.0), 12, DARK_INK);
         if city.owner == HUMAN {
             let open = self.play.city_panel.worklist_page.is_none();
             actions.push((hit, UiAction::WorklistPage(open.then_some(0))));
@@ -1114,9 +1193,34 @@ impl Game {
             } else {
                 String::new()
             };
+            let turns_text = if entry.available {
+                match production_cost(city, entry.target) {
+                    Some(cost) if cost > 0 => {
+                        let (_, rate) = city.progress_on(entry.target);
+                        if rate > 0 {
+                            let turns = (cost + rate - 1) / rate;
+                            let unit = if turns == 1 { "turn" } else { "turns" };
+                            format!("{turns} {unit}")
+                        } else {
+                            "--".to_owned()
+                        }
+                    }
+                    _ => String::new(),
+                }
+            } else {
+                String::new()
+            };
+            let turns_w = if turns_text.is_empty() {
+                0.0
+            } else {
+                measure_cached(&turns_text, 12).width + 6.0
+            };
             let line = format!("{}. {}{note}", index + 2, entry.name);
-            let line = fit_text(&line, 12.0, hit.w - 8.0);
+            let line = fit_text(&line, 12.0, hit.w - 8.0 - turns_w);
             draw_text(&line, panel.x + 10.0, y, 12.0, DARK_INK);
+            if !turns_text.is_empty() {
+                draw_text(&turns_text, hit.right() - turns_w + 2.0, y, 12.0, DARK_INK);
+            }
             actions.push((
                 hit,
                 UiAction::EditWorklist(city.id, WorklistEdit::Remove(index)),
@@ -1158,7 +1262,20 @@ impl Game {
             }
             let color = if enabled { DARK_INK } else { FAINT };
             draw_small_icon(assets, name, Look::of(city), hit.point() + vec2(2.0, 4.0));
-            let label = fit_text(name, 12.0, 100.0);
+            let (stored, rate) = city.progress_on(production);
+            let turns = if rate > 0 {
+                let missing = (choice.cost - stored).max(1);
+                let n = (missing + rate - 1) / rate;
+                let unit = if n == 1 { "turn" } else { "turns" };
+                format!("{n} {unit}")
+            } else {
+                "--".to_owned()
+            };
+            let cost_rate = format!("{} ({rate}/t)", choice.cost);
+            let turns_w = measure_cached(&turns, 12).width;
+            let cost_w = measure_cached(&cost_rate, 11).width;
+            let right_w = turns_w.max(cost_w) + 6.0;
+            let label = fit_text(name, 12.0, (hit.w - 44.0 - right_w).max(40.0));
             // A unit's attack, defence and moves go under its name.
             if let Production::Unit(kind) = production {
                 let stats = kind.stats();
@@ -1168,15 +1285,20 @@ impl Game {
             } else {
                 draw_text(&label, hit.x + 40.0, hit.y + 24.0, 12.0, color);
             }
-            let (stored, rate) = city.progress_on(production);
-            let turns = if rate > 0 {
-                let missing = (choice.cost - stored).max(1);
-                format!("{} turns", (missing + rate - 1) / rate)
-            } else {
-                "--".to_owned()
-            };
-            let width = measure_cached(&turns, 12).width;
-            draw_text(&turns, hit.right() - width - 4.0, hit.y + 24.0, 12.0, color);
+            draw_text(
+                &turns,
+                hit.right() - turns_w - 4.0,
+                hit.y + 18.0,
+                12.0,
+                color,
+            );
+            draw_text(
+                &cost_rate,
+                hit.right() - cost_w - 4.0,
+                hit.y + 32.0,
+                11.0,
+                color,
+            );
             if enabled {
                 actions.push((
                     hit,
@@ -1263,6 +1385,30 @@ fn draw_small_icon(assets: &Assets, name: &str, look: Look, at: Vec2) {
                 ..Default::default()
             },
         );
+    }
+}
+
+fn production_cost(city: &CityManagerView, production: Production) -> Option<i32> {
+    match production {
+        Production::Unit(kind) => city.units.iter().find(|u| u.kind == kind).map(|u| u.cost),
+        Production::Building(building) => city
+            .buildings
+            .iter()
+            .find(|b| b.building == building)
+            .map(|b| b.cost),
+    }
+}
+
+fn hurry_refusal_tip(refusal: crate::sim::HurryRefusal) -> String {
+    match refusal {
+        crate::sim::HurryRefusal::Revolt => "Cannot hurry during anarchy".to_owned(),
+        crate::sim::HurryRefusal::Government => "Government cannot hurry".to_owned(),
+        crate::sim::HurryRefusal::Resistance => "Cannot hurry while resisting".to_owned(),
+        crate::sim::HurryRefusal::Disorder => "Cannot hurry during civil disorder".to_owned(),
+        crate::sim::HurryRefusal::Cannot => "Cannot hurry this item".to_owned(),
+        crate::sim::HurryRefusal::NotNecessary => "Production already complete".to_owned(),
+        crate::sim::HurryRefusal::NotEnoughPeople => "Not enough citizens to hurry".to_owned(),
+        crate::sim::HurryRefusal::NotEnoughGold(cost) => format!("Need {cost} gold to hurry"),
     }
 }
 
