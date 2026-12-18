@@ -572,6 +572,10 @@ impl ClientSimulation {
         self.simulation.human_units_at_view(x, y)
     }
 
+    pub fn visible_unit_ids_at_view(&self, x: i32, y: i32) -> Vec<UnitId> {
+        self.simulation.visible_unit_ids_at_view(x, y)
+    }
+
     pub fn selectable_unit_ids_view(&self) -> impl Iterator<Item = UnitId> + '_ {
         self.simulation.selectable_unit_ids_view()
     }

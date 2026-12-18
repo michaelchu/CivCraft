@@ -894,8 +894,7 @@ impl Game {
         let units = if city_id.is_some() {
             self.garrison_unit_ids_at(x, y)
         } else {
-            let units = self.sim.human_units_at_view(x, y);
-            units.into_iter().map(|unit| unit.id).collect()
+            self.sim.visible_unit_ids_at_view(x, y)
         };
         // An unexplored empty tile has nothing to offer.
         if units.is_empty() && self.sim.tile_info_view(x, y).is_none() {

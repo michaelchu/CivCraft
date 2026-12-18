@@ -228,18 +228,25 @@ impl Game {
             let Some(view) = self.sim.unit_context_view_by_id(id) else {
                 continue;
             };
-            let label = unit_label(
-                view.resting,
-                view.name,
-                (view.attack, view.defense),
-                view.moves,
-            );
-            let action = if view.resting {
-                UiAction::WakeUnit(id)
+            if view.owner == HUMAN {
+                let label = unit_label(
+                    view.resting,
+                    view.name,
+                    (view.attack, view.defense),
+                    view.moves,
+                );
+                let action = if view.resting {
+                    UiAction::WakeUnit(id)
+                } else {
+                    UiAction::SelectUnit(id)
+                };
+                lines.push(Line::choice(label, action));
             } else {
-                UiAction::SelectUnit(id)
-            };
-            lines.push(Line::choice(label, action));
+                lines.push(Line::Text(format!(
+                    "{} {} ({}.{}.{})",
+                    view.rank, view.name, view.attack, view.defense, view.moves.full
+                )));
+            }
         }
         if shown < menu.units.len() {
             lines.push(Line::Text(format!(
@@ -270,20 +277,29 @@ impl Game {
                 UiAction::FortifyUnits(can_fortify),
             ));
         }
-        if menu.city_id.is_none() && menu.units.len() > 1 {
+        let human_units: Vec<UnitId> = menu
+            .units
+            .iter()
+            .copied()
+            .filter(|&id| {
+                self.sim
+                    .unit_context_view_by_id(id)
+                    .is_some_and(|view| view.owner == HUMAN)
+            })
+            .collect();
+        if menu.city_id.is_none() && human_units.len() > 1 {
             lines.push(Line::choice(
-                format!("  Select All ({} units)", menu.units.len()),
-                UiAction::SelectUnitStack(menu.units.clone()),
+                format!("  Select All ({} units)", human_units.len()),
+                UiAction::SelectUnitStack(human_units.clone()),
             ));
             if let Some(kind) = self
                 .play
                 .selection
                 .active_unit()
-                .filter(|id| menu.units.contains(id))
+                .filter(|id| human_units.contains(id))
                 .and_then(|id| self.sim.unit_kind_view(id))
             {
-                let same = menu
-                    .units
+                let same = human_units
                     .iter()
                     .copied()
                     .filter(|&id| self.sim.unit_kind_view(id) == Some(kind))

@@ -371,6 +371,24 @@ impl Simulation {
         units
     }
 
+    pub fn visible_unit_ids_at_view(&self, x: i32, y: i32) -> Vec<UnitId> {
+        let foreign_city = self
+            .observed_city_owner(self.viewer(), x, y)
+            .is_some_and(|owner| !self.is_viewer(owner));
+        if foreign_city {
+            return Vec::new();
+        }
+        let mut units = self
+            .units
+            .iter()
+            .rev()
+            .filter(|unit| (unit.x, unit.y) == (x, y) && self.unit_visible_to_viewer(unit))
+            .map(|unit| (unit.unit_id(), unit.transport.is_some()))
+            .collect::<Vec<_>>();
+        units.sort_by_key(|&(_, transported)| transported);
+        units.into_iter().map(|(id, _)| id).collect()
+    }
+
     fn selectable_units(&self) -> impl Iterator<Item = &Unit> {
         self.units.iter().filter(|unit| {
             self.is_viewer(unit.owner)
@@ -516,5 +534,35 @@ impl Simulation {
 
     pub fn unit_context_view_by_id(&self, id: UnitId) -> Option<UnitContextView> {
         self.unit(id).map(|unit| self.unit_context_view(unit))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visible_unit_ids_at_view_lists_open_enemy_stacks_but_not_foreign_city_garrisons() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let (hx, hy) = (10, 20);
+        game.tile_mut(hx, hy).terrain = crate::sim::Terrain::Grassland;
+        game.create_city(crate::sim::HUMAN, hx, hy);
+        let (tx, ty) = game.map_wrap.offset(hx, hy, 1, 0).unwrap();
+        let (fx, fy) = game.map_wrap.offset(hx, hy, 1, 1).unwrap();
+        game.tile_mut(tx, ty).terrain = crate::sim::Terrain::Grassland;
+        game.tile_mut(fx, fy).terrain = crate::sim::Terrain::Grassland;
+
+        let e1 = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
+        let e2 = game.spawn_unit(1, UnitKind::Spearman, tx, ty);
+        game.refresh_visibility();
+        let visible = game.visible_unit_ids_at_view(tx, ty);
+        assert_eq!(visible.len(), 2);
+        assert!(visible.contains(&e1));
+        assert!(visible.contains(&e2));
+
+        game.create_city(1, fx, fy);
+        game.spawn_unit(1, UnitKind::Spearman, fx, fy);
+        game.refresh_visibility();
+        assert!(game.visible_unit_ids_at_view(fx, fy).is_empty());
     }
 }
