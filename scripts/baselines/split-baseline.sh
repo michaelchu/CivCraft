@@ -17,7 +17,7 @@ set -eu
 if ! command -v cargo >/dev/null 2>&1 && [ -f "$HOME/.cargo/env" ]; then
   . "$HOME/.cargo/env"
 fi
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 usage() {
   sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -37,7 +37,7 @@ long99:--seed 99 --turns 540 --map-size small --map-generator genesis"
 
 # Validate each side independently. Identical omissions must never pass comparison.
 validate() {
-  printf '%s\n' "$RUNS" | python3 -I scripts/validate-baseline.py "$1"
+  printf '%s\n' "$RUNS" | python3 -I scripts/baselines/validate-baseline.py "$1"
 }
 
 generate() {

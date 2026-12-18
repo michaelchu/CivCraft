@@ -3,7 +3,7 @@
 # Usage: check-desktop-memory.sh [path to a built civcraft binary]
 set -euo pipefail
 
-app_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+app_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 source_dir=${CIVCRAFT_SOURCE_DIR:-}
 
 if [[ "$(uname -s)" != "Darwin" ]]; then

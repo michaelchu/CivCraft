@@ -52,14 +52,14 @@ If you want to contribute or read how CivCraft works, start with the [architectu
 Set up the Git hooks and run formatting, Clippy and tests.
 
 ```sh
-./scripts/install-git-hooks.sh
-./scripts/check-rust.sh
+./scripts/dev/install-git-hooks.sh
+./scripts/dev/check-rust.sh
 ```
 
 Run the three-turn smoke test with `CIVCRAFT_SOURCE_DIR` set to an installation containing `Conquests/Art/Terrain`. Without that directory, the test is skipped.
 
 ```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/smoke-test.sh
+CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/dev/smoke-test.sh
 ```
 
 Set `CIVCRAFT_SMOKE_TURNS` to change the turn count.
@@ -67,7 +67,7 @@ Set `CIVCRAFT_SMOKE_TURNS` to change the turn count.
 On macOS, check the idle main menu and campaign for memory leaks. Allow about 75 seconds after the build. The same asset requirements apply.
 
 ```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/check-desktop-memory.sh
+CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/dev/check-desktop-memory.sh
 ```
 
 To capture the UI scenes used in the project README, run the review gallery. Use a complete *Civilization III* install and a build with the `ui-review` feature, disabled by default.

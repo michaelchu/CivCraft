@@ -94,7 +94,7 @@ set -eu
 if ! command -v cargo >/dev/null 2>&1 && [ -f "$HOME/.cargo/env" ]; then
   . "$HOME/.cargo/env"
 fi
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 agent=sonata
 # 42, 7 and 99 as the design names them, and nine more fixed here.
@@ -187,7 +187,7 @@ xargs -P "$jobs" -n 2 sh -c '
 
 # One table per game; the last line of jq output is "FAILED <n>".
 game_table() { # report status
-  jq -r --argjson seat "$seat" --argjson status "$2" -f scripts/sonata-game.jq "$1"
+  jq -r --argjson seat "$seat" --argjson status "$2" -f scripts/sonata/sonata-game.jq "$1"
 }
 
 while read -r s mode; do

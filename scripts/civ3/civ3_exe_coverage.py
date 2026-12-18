@@ -9,7 +9,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 EXE_HASH = "55a6efca2b51cad94a91fc1f67192742fcd35ad669204df54142781d2700aa4c"
 CSV_HASH = "4ea4ed2e524296fa6557414ba7ed59e3c30848bb80885a9d18c3e379561a89df"
 ADDRESS = re.compile(r"\b(?:0x)?0*([4-9a-f][0-9a-f]{5})\b", re.I)

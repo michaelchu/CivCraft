@@ -13,8 +13,8 @@ from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-CHECKS = ROOT / "scripts/sonata-game.jq"
+ROOT = Path(__file__).resolve().parents[2]
+CHECKS = ROOT / "scripts/sonata/sonata-game.jq"
 SEEDS = "42,7,99,1,3,5,11,13,17,23,31,64"
 CAMPAIGNS = ("launched", "captured", "withdrawn", "destroyed", "running")
 DEFENCE = ("warned_losses", "losses_below_need", "losses_no_standing", "losses_relying_on_arrivals",

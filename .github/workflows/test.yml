@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test baseline comparison with synthetic reports
-        run: python3 scripts/test_split_baseline.py
+        run: python3 scripts/baselines/test_split_baseline.py
 
   formatting:
     runs-on: ubuntu-latest

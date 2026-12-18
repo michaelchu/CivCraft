@@ -14,7 +14,7 @@ set -eu
 if ! command -v cargo >/dev/null 2>&1 && [ -f "$HOME/.cargo/env" ]; then
   . "$HOME/.cargo/env"
 fi
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 seed=${SEED:-42}
 jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}

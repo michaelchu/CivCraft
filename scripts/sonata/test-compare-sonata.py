@@ -14,7 +14,7 @@ from unittest.mock import patch
 SCRIPT = Path(__file__).resolve().with_name("compare-sonata.py")
 RUNNER = runpy.run_path(str(SCRIPT))
 REPLAY = runpy.run_path(str(SCRIPT.with_name("replay-sonata.py")))
-ROOT = SCRIPT.parents[1]
+ROOT = SCRIPT.parents[2]
 
 
 def rows(path):

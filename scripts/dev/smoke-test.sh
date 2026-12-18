@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-app_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+app_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 source_dir=${CIVCRAFT_SOURCE_DIR:-}
 
 if [[ -z "$source_dir" || ! -d "$source_dir/Conquests/Art/Terrain" ]]; then
@@ -35,7 +35,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     mkdir -p "$bundle/Contents/MacOS"
     cargo build --offline --release --features desktop-audio --bin civcraft
     cp target/release/civcraft "$bundle/Contents/MacOS/civcraft"
-    cp scripts/macos-smoke/Info.plist "$bundle/Contents/Info.plist"
+    cp scripts/dev/macos-smoke/Info.plist "$bundle/Contents/Info.plist"
     codesign --force --deep --sign - "$bundle" >/dev/null
 
     open -n -W \

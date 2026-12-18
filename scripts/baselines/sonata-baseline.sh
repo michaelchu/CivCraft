@@ -29,7 +29,7 @@ if ! command -v cargo >/dev/null 2>&1 && [ -f "$HOME/.cargo/env" ]; then
   . "$HOME/.cargo/env"
 fi
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-cd "$SCRIPT_DIR/.."
+cd "$SCRIPT_DIR/../.."
 
 usage() {
   sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' >&2

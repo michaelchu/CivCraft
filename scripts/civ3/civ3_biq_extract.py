@@ -766,7 +766,7 @@ def load_biq(path: str) -> bytes:
 
 
 def main(argv: list[str]) -> int:
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("biq", help="path to conquests.biq (compressed or decompressed)")
     parser.add_argument("--out", default=os.path.join(root, "tests", "fixtures"),

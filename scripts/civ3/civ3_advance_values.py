@@ -6,7 +6,7 @@ from pathlib import Path
 
 from civ3_biq_extract import decode, load_biq, read_sections
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / 'crates/civcraft-sim/src/sim/science/research/valuation/stock.rs'
 
 
