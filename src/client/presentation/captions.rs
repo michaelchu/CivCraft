@@ -58,8 +58,10 @@ impl Game {
             script
                 .and_then(|line| assets.standings().popup(&line.tag))
                 .is_some_and(|popup| popup.map_center)
-                // A village's ambush shows where it happened.
-                || script.is_some_and(|line| line.tag == "BARBARIAN_ATTACK"),
+                // A village's ambush or a lost unit shows where it happened.
+                || script.is_some_and(|line| {
+                    matches!(line.tag.as_str(), "BARBARIAN_ATTACK" | "UNITDESTROYED")
+                }),
         )
     }
 

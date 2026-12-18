@@ -56,8 +56,9 @@ pub(in crate::client) use resources::media;
 pub(in crate::client) use resources::script_text;
 pub(in crate::client) use resources::sprite_metadata;
 pub(in crate::client) use resources::tileset;
-pub(in crate::client) use resources::unit_animation_pacing;
 pub(in crate::client) use resources::unit_media;
+pub(in crate::client) const FIDGET_PLAY_SECONDS: f32 = 1.5;
+pub(in crate::client) const FIDGET_REST_SECONDS: f32 = 6.5;
 use sprite_metadata::{minimap_color, player_color};
 
 mod advisors;
@@ -208,7 +209,7 @@ fn animated(
     allied: impl Fn(usize) -> bool,
 ) -> bool {
     let toggle = match event {
-        PresentationEventView::Combat(_) | PresentationEventView::Shot(_) => Toggle::AnimateBattles,
+        PresentationEventView::Shot(_) => Toggle::AnimateBattles,
         PresentationEventView::Move { unit, .. } if unit.owner != HUMAN && allied(unit.owner) => {
             Toggle::AnimateFriendMoves
         }
@@ -727,11 +728,15 @@ impl Game {
         let mut own = std::mem::take(&mut self.presentation.turn_flow.own_events);
         let mut events = std::collections::VecDeque::new();
         let preferences = self.shell.preferences;
+        let animate_battles = preferences.is_on(Toggle::AnimateBattles);
         let sim = &self.sim;
         for moved in [&mut own, &mut turn] {
             moved.retain(|event| {
                 animated(preferences, event, true, |owner| sim.allied(HUMAN, owner))
             });
+            for event in moved.iter_mut() {
+                presentation::apply_battle_animation_preference(event, animate_battles);
+            }
         }
         if !self.turn_busy() {
             let mut incoming = self.sim.take_presentation_event_views();
@@ -740,6 +745,9 @@ impl Game {
             incoming.retain(|event| {
                 animated(preferences, event, false, |owner| sim.allied(HUMAN, owner))
             });
+            for event in incoming.iter_mut() {
+                presentation::apply_battle_animation_preference(event, animate_battles);
+            }
             events.extend(incoming);
         }
         self.queue_celebrations(&events);
@@ -769,7 +777,7 @@ impl Game {
             && !self.screens.overlay.hides_map()
             && self.screens.overlay != Overlay::Intro
         {
-            self.queue_fidget_sound(assets);
+            self.queue_fidget_sound();
         } else {
             self.presentation.unit_audio.fidget_cycle = None;
         }
@@ -924,7 +932,7 @@ impl Game {
         actions
     }
 
-    fn queue_fidget_sound(&mut self, assets: &Assets) {
+    fn queue_fidget_sound(&mut self) {
         let Some(id) = self.play.selection.active_unit() else {
             self.presentation.unit_audio.fidget_cycle = None;
             return;
@@ -940,8 +948,7 @@ impl Game {
             self.presentation.unit_audio.fidget_cycle = None;
             return;
         }
-        let pacing = assets.art_tileset.fidget_pacing(unit.kind);
-        let period = pacing.play_seconds + pacing.rest_seconds;
+        let period = FIDGET_PLAY_SECONDS + FIDGET_REST_SECONDS;
         if period <= 0.0 {
             return;
         }
@@ -949,7 +956,7 @@ impl Game {
         let cycle = (now / period).floor() as i64;
         let phase = now.rem_euclid(period);
         let cycle_key = (unit.id, cycle);
-        if phase < pacing.play_seconds
+        if phase < FIDGET_PLAY_SECONDS
             && self.presentation.unit_audio.fidget_cycle != Some(cycle_key)
         {
             self.presentation

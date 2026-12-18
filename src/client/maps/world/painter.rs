@@ -61,10 +61,10 @@ fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::Unit
 fn unit_animation_progress(
     action: super::super::tileset::UnitArtAction,
     selected: bool,
-    pacing: super::super::unit_animation_pacing::FidgetPacing,
     fortify_started_at: Option<f64>,
 ) -> (super::super::tileset::UnitArtAction, f32, Option<f32>) {
     use super::super::tileset::UnitArtAction as Action;
+    use super::super::{FIDGET_PLAY_SECONDS, FIDGET_REST_SECONDS};
 
     if action == Action::Fortify {
         return fortify_started_at.map_or((Action::FortifyHold, 0.0, None), |started_at| {
@@ -82,15 +82,15 @@ fn unit_animation_progress(
         }
         // Play one slow gesture, then let the selected unit rest before the
         // next one begins.
-        let period_seconds = pacing.play_seconds + pacing.rest_seconds;
+        let period_seconds = FIDGET_PLAY_SECONDS + FIDGET_REST_SECONDS;
         let phase = (get_time() as f32).rem_euclid(period_seconds);
-        if phase >= pacing.play_seconds {
+        if phase >= FIDGET_PLAY_SECONDS {
             return (Action::Default, 0.0, None);
         }
         return (
             Action::Fidget,
-            phase / pacing.play_seconds,
-            Some(pacing.play_seconds),
+            phase / FIDGET_PLAY_SECONDS,
+            Some(FIDGET_PLAY_SECONDS),
         );
     }
     if matches!(action, Action::Default | Action::FortifyHold) {
@@ -811,7 +811,6 @@ impl<'a> WorldPainter<'a> {
                     let (action, progress, duration) = unit_animation_progress(
                         action,
                         false,
-                        self.assets.art_tileset.fidget_pacing(unit.kind),
                         self.game
                             .presentation
                             .unit_audio
@@ -833,7 +832,6 @@ impl<'a> WorldPainter<'a> {
             let (action, progress, duration) = unit_animation_progress(
                 action,
                 true,
-                self.assets.art_tileset.fidget_pacing(unit.kind),
                 self.game
                     .presentation
                     .unit_audio
@@ -901,7 +899,7 @@ mod tests {
             assert_eq!(action(&sim), FortifyHold);
             for selected in [false, true] {
                 assert_eq!(
-                    unit_animation_progress(action(&sim), selected, Default::default(), Some(0.0)),
+                    unit_animation_progress(action(&sim), selected, Some(0.0)),
                     (FortifyHold, 0.0, None)
                 );
             }

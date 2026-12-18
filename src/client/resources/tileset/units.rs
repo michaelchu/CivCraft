@@ -10,7 +10,6 @@ use super::unit_sources::{
     UnitSoundSource, load_unit_animation_sources,
 };
 use crate::client::asset_error::{AssetError, AssetResult};
-use crate::client::unit_animation_pacing::UnitAnimationPacing;
 use crate::client::{
     Color, DrawTextureParams, FilterMode, Image, Rect, RenderedUnitView, Texture2D, UnitKind, Vec2,
     WHITE, WORLD_ART_SCALE, draw_texture_ex, get_time, vec2,
@@ -20,6 +19,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     fs,
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -109,59 +109,6 @@ impl UnitArtAction {
             Self::FortifyHold | Self::Default => Some(0),
             _ => None,
         }
-    }
-
-    fn pacing_key(self) -> &'static str {
-        match self {
-            Self::Default => "default",
-            Self::Blank => "blank",
-            Self::Walk => "walk",
-            Self::Run => "run",
-            Self::Attack => "attack",
-            Self::Attack2 => "attack2",
-            Self::Attack3 => "attack3",
-            Self::Defend => "defend",
-            Self::Death => "death",
-            Self::Dead => "dead",
-            Self::Victory => "victory",
-            Self::Fidget => "fidget",
-            Self::Fortify => "fortify",
-            Self::FortifyHold => "fortifyhold",
-            Self::TurnLeft => "turnleft",
-            Self::TurnRight => "turnright",
-            Self::StopAtLastFrame => "stop_at_last_frame",
-            Self::Build => "build",
-            Self::Road => "road",
-            Self::PauseRoad => "pauseroad",
-            Self::Mine => "mine",
-            Self::PauseMine => "pausemine",
-            Self::Irrigate => "irrigate",
-            Self::PauseIrrigate => "pauseirrigate",
-            Self::Forest => "forest",
-            Self::PauseForest => "pauseforest",
-            Self::Jungle => "jungle",
-            Self::Plant => "plant",
-            Self::Fortress => "fortress",
-            Self::Capture => "capture",
-        }
-    }
-
-    fn is_work_action(self) -> bool {
-        matches!(
-            self,
-            Self::Build
-                | Self::Road
-                | Self::PauseRoad
-                | Self::Mine
-                | Self::PauseMine
-                | Self::Irrigate
-                | Self::PauseIrrigate
-                | Self::Forest
-                | Self::PauseForest
-                | Self::Jungle
-                | Self::Plant
-                | Self::Fortress
-        )
     }
 
     fn role_suffix(self) -> Option<&'static str> {
@@ -305,14 +252,13 @@ pub(super) struct UnitSprites {
     unit_animation_sources: HashMap<String, UnitAnimationSource>,
     unit_sound_sources: HashMap<String, HashMap<String, UnitSoundSource>>,
     resolved_roles: RefCell<ResolvedUnitRoleCache>,
-    animation_pacing: UnitAnimationPacing,
+    flc_timing_seconds: RefCell<HashMap<String, Option<f32>>>,
 }
 
 impl UnitSprites {
     /// Loads the clip sources, the cursor and the team ring, in that order.
     pub(super) fn load(
         theme: &Theme,
-        animation_pacing: UnitAnimationPacing,
         unit_team_palettes: Vec<UnitTeamPalette>,
     ) -> AssetResult<Self> {
         let UnitAnimationSources {
@@ -332,7 +278,7 @@ impl UnitSprites {
             unit_animation_sources,
             unit_sound_sources,
             resolved_roles: RefCell::default(),
-            animation_pacing,
+            flc_timing_seconds: RefCell::default(),
         })
     }
 
@@ -412,10 +358,6 @@ impl UnitSprites {
         Some(texture)
     }
 
-    fn fidget_pacing(&self, kind: UnitKind) -> crate::client::unit_animation_pacing::FidgetPacing {
-        self.animation_pacing.fidget(kind)
-    }
-
     fn unit_animation_role(&self, kind: UnitKind, dress: UnitDress) -> String {
         let special = match dress.look {
             UnitLook::Plain => None,
@@ -469,6 +411,25 @@ impl UnitSprites {
         })
     }
 
+    fn source_timing_seconds(&self, source: &UnitAnimationSource) -> Option<f32> {
+        if let Some(loaded) = self.unit_art.borrow().get(&source.role) {
+            return loaded.timing_seconds;
+        }
+        if let Some(cached) = self.flc_timing_seconds.borrow().get(&source.role) {
+            return *cached;
+        }
+        let flc_timing = fs::File::open(&source.path).ok().and_then(|mut file| {
+            let mut header = [0u8; 128];
+            file.read_exact(&mut header).ok()?;
+            crate::client::flc::decode_flic_timing_seconds(&header)
+        });
+        let resolved = flc_timing.or(source.timing_seconds);
+        self.flc_timing_seconds
+            .borrow_mut()
+            .insert(source.role.clone(), resolved);
+        resolved
+    }
+
     /// Resolve combat timing without loading GPU textures during event setup.
     fn combat_clip_seconds(&self, unit: &RenderedUnitView, action: UnitArtAction) -> f64 {
         let role = self.unit_animation_role(unit.kind, unit.dress);
@@ -484,17 +445,9 @@ impl UnitSprites {
             .chain(std::iter::once(&role))
             .find_map(|role| self.unit_animation_sources.get(role));
         let seconds = source
-            .and_then(|source| source.timing_seconds)
+            .and_then(|source| self.source_timing_seconds(source))
             .unwrap_or(0.5);
-        f64::from(
-            (seconds
-                * self.animation_pacing.cycle_duration_multiplier(
-                    unit.kind,
-                    action.pacing_key(),
-                    false,
-                ))
-            .max(0.05),
-        )
+        f64::from(seconds.max(0.05))
     }
 
     fn load_unit_animation(&self, role: &str, palette_index: Option<u8>) -> AssetResult<()> {
@@ -540,6 +493,7 @@ impl UnitSprites {
         let original_height = flic.original_height.max(flic.height) as f32;
         let offset_left = flic.offset_left as f32;
         let offset_top = flic.offset_top as f32;
+        let timing_seconds = flic.animation_time_seconds.or(source.timing_seconds);
         let next_tick = self.unit_art_tick.get().wrapping_add(1);
         self.unit_art_tick.set(next_tick);
         let mut cache = self.unit_art.borrow_mut();
@@ -567,7 +521,7 @@ impl UnitSprites {
                 original_height,
                 offset_left,
                 offset_top,
-                timing_seconds: source.timing_seconds,
+                timing_seconds,
                 normal_speed: source.normal_speed,
                 fast_speed: source.fast_speed,
             },
@@ -776,15 +730,16 @@ impl UnitSprites {
                 .timing_seconds
                 .filter(|seconds| *seconds > 0.0)
                 .unwrap_or(event_duration);
-            let cycle_duration = if action == UnitArtAction::Fidget {
-                event_duration
-            } else {
-                source_cycle_duration
-                    * self.animation_pacing.cycle_duration_multiplier(
-                        kind,
-                        action.pacing_key(),
-                        action.is_work_action(),
-                    )
+            let cycle_duration = match action {
+                UnitArtAction::Fidget => event_duration,
+                UnitArtAction::StopAtLastFrame
+                | UnitArtAction::Attack
+                | UnitArtAction::Attack2
+                | UnitArtAction::Attack3
+                | UnitArtAction::Defend
+                | UnitArtAction::Death
+                | UnitArtAction::Victory => source_cycle_duration.min(event_duration),
+                _ => source_cycle_duration,
             };
             let elapsed_cycles = progress.clamp(0.0, 1.0) * event_duration / cycle_duration;
             let cycle_progress = match action {
@@ -865,13 +820,6 @@ impl ArtTileset {
         palette_index: u8,
     ) -> Option<Texture2D> {
         self.units.team_icon_sheet(path, palette_index)
-    }
-
-    pub(in crate::client) fn fidget_pacing(
-        &self,
-        kind: UnitKind,
-    ) -> crate::client::unit_animation_pacing::FidgetPacing {
-        self.units.fidget_pacing(kind)
     }
 
     pub(in crate::client) fn unit_sound_source(

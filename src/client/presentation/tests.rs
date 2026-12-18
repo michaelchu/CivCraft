@@ -747,3 +747,46 @@ fn skipping_ends_one_event_or_all_of_them() {
     playback.skip_all();
     assert!(playback.is_idle() && playback.overrides().is_empty());
 }
+
+#[test]
+fn unanimated_battle_steps_through_rounds_at_quarter_second_without_result_delay_or_sounds() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
+    let attacker = sim.unit(id).unwrap().clone();
+    let defender = sim
+        .units()
+        .iter()
+        .find(|unit| unit.owner != HUMAN)
+        .unwrap()
+        .clone();
+    let mut event =
+        sim.presentation_event_view_for_test(VisualEvent::Combat(Box::new(CombatVisual {
+            attacker,
+            defender,
+            hp: vec![(3, 3), (2, 3), (2, 0)],
+            city: None,
+            trajectory: Some(crate::sim::Trajectory::Hit(0)),
+            battle_ended: true,
+        })));
+    super::apply_battle_animation_preference(&mut event, false);
+    let mut events = VecDeque::from([event]);
+    pacing::pace(&mut events, |_| true);
+    let PresentationEventView::Combat(combat) = &events[0] else {
+        unreachable!()
+    };
+    assert!(!combat.animated);
+    assert_eq!(combat.round_durations, vec![0.25, 0.25]);
+    assert_eq!(combat.result_duration, 0.0);
+    assert!((combat.duration - 0.5).abs() < 1e-9);
+    assert!(super::sounds::sound_requests(&events[0], None).is_empty());
+
+    let mut playback = Playback::default();
+    playback.update(events, 0.0, None);
+    let active_r0 = playback.active();
+    assert_eq!((active_r0[0].0.hp, active_r0[1].0.hp), (3, 3));
+    playback.update(VecDeque::new(), 0.30, None);
+    let active_r1 = playback.active();
+    assert_eq!((active_r1[0].0.hp, active_r1[1].0.hp), (2, 3));
+    playback.update(VecDeque::new(), 0.55, None);
+    assert!(playback.is_idle());
+}

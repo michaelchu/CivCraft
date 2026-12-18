@@ -111,6 +111,7 @@ pub struct CombatPresentationView {
     pub battle_ended: bool,
     pub city: Option<RenderedCityView>,
     pub trajectory: Option<crate::sim::presentation::Trajectory>,
+    pub animated: bool,
     /// Client may replace these defaults with the resolved source clip timings.
     pub round_durations: Vec<f64>,
     pub result_duration: f64,
@@ -276,6 +277,7 @@ impl Simulation {
                         .map(|city| self.rendered_city_override_view(city)),
                     trajectory: combat.trajectory,
                     battle_ended: combat.battle_ended,
+                    animated: true,
                     round_durations,
                     result_duration: COMBAT_CLIP_SECONDS,
                     impact_duration: if combat.trajectory.is_some() {

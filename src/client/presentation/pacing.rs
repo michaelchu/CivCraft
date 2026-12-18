@@ -12,10 +12,9 @@ const FOREIGN_MOVE: f64 = 0.25;
 const MOVES_MAX: f64 = 6.0;
 /// Bringing the view to where something happens.
 pub(in crate::client) const PAN: f64 = 0.4;
-const BATTLE_ROUND: f64 = 0.5;
-const BATTLE_RESULT: f64 = 0.6;
 /// A whole battle, with the pan to it, its result and any explosion.
-const BATTLE_MAX: f64 = 4.0;
+const BATTLE_MAX: f64 = 8.0;
+const BATTLE_MIN_ROUND: f64 = 0.5;
 /// Reading one notice said over the map.
 const CAPTION: f64 = 1.5;
 /// The quiet before each popup.
@@ -90,10 +89,6 @@ pub(in crate::client) fn pace(
             PresentationEventView::Caption {
                 notice, duration, ..
             } => *duration = if said(*notice) { CAPTION } else { 0.0 },
-            PresentationEventView::Shot(shot) => {
-                shot.attack_duration = BATTLE_ROUND;
-                shot.duration = shot.attack_duration + shot.impact_duration;
-            }
             _ => {}
         }
     }
@@ -133,21 +128,27 @@ fn pace_battles(events: &mut VecDeque<PresentationEventView>) {
     let mut start = 0;
     while start < events.len() {
         let mut end = start;
-        let mut rounds = 0;
+        let mut rounds_total = 0.0;
         let mut rest = PAN;
         while let Some(PresentationEventView::Combat(combat)) = events.get(end) {
-            rounds += combat.round_durations.len();
-            rest += combat.impact_duration + result_seconds(combat);
+            rounds_total += combat.round_durations.iter().sum::<f64>();
+            rest += super::combat_impact_duration(combat) + result_seconds(combat);
             end += 1;
             if combat.battle_ended {
                 break;
             }
         }
-        let room = (BATTLE_MAX - rest).max(BATTLE_ROUND);
-        let round = BATTLE_ROUND.min(room / rounds.max(1) as f64);
+        let scale = if rest + rounds_total > BATTLE_MAX && rounds_total > 0.0 {
+            let room = (BATTLE_MAX - rest).max(BATTLE_MIN_ROUND);
+            room / rounds_total
+        } else {
+            1.0
+        };
         for event in events.range_mut(start..end) {
             if let PresentationEventView::Combat(combat) = event {
-                combat.round_durations.fill(round);
+                for duration in &mut combat.round_durations {
+                    *duration *= scale;
+                }
                 combat.result_duration = result_seconds(combat);
                 combat.duration = combat.round_durations.iter().sum::<f64>()
                     + combat.result_duration
@@ -160,8 +161,13 @@ fn pace_battles(events: &mut VecDeque<PresentationEventView>) {
 
 /// The time for a death and the winner's cheer; a battle nobody lost has none.
 fn result_seconds(combat: &crate::sim::CombatPresentationView) -> f64 {
+    if !combat.animated {
+        return 0.0;
+    }
     match combat.hp.last() {
-        Some(&(attacker, defender)) if attacker <= 0 || defender <= 0 => BATTLE_RESULT,
+        Some(&(attacker, defender)) if attacker <= 0 || defender <= 0 => {
+            combat.result_duration.max(0.0)
+        }
         _ => 0.0,
     }
 }
@@ -196,7 +202,7 @@ mod tests {
             .find(|unit| unit.id != UnitId::VIRTUAL && unit.owner != HUMAN)
             .unwrap()
             .clone();
-        sim.presentation_event_view_for_test(VisualEvent::Combat(Box::new(
+        let mut event = sim.presentation_event_view_for_test(VisualEvent::Combat(Box::new(
             civcraft_sim::review::CombatVisual {
                 attacker,
                 defender,
@@ -205,7 +211,13 @@ mod tests {
                 trajectory: None,
                 battle_ended,
             },
-        )))
+        )));
+        if let PresentationEventView::Combat(combat) = &mut event {
+            combat.round_durations.fill(1.0);
+            combat.result_duration = 1.0;
+            combat.duration = combat.round_durations.iter().sum::<f64>() + combat.result_duration;
+        }
+        event
     }
 
     fn total(events: &VecDeque<PresentationEventView>) -> f64 {
@@ -240,7 +252,7 @@ mod tests {
     fn a_short_battle_keeps_its_rounds_and_a_long_one_fits_the_limit() {
         let mut short = VecDeque::from([battle(vec![(2, 1), (1, 1), (1, 0)], true)]);
         pace(&mut short, |_| true);
-        assert!((total(&short) - (2.0 * BATTLE_ROUND + BATTLE_RESULT)).abs() < 1e-9);
+        assert!((total(&short) - 3.0).abs() < 1e-9);
 
         let hp = (0..=12).map(|lost| (12, 12 - lost)).collect();
         let mut long = VecDeque::from([battle(hp, true)]);
@@ -260,7 +272,7 @@ mod tests {
         pace(&mut events, |_| true);
         let army: f64 = events.range(..3).map(PresentationEventView::duration).sum();
         assert!((army + PAN - BATTLE_MAX).abs() < 1e-9, "{army}");
-        assert!((events[3].duration() - BATTLE_ROUND - BATTLE_RESULT).abs() < 1e-9);
+        assert!((events[3].duration() - 2.0).abs() < 1e-9);
     }
 
     #[test]

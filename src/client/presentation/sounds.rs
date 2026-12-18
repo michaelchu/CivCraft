@@ -181,6 +181,9 @@ pub(super) fn sound_requests(
             requests.push(SoundRequest::game(sound, 0.0));
         }
         PresentationEventView::Combat(combat) => {
+            if !combat.animated {
+                return Vec::new();
+            }
             let steps = combat.hp.len().saturating_sub(1).max(1);
             let mut delay = 0.0;
             for index in 0..steps {

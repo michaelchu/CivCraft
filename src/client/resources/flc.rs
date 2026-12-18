@@ -13,6 +13,8 @@ pub(in crate::client) struct Flic {
     /// Retained so frame playback can use the source animation cadence.
     #[allow(dead_code)]
     pub(in crate::client) animation_speed: u32,
+    /// Total animation duration from Civ III's FLIC header (`0x6c`, ms -> s).
+    pub(in crate::client) animation_time_seconds: Option<f32>,
     pub(in crate::client) palette: [[u8; 3]; 256],
     /// Palette state at each decoded frame, including palette animations.
     pub(in crate::client) frame_palettes: Vec<Vec<[[u8; 3]; 256]>>,
@@ -168,6 +170,14 @@ fn apply_delta(
     Ok(at)
 }
 
+pub(in crate::client) fn decode_flic_timing_seconds(bytes: &[u8]) -> Option<f32> {
+    if bytes.len() < 128 || read_u16(bytes, 4).ok()? != 0xaf12 {
+        return None;
+    }
+    let animation_time_ms = read_u32(bytes, 0x6c).ok()?;
+    (animation_time_ms > 0).then(|| animation_time_ms as f32 / 1000.0)
+}
+
 pub(in crate::client) fn decode_flic(bytes: &[u8]) -> Result<Flic, String> {
     if bytes.len() < 128 {
         return Err("truncated FLC header".to_owned());
@@ -187,6 +197,8 @@ pub(in crate::client) fn decode_flic(bytes: &[u8]) -> Result<Flic, String> {
         return Err("invalid FLC frame dimensions".to_owned());
     }
     let animation_speed = read_u32(bytes, 16)?;
+    let animation_time_ms = read_u32(bytes, 0x6c)?;
+    let animation_time_seconds = (animation_time_ms > 0).then(|| animation_time_ms as f32 / 1000.0);
     let offset_left = usize::from(read_u16(bytes, 100)?);
     let offset_top = usize::from(read_u16(bytes, 102)?);
     let original_width = usize::from(read_u16(bytes, 104)?);
@@ -336,6 +348,7 @@ pub(in crate::client) fn decode_flic(bytes: &[u8]) -> Result<Flic, String> {
         offset_left,
         offset_top,
         animation_speed,
+        animation_time_seconds,
         palette,
         frame_palettes,
         animations,
@@ -585,6 +598,7 @@ mod tests {
         bytes[80..84].copy_from_slice(&128_u32.to_le_bytes());
         bytes[0x60..0x62].copy_from_slice(&1_u16.to_le_bytes());
         bytes[0x62..0x64].copy_from_slice(&2_u16.to_le_bytes());
+        bytes[0x6c..0x70].copy_from_slice(&1250_u32.to_le_bytes());
         bytes.extend_from_slice(&first);
         bytes.extend_from_slice(&second);
         bytes.extend_from_slice(&ring);
@@ -601,6 +615,8 @@ mod tests {
         assert_eq!((flic.original_width, flic.original_height), (240, 240));
         assert_eq!((flic.offset_left, flic.offset_top), (7, 9));
         assert_eq!(flic.animation_speed, 125);
+        assert_eq!(flic.animation_time_seconds, Some(1.25));
+        assert_eq!(decode_flic_timing_seconds(&fixture()), Some(1.25));
         assert_eq!(flic.palette[1], [10, 20, 30]);
         assert_eq!(flic.animations[0][0], [1, 1, 1, 1]);
         assert_eq!(flic.animations[0][1], [1, 3, 4, 1]);

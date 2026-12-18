@@ -21,5 +21,4 @@ pub(in crate::client) mod media;
 pub(in crate::client) mod script_text;
 pub(in crate::client) mod sprite_metadata;
 pub(in crate::client) mod tileset;
-pub(in crate::client) mod unit_animation_pacing;
 pub(in crate::client) mod unit_media;

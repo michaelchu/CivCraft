@@ -58,7 +58,6 @@ use super::asset_error::AssetResult;
 use crate::client::media::MediaResolver;
 #[cfg(all(test, feature = "desktop-audio"))]
 use crate::client::media::resolve_case_insensitive_path;
-use crate::client::unit_animation_pacing::UnitAnimationPacing;
 use cities::{CityArt, load_city_art};
 use effects::{EffectArt, load_effect_art};
 use ground::BaseTerrain;
@@ -150,7 +149,6 @@ pub(in crate::client) struct ArtTileset {
 
 impl ArtTileset {
     pub(in crate::client) fn load(path: &Path, media: &MediaResolver) -> AssetResult<Self> {
-        let animation_pacing = UnitAnimationPacing::load()?;
         let theme = Theme::read_with_media(path, media)?;
         let unit_team_palettes = load_unit_team_palettes(&theme)?;
         let ground = BaseTerrain::load(&theme)?;
@@ -159,7 +157,7 @@ impl ArtTileset {
         let improvements = load_improvement_art(&theme, media)?;
         let markers = load_marker_art(&theme, media)?;
         let cities = load_city_art(&theme, path)?;
-        let units = UnitSprites::load(&theme, animation_pacing, unit_team_palettes)?;
+        let units = UnitSprites::load(&theme, unit_team_palettes)?;
         let effects = load_effect_art(&theme, units.team_palettes())?;
         Ok(Self {
             ground,

@@ -801,6 +801,9 @@ impl Simulation {
         }
         if let Some(d) = self.units.iter_mut().find(|u| u.id == defender_id) {
             d.hp = def_hp;
+            if let Some(facing) = facing {
+                d.facing = (facing + 4) % 8;
+            }
         }
         self.sync_army_damage(attacker_id);
         self.sync_army_damage(defender_id);

@@ -22,6 +22,9 @@ mod tests;
 use sounds::sound_requests;
 
 fn combat_impact_duration(combat: &crate::sim::CombatPresentationView) -> f64 {
+    if !combat.animated {
+        return 0.0;
+    }
     if combat.trajectory.is_some() {
         if combat.impact_duration > 0.0 {
             combat.impact_duration
@@ -109,6 +112,23 @@ fn air_mission_phase(
 fn attack_action(round: usize) -> super::tileset::UnitArtAction {
     use super::tileset::UnitArtAction::*;
     [Attack, Attack2, Attack3][round % 3]
+}
+
+pub(super) fn apply_battle_animation_preference(
+    event: &mut PresentationEventView,
+    animate_battles: bool,
+) {
+    const UNANIMATED_ROUND_SECONDS: f64 = 0.25;
+    if animate_battles {
+        return;
+    }
+    if let PresentationEventView::Combat(combat) = event {
+        combat.animated = false;
+        combat.round_durations.fill(UNANIMATED_ROUND_SECONDS);
+        combat.result_duration = 0.0;
+        combat.impact_duration = 0.0;
+        combat.duration = combat.round_durations.iter().sum();
+    }
 }
 
 pub(super) fn configure_combat_timing(
