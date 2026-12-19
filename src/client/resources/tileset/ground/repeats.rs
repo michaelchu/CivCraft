@@ -68,7 +68,7 @@ fn select(w: MapWrap, seed: u64, tiles: &[Ground]) -> Vec<u8> {
         let around = corners(w, i).unwrap();
         let ground = around.map(|j| tiles[j]);
         let (_, y) = w.position(i);
-        if super::PolarCap::at(y - 1, w.height()).is_some()
+        if super::PolarCap::at(y - 1, w.height(), 0).is_some()
             && ground.into_iter().all(super::is_water)
         {
             continue;

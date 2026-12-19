@@ -421,18 +421,18 @@ impl GroundArt {
 /// map, mirror the solid half of the north cap over the decorative ocean.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum PolarCap {
-    Front(usize),
-    Solid,
+    Front(usize, u8),
+    Solid(u8),
 }
 
 impl PolarCap {
-    fn at(y: i32, height: i32) -> Option<Self> {
+    fn at(y: i32, height: i32, variant: u8) -> Option<Self> {
         match y {
-            0 => Some(Self::Front(0)),
-            1 => Some(Self::Front(1)),
-            y if y == height - 1 => Some(Self::Front(2)),
-            y if y == height - 2 => Some(Self::Front(3)),
-            y if !(0..height).contains(&y) => Some(Self::Solid),
+            0 => Some(Self::Front(0, variant)),
+            1 => Some(Self::Front(1, variant)),
+            y if y == height - 1 => Some(Self::Front(2, variant)),
+            y if y == height - 2 => Some(Self::Front(3, variant)),
+            y if !(0..height).contains(&y) => Some(Self::Solid(variant)),
             _ => None,
         }
     }
@@ -444,12 +444,12 @@ impl PolarCap {
         super::art_variant(seed, index, 0x706f6c6172, 8) as u8
     }
 
-    fn paint(self, sheet: &Image, variant: usize, ocean: &mut Image) {
+    fn paint(self, sheet: &Image, ocean: &mut Image) {
         let (row, col) = match self {
-            Self::Front(row) => (row, variant),
+            Self::Front(row, variant) => (row, usize::from(variant)),
             // A pool in the first cell reaches the line it is mirrored on,
             // which left a green dash in the solid ice.
-            Self::Solid => (0, variant.max(1)),
+            Self::Solid(variant) => (0, usize::from(variant).max(1)),
         };
         let cell = SheetCell::new(sheet, row, col);
         for (index, pixel) in ocean.get_image_data_mut().iter_mut().enumerate() {
@@ -458,7 +458,7 @@ impl PolarCap {
             let x = (index % CELL_W)
                 .saturating_sub(1)
                 .clamp(64 - half, 63 + half);
-            let sy = if self == Self::Solid {
+            let sy = if matches!(self, Self::Solid(_)) {
                 y.min(HEIGHT - 1 - y)
             } else {
                 y
@@ -543,7 +543,7 @@ impl BaseTerrain {
         if index == next {
             let mut image = self.art.rasterize_base(key);
             if let (Some(cap), Some(sheet)) = (cap, self.polar.as_ref()) {
-                cap.paint(sheet, usize::from(key.variant), &mut image);
+                cap.paint(sheet, &mut image);
             }
             mesh.texture.as_ref().unwrap().update_part(
                 &image,
@@ -623,21 +623,24 @@ impl BaseTerrain {
             let (dx, dy) = SIDES[side];
             let jx = (px + dx).rem_euclid(2 * wrap.width());
             let jy = y + dy;
-            // Bake the cap into water before fog and units. The southern
-            // tip of a northern junction can already be shelf water, and
-            // vice versa. Never cover an adjacent land tile.
-            let cap = PolarCap::at(jy, wrap.height())
-                .filter(|_| self.polar.is_some() && tiles.into_iter().all(is_water));
             // The southern tile stores the native junction texture.
             let index = (jy + 1) * wrap.width() + jx.div_euclid(2);
-            let variant = if cap.is_some() {
-                PolarCap::variant(game.world_seed(), index as usize)
+            // Bake the cap into water before fog and units. Keep the water's
+            // own variant separate from the polar ice cell variant so row 1
+            // never gets clamped to row 0 of wSSS/wOOO.
+            let cap = if self.polar.is_some() && tiles.into_iter().all(is_water) {
+                PolarCap::at(
+                    jy,
+                    wrap.height(),
+                    PolarCap::variant(game.world_seed(), index as usize),
+                )
             } else {
-                if (2..wrap.height()).contains(&(jy + 1)) {
-                    pattern.variants[index as usize]
-                } else {
-                    ground_variant(game.world_seed(), index as usize, tiles)
-                }
+                None
+            };
+            let variant = if (2..wrap.height()).contains(&(jy + 1)) {
+                pattern.variants[index as usize]
+            } else {
+                ground_variant(game.world_seed(), index as usize, tiles)
             };
             (
                 Junction {
@@ -656,7 +659,7 @@ impl BaseTerrain {
                 crate::client::island::showcase::record(
                     center + Vec2::new(size.x * 0.5, 0.),
                     || match cap {
-                        Some(PolarCap::Front(row)) => format!("polar {row} {}", key.variant),
+                        Some(PolarCap::Front(row, variant)) => format!("polar {row} {variant}"),
                         _ => format!("ground {:?} {}", key.ground, key.variant),
                     },
                 );
@@ -842,7 +845,9 @@ mod tests {
             for col in 0..8 {
                 let mut water = Image::gen_image_color(CELL_W as u16, CELL_H as u16, BLUE);
                 let original = water.get_image_data()[0];
-                PolarCap::at(y, 60).unwrap().paint(&sheet, col, &mut water);
+                PolarCap::at(y, 60, col as u8)
+                    .unwrap()
+                    .paint(&sheet, &mut water);
                 // Solid ice skips the first cell, whose pool meets the fold.
                 let cell = if (0..60).contains(&y) {
                     col
@@ -856,7 +861,7 @@ mod tests {
                 assert_eq!(water.get_image_data()[0], original);
             }
         }
-        assert!((2..58).all(|y| PolarCap::at(y, 60).is_none()));
+        assert!((2..58).all(|y| PolarCap::at(y, 60, 0).is_none()));
         // Even one row of a Tiny map varies, on odd and even rows alike.
         for row in 0..62 {
             let variants: std::collections::BTreeSet<_> = (0..30)
