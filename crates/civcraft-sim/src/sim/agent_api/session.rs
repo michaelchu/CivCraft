@@ -36,6 +36,7 @@ pub struct SeatTurn<'a> {
     /// Each build menu checks every production option. Reuse it only while
     /// the game is immutable. This cache never travels into an imagined game.
     cities: std::cell::OnceCell<Vec<OwnCity>>,
+    started_memos: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -84,6 +85,7 @@ impl<'a> SeatTurn<'a> {
         sim.flush_deferred_visibility();
         let budget = sim.open_imagining(seat);
         let profiler = sim.trace.profiler();
+        let started_memos = sim.ai.advisor_cache.begin_memos();
         Self {
             sim,
             seat,
@@ -93,12 +95,16 @@ impl<'a> SeatTurn<'a> {
             budget,
             profiler,
             cities: std::cell::OnceCell::new(),
+            started_memos,
         }
     }
 
     /// Ends the turn, handing back the memory. What is left of the imagined
     /// turns goes back to the game for the seat's answers this turn.
     pub(super) fn close(self) -> AgentMemory {
+        if self.started_memos {
+            self.sim.ai.advisor_cache.finish_memos();
+        }
         self.sim.close_imagining(self.seat, &self.budget);
         self.memory
     }
@@ -133,7 +139,11 @@ impl<'a> SeatTurn<'a> {
             return false;
         }
         self.cities.take();
+        self.sim.ai.advisor_cache.finish_memos();
         let applied = self.sim.apply_for(self.seat, command);
+        if self.started_memos {
+            self.sim.ai.advisor_cache.begin_memos();
+        }
         self.sim.flush_deferred_visibility();
         applied
     }
