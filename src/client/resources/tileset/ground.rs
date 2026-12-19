@@ -87,7 +87,7 @@ fn variant_count(tiles: [Ground; 4]) -> u8 {
         };
     }
     if water_ridge(tiles) {
-        return 8;
+        return 1;
     }
     if tiles.iter().all(|tile| matches!(tile, Grass | Coast)) {
         return grass_codes(tiles) + 3;
@@ -1261,7 +1261,7 @@ mod tests {
                     != ground_variant(42, 65536 + i, [depth; 4]))
             );
         }
-        assert_eq!(super::variant_count([Sea, Ocean, Sea, Sea]), 8);
+        assert_eq!(super::variant_count([Sea, Ocean, Sea, Sea]), 1);
         assert_eq!(super::variant_count([Coast, Ocean, Sea, Sea]), 1);
     }
 
