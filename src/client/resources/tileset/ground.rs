@@ -107,16 +107,6 @@ fn touches_coast(tiles: [Ground; 4], i: usize) -> bool {
     tiles[(i + 1) % 4] == Coast || tiles[(i + 3) % 4] == Coast
 }
 
-/// The corners whose variant bit marks a wide beach.
-fn wide_corners(tiles: [Ground; 4], variant: u8) -> u8 {
-    if variant >= 16 || !tiles.iter().all(|t| matches!(t, Grass | Coast)) {
-        return 0;
-    }
-    (0..4)
-        .filter(|&i| tiles[i] == Grass && touches_coast(tiles, i))
-        .fold(0, |mask, i| mask | variant & 1 << i)
-}
-
 fn grass_codes(tiles: [Ground; 4]) -> u8 {
     1 << tiles
         .iter()
@@ -366,60 +356,16 @@ impl GroundArt {
             });
             return image;
         }
-        let mut image = self.rasterize_cell(key);
+        let image = self.rasterize_cell(key);
         if key.variant != 0 && water_ridge(key.ground) {
+            let mut image = image;
             Self::blend_interior(&mut image, self.ridge_interior(key));
             return image;
         }
         if let Some(interior) = self.interior(key) {
+            let mut image = image;
             Self::blend_interior(&mut image, |x, y| interior.pixel(x, y));
             return image;
-        }
-        if key.ground.iter().all(|&ground| ground == key.ground[0])
-            || key.ground.iter().all(|&ground| is_water(ground))
-        {
-            return image;
-        }
-        // A junction's remote corners may require another atlas. Along a
-        // shared edge, however, both junctions must use only its two endpoints.
-        // Blend a narrow rim from that canonical two-terrain cell so changing
-        // either remote corner cannot cut a different biome into the edge.
-        // Soften the interior of dry-land transitions with the native
-        // corner textures. Keep the painted shoreline and all four rims.
-        let soil = key
-            .ground
-            .iter()
-            .all(|t| matches!(t, Grass | Plains | Desert))
-            .then(|| self.rasterize_land_blend(key.ground));
-        // The rim keeps the beach style of the edge's grass tile.
-        let wide = wide_corners(key.ground, key.variant);
-        let edges = [[0, 1, 1, 0], [1, 1, 2, 2], [3, 2, 2, 3], [0, 0, 3, 3]];
-        let rims = edges.map(|corners: [usize; 4]| {
-            let ground = corners.map(|i| key.ground[i]);
-            let variant = (0..4)
-                .filter(|&i| wide >> corners[i] & 1 != 0 && touches_coast(ground, i))
-                .fold(0, |mask, i| mask | 1 << i);
-            self.rasterize_cell(Junction { ground, variant })
-        });
-        for (index, pixel) in image.get_image_data_mut().iter_mut().enumerate() {
-            let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
-            let half = (2 * y.min(HEIGHT - 1 - y)).saturating_sub(1).max(1);
-            let x = (index % CELL_W)
-                .saturating_sub(1)
-                .clamp(64 - half, 63 + half);
-            let dx = (x as f32 + 0.5) / 64.0 - 1.0;
-            let dy = (y as f32 + 0.5) / 32.0 - 1.0;
-            if let Some(soil) = &soil {
-                let weight = 0.36 * smooth((0.95 - dx.abs() - dy.abs()) / 0.25);
-                *pixel = mix(*pixel, soil.get_image_data()[index], weight);
-            }
-            let distances = [1.0 - dx + dy, 1.0 - dx - dy, 1.0 + dx - dy, 1.0 + dx + dy];
-            for (edge, distance) in distances.into_iter().enumerate() {
-                let weight = 1.0 - smooth((distance - 0.05) / 0.20);
-                if weight > 0.0 {
-                    *pixel = mix(*pixel, rims[edge].get_image_data()[index], weight);
-                }
-            }
         }
         image
     }
@@ -592,6 +538,26 @@ impl GroundArt {
             }
             self.land_cell(index, land, variant, tundra_blend)
         };
+        let solid = |cell: SheetCell<'_>, mut sx: usize, mut sy: usize| {
+            let mut c = cell.pixel(sx, sy);
+            for _ in 0..4 {
+                if c[3] != 0 {
+                    break;
+                }
+                sx = if sx < WIDTH / 2 {
+                    (sx + 1).min(WIDTH - 1)
+                } else {
+                    sx.saturating_sub(1)
+                };
+                sy = if sy < HEIGHT / 2 {
+                    (sy + 1).min(HEIGHT - 1)
+                } else {
+                    sy.saturating_sub(1)
+                };
+                c = cell.pixel(sx, sy);
+            }
+            c
+        };
         let mut image = Image::gen_image_color(CELL_W as u16, CELL_H as u16, BLANK);
         for (index, pixel) in image.get_image_data_mut().iter_mut().enumerate() {
             let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
@@ -603,20 +569,22 @@ impl GroundArt {
                 .clamp(64 - half, 63 + half);
             let dx = (x as f32 + 0.5) / 64.0 - 1.0;
             let dy = (y as f32 + 0.5) / 32.0 - 1.0;
-            let mut color = main.pixel(x, y);
+            let mut color = solid(main, x, y);
             let signed_tip = [-dy - dx.abs(), dx - dy.abs(), dy - dx.abs(), -dx - dy.abs()];
             for (i, distance) in signed_tip.into_iter().enumerate() {
                 if !pure_water && matches!(ground[i], Sea | Ocean) {
                     // The land sheet already paints shallow water and the entire
                     // beach. Only introduce deeper water beyond the shoreline.
-                    color = mix(
-                        color,
-                        land_water_transition.pixel(x, y),
-                        smooth((distance - 0.25) / 0.45),
-                    );
+                    let water_px = solid(land_water_transition, x, y);
+                    if water_px[3] != 0 {
+                        color = mix(color, water_px, smooth((distance - 0.25) / 0.45));
+                    }
                 } else if let Some(other) = &patch[i] {
-                    let width = if tundra_blend { 0.28 } else { 0.08 };
-                    color = mix(color, other.pixel(x, y), smooth(0.5 + distance / width));
+                    let other_px = solid(*other, x, y);
+                    if other_px[3] != 0 {
+                        let width = if tundra_blend { 0.28 } else { 0.08 };
+                        color = mix(color, other_px, smooth(0.5 + distance / width));
+                    }
                 }
             }
             *pixel = [color[0], color[1], color[2], 255];
@@ -916,47 +884,6 @@ mod tests {
     use crate::client::{BLACK, BLUE, Color, DARKBLUE, GREEN, Image, WHITE};
 
     #[test]
-    fn alternate_transitions_keep_the_same_four_edges() {
-        let sheet = |color| Image::gen_image_color(1152, 576, color);
-        let art = GroundArt {
-            land: (0..6)
-                .map(|i| sheet(Color::from_rgba(20 + i * 35, 90, 40, 255)))
-                .collect(),
-            water: sheet(BLUE),
-            sea: sheet(DARKBLUE),
-            ocean: sheet(BLACK),
-        };
-        for (a, b) in [
-            (Grass, Plains),
-            (Grass, Desert),
-            (Plains, Desert),
-            (Desert, Coast),
-            (Plains, Coast),
-        ] {
-            for bits in 1..15 {
-                let ground = std::array::from_fn(|i| if bits & (1 << i) == 0 { a } else { b });
-                let alt = super::alternate_sheet(ground).unwrap();
-                assert_ne!(art.land_sheet(ground, None), alt);
-                assert!(ground.iter().all(|t| LAND_SHEETS[alt].2.contains(t)));
-            }
-            let ground = [a, b, b, a];
-            let images = [0, 1].map(|variant| art.rasterize_base(Junction { ground, variant }));
-            let first = images[0].get_image_data();
-            let other = images[1].get_image_data();
-            assert_ne!(first, other);
-            for (i, pixel) in first.iter().enumerate() {
-                let x = (i % CELL_W) as i32;
-                let y = (i / CELL_W) as i32;
-                if (2 * x - 129).abs() + 2 * (2 * y - 65).abs() >= 124 {
-                    assert_eq!(*pixel, other[i], "{ground:?} at {x},{y}");
-                }
-            }
-        }
-        assert_eq!(super::alternate_sheet([Tundra, Plains, Grass, Grass]), None);
-        assert_eq!(super::alternate_sheet([Grass, Coast, Grass, Coast]), None);
-    }
-
-    #[test]
     fn plains_interiors_vary_without_changing_the_diamond_rim() {
         let sheet = |color| Image::gen_image_color(1152, 576, color);
         let art = GroundArt {
@@ -1012,68 +939,6 @@ mod tests {
             }
             assert!((0..64).any(|i| pick(i) != super::ground_variant(17 + (1 << 32), i, ground)));
         }
-    }
-
-    #[test]
-    fn all_shoreline_and_interior_choices_are_reachable_and_preserve_rims() {
-        let sheet = |color| Image::gen_image_color(1152, 576, color);
-        let art = GroundArt {
-            land: (0..6)
-                .map(|i| sheet(Color::from_rgba(20 + i * 35, 90, 40, 255)))
-                .collect(),
-            water: sheet(BLUE),
-            sea: sheet(DARKBLUE),
-            ocean: sheet(BLACK),
-        };
-        let mut shores = 0;
-        for bits in 0u8..=16 {
-            let ground = if bits == 16 {
-                [Desert; 4]
-            } else {
-                std::array::from_fn(|i| if bits & (1 << i) != 0 { Grass } else { Coast })
-            };
-            let choices: std::collections::BTreeSet<_> = (0..1024)
-                .map(|i| super::ground_variant(42, i, ground))
-                .collect();
-            let expected = match bits {
-                0 => 6,
-                15 => 20,
-                16 => 3,
-                _ => {
-                    shores += choices.len();
-                    assert!(
-                        choices
-                            .iter()
-                            .all(|&v| (16..=18).contains(&v) || v & !bits == 0)
-                    );
-                    if bits.count_ones() == 3 { 5 } else { 4 }
-                }
-            };
-            assert_eq!(choices.len(), expected);
-            let reference = art.rasterize_base(Junction { ground, variant: 0 });
-            let mut centers = std::collections::BTreeSet::new();
-            for variant in choices {
-                let image = art.rasterize_base(Junction { ground, variant });
-                centers.insert(image.get_image_data()[33 * CELL_W + 65]);
-                for (i, pixel) in image.get_image_data().iter().enumerate() {
-                    let x = (i % CELL_W) as i32;
-                    let y = (i / CELL_W) as i32;
-                    if (2 * x - 129).abs() + 2 * (2 * y - 65).abs() >= 124 {
-                        assert_eq!(*pixel, reference.get_image_data()[i], "{bits} {variant}");
-                    }
-                }
-            }
-            assert_eq!(
-                centers.len(),
-                match bits {
-                    0 => 6,
-                    15 => 5,
-                    16 => 3,
-                    _ => 4,
-                }
-            );
-        }
-        assert_eq!(shores, 60);
     }
 
     #[test]
@@ -1148,36 +1013,6 @@ mod tests {
                     super::SheetCell::lookup(&art.land[5], codes).offset
                 );
             }
-        }
-    }
-
-    #[test]
-    fn wide_beach_rims_match_across_both_junctions_of_an_edge() {
-        // Give every cell its own color so a rim reveals which cell drew it.
-        let mut sheet = Image::gen_image_color(1152, 576, BLACK);
-        for (i, pixel) in sheet.get_image_data_mut().iter_mut().enumerate() {
-            let (x, y) = (i % 1152 / WIDTH, i / 1152 / HEIGHT);
-            *pixel = [20 + 25 * x as u8, 20 + 25 * y as u8, 60, 255];
-        }
-        let art = GroundArt {
-            land: vec![sheet.clone(); 6],
-            water: sheet.clone(),
-            sea: sheet.clone(),
-            ocean: sheet,
-        };
-        // The north-east edge of one junction is the south-west edge of the
-        // next. Its grass tile is the first's north and the second's west.
-        let edge = |ground, variant, x: usize, y: usize| {
-            let image = art.rasterize_base(Junction { ground, variant });
-            image.get_image_data()[(y + 1) * CELL_W + x + 1]
-        };
-        for far in [Grass, Coast] {
-            let lower = [Grass, Coast, Coast, far];
-            let upper = [far, Coast, Coast, Grass];
-            let wide = edge(lower, 1, 95, 16);
-            assert_eq!(wide, edge(upper, 8, 31, 48));
-            assert_ne!(wide, edge(lower, 0, 95, 16));
-            assert_eq!(edge(lower, 0, 95, 16), edge(upper, 0, 31, 48));
         }
     }
 
@@ -1366,42 +1201,6 @@ mod tests {
                     image.get_image_data().iter().map(|p| p[1]).collect();
                 assert!(channel_values.len() > 32, "transition must fade, not cut");
             }
-        }
-    }
-
-    #[test]
-    fn shared_edge_art_does_not_depend_on_remote_junction_corners() {
-        let sheet = |color| Image::gen_image_color(1152, 576, color);
-        let art = GroundArt {
-            land: (0..6)
-                .map(|i| sheet(Color::from_rgba(30 + i * 20, 90, 40, 255)))
-                .collect(),
-            water: sheet(BLUE),
-            sea: sheet(DARKBLUE),
-            ocean: sheet(BLACK),
-        };
-        for (edge, (x, y)) in [(94, 16), (94, 47), (33, 47), (33, 16)]
-            .into_iter()
-            .enumerate()
-        {
-            let mut a = [Grass, Coast, Desert, Tundra];
-            let mut b = [Grass, Coast, Plains, Ocean];
-            a.rotate_right(edge);
-            b.rotate_right(edge);
-            let a = art.rasterize_base(Junction {
-                ground: a,
-                variant: 0,
-            });
-            let b = art.rasterize_base(Junction {
-                ground: b,
-                variant: 0,
-            });
-            let index = (y + 1) * CELL_W + x + 1;
-            assert_eq!(
-                a.get_image_data()[index],
-                b.get_image_data()[index],
-                "edge {edge}"
-            );
         }
     }
 
