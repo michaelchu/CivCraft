@@ -113,10 +113,9 @@ rate as at home. Peace alone is insufficient. See the
 Musketmen and five buildings. Each shot hits a Musketman 52.0%. With both at 1 hit
 point, it destroys a citizen or a building 12.2% each.
 
-**Our bug (COM-37, COM-38).** `bombard_attack_power` multiplies strength by
-`POWER_FACTOR` (10), but `city_object_bombard_defense` and `terrain_bombard_defense` do
-not. A Cannon destroys a building in a size 10 city 76% of the time instead of 24%. The
-Coastal Fortress shot in `combat.rs` has the reverse error.
+**Resolved (COM-37, COM-38).** `bombardment.rs` now passes unscaled
+`attacker.bombard_strength()` against `base * (100 + terrain + place) / 100`
+with no Radar Tower, matching `0x4a92f0`–`0x4a932c`.
 
 **Our code.** `crates/civcraft-sim/src/sim/mobility/aviation/bombard.rs`,
 `mobility/aviation.rs`, `mobility/movement/zoc.rs` and `military/combat.rs`.

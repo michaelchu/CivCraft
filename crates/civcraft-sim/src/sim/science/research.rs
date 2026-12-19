@@ -735,16 +735,14 @@ impl Simulation {
             return;
         }
         self.reset_research_progress(owner);
+        // Judged before the discovery: only the first nation in the world
+        // to research a technology can earn a Scientific Great Leader or
+        // first-discovery bonus.
+        let first_in_world = self.is_world_first_discovery(current);
         let first_bonus = current
             .data()
             .is_some_and(|advance| advance.first_discovery_bonus)
-            && self
-                .players
-                .iter()
-                .all(|player| !player.known.contains(&current));
-        // Judged before the discovery: only the first nation in the world
-        // to research a technology can earn a Scientific Great Leader.
-        let first_in_world = self.is_world_first_discovery(current);
+            && first_in_world;
         self.discover_with_source(
             owner,
             current,

@@ -267,13 +267,7 @@ impl Simulation {
     /// `from`.
     pub(super) fn may_stand_on(&self, unit: &Unit, from: (i32, i32), (x, y): (i32, i32)) -> bool {
         self.pf_native_tile(unit.kind, x, y)
-            && !self.wheels_need_road(
-                unit.owner,
-                unit.kind,
-                self.tile(from.0, from.1),
-                (x, y),
-                self.tile(x, y),
-            )
+            && !self.unit_wheels_need_road(unit, self.tile(from.0, from.1), (x, y), self.tile(x, y))
     }
 
     /// Own ports on a sea.

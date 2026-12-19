@@ -116,11 +116,10 @@ impl Simulation {
         let mut goal_tiles_settled = vec![false; self.tiles.len()];
         let mut terminal_only = vec![false; self.tiles.len()];
         let mut settled_goal_count = 0;
-        let single_goal = (goals.len() == 1).then(|| self.map_wrap.position(goals[0]));
-        let heuristic = |x: i32, y: i32| -> i32 {
-            // Every move spends at least 1 fragment (`cost.min(remaining) >= 1`),
-            // so Chebyshev map distance is always a strict lower bound on remaining cost.
-            single_goal.map_or(0, |(gx, gy)| self.map_distance(x, y, gx, gy))
+        let heuristic = |_x: i32, _y: i32| -> i32 {
+            // Railroad-to-railroad steps cost 0 fragments, so map distance is
+            // not an admissible lower bound when a budget limit is set.
+            0
         };
         let mut queue = BinaryHeap::from([Reverse((MoveFragments::new(0), 0_usize, 0_u64, start))]);
         let mut best = vec![(MoveFragments::new(i32::MAX), usize::MAX); self.tiles.len()];

@@ -76,13 +76,13 @@ impl Simulation {
         let resource = tile
             .resource
             .filter(|&resource| self.resource_visible_to(unit.owner, resource));
-        if resource.is_some_and(|resource| resource.is_luxury()) {
-            works += LUXURY;
-        } else if resource.is_some_and(|resource| resource.is_strategic())
+        if resource.is_some_and(|resource| resource.is_strategic())
             && self.any_unit_at(x, y, |other| other.owner == unit.owner)
         {
             // On an empty tile the program asks what "no nation" knows.
             works += STRATEGIC;
+        } else if resource.is_some_and(|resource| resource.is_luxury()) {
+            works += LUXURY;
         }
         if !tile
             .owner

@@ -309,7 +309,10 @@ impl Simulation {
         let place = attacker.map_or(0, |attacker| {
             self.defend_bonus_against_city(unit.owner, attacker, x, y, building, known_city)
         });
-        let fortified = if unit.state == crate::sim::UnitState::Fortified {
+        let fortified = if unit.state == crate::sim::UnitState::Fortified
+            && unit.kind.can_fortify()
+            && !self.tile(x, y).terrain.is_water()
+        {
             25
         } else {
             0

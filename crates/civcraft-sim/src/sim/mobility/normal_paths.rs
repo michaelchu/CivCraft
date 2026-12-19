@@ -503,9 +503,8 @@ impl NormalPaths {
                 };
                 if dest_known
                     && dest_action == PfAction::None
-                    && sim.wheels_need_road(
-                        self.actor.owner,
-                        self.actor.kind,
+                    && sim.unit_wheels_need_road(
+                        &self.actor,
                         &sim.tiles[current],
                         (nx, ny),
                         &sim.tiles[next],

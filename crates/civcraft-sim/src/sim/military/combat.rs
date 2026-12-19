@@ -245,7 +245,10 @@ impl Simulation {
         } else {
             (2 * total + count) / (2 * count)
         };
-        let fortified = if defender.state == crate::sim::UnitState::Fortified {
+        let fortified = if defender.state == crate::sim::UnitState::Fortified
+            && defender.kind.can_fortify()
+            && !self.tile(defender.x, defender.y).terrain.is_water()
+        {
             125
         } else {
             100

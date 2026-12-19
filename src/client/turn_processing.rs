@@ -178,8 +178,11 @@ impl Game {
             .research_progress_view(crate::sim::HUMAN)
             .map(|progress| progress.researching);
         let own_events = prepared.outcome.own_event_count();
-        let has_rival_city_combat = prepared.ready.iter().any(|event| {
+        let has_rival_city_capture_or_combat = prepared.ready.iter().any(|event| {
             matches!(
+                event,
+                PresentationEventView::Capture { unit, .. } if unit.owner != super::HUMAN
+            ) || matches!(
                 event,
                 PresentationEventView::Combat(combat)
                     if combat.attacker.owner != super::HUMAN
@@ -189,7 +192,7 @@ impl Game {
                             .is_some_and(|city| city.owner == super::HUMAN)
             )
         });
-        if has_rival_city_combat {
+        if has_rival_city_capture_or_combat {
             let wrap = self.sim.map_wrap();
             let (width, height) = (wrap.width(), wrap.height());
             let mut owners = vec![None; (width * height) as usize];

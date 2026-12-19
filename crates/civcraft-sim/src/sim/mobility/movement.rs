@@ -382,9 +382,8 @@ impl Simulation {
             }
         }
         if destination_known
-            && self.wheels_need_road(
-                unit.owner,
-                kind,
+            && self.unit_wheels_need_road(
+                unit,
                 self.known_or_live_tile(observer, unit.x, unit.y),
                 (x, y),
                 self.known_or_live_tile(observer, x, y),
@@ -561,6 +560,23 @@ impl Simulation {
             && !self.city_at(x, y).is_some_and(|city| city.owner == owner)
     }
 
+    /// Whether `unit` (including an Army carrying a wheeled member, `0x5dbec7`
+    /// -> `0x5cb230` -> `0x5f4750`) is blocked from stepping onto rough terrain
+    /// without roads on both tiles.
+    pub(in crate::sim) fn unit_wheels_need_road(
+        &self,
+        unit: &Unit,
+        source: &Tile,
+        dest_pos: (i32, i32),
+        dest: &Tile,
+    ) -> bool {
+        self.wheels_need_road(unit.owner, unit.kind, source, dest_pos, dest)
+            || (unit.kind == UnitKind::Army
+                && self.army_members(unit).any(|member| {
+                    self.wheels_need_road(unit.owner, member.kind, source, dest_pos, dest)
+                }))
+    }
+
     /// Entering a Barricade takes all the moves a ground unit has left, except
     /// in its own territory or that of a civilization that granted it Right
     /// of Passage (Civilopedia `TFRM_Barricade`). Shared by live moves and
@@ -681,9 +697,8 @@ impl Simulation {
             || crate::sim::native_unit_rules::get(unit.kind).ignores_terrain,
             |profile| profile.ignores_terrain,
         );
-        let wheels_stop = self.wheels_need_road(
-            unit.owner,
-            unit.kind,
+        let wheels_stop = self.unit_wheels_need_road(
+            unit,
             self.tile(unit.x, unit.y),
             (nx, ny),
             self.tile(nx, ny),

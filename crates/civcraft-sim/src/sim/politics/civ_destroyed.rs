@@ -19,8 +19,9 @@ impl Simulation {
             if !dead || was != Some(false) {
                 continue;
             }
-            // Conquests `0x574d60` removes any remaining non-settler units when
-            // a civilization is eliminated.
+            // Conquests `0x574d60` removes any remaining units when a
+            // civilization is eliminated (`!player_alive` guarantees no
+            // city-founding units remain).
             let remnants: Vec<_> = self
                 .units
                 .iter()
