@@ -17,6 +17,9 @@ const GOODS: [Resource; 16] = {
     ]
 };
 
+/// `(good_index, supplier, receiver)` order from `0x58b6b0`.
+type DealLapseKey = (usize, usize, usize);
+
 /// A deal cannot be cancelled before it has run this long.
 ///
 /// Source: Civ III's minimum term for ongoing agreements (docs/DEALS.md, "Term
@@ -473,28 +476,31 @@ impl Simulation {
         self.bad_name(observer, other, Deed::BrokeDeal).is_some()
     }
 
-    /// Why a deal can no longer run, through nobody's choice at this moment.
-    /// The nation that sends the resource is blamed for a cut route or a
-    /// source it lost (`0x58b78b`).
-    fn deal_lapse(&self, deal: &Deal) -> Option<(DealEnd, Option<usize>)> {
+    /// Like `deal_lapse`, also returning the `(good_index, supplier, receiver)`
+    /// sweep key from `0x58b6b0` for deterministic multi-deal lapse ordering.
+    fn deal_lapse_with_key(&self, deal: &Deal) -> Option<(DealLapseKey, DealEnd, Option<usize>)> {
         let (a, b) = deal.parties;
         if self.at_war(a, b) {
-            return Some((DealEnd::War, None));
+            return Some(((usize::MAX, a, b), DealEnd::War, None));
         }
         if deal.resources.iter().all(Vec::is_empty) {
             return None;
         }
-        // 0x58b6b0 visits GOOD records first, then the receiving leader.
+        // 0x58b6b0 sweeps GOOD index, then supplier leader, then receiver leader.
         // Removing the whole package on one failure consumes the reverse leg.
         let connected = self.capitals_connected(a, b);
-        for resource in GOODS {
-            // Parties are stored in ascending order. The second party supplies the first.
-            for (side, seller) in [(1, b), (0, a)] {
+        for (good_index, &resource) in GOODS.iter().enumerate() {
+            // Parties are stored in ascending order (a < b), so check supplier a then b.
+            for (side, seller, receiver) in [(0, a, b), (1, b, a)] {
                 if !deal.resources[side].contains(&resource) {
                     continue;
                 }
                 if !connected {
-                    return Some((DealEnd::Disconnected, Some(seller)));
+                    return Some((
+                        (good_index, seller, receiver),
+                        DealEnd::Disconnected,
+                        Some(seller),
+                    ));
                 }
                 // Older deals keep first claim on the copies that are left.
                 let claimed = self
@@ -511,11 +517,23 @@ impl Simulation {
                     })
                     .count() as i32;
                 if self.resource_copies(seller, resource) <= claimed {
-                    return Some((DealEnd::ResourceLost, Some(seller)));
+                    return Some((
+                        (good_index, seller, receiver),
+                        DealEnd::ResourceLost,
+                        Some(seller),
+                    ));
                 }
             }
         }
         None
+    }
+
+    /// Why a deal can no longer run, through nobody's choice at this moment.
+    /// The nation that sends the resource is blamed for a cut route or a
+    /// source it lost (`0x58b78b`).
+    fn deal_lapse(&self, deal: &Deal) -> Option<(DealEnd, Option<usize>)> {
+        self.deal_lapse_with_key(deal)
+            .map(|(_, end, exporter)| (end, exporter))
     }
 
     /// Runs `owner`'s deals at the start of their turn: drops the ones that
@@ -541,8 +559,22 @@ impl Simulation {
             .filter(|deal| deal.parties.0 == owner || deal.parties.1 == owner)
             .map(|deal| deal.id)
             .collect();
-        let mut selected = Vec::new();
-        for id in mine {
+        // Lapse failed resource trades in 0x58b6b0 (GOOD, supplier, receiver) order.
+        let mut lapses: Vec<((usize, usize, usize), DealId)> = mine
+            .iter()
+            .copied()
+            .filter_map(|id| {
+                let deal = self
+                    .diplomacy
+                    .deals
+                    .deals
+                    .iter()
+                    .find(|deal| deal.id == id)?;
+                self.deal_lapse_with_key(deal).map(|(key, _, _)| (key, id))
+            })
+            .collect();
+        lapses.sort_by_key(|&(key, id)| (key, id));
+        for (_, id) in lapses {
             let Some(deal) = self
                 .diplomacy
                 .deals
@@ -564,8 +596,20 @@ impl Simulation {
                     continue;
                 }
                 self.end_deal(id, end, exporter);
-                continue;
             }
+        }
+        let mut selected = Vec::new();
+        for id in mine {
+            let Some(deal) = self
+                .diplomacy
+                .deals
+                .deals
+                .iter()
+                .find(|deal| deal.id == id)
+                .cloned()
+            else {
+                continue;
+            };
             if self.turn - deal.started >= DEAL_TURNS
                 && self.review_expired_deal(owner, &deal, &mut selected)
             {

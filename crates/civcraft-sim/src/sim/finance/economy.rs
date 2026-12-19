@@ -497,6 +497,7 @@ impl Simulation {
         let data = building.data();
         if government == Government::ANARCHY
             || data.upkeep == 0
+            || self.building_is_obsolete(city, building, None)
             || (data.trade_installation
                 && self.has_active_wonder(city.owner, Building::A_SMITHS_TRADING_CO))
             || Building::all().any(|wonder| {

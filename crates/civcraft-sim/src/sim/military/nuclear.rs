@@ -229,6 +229,26 @@ impl Simulation {
         let mut cities_hit = 0;
         let mut fallout_tiles = 0;
         for (tx, ty) in self.nuclear_blast_tiles(center.0, center.1) {
+            // 0x5c2c15–0x5c2d2d: a blast hitting an Airfield destroys every
+            // air unit stationed there before the normal survival rolls.
+            if self.tile(tx, ty).base == Some(crate::sim::Base::Airfield) {
+                let air_ids = self
+                    .units
+                    .iter()
+                    .filter(|unit| (unit.x, unit.y) == (tx, ty) && unit.kind.is_air_domain())
+                    .map(|unit| unit.id)
+                    .collect::<Vec<_>>();
+                for unit_id in air_ids {
+                    let before = self.units.len();
+                    self.remove_units_with_cargo_because(
+                        vec![unit_id],
+                        lifecycle::UnitRemoval::Nuclear,
+                    );
+                    let removed = before.saturating_sub(self.units.len()) as i32;
+                    casualties += removed;
+                    self.nation_scores[credit].units_killed += removed;
+                }
+            }
             let unit_ids = self
                 .units
                 .iter()

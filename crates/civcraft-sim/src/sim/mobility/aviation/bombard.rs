@@ -35,7 +35,6 @@ pub(in crate::sim) fn bombardable_terrain_improvements(
 ) -> Vec<PillageTarget> {
     let spared = |other| !sim.at_war(owner, other);
     if sim.city_at(x, y).is_some()
-        || sim.has_colony_at(x, y)
         || sim.any_unit_at(x, y, |unit| spared(unit.owner))
         || (sim.tile(x, y).owner).is_some_and(|other| other != owner && spared(other))
     {

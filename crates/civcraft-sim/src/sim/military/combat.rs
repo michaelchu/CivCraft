@@ -500,7 +500,8 @@ impl Simulation {
             .tile_units_ordered(defender.x, defender.y)
             .filter(|unit| {
                 unit.id != defender.id
-                    && unit.transport != Some(defender.id)
+                    // 0x4a8805 -> 0x5cb620: skip only Army members loaded inside defender.
+                    && !(unit.transport == Some(defender.id) && defender.kind == UnitKind::Army)
                     && self.may_fight((attacker.owner, attacker.kind), unit)
                     && same_domain(unit.kind, attacker.kind)
                     && unit.kind.bombard_strength() > 0

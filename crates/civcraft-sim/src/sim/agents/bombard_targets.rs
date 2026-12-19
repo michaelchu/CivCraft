@@ -18,6 +18,7 @@ const ROAD: i32 = 32;
 const IRRIGATION: i32 = 32;
 const MINE: i32 = 256;
 const BASE: i32 = 128;
+const COLONY: i32 = 256;
 /// How many times more with a road to a resource its owner can use.
 const STRATEGIC: i32 = 16;
 const LUXURY: i32 = 8;
@@ -182,7 +183,7 @@ impl Simulation {
         else {
             return 0;
         };
-        if self.city_at_cached(x, y).is_some() || self.has_colony_at(x, y) {
+        if self.city_at_cached(x, y).is_some() {
             return 0;
         }
         let mut worth: i32 = [
@@ -194,6 +195,8 @@ impl Simulation {
                 matches!(tile.base, Some(Base::Airfield | Base::RadarTower)),
                 BASE,
             ),
+            // 0x44e25c: colony adds 256 before bit-17 city-radius doubling.
+            (self.has_colony_at(x, y), COLONY),
         ]
         .into_iter()
         .filter_map(|(there, worth)| there.then_some(worth))

@@ -75,12 +75,23 @@ impl WonderGifts {
 
 impl Simulation {
     pub(in crate::sim) fn advance_wonder_gifts(&mut self) {
-        for (rule, started) in RULES.iter().zip(self.wonder_gifts.started) {
-            if let Some(turn) = started {
-                let elapsed = self.turn - turn;
-                if elapsed >= rule.period {
-                    self.give_wonder_unit(rule);
-                }
+        for (index, rule) in RULES.iter().enumerate() {
+            let Some(turn) = self.wonder_gifts.started[index] else {
+                continue;
+            };
+            // 0x4c5d69–0x4c5da2: pause the gift clock while the wonder is obsolete.
+            if self
+                .cities
+                .iter()
+                .find(|city| city.has_building(rule.wonder))
+                .is_some_and(|city| self.building_is_obsolete(city, rule.wonder, None))
+            {
+                self.wonder_gifts.started[index] = Some(turn + 1);
+                continue;
+            }
+            let elapsed = self.turn - turn;
+            if elapsed >= rule.period {
+                self.give_wonder_unit(rule);
             }
         }
     }
