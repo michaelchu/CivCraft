@@ -234,46 +234,26 @@ impl Game {
         at: Vec2,
         size: Vec2,
     ) {
-        let map = self.minimap_picture();
-        draw_texture_ex(
-            &map,
-            at.x,
-            at.y,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(size),
-                ..Default::default()
-            },
-        );
-        let wrap = self.sim.map_wrap();
-        let scale = vec2(
-            size.x / (2 * wrap.width()) as f32,
-            size.y / wrap.height() as f32,
-        );
-        for (tile_x, tile_y) in tiles {
-            let x = (2 * tile_x + tile_y.rem_euclid(2)) as f32 * scale.x;
-            let y = tile_y as f32 * scale.y;
-            draw_rectangle((at.x + x).floor(), (at.y + y).floor(), 3.0, 3.0, WHITE);
+        let rect = Rect::new(at.x, at.y, size.x, size.y);
+        self.draw_minimap_texture(rect);
+        for tile in tiles {
+            self.draw_minimap_dot(rect, tile, WHITE);
         }
     }
 
     /// Highlights a single tile on the dot map.
-    pub(in crate::client) fn draw_dot_map_highlight(
-        &self,
-        (tile_x, tile_y): (i32, i32),
-        at: Vec2,
-        size: Vec2,
-    ) {
-        let wrap = self.sim.map_wrap();
-        let scale = vec2(
-            size.x / (2 * wrap.width()) as f32,
-            size.y / wrap.height() as f32,
-        );
-        let x = (at.x + (2 * tile_x + tile_y.rem_euclid(2)) as f32 * scale.x).floor();
-        let y = (at.y + tile_y as f32 * scale.y).floor();
+    pub(in crate::client) fn draw_dot_map_highlight(&self, tile: (i32, i32), at: Vec2, size: Vec2) {
+        let rect = Rect::new(at.x, at.y, size.x, size.y);
+        let origin = self.minimap_tile_origin(rect, tile.0, tile.1);
         let highlight = Color::from_rgba(255, 220, 40, 255);
-        draw_rectangle(x - 1.0, y - 1.0, 5.0, 5.0, highlight);
-        draw_rectangle(x, y, 3.0, 3.0, WHITE);
+        draw_rectangle(
+            origin.x.floor() - 1.0,
+            origin.y.floor() - 1.0,
+            5.0,
+            5.0,
+            highlight,
+        );
+        self.draw_minimap_dot(rect, tile, WHITE);
     }
 
     fn draw_army(

@@ -57,13 +57,38 @@ pub(in crate::client) struct MinimapCache {
     cities: Vec<crate::sim::MinimapCityView>,
 }
 
+fn minimap_tile_at(u: f32, v: f32, map_w: i32, map_h: i32) -> (i32, i32) {
+    let half_w = 2 * map_w;
+    let half = half_w as f32;
+    let base_y = v.floor() as i32;
+    let mut best = (0, base_y.clamp(0, map_h - 1));
+    let mut best_dist = f32::INFINITY;
+    for ty in (base_y - 1).max(0)..=(base_y + 1).min(map_h - 1) {
+        let parity = ty.rem_euclid(2);
+        let tx = ((u - parity as f32 - 1.0) * 0.5)
+            .round()
+            .rem_euclid(map_w as f32) as i32;
+        let raw_dx = u - (2 * tx + parity + 1) as f32;
+        let du = (raw_dx + half * 0.5).rem_euclid(half) - half * 0.5;
+        let dv = v - (ty as f32 + 0.5);
+        let dist = du.abs() + dv.abs();
+        if dist < best_dist {
+            best_dist = dist;
+            best = (tx, ty);
+        }
+    }
+    best
+}
+
 fn minimap_image(sim: &ClientSimulation) -> Image {
     let wrap = sim.map_wrap();
-    let width = 2 * wrap.width();
-    let mut image = Image::gen_image_color(width as u16, wrap.height() as u16, BLACK);
+    let map_w = wrap.width();
+    let map_h = wrap.height();
+    let half_w = 2 * map_w;
     let mut owner_colors = Vec::new();
-    for y in 0..wrap.height() {
-        for x in 0..wrap.width() {
+    let mut tile_colors = Vec::with_capacity((map_w * map_h) as usize);
+    for y in 0..map_h {
+        for x in 0..map_w {
             let tile = sim.minimap_tile_view(x, y);
             let color = if !tile.seen {
                 Color::from_rgba(7, 13, 17, 255)
@@ -72,9 +97,24 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
             } else {
                 fog_tint(tile_color(&mut owner_colors, sim, &tile))
             };
-            let pixel = 2 * x + y % 2;
-            image.set_pixel(pixel as u32, y as u32, color);
-            image.set_pixel(((pixel + 1) % width) as u32, y as u32, color);
+            tile_colors.push(color);
+        }
+    }
+    // Render at ~2:1 aspect matching world proportions (TILE_W:TILE_H = 2:1) so
+    // isometric diamond edges stay smooth instead of stretching into flat stripes.
+    let img_h = 128.max(map_h);
+    let img_w = 2 * half_w * img_h / map_h;
+    let mut image = Image::gen_image_color(img_w as u16, img_h as u16, BLACK);
+    for py in 0..img_h {
+        let v = (py as f32 + 0.5) * map_h as f32 / img_h as f32;
+        for px in 0..img_w {
+            let u = (px as f32 + 0.5) * half_w as f32 / img_w as f32;
+            let (tx, ty) = minimap_tile_at(u, v, map_w, map_h);
+            image.set_pixel(
+                px as u32,
+                py as u32,
+                tile_colors[(ty * map_w + tx) as usize],
+            );
         }
     }
     image
@@ -86,11 +126,14 @@ impl Game {
         let mut cache = self.presentation.minimap_cache.borrow_mut();
         if cache.revision != Some(self.sim.view_revision()) {
             let image = minimap_image(&self.sim);
-            if let Some(texture) = &cache.texture {
-                texture.update(&image);
+            let matches_size = cache.texture.as_ref().is_some_and(|texture| {
+                texture.width() as u16 == image.width && texture.height() as u16 == image.height
+            });
+            if matches_size {
+                cache.texture.as_ref().unwrap().update(&image);
             } else {
                 let texture = Texture2D::from_image(&image);
-                texture.set_filter(FilterMode::Nearest);
+                texture.set_filter(FilterMode::Linear);
                 cache.texture = Some(texture);
             }
             cache.cities = self.sim.minimap_city_views();
@@ -98,34 +141,44 @@ impl Game {
         }
     }
 
-    /// The minimap's terrain picture, for other screens.
-    pub(in crate::client) fn minimap_picture(&self) -> Texture2D {
+    /// Draws the cached minimap terrain/fog/borders picture into `rect`.
+    pub(in crate::client) fn draw_minimap_texture(&self, rect: Rect) {
         self.refresh_minimap();
-        self.presentation
-            .minimap_cache
-            .borrow()
-            .texture
-            .clone()
-            .expect("refreshed above")
+        let cache = self.presentation.minimap_cache.borrow();
+        draw_texture_ex(
+            cache.texture.as_ref().expect("refreshed above"),
+            rect.x,
+            rect.y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(rect.w, rect.h)),
+                ..Default::default()
+            },
+        );
+    }
+
+    /// Draws a 3x3 marker dot on `tile` inside `rect`, clipping and wrapping horizontally.
+    pub(in crate::client) fn draw_minimap_dot(&self, rect: Rect, tile: (i32, i32), color: Color) {
+        let origin = self.minimap_tile_origin(rect, tile.0, tile.1);
+        let marker = Rect::new(origin.x.floor(), origin.y.floor(), 3.0, 3.0);
+        if let Some(part) = marker.intersect(rect) {
+            draw_rectangle(part.x, part.y, part.w, part.h, color);
+        }
+        if marker.right() > rect.right() {
+            draw_rectangle(
+                rect.x,
+                marker.y,
+                marker.right() - rect.right(),
+                marker.h,
+                color,
+            );
+        }
     }
 
     pub(super) fn draw_minimap(&self) {
         let rect = self.minimap_rect();
         let scale = self.minimap_scale(rect);
-        {
-            self.refresh_minimap();
-            let cache = self.presentation.minimap_cache.borrow();
-            draw_texture_ex(
-                cache.texture.as_ref().unwrap(),
-                rect.x,
-                rect.y,
-                WHITE,
-                DrawTextureParams {
-                    dest_size: Some(vec2(rect.w, rect.h)),
-                    ..Default::default()
-                },
-            );
-        }
+        self.draw_minimap_texture(rect);
         let city_overrides = self.presentation.playback.city_overrides();
         let override_views: Vec<_> = city_overrides
             .values()
@@ -137,23 +190,8 @@ impl Game {
             .iter()
             .filter(|city| !city_overrides.contains_key(&city.id))
             .chain(override_views.iter());
-        let mut owner_colors = Vec::new();
         for city in cities {
-            let origin = self.minimap_tile_origin(rect, city.x, city.y);
-            let marker = Rect::new(origin.x, origin.y, 2.0 * scale.x, scale.y);
-            let color = cached_owner_color(&mut owner_colors, &self.sim, city.owner);
-            if let Some(part) = marker.intersect(rect) {
-                draw_rectangle(part.x, part.y, part.w, part.h, color);
-            }
-            if marker.right() > rect.right() {
-                draw_rectangle(
-                    rect.x,
-                    marker.y,
-                    marker.right() - rect.right(),
-                    marker.h,
-                    color,
-                );
-            }
+            self.draw_minimap_dot(rect, (city.x, city.y), WHITE);
         }
 
         let viewport = Self::viewport_rect();
@@ -193,6 +231,16 @@ impl Game {
 mod tests {
     use super::*;
 
+    fn tile_center_pixel(image: &Image, map_w: i32, map_h: i32, x: i32, y: i32) -> (u32, u32) {
+        let u = (2 * x + y.rem_euclid(2) + 1) as f32;
+        let v = y as f32 + 0.5;
+        let px = ((u * f32::from(image.width) / (2 * map_w) as f32).floor() as i32)
+            .rem_euclid(i32::from(image.width)) as u32;
+        let py = ((v * f32::from(image.height) / map_h as f32).floor() as i32)
+            .clamp(0, i32::from(image.height) - 1) as u32;
+        (px, py)
+    }
+
     #[test]
     fn minimap_tints_owned_tiles() {
         let mut sim = ClientSimulation::from_simulation(crate::sim::Simulation::new(
@@ -200,10 +248,12 @@ mod tests {
         ));
         sim.review_fixture().leader_army();
         let image = minimap_image(&sim);
+        let wrap = sim.map_wrap();
         // (10, 24) holds one of the fixture's cities, so it is owned and visible.
         let terrain = minimap_color(sim.minimap_tile_view(10, 24).terrain);
         let plain: [u8; 4] = terrain.into();
-        let owned: [u8; 4] = image.get_pixel(20, 24).into();
+        let (px, py) = tile_center_pixel(&image, wrap.width(), wrap.height(), 10, 24);
+        let owned: [u8; 4] = image.get_pixel(px, py).into();
         assert_ne!(owned, plain);
     }
 
@@ -215,19 +265,23 @@ mod tests {
         sim.review_fixture().reveal_all_tiles();
         let image = minimap_image(&sim);
         let wrap = sim.map_wrap();
-        assert_eq!(i32::from(image.width), 2 * wrap.width());
-        assert_eq!(i32::from(image.height), wrap.height());
-        for y in 0..wrap.height() {
-            for x in 0..wrap.width() {
+        let (map_w, map_h) = (wrap.width(), wrap.height());
+        assert_eq!(i32::from(image.height), 128.max(map_h));
+        assert_eq!(
+            i32::from(image.width),
+            2 * (2 * map_w) * i32::from(image.height) / map_h
+        );
+        for y in 0..map_h {
+            for x in 0..map_w {
                 let tile = sim.minimap_tile_view(x, y);
                 let expected = if tile.visible {
                     minimap_color(tile.terrain)
                 } else {
                     fog_tint(minimap_color(tile.terrain))
                 };
-                let pixel = (2 * x + y % 2) as u32;
+                let (px, py) = tile_center_pixel(&image, map_w, map_h, x, y);
                 assert_eq!(
-                    image.get_pixel(pixel, y as u32),
+                    image.get_pixel(px, py),
                     Color::from_rgba(
                         (expected.r * 255.0) as u8,
                         (expected.g * 255.0) as u8,
@@ -235,11 +289,12 @@ mod tests {
                         255
                     )
                 );
-                assert_eq!(
-                    image.get_pixel(pixel, y as u32),
-                    image.get_pixel((pixel + 1) % u32::from(image.width), y as u32)
-                );
             }
         }
+        // Horizontal wrap seam: odd row's last tile wraps smoothly onto x = 0.
+        assert_eq!(
+            minimap_tile_at(0.0, 1.5, map_w, map_h),
+            minimap_tile_at((2 * map_w) as f32, 1.5, map_w, map_h)
+        );
     }
 }
