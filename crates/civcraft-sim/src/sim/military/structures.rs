@@ -57,10 +57,10 @@ impl Simulation {
         self.remove_units_with_cargo_because(vec![builder], lifecycle::UnitRemoval::Expended);
     }
 
-    /// A unit of `owner` entered (x, y), at war or not: it takes another
-    /// civilization's Airfield when its own knows Flight, and destroys
-    /// anything else of theirs there. (Note: `0x5cc4c0` is the colony
-    /// overrun handler; the structure overrun site is unverified.)
+    /// A unit of `owner` entered (x, y), at war or not (`0x5cc708` Airfield,
+    /// `0x5cc822` Radar Tower, `0x5cc8a9` Outpost inside `0x5cbde0`): it takes
+    /// another civilization's Airfield when its own knows Flight (except
+    /// Barbarians, `0x5ea64c`), and destroys anything else of theirs there.
     pub(in crate::sim) fn overrun_structure(
         &mut self,
         kind: UnitKind,
@@ -74,10 +74,9 @@ impl Simulation {
         let Some(builder) = self.structure_owner(x, y).filter(|&it| it != owner) else {
             return;
         };
-        if self.tile(x, y).base != Some(Base::Airfield) {
-            self.diplomacy
-                .record_war_damage(owner, builder, damage::STRUCTURE_TAKEN);
-        }
+        // 0x5cc772–0x5cc78b: Airfield overrun records war damage 2 as well.
+        self.diplomacy
+            .record_war_damage(owner, builder, damage::STRUCTURE_TAKEN);
         self.pass_structure_to(owner, x, y);
     }
 
@@ -94,10 +93,11 @@ impl Simulation {
         self.pass_structure_to(owner, x, y);
     }
 
-    /// An Airfield goes to `owner` if it knows Flight. Everything else is
-    /// destroyed.
+    /// An Airfield goes to `owner` if it is not Barbarians (`0x5ea64c`) and
+    /// knows Flight. Everything else is destroyed.
     fn pass_structure_to(&mut self, owner: usize, x: i32, y: i32) {
         let keeps = self.tile(x, y).base == Some(Base::Airfield)
+            && owner != crate::sim::BARBARIANS
             && self
                 .players
                 .get(owner)

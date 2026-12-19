@@ -293,7 +293,9 @@ impl Simulation {
         let here = (plane.x, plane.y);
         let bases = self.air_bases(plane);
         let patrols = self.patrols_at(plane, here);
-        if bases[0].contains(&here) && patrols == 0 {
+        // 0x459c05–0x459c47: stay on patrol until desired patrols (min 1) are filled.
+        let desired = self.air_threat_at(plane.owner, here).max(1);
+        if bases[0].contains(&here) && patrols < desired {
             return self.patrols(plane);
         }
         let mut best: Option<(i32, At)> = None;

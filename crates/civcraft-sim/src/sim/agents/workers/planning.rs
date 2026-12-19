@@ -293,8 +293,13 @@ impl Simulation {
         });
         let score = food * 56 / 10;
         let score = (shields * 44 + score * 10) / 10 + commerce;
-        // Water on its way to a dry city counts twice.
-        if irrigates && !self.has_fresh_water(city.x, city.y) {
+        // 0x4381e8–0x438253: water on its way to a dry city counts twice only
+        // when this tile has fresh water or the nation can irrigate without it.
+        if irrigates
+            && !self.has_fresh_water(city.x, city.y)
+            && (self.has_fresh_water(at.0, at.1)
+                || self.has_tech(city.owner, crate::rules::Tech::ELECTRICITY))
+        {
             score * 2
         } else {
             score

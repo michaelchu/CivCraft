@@ -38,10 +38,9 @@ impl Simulation {
     }
 
     /// The cheapest tile of the sea within `range` of a city that has no
-    /// other own ship of the role.
+    /// other ship of the role (`0x45e595`, `0x462fdf` pass owner `-1`).
     fn free_station(
         &self,
-        ship: &Unit,
         sea: usize,
         (x, y): (i32, i32),
         range: i32,
@@ -58,9 +57,7 @@ impl Simulation {
                 .filter(|&(x, y)| {
                     seas[self.map_wrap.index(x, y)] == sea
                         && !self.any_unit_at(x, y, |unit| {
-                            unit.owner == ship.owner
-                                && unit.kind.is_naval()
-                                && self.unit_has_role(unit, role)
+                            unit.kind.is_naval() && self.unit_has_role(unit, role)
                         })
                 })
                 .map(|(x, y)| self.map_wrap.index(x, y)),
@@ -109,7 +106,7 @@ impl Simulation {
                 self.fortify_unit(ship.id);
                 return "carrier";
             }
-            let station = self.free_station(ship, sea, at, range, Role::NavalCarrier, &routes);
+            let station = self.free_station(sea, at, range, Role::NavalCarrier, &routes);
             if station.is_some_and(|station| self.sails_for(ship, station)) {
                 return "carrier";
             }
@@ -194,7 +191,7 @@ impl Simulation {
                     Some((ship.x, ship.y))
                 } else {
                     let role = Role::NavalMissileTransport;
-                    self.free_station(ship, sea, (city.x, city.y), range, role, routes)
+                    self.free_station(sea, (city.x, city.y), range, role, routes)
                 };
                 let Some((at, cost)) = station
                     .and_then(|at| Some((at, routes.cost(self.map_wrap.index(at.0, at.1))?)))

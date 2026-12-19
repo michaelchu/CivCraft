@@ -20,8 +20,8 @@ impl Simulation {
     }
 
     /// The slots of `carrier` in use: one for each unit it carries, and one
-    /// more for each unit inside that one, so an Army of three takes four
-    /// slots of a ship.
+    /// more for each unit inside that one (`0x5cd600`), so an Army of three
+    /// takes four slots of a ship.
     pub fn cargo_count(&self, carrier: UnitId) -> usize {
         if self.list_order.planning_active() {
             return self.list_order.cargo(carrier).map_or(0, |cargo| {
