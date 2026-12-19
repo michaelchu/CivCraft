@@ -183,9 +183,16 @@ impl Brain for AgentBrain {
         // it proposed, made or refused) is kept for its next turn.
         let shown = sim.players[owner].diplomatic_news.len();
         let enclosing = sim.agent_turn.replace(owner);
+        let was_planning = sim.list_order.planning_active();
+        if !was_planning {
+            sim.begin_list_order_planning();
+        }
         let mut turn = SeatTurn::open(sim, owner, memory);
         agent.take_turn(&mut turn);
         let memory = turn.close();
+        if !was_planning {
+            sim.end_list_order_planning();
+        }
         sim.agent_turn = enclosing;
         store_memory(sim, owner, memory, kept);
         forget_shown_news(sim, owner, shown);

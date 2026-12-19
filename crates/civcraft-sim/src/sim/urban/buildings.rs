@@ -452,7 +452,7 @@ impl Simulation {
             return true;
         }
         // The early-exit search below knows nothing of imports.
-        if self.ai.advisor_cache.active()
+        if self.ai.advisor_cache.memos_active()
             || self
                 .diplomacy
                 .imported_resources(city.owner)
@@ -498,7 +498,7 @@ impl Simulation {
     /// Every resource on the city's trade network. While advisors run, the
     /// network is flooded once per city and pass instead of once per question.
     pub(in crate::sim) fn connected_resources(&self, city: &City) -> std::sync::Arc<[Resource]> {
-        if !self.ai.advisor_cache.active() {
+        if !self.ai.advisor_cache.memos_active() {
             return self.city_connected_resources(city).into();
         }
         let memos = self.ai.advisor_cache.memos();

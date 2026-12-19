@@ -11,6 +11,7 @@ mod spatial;
 #[derive(Clone, Default)]
 pub(in crate::sim) struct AdvisorCaches {
     active: Cell<bool>,
+    memos_only: Cell<bool>,
     spatial: RefCell<spatial::SpatialSnapshot>,
     memos: memos::AdvisorMemos,
     threats: ThreatCaches,
@@ -19,6 +20,24 @@ pub(in crate::sim) struct AdvisorCaches {
 impl AdvisorCaches {
     pub(in crate::sim) fn active(&self) -> bool {
         self.active.get()
+    }
+
+    pub(in crate::sim) fn memos_active(&self) -> bool {
+        self.active.get() || self.memos_only.get()
+    }
+
+    pub(in crate::sim) fn begin_memos(&self) -> bool {
+        if self.memos_active() {
+            false
+        } else {
+            self.memos_only.set(true);
+            true
+        }
+    }
+
+    pub(in crate::sim) fn finish_memos(&self) {
+        self.memos_only.set(false);
+        self.memos.clear();
     }
 
     pub(super) fn begin(
@@ -35,6 +54,7 @@ impl AdvisorCaches {
 
     fn discard_advisor_data(&self) {
         self.active.set(false);
+        self.memos_only.set(false);
         *self.spatial.borrow_mut() = Default::default();
         self.memos.clear();
     }

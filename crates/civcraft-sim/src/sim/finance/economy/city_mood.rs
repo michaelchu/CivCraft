@@ -123,6 +123,19 @@ impl Simulation {
         (happy, unhappy, 0)
     }
 
+    /// Happy, unhappy, angry and disorder from a single mood profile evaluation.
+    pub(in crate::sim) fn city_feelings_and_disorder(
+        &self,
+        city: &City,
+        luxury: i32,
+    ) -> (i32, i32, i32, bool) {
+        let profile = self.city_mood_profile(city);
+        let specialists = city.total_specialists();
+        let (happy, unhappy) = profile.feelings(specialists, luxury);
+        let (disorder, _) = profile.mood(specialists, luxury);
+        (happy, unhappy, 0, disorder)
+    }
+
     /// GOVT sets the maximum. Each eligible garrison member calms one
     /// citizen, except during resistance (0x4c46b5). Keep roster order.
     fn military_police(

@@ -253,6 +253,10 @@ impl Simulation {
     }
 
     fn process_interturn_cities(&mut self, owner: usize, mode: InterturnMode) {
+        let was_planning = self.list_order.planning_active();
+        if !was_planning {
+            self.begin_list_order_planning();
+        }
         ai_turn::prepare_commerce(self, owner);
         // 0x56ca88: on the opening treasury, without recounting the exchanges.
         let interest = self.treasury_interest(owner);
@@ -270,6 +274,9 @@ impl Simulation {
         self.check_unit_disease(owner);
         self.diplomacy
             .record_turn_income(owner, self.players[owner].gold - treasury);
+        if !was_planning {
+            self.end_list_order_planning();
+        }
     }
 
     // 0x4ff2c1–0x4ff3cf. Seat zero in Conquests is the barbarians.

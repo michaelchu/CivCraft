@@ -343,7 +343,9 @@ impl<'a> SeatView<'a> {
         let _profile = self
             .planning
             .and_then(|p| p.profiler.scope("agent.view.cities"));
-        self.sim
+        let started_memos = self.sim.ai.advisor_cache.begin_memos();
+        let result = self
+            .sim
             .cities
             .iter()
             .filter(|city| city.owner == self.seat)
@@ -366,7 +368,11 @@ impl<'a> SeatView<'a> {
                     })
                     .collect(),
             })
-            .collect()
+            .collect();
+        if started_memos {
+            self.sim.ai.advisor_cache.finish_memos();
+        }
+        result
     }
 
     /// Whether the seat's own `unit`, a Scientific Leader in the capital, can

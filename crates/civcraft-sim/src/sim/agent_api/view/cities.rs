@@ -191,16 +191,20 @@ impl<'a> SeatView<'a> {
             return None;
         }
         let sim = self.sim;
-        Some(
-            sim.cities
-                .iter()
-                .filter(|city| city.owner == self.seat)
-                .map(|city| {
-                    let luxury = sim.city_forecast_at_rates(city, rates).luxury;
-                    city_mood(sim, city, luxury)
-                })
-                .collect(),
-        )
+        let started_memos = sim.ai.advisor_cache.begin_memos();
+        let result = sim
+            .cities
+            .iter()
+            .filter(|city| city.owner == self.seat)
+            .map(|city| {
+                let luxury = sim.city_forecast_at_rates(city, rates).luxury;
+                city_mood(sim, city, luxury)
+            })
+            .collect();
+        if started_memos {
+            sim.ai.advisor_cache.finish_memos();
+        }
+        Some(result)
     }
 
     /// Remaining shields and trade at a known site, given the seat's
@@ -441,7 +445,7 @@ fn worked_tiles(city: &City) -> Vec<(i32, i32)> {
 }
 
 fn city_mood(sim: &Simulation, city: &City, luxury: i32) -> CityMood {
-    let (happy, unhappy, angry) = sim.city_feelings(city, luxury);
+    let (happy, unhappy, angry, disorder) = sim.city_feelings_and_disorder(city, luxury);
     let working =
         (city.size - (city.total_specialists() + city.resisting()).clamp(0, city.size)).max(0);
     let content = (working - happy - unhappy - angry).max(0);
@@ -451,7 +455,7 @@ fn city_mood(sim: &Simulation, city: &City, luxury: i32) -> CityMood {
         content,
         unhappy,
         angry,
-        disorder: sim.city_mood(city, luxury).0,
+        disorder,
         luxury,
     }
 }
