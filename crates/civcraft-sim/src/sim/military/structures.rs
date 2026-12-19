@@ -111,10 +111,11 @@ impl Simulation {
     }
 
     fn clear_airfield(&mut self, owner: usize, x: i32, y: i32) {
+        // 0x5e32b4–0x5e3317: relocate or remove every air unit on the tile,
+        // regardless of owner, using the old structure owner's nearest city.
         let aircraft: Vec<_> = self
             .tile_units_ordered(x, y)
-            .filter(|unit| unit.owner == owner && unit.kind.is_aircraft())
-            .filter(|unit| unit.transport.is_none())
+            .filter(|unit| unit.kind.is_aircraft() && unit.transport.is_none())
             .map(|unit| unit.id)
             .collect();
         let refuge = self
