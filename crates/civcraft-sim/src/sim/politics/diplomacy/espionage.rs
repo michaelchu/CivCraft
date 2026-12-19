@@ -1039,12 +1039,8 @@ impl Simulation {
             .map_or(0, |(_, count)| i64::from(*count));
         let price = part.saturating_add(distance * level);
         let price = price.saturating_mul(2 * size - ours + 1) / (2 * size + 1);
-        // Care costs extra only where it changes the chance.
-        let (num, den) = match mission {
-            StealTechnology | StealWorldMap | StealMilitaryPlans | SabotageProduction
-            | ExposeEnemySpy => risk.cost_multiplier(),
-            _ => (1, 1),
-        };
+        // 0x52e1e0 applies the risk multiplier table unconditionally.
+        let (num, den) = risk.cost_multiplier();
         (price.saturating_mul(num) / den).clamp(1, i64::from(i32::MAX)) as i32
     }
 }

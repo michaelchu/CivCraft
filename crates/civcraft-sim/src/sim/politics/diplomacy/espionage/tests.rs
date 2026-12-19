@@ -266,7 +266,7 @@ fn prices_follow_the_target_the_distance_and_our_people_there() {
         cost(&game, &city, StealTechnology, safely),
         2 * (tech + far)
     );
-    assert_eq!(cost(&game, &city, PlantSpy, safely), 60 + far);
+    assert_eq!(cost(&game, &city, PlantSpy, safely), 2 * (60 + far));
     let mut ours = city.clone();
     ours.foreign_citizens = vec![(HUMAN, 4)];
     assert_eq!(cost(&game, &ours, PlantSpy, now), (60 + far) * 13 / 17);
