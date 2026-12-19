@@ -116,9 +116,15 @@ impl Game {
                     true,
                 ));
             }
+            let airlift_city_count = view.cities.iter().filter(|city| city.can_airlift).count();
+            let single_airlift_hotkey = if airlift_city_count + view.airlift_airfields.len() == 1 {
+                " [T]"
+            } else {
+                ""
+            };
             for ((x, y), name) in &view.airlift_airfields {
                 entries.push((
-                    format!("Airlift to {name}"),
+                    format!("Airlift to {name}{single_airlift_hotkey}"),
                     UiAction::AirliftToAirfield(*x, *y),
                     true,
                 ));
@@ -126,7 +132,7 @@ impl Game {
             for city in &view.cities {
                 if city.can_airlift {
                     entries.push((
-                        format!("Airlift to {}", city.name),
+                        format!("Airlift to {}{single_airlift_hotkey}", city.name),
                         UiAction::Airlift(city.id),
                         true,
                     ));
@@ -140,7 +146,7 @@ impl Game {
                 }
                 if city.can_complete_production {
                     entries.push((
-                        format!("Complete production: {}", city.name),
+                        format!("Complete production: {} [Ctrl-H]", city.name),
                         UiAction::CompleteProduction(city.id),
                         true,
                     ));
@@ -177,7 +183,11 @@ impl Game {
                 entries.push(("Found city [B]".to_owned(), UiAction::FoundCity, enabled));
             }
             if let Some(enabled) = view.colony_action {
-                entries.push(("Build colony [B]".to_owned(), UiAction::Colony, enabled));
+                entries.push((
+                    "Build colony [Ctrl-B / B]".to_owned(),
+                    UiAction::Colony,
+                    enabled,
+                ));
             }
             for (work, offered, action) in [
                 (view.road_work, view.road_action, UiAction::Road),

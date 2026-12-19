@@ -57,9 +57,10 @@ impl Simulation {
         self.remove_units_with_cargo_because(vec![builder], lifecycle::UnitRemoval::Expended);
     }
 
-    /// A unit of `owner` entered (x, y), at war or not (`0x5cc4c0`): it takes
-    /// another civilization's Airfield when its own knows Flight, and
-    /// destroys anything else of theirs there.
+    /// A unit of `owner` entered (x, y), at war or not: it takes another
+    /// civilization's Airfield when its own knows Flight, and destroys
+    /// anything else of theirs there. (Note: `0x5cc4c0` is the colony
+    /// overrun handler; the structure overrun site is unverified.)
     pub(in crate::sim) fn overrun_structure(
         &mut self,
         kind: UnitKind,

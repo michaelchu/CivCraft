@@ -77,6 +77,37 @@ impl Simulation {
         true
     }
 
+    /// A unit of `owner` entered `(x, y)` (`0x5cc4c0..0x5cc703`): immediately
+    /// overrun any enemy or barbarian-targeted colony there, recording war
+    /// damage and clearing connected resources.
+    pub(in crate::sim) fn overrun_colony(
+        &mut self,
+        kind: crate::sim::UnitKind,
+        owner: usize,
+        x: i32,
+        y: i32,
+    ) {
+        if kind.stats().attack <= 0 {
+            return;
+        }
+        let Some(index) = self
+            .colonies
+            .iter()
+            .position(|colony| colony.x == x && colony.y == y && colony.owner != owner)
+        else {
+            return;
+        };
+        let colony = self.colonies[index];
+        if owner != BARBARIANS && !self.at_war(owner, colony.owner) {
+            return;
+        }
+        self.colonies.remove(index);
+        self.diplomacy
+            .record_war_damage(owner, colony.owner, damage::COLONY_TAKEN);
+        self.ai.advisor_cache.memos().clear_connected_resources();
+        self.report_colony_lost(colony, owner);
+    }
+
     /// At the end of a turn, colonies that were taken are lost: a rival's or
     /// a barbarian's soldier stands on the tile, or a rival's border has
     /// grown over it. Colonies of civilizations that are gone, and on tiles
