@@ -3,14 +3,12 @@
 use super::{Game, Ground, GroundArt, render_ground, variant_at, variant_count};
 use crate::client::Terrain;
 use crate::world::topology::MapWrap;
-use std::collections::HashMap;
 
 #[derive(Default)]
 pub(in crate::client) struct Pattern {
     stamp: Option<(u64, MapWrap, u64, bool)>,
     pub(super) ground: Vec<Ground>,
     pub(super) variants: Vec<u8>,
-    _groups: HashMap<[Ground; 4], Vec<u8>>,
 }
 
 impl Pattern {

@@ -46,11 +46,6 @@ struct Junction {
     variant: u8,
 }
 
-// Native variant indices stop at 80. Layouts with only one source
-// can also borrow a reflected interior without moving the shared rim.
-const REFLECT_X: u8 = 1;
-const REFLECT_Y: u8 = 2;
-const REFLECTED: u8 = 0x80;
 // Use a second native atlas only if it contains every corner. Grass/coast
 // has its own XGGC bit mask, and water depth and polar art have separate keys.
 fn alternate_sheet(tiles: [Ground; 4]) -> Option<usize> {
@@ -273,99 +268,10 @@ impl GroundArt {
         Some(SheetCell::lookup(&self.land[sheet], [code; 4]))
     }
 
-    // Sample the same interior for atlas baking and the repeat detector.
-    // Mirror the source corner codes first so the two depths never swap.
-    fn ridge_interior(&self, key: Junction) -> impl Fn(usize, usize) -> [u8; 4] + '_ {
-        let codes = key.ground.map(water_depth);
-        let native = SheetCell::lookup(&self.water, codes);
-        let mut other = codes;
-        let flip_x = key.variant & REFLECT_X != 0;
-        let flip_y = key.variant & REFLECT_Y != 0;
-        if flip_x {
-            other.swap(1, 3);
-        }
-        if flip_y {
-            other.swap(0, 2);
-        }
-        let alternate = SheetCell::lookup(&self.water, other);
-        let low = *codes.iter().min().unwrap();
-        let shallow = SheetCell::lookup(&self.water, [low; 4]);
-        let deep = SheetCell::lookup(&self.water, [low + 1; 4]);
-        let [n, e, s, w] = codes.map(|c| (c - low) as f32);
-        let phase = f32::from(key.variant) * 2.4;
-        // Offshore transitions already have much less contrast than
-        // the coastal drop-off. Preserve that detail when mixing.
-        let fades = if low == 0 {
-            [0., -0.22, 0.35, 0.12, 0.52, -0.14, 0.04, 0.39]
-        } else {
-            [0., -0.42, 0.18, -0.10, 0.32, -0.30, -0.18, 0.06]
-        };
-        let fade = fades[usize::from(key.variant)];
-        move |x, y| {
-            if key.variant == 0 {
-                return native.pixel(x, y);
-            }
-            let u = (x as f32 + 0.5) / 64. - 1.;
-            let v = (y as f32 + 0.5) / 32. - 1.;
-            // Taper the displacement before the diamond rim. Limit the sum
-            // of both offsets to less than the remaining distance to it.
-            let strength = (1. - u.abs() - v.abs()).clamp(0., 0.5);
-            let px = x as f32 + 17. * strength * (phase + 5. * v + 2. * u).sin();
-            let py = y as f32 + 9. * strength * (phase + 5. * u - 2. * v).cos();
-            let (ix, iy) = (px as usize, py as usize);
-            let sample = |a, b| {
-                let ax = if flip_x { WIDTH - 1 - a } else { a };
-                let ay = if flip_y { HEIGHT - 1 - b } else { b };
-                mix(native.pixel(a, b), alternate.pixel(ax, ay), 0.92)
-            };
-            let row = |j| mix(sample(ix, j), sample(ix + 1, j), px.fract());
-            let ridge = mix(row(iy), row(iy + 1), py.fract());
-            // Soften some sections with water from the same tileset.
-            // Interpolate depths in diamond coordinates, keeping both sides.
-            let a = (1. + u + v) * 0.5;
-            let b = (1. - u + v) * 0.5;
-            let depth = (n * (1. - a) + e * a) * (1. - b) + (w * (1. - a) + s * a) * b;
-            let water = mix(
-                shallow.pixel(x, y),
-                deep.pixel(x, y),
-                smooth((depth - 0.25) * 2.),
-            );
-            // Negative weights deepen only the painted relief, avoiding
-            // a tile-shaped change in brightness across clear water.
-            mix(ridge, water, fade)
-        }
-    }
-
     fn rasterize_base(&self, key: Junction) -> Image {
-        if key.variant & REFLECTED != 0 {
-            let mut image = self.rasterize_base(Junction { variant: 0, ..key });
-            let mut ground = key.ground;
-            let flip_x = key.variant & REFLECT_X != 0;
-            let flip_y = key.variant & REFLECT_Y != 0;
-            if flip_x {
-                ground.swap(1, 3);
-            }
-            if flip_y {
-                ground.swap(0, 2);
-            }
-            let other = self.rasterize_cell(Junction { ground, variant: 0 });
-            Self::blend_interior(&mut image, |x, y| {
-                let x = if flip_x { WIDTH - 1 - x } else { x };
-                let y = if flip_y { HEIGHT - 1 - y } else { y };
-                other.get_image_data()[(y + 1) * CELL_W + x + 1]
-            });
-            return image;
-        }
-        let image = self.rasterize_cell(key);
-        if key.variant != 0 && water_ridge(key.ground) {
-            let mut image = image;
-            Self::blend_interior(&mut image, self.ridge_interior(key));
-            return image;
-        }
+        let mut image = self.rasterize_cell(key);
         if let Some(interior) = self.interior(key) {
-            let mut image = image;
             Self::blend_interior(&mut image, |x, y| interior.pixel(x, y));
-            return image;
         }
         image
     }
@@ -1012,72 +918,6 @@ mod tests {
                     cell.offset,
                     super::SheetCell::lookup(&art.land[5], codes).offset
                 );
-            }
-        }
-    }
-
-    #[test]
-    fn reflected_single_source_preserves_rims_and_depth_order() {
-        let sheet = |color| Image::gen_image_color(1152, 576, color);
-        let mut art = GroundArt {
-            land: vec![sheet(BLACK); 6],
-            water: sheet(BLACK),
-            sea: sheet(BLUE),
-            ocean: sheet(DARKBLUE),
-        };
-        // Swap the east and west water depths, then mirror the texture back.
-        let [n, e, s, w] = [0, 1, 1, 2];
-        art.water.set_pixel(
-            ((n + 3 * e) * WIDTH + 63) as u32,
-            ((w + 3 * s) * HEIGHT + 32) as u32,
-            WHITE,
-        );
-        let ground = [Coast, Sea, Sea, Ocean];
-        let old = art.rasterize_base(Junction { ground, variant: 0 });
-        let new = art.rasterize_base(Junction {
-            ground,
-            variant: super::REFLECTED | super::REFLECT_X,
-        });
-        assert_ne!(
-            new.get_image_data()[33 * CELL_W + 65],
-            old.get_image_data()[33 * CELL_W + 65]
-        );
-        for (i, pixel) in old.get_image_data().iter().enumerate() {
-            let x = (i % CELL_W) as i32;
-            let y = (i / CELL_W) as i32;
-            if (2 * x - 129).abs() + 2 * (2 * y - 65).abs() >= 124 {
-                assert_eq!(new.get_image_data()[i], *pixel);
-            }
-        }
-    }
-
-    #[test]
-    fn ridge_variants_change_interiors_but_preserve_every_shared_edge() {
-        let sheet = || Image::gen_image_color(1152, 576, BLUE);
-        let mut art = GroundArt {
-            land: vec![],
-            water: sheet(),
-            sea: sheet(),
-            ocean: sheet(),
-        };
-        for (i, p) in art.water.get_image_data_mut().iter_mut().enumerate() {
-            *p = [(i % 251) as u8, (i / 1152 % 241) as u8, 100, 255];
-        }
-        for (a, b) in [(Coast, Sea), (Sea, Ocean)] {
-            for bits in 1..15 {
-                let ground = std::array::from_fn(|i| if bits & (1 << i) == 0 { a } else { b });
-                let original = art.rasterize_base(Junction { ground, variant: 0 });
-                for variant in 1..super::variant_count(ground) {
-                    let image = art.rasterize_base(Junction { ground, variant });
-                    assert!(original.get_image_data() != image.get_image_data());
-                    for (i, p) in image.get_image_data().iter().enumerate() {
-                        let x = (i % CELL_W) as i32;
-                        let y = (i / CELL_W) as i32;
-                        if (2 * x - 129).abs() + 2 * (2 * y - 65).abs() >= 116 {
-                            assert_eq!(*p, original.get_image_data()[i]);
-                        }
-                    }
-                }
             }
         }
     }

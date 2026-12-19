@@ -269,25 +269,12 @@ impl<'a> WorldPainter<'a> {
                                 ))
                 });
                 let choice = super::super::tileset::overlay_choice(self.game, wrap.index(x, y));
-                // Only diagonal edges carry channel segments. Move each
-                // grove or slope inland, cancelling opposite banks at tight bends.
-                let banks = if raised { tile.river_edges & 0xaa } else { 0 };
-                let size = geometry.size();
-                let (center, size) = if banks == 0 {
-                    (geometry.center, size)
-                } else {
-                    let edge = |d: u8| f32::from((banks >> d) & 1);
-                    let dx = edge(7) + edge(5) - edge(1) - edge(3);
-                    let dy = edge(7) + edge(1) - edge(5) - edge(3);
-                    let offset = vec2(dx.clamp(-1., 1.) * 0.08, dy.clamp(-1., 1.) * 0.12);
-                    let scale = if relief { 0.86 } else { 0.82 };
-                    (geometry.center + size * offset, size * scale)
-                };
+                let (center, size) = (geometry.center, geometry.size());
                 self.assets.art_tileset.draw_overlay(
                     tile.terrain,
                     super::super::tileset::TerrainOverlayContext {
                         base_terrain: tile.base_terrain,
-                        small: small || (canopy && banks != 0),
+                        small,
                         terrain_yields: self
                             .game
                             .shell
