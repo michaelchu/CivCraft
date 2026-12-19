@@ -778,6 +778,7 @@ mod tests {
                 score: 10 * id as i32,
                 culture: 0,
                 culture_per_turn: 0,
+                culture_paused_by_anarchy: false,
                 strategy: None,
             })
             .collect();

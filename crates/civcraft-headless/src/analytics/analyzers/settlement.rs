@@ -134,6 +134,7 @@ mod tests {
                         score: 0,
                         culture: 0,
                         culture_per_turn: 0,
+                        culture_paused_by_anarchy: false,
                         strategy: None,
                     }],
                 );

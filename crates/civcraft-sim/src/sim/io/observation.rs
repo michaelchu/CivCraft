@@ -4,7 +4,7 @@ use crate::sim::CityId;
 use crate::sim::UnitId;
 pub use crate::sim::diplomacy::observation::DiplomacySnapshot;
 pub use crate::sim::government::observation::{GovernmentDecision, GovernmentSnapshot};
-use crate::sim::{BARBARIANS, Production, Simulation};
+use crate::sim::{BARBARIANS, Government, Production, Simulation};
 use serde::Serialize;
 
 /// Providers return typed values; analyzers never parse JSON to inspect state.
@@ -164,8 +164,12 @@ pub struct CivilizationSnapshot {
     pub score: i32,
     /// Cumulative civilization culture, the quantity cultural victory reads.
     pub culture: i64,
-    /// Culture the civilization's cities add each turn.
+    /// Culture the civilization's cities add each turn. Reads 0 while
+    /// `culture_paused_by_anarchy` is true, because no city accrues culture in Anarchy.
     pub culture_per_turn: i64,
+    /// True while the civilization is in Anarchy, so its cities add no culture
+    /// and `culture_per_turn` is 0 for that reason, not because the cities are empty.
+    pub culture_paused_by_anarchy: bool,
     pub strategy: Option<crate::sim::ai_strategy::StrategicPriorities>,
 }
 #[derive(Clone, Serialize)]
@@ -323,6 +327,7 @@ impl Simulation {
                         .cities_owned_by(owner)
                         .map(|city| self.city_culture_per_turn(city))
                         .sum(),
+                    culture_paused_by_anarchy: player.government == Government::ANARCHY,
                     strategy: (self.is_classic(owner) && self.player_alive(owner))
                         .then(|| self.strategic_priorities(owner)),
                 }
