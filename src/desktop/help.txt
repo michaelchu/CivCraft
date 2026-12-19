@@ -10,6 +10,8 @@ Game
   --tileset NAME            Choose terrain artwork (default civ3)
                             civ3, conquests, civcraft, snoopy-standard,
                             snoopy-greener (alias snoopy), snoopy-extended
+  --map-generator NAME      Choose map generator (default genesis)
+                            genesis, civ3
 
 Diagnostics (automated runs stay windowed)
   --desktop-profile PATH    Write timing data to a new JSONL file

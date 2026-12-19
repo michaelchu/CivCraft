@@ -6,7 +6,9 @@ fn main() {
     }
     for arg in std::env::args().skip(1) {
         let flag = arg.split('=').next().unwrap();
-        if flag == "--seed" || civcraft_mapgen::world_setup::FLAGS.contains(&flag) {
+        if flag == "--seed"
+            || (flag != "--map-generator" && civcraft_mapgen::world_setup::FLAGS.contains(&flag))
+        {
             eprintln!(
                 "{flag} is no longer a desktop option. Choose a world in game or use headless_sim."
             );

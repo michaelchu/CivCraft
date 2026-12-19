@@ -741,7 +741,7 @@ impl BaseTerrain {
             let image =
                 Image::gen_image_color((PAGE * CELL_W) as u16, (PAGE * CELL_H) as u16, BLANK);
             let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Linear);
+            texture.set_filter(FilterMode::Nearest);
             atlas.pages.push(Mesh {
                 vertices: Vec::new(),
                 indices: Vec::new(),

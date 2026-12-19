@@ -88,6 +88,14 @@ pub async fn run_desktop() {
     });
     let load = argument_value("--load");
     let tileset_name = argument_value("--tileset").unwrap_or_else(|| "civ3".to_owned());
+    let map_generator = argument_value("--map-generator").map(|value| {
+        value
+            .parse::<mapgen::MapGenerator>()
+            .unwrap_or_else(|error| {
+                eprintln!("{error}");
+                std::process::exit(2);
+            })
+    });
     let smoke_test = env::args().any(|arg| arg == "--smoke-test");
     let smoke_turns = argument_value("--smoke-turns")
         .map(|value| {
@@ -144,6 +152,9 @@ pub async fn run_desktop() {
     } else {
         mapgen::MapSize::Small
     });
+    if let Some(generator) = map_generator {
+        world.generator = generator;
+    }
     // Review runs neither read nor write what the player has set.
     let preferences_path = Path::new(crate::paths::PREFERENCES_PATH);
     let mut preferences = if automated {
