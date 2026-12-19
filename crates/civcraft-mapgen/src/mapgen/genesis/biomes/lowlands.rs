@@ -306,4 +306,71 @@ pub(in crate::mapgen::genesis) fn smooth_lowlands(g: &Generator, tiles: &mut [Ge
             set_lowland(&mut tiles[i], next);
         }
     }
+    // Keep Tundra separated from Plains and Desert by a Grassland buffer so
+    // every 4-corner junction touching Tundra fits cleanly on XTGC.pcx.
+    let tundra_border: Vec<usize> = (0..tiles.len())
+        .filter(|&i| {
+            matches!(
+                tiles[i].base_terrain,
+                TerrainBase::Plains | TerrainBase::Desert
+            ) && (0..8).any(|dir| {
+                let (x, y) = g.wrap.position(i);
+                g.wrap
+                    .eight_way_neighbor(x, y, dir)
+                    .is_some_and(|(nx, ny)| {
+                        tiles[g.wrap.index(nx, ny)].base_terrain == TerrainBase::Tundra
+                    })
+            })
+        })
+        .collect();
+    for i in tundra_border {
+        tiles[i].base_terrain = TerrainBase::Grassland;
+        if matches!(tiles[i].terrain, Plains | Desert) {
+            tiles[i].terrain = Grassland;
+        }
+    }
+    // Keep every 4-corner junction within a single Civ3 terrain sheet: if a
+    // diamond mixes Desert, Plains, Grassland and water all at once, convert
+    // its Plains corner(s) to Grassland so it fits cleanly on XDGC.pcx.
+    let mut mixed_plains = Vec::new();
+    for i in 0..tiles.len() {
+        let (x, y) = g.wrap.position(i);
+        let (Some((nx, ny)), Some((ex, ey)), Some((wx, wy))) = (
+            g.wrap.eight_way_neighbor(x, y, 0),
+            g.wrap.eight_way_neighbor(x, y, 1),
+            g.wrap.eight_way_neighbor(x, y, 7),
+        ) else {
+            continue;
+        };
+        let corners = [
+            g.wrap.index(nx, ny),
+            g.wrap.index(ex, ey),
+            i,
+            g.wrap.index(wx, wy),
+        ];
+        let has =
+            |pred: fn(TerrainBase) -> bool| corners.iter().any(|&c| pred(tiles[c].base_terrain));
+        let has_desert = has(|b| b == TerrainBase::Desert);
+        let has_plains = has(|b| b == TerrainBase::Plains);
+        let has_grass = has(|b| b == TerrainBase::Grassland);
+        let has_water = has(|b| {
+            matches!(
+                b,
+                TerrainBase::Coast | TerrainBase::Sea | TerrainBase::Ocean
+            )
+        });
+        if has_desert && has_plains && has_grass && has_water {
+            for c in corners {
+                if tiles[c].base_terrain == TerrainBase::Plains {
+                    mixed_plains.push(c);
+                }
+            }
+        }
+    }
+    for i in mixed_plains {
+        tiles[i].base_terrain = TerrainBase::Grassland;
+        if tiles[i].terrain == Plains {
+            tiles[i].terrain = Grassland;
+        }
+    }
 }

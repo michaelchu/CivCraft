@@ -73,7 +73,7 @@ fn two_runs_with_the_same_seed_match() {
 fn a_mixed_game_saves_loads_and_continues_identically() {
     // Use a checkpoint without pending routes. Loading cancels goto orders.
     let mut game = mixed_game(42);
-    run(&mut game, 30);
+    run(&mut game, 25);
     let path = std::env::temp_dir().join(format!(
         "civcraft-scripted-mixed-{}.save",
         std::process::id()

@@ -1118,8 +1118,8 @@ fn byte_stability_campaign() -> Simulation {
 // All versions below still carry the same two map slots.
 // Genesis village placement now uses Conquests 0x601fd0's whole-map attempt
 // budget (31/1000), changing placed villages in this eight-turn game; same layouts.
-const GOLDEN_SAVE_LEN: usize = 188_790;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x1d1b_18e3_8c5c_e930;
+const GOLDEN_SAVE_LEN: usize = 188_512;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x113d_9c56_6804_8285;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1331,10 +1331,10 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let old = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::with_old_positions(&game))
         .unwrap();
-    assert_eq!((old.len(), fnv1a64(&old)), (188_784, 0xc19b_54ed_0e89_762c));
+    assert_eq!((old.len(), fnv1a64(&old)), (188_506, 0xd355_9468_0d7b_0e6b));
     fs::write(&path, [HEADER_V65, &old].concat()).unwrap();
     let legacy = Simulation::load_campaign(&path).unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_745, 0xbcff_87b4_0420_c765));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_467, 0x7253_b813_ad8d_642e));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(
@@ -1504,16 +1504,16 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     assert_eq!(
         historical.map(|payload| (payload.len(), fnv1a64(payload))),
         [
-            (188_749, 0x9438_d8e2_e739_f192),
-            (188_750, 0x168a_1b8e_e775_7b16),
-            (188_751, 0xc227_e9d3_4ca0_2662),
-            (188_752, 0x89f8_b40b_3421_3886),
-            (188_753, 0x92d2_7509_9473_0bb2),
-            (188_785, 0x0c41_1bf4_1844_68e2),
-            (188_793, 0x2fc8_b13d_2e66_ba26),
-            (188_795, 0x1b68_88be_f9d2_638c),
-            (188_797, 0x24ca_f9c0_580f_156c),
-            (188_819, 0x7fee_0fc8_3a30_1950),
+            (188_471, 0xce91_21fe_e46d_88c9),
+            (188_472, 0x6e25_8d1e_261f_6d8b),
+            (188_473, 0x493c_553a_c767_2331),
+            (188_474, 0xd8a8_03e0_d440_cc43),
+            (188_475, 0x664a_da08_aa1b_15d9),
+            (188_507, 0xf6c8_76b3_0fc3_28c9),
+            (188_515, 0xbc85_bff3_e77f_359d),
+            (188_517, 0x9ab8_fc54_4b20_ebaf),
+            (188_519, 0xa8fc_7860_109f_ec07),
+            (188_541, 0x4f9d_9149_5297_0a17),
         ]
     );
 
@@ -1526,14 +1526,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_592, 0x25a7_fdc6_7c09_6259),
+            (188_314, 0x3c11_e901_21f9_94f8),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_598, 0x61d5_eb85_dbed_d1b0),
+            (188_320, 0xc19f_555c_fda2_b2d9),
         ),
-        (HEADER_V64, &before_0x41, (188_599, 0x2c50_e474_b51b_4e10)),
+        (HEADER_V64, &before_0x41, (188_321, 0xa470_e602_fb75_e6bb)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();
