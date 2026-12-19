@@ -4,7 +4,9 @@ use super::{BLACK, Color, MapWrap, TILE_H};
 pub(in crate::client) const MAP_UNKNOWN: Color = BLACK;
 
 // Visual rows only: these never enter the simulation or save data.
-pub(in crate::client) const EDGE_WATER_ROWS: i32 = 2;
+pub(in crate::client) const EDGE_WATER_ROWS: i32 = 1;
+// Stop camera scrolling half a row past the playable polar boundary.
+const EDGE_SCROLL_ROWS: f32 = 0.0;
 
 pub(in crate::client) fn shortest_wrapped_delta(delta: f32, period: f32) -> f32 {
     (delta + period * 0.5).rem_euclid(period) - period * 0.5
@@ -21,7 +23,7 @@ pub(in crate::client) fn normalize_camera_y(
     let pixels_per_row = TILE_H * 0.5 * zoom;
     let midpoint = (wrap.height() - 1) as f32 * 0.5;
     let visible_half = (view_height * 0.5 + 1.0) / pixels_per_row;
-    let travel = (midpoint + EDGE_WATER_ROWS as f32 - visible_half).max(0.0);
+    let travel = (midpoint + EDGE_SCROLL_ROWS - visible_half).max(0.0);
     center_y.clamp(midpoint - travel, midpoint + travel)
 }
 
@@ -40,12 +42,12 @@ mod tests {
                     let top = normalize_camera_y(map, -10000.0, view, zoom);
                     let bottom = normalize_camera_y(map, 10000.0, view, zoom);
                     assert!((top + bottom - last).abs() < 0.001);
-                    let extent = (last + 2.0 * EDGE_WATER_ROWS as f32) * row;
+                    let extent = (last + 2.0 * EDGE_SCROLL_ROWS) * row;
                     if view + 2.0 >= extent {
                         assert_eq!(top, last / 2.0);
                         assert_eq!(bottom, top);
                     } else {
-                        let ocean = (top + EDGE_WATER_ROWS as f32) * row - view / 2.0;
+                        let ocean = (top + EDGE_SCROLL_ROWS) * row - view / 2.0;
                         assert!((ocean - 1.0).abs() < 0.01);
                         assert!(top < bottom);
                         let interior = top + (bottom - top) * 0.25;

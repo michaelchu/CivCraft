@@ -764,14 +764,19 @@ impl<'a> WorldPainter<'a> {
                 {
                     continue;
                 }
-                let clamped_y = y.clamp(0, wrap.height() - 1);
-                fog_batch.push_intersection(
-                    wrap,
+                let odd = y.rem_euclid(2);
+                let w = wrap.width();
+                let knowledge = |nx: i32, ny: i32| game.world_fog_knowledge(nx.rem_euclid(w), ny);
+                fog_batch.push_corners(
                     center,
                     tile_w,
                     tile_h,
-                    (x, clamped_y),
-                    |nx, ny| game.world_fog_knowledge(nx, ny),
+                    [
+                        knowledge(x, y - 2),
+                        knowledge(x, y),
+                        knowledge(x + odd, y - 1),
+                        knowledge(x + odd - 1, y - 1),
+                    ],
                 );
             }
         }

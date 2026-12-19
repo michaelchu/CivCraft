@@ -39,7 +39,7 @@ mod infrastructure_tests {
                 civcraft_sim::review::ReviewFixture::new(&mut sim).reveal_all_tiles();
             }
             let game = Game::from_simulation(sim);
-            assert_eq!(game.edge_water_rows().collect::<Vec<_>>(), [-2, -1, 48, 49]);
+            assert_eq!(game.edge_water_rows().collect::<Vec<_>>(), [-1, 48]);
             for padding in [-2, 49] {
                 assert_eq!(game.world_fog_knowledge(2, padding), knowledge);
                 assert!(game.sim.map_wrap().normalize(2, padding).is_none());

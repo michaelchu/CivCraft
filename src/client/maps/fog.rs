@@ -53,6 +53,16 @@ impl FogBatch {
         let south = fog_status(tile, &at);
         let east = neighbor(1);
         let west = neighbor(7);
+        self.push_corners(center, w, h, [north, south, east, west]);
+    }
+
+    pub(in crate::client) fn push_corners(
+        &mut self,
+        center: Vec2,
+        w: f32,
+        h: f32,
+        [north, south, east, west]: [Knowledge; 4],
+    ) {
         let (row, col) = source_fog_cell(north, south, east, west);
         if (row, col) == (8, 8) {
             return;
@@ -162,17 +172,24 @@ fn neighbor_knowledge(
     wrap.eight_way_neighbor(tile.0, tile.1, direction)
         .map_or_else(
             || {
-                // At y=1 looking north (or y=h-2 looking south), the step lands
-                // off-map; inherit the boundary row (y=0 / h-1) instead of jumping
-                // back to `tile` across an unexplored polar row.
-                let boundary_y = if direction == 0 {
+                // When a polar step lands off-map, clamp y to the boundary row
+                // while still stepping horizontally for NE/NW/SE/SW so fog fades
+                // cleanly along the left/right edges of explored polar ice.
+                let odd = tile.1.rem_euclid(2);
+                let dx = match direction {
+                    1 | 3 => odd,
+                    7 | 5 => odd - 1,
+                    _ => 0,
+                };
+                let boundary_y = if matches!(direction, 7 | 0 | 1) {
                     0
-                } else if direction == 4 {
+                } else if matches!(direction, 3..=5) {
                     wrap.height() - 1
                 } else {
                     tile.1
                 };
-                fog_status((tile.0, boundary_y), at)
+                let nx = (tile.0 + dx).rem_euclid(wrap.width());
+                fog_status((nx, boundary_y), at)
             },
             |coord| fog_status(coord, at),
         )
