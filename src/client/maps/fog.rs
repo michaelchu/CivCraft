@@ -160,7 +160,22 @@ fn neighbor_knowledge(
     at: &impl Fn(i32, i32) -> Knowledge,
 ) -> Knowledge {
     wrap.eight_way_neighbor(tile.0, tile.1, direction)
-        .map_or_else(|| fog_status(tile, at), |coord| fog_status(coord, at))
+        .map_or_else(
+            || {
+                // At y=1 looking north (or y=h-2 looking south), the step lands
+                // off-map; inherit the boundary row (y=0 / h-1) instead of jumping
+                // back to `tile` across an unexplored polar row.
+                let boundary_y = if direction == 0 {
+                    0
+                } else if direction == 4 {
+                    wrap.height() - 1
+                } else {
+                    tile.1
+                };
+                fog_status((tile.0, boundary_y), at)
+            },
+            |coord| fog_status(coord, at),
+        )
 }
 
 fn fog_status(coord: (i32, i32), at: &impl Fn(i32, i32) -> Knowledge) -> Knowledge {
