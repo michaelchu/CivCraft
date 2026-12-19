@@ -182,7 +182,8 @@ impl Simulation {
                     self.embargo_value(other, owner, enemy),
                 ];
                 let terms = none.add_embargo(enemy);
-                self.settle_for_gold(owner, other, values, [none.clone(), terms]);
+                // 0x440d70–0x440d97 passes the same embargo list for both sides.
+                self.settle_for_gold(owner, other, values, [terms.clone(), terms]);
             } else if !self.diplomacy.war_cooldown(other, enemy, self.turn)
                 && !bad_name(self, Deed::DesertedUs)
             {

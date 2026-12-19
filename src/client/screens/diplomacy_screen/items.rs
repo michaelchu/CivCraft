@@ -116,8 +116,15 @@ pub(super) fn groups(
         return vec![group("Agreements", AGREEMENTS, agreements)];
     }
     let mut treaties = Vec::new();
-    if own.can_grant_passage && !terms.passage() {
-        treaties.push(("Right of Passage".to_owned(), put(terms.set_passage(true))));
+    // 512FD8–513140. Civ III puts agreements, alliances and embargoes on both sides.
+    if view.sides[0].can_grant_passage
+        && view.sides[1].can_grant_passage
+        && !offer.terms.iter().any(|side| side.passage())
+    {
+        treaties.push((
+            "Right of Passage".to_owned(),
+            Pick::Put(Box::new(offer.with_mutual_passage())),
+        ));
     }
     if view.can_protect && !terms.protection() {
         treaties.push((
@@ -137,6 +144,12 @@ pub(super) fn groups(
         .embargo_targets
         .iter()
         .filter(|(target, _)| {
+            view.sides[1 - side]
+                .embargo_targets
+                .iter()
+                .any(|(other, _)| other == target)
+        })
+        .filter(|(target, _)| {
             offer
                 .terms
                 .iter()
@@ -145,7 +158,7 @@ pub(super) fn groups(
         .map(|(target, name)| {
             (
                 format!("Joint embargo against {name}"),
-                put(terms.add_embargo(*target)),
+                Pick::Put(Box::new(offer.with_mutual_embargo(*target))),
             )
         })
         .collect();
@@ -367,9 +380,33 @@ mod tests {
             let Pick::Put(offer) = &choices.items[0].1 else {
                 panic!("an embargo goes straight on the table");
             };
+            assert_eq!(offer.terms[0].embargoes(), [2]);
+            assert_eq!(offer.terms[1].embargoes(), [2]);
             for column in 0..2 {
                 let changed = groups(&view, column, offer, |_| String::new());
                 assert!(named(&changed, "Trade Embargoes").is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn either_column_puts_right_of_passage_on_both_sides() {
+        let mut view = view();
+        for side in &mut view.sides {
+            side.can_grant_passage = true;
+        }
+        for side in 0..2 {
+            let available = groups(&view, side, &view.offer, |_| String::new());
+            let choices = named(&available, "Military Treaties");
+            assert_eq!(labels(choices), ["Right of Passage"]);
+            let Pick::Put(offer) = &choices.items[0].1 else {
+                panic!("right of passage goes straight on the table");
+            };
+            assert!(offer.terms[0].passage());
+            assert!(offer.terms[1].passage());
+            for column in 0..2 {
+                let changed = groups(&view, column, offer, |_| String::new());
+                assert!(named(&changed, "Military Treaties").is_empty());
             }
         }
     }

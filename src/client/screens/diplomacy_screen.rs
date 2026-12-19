@@ -780,12 +780,11 @@ impl Game {
             UiAction::DiplomacyPage(DiplomacyPage::Active),
         );
 
-        if !theirs
-            && !empty
+        if shows_advisor_verdict(theirs, quoted, empty)
             && let Some(verdict) = self.screens.diplomacy.verdict
         {
             self.draw_verdict(assets, frame, verdict);
-        } else if !theirs && empty {
+        } else if !theirs && !quoted && empty {
             self.draw_rival_advice(assets, frame, owner, view);
         }
     }
@@ -927,22 +926,22 @@ impl Game {
             rows.push((map.name().to_owned(), changed));
         }
         if terms.passage() {
-            let changed = without(&|o| o.terms[side] = terms.set_passage(false));
+            // 514284–5144A3. Removing an agreement, alliance or embargo clears both sides.
+            let changed = offer.without_mutual_passage();
             rows.push(("Right of Passage".to_owned(), changed));
         }
-        if terms.protection() && side == 0 {
-            // One line takes the pact off both sides.
+        if terms.protection() {
             let changed = offer.without_mutual_protection();
             rows.push(("Mutual Protection Pact".to_owned(), changed));
         }
-        for &target in terms.alliances().iter().filter(|_| side == 0) {
+        for &target in terms.alliances() {
             let name = view_text::player_name(&self.sim, target);
             let changed = offer.without_mutual_alliance(target);
             rows.push((format!("Military Alliance against {name}"), changed));
         }
         for &target in terms.embargoes() {
             let name = view_text::player_name(&self.sim, target);
-            let changed = without(&|o| o.terms[side] = terms.remove_embargo(target));
+            let changed = offer.without_mutual_embargo(target);
             rows.push((format!("Joint embargo against {name}"), changed));
         }
         for &other in terms.contacts() {
@@ -1281,9 +1280,15 @@ impl Game {
     }
 }
 
+fn shows_advisor_verdict(theirs: bool, quoted: bool, empty: bool) -> bool {
+    !theirs && !quoted && !empty
+}
+
 #[cfg(test)]
 mod remark_tests {
     use super::super::{Game, UiAction};
+    use super::shows_advisor_verdict;
+    use crate::sim::TreatyOffer;
 
     #[test]
     fn a_click_on_the_advisor_moves_to_the_next_remark_for_that_leader_only() {
@@ -1296,5 +1301,33 @@ mod remark_tests {
         // Another leader starts again from the first remark.
         game.perform_action(UiAction::NextRemark(2));
         assert_eq!(game.screens.diplomacy.remark, Some((2, 1)));
+    }
+
+    #[test]
+    fn mutual_pacts_appear_on_and_clear_both_sides_of_the_table() {
+        let game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let cases = [
+            TreatyOffer::default().with_mutual_passage(),
+            TreatyOffer::default().with_mutual_protection(),
+            TreatyOffer::default().with_mutual_alliance(2),
+            TreatyOffer::default().with_mutual_embargo(2),
+        ];
+        for offer in cases {
+            for side in 0..2 {
+                let rows = game.term_rows(&offer, side);
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0].1, TreatyOffer::default());
+            }
+        }
+    }
+
+    #[test]
+    fn advisor_verdict_is_hidden_on_quoted_counteroffers() {
+        assert!(shows_advisor_verdict(false, false, false));
+        assert!(!shows_advisor_verdict(true, false, false));
+        assert!(!shows_advisor_verdict(false, true, false));
+        assert!(!shows_advisor_verdict(false, false, true));
     }
 }

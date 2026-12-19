@@ -87,3 +87,34 @@ fn computers_exchange_passage_unless_furious_or_betrayed() {
         Deed::StruckFromInside
     )));
 }
+
+#[test]
+fn computers_record_joint_embargoes_on_both_sides() {
+    let mut game = two_computers(Pact::Peace);
+    game.grant_scenario_embassy(1, 2);
+    game.make_diplomatic_contact(1, 0);
+    game.make_diplomatic_contact(2, 0);
+    game.sign_pact(1, 0, Pact::War);
+    game.sign_pact(2, 0, Pact::Peace);
+    for owner in [1, 2] {
+        game.players[owner]
+            .known
+            .push(crate::sim::Tech::NATIONALISM);
+        game.players[owner].gold = 500;
+    }
+    for _ in 0..500 {
+        game.settle_agreements(1, 2);
+        if game
+            .deals_between(1, 2)
+            .any(|deal| deal.embargo_targets().any(|target| target == 0))
+        {
+            break;
+        }
+    }
+    let deal = game
+        .deals_between(1, 2)
+        .find(|deal| deal.embargo_targets().any(|target| target == 0))
+        .expect("computers should sign an embargo against their enemy");
+    assert!(deal.embargo[0].contains(&0));
+    assert!(deal.embargo[1].contains(&0));
+}

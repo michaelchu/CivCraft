@@ -271,6 +271,42 @@ impl TreatyOffer {
         self.vassalage.is_some() || self.terms != [Concessions::default(), Concessions::default()]
     }
 
+    /// This offer with right of passage added on both sides of the table, as
+    /// in Civ III (`0x512fd8`).
+    #[must_use]
+    pub fn with_mutual_passage(&self) -> Self {
+        let mut offer = self.clone();
+        offer.terms = offer.terms.map(|side| side.set_passage(true));
+        offer
+    }
+
+    /// This offer with right of passage taken off both sides of the table, the
+    /// inverse of [`Self::with_mutual_passage`].
+    #[must_use]
+    pub fn without_mutual_passage(&self) -> Self {
+        let mut offer = self.clone();
+        offer.terms = offer.terms.map(|side| side.set_passage(false));
+        offer
+    }
+
+    /// This offer with a trade embargo against `target` added on both sides of
+    /// the table, as in Civ III (`0x512fd8`).
+    #[must_use]
+    pub fn with_mutual_embargo(&self, target: usize) -> Self {
+        let mut offer = self.clone();
+        offer.terms = offer.terms.map(|side| side.add_embargo(target));
+        offer
+    }
+
+    /// This offer with a trade embargo against `target` taken off both sides of
+    /// the table, the inverse of [`Self::with_mutual_embargo`].
+    #[must_use]
+    pub fn without_mutual_embargo(&self, target: usize) -> Self {
+        let mut offer = self.clone();
+        offer.terms = offer.terms.map(|side| side.remove_embargo(target));
+        offer
+    }
+
     /// This offer with a mutual protection pact added. A pact binds both
     /// nations, so it is written on both sides of the table.
     #[must_use]
