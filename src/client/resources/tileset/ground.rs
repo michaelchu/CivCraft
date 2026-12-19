@@ -464,7 +464,20 @@ impl PolarCap {
                 y
             };
             let ice = cell.pixel(x, sy);
-            *pixel = mix(*pixel, ice, f32::from(ice[3]) / 255.);
+            // polarICEcaps-final.pcx bakes an opaque water tint (e.g. green-teal
+            // in Civ3, dark blue in Snoopy) around the front rows, which creates a
+            // hard diamond seam against the real wCSO/wSSS/wOOO water below. Keep
+            // bright ice pixels opaque, and fade water-tinted pixels near the edge.
+            let mut alpha = f32::from(ice[3]) / 255.;
+            if matches!(self, Self::Front(1 | 3, _)) {
+                let ice_factor = smooth((f32::from(ice[0]) - 80.0) / 80.0);
+                let rim = 1.0
+                    - ((2.0 * x as f32 - 127.0).abs() / 128.0
+                        + (2.0 * y as f32 - 63.0).abs() / 64.0);
+                let edge_fade = smooth(rim / 0.35);
+                alpha *= ice_factor.max(edge_fade);
+            }
+            *pixel = mix(*pixel, ice, alpha);
             pixel[3] = 255;
         }
     }
