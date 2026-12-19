@@ -284,8 +284,10 @@ impl ImaginedGame {
         if !self.budget.spend_game() {
             return None;
         }
+        let sim = self.sim.clone();
+        sim.ai.advisor_cache.finish_memos();
         Some(Self {
-            sim: self.sim.clone(),
+            sim,
             seat: self.seat,
             budget: Rc::clone(&self.budget),
             profiler: self.profiler.clone(),

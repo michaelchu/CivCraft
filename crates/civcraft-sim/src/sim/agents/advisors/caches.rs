@@ -40,6 +40,10 @@ impl AdvisorCaches {
         self.memos.clear();
     }
 
+    pub(in crate::sim) fn clear_memos(&self) {
+        self.memos.clear();
+    }
+
     pub(super) fn begin(
         &self,
         units: &[Unit],
@@ -54,7 +58,6 @@ impl AdvisorCaches {
 
     fn discard_advisor_data(&self) {
         self.active.set(false);
-        self.memos_only.set(false);
         *self.spatial.borrow_mut() = Default::default();
         self.memos.clear();
     }

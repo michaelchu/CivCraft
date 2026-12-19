@@ -139,10 +139,16 @@ impl<'a> SeatTurn<'a> {
             return false;
         }
         self.cities.take();
-        self.sim.ai.advisor_cache.finish_memos();
+        if self.started_memos {
+            self.sim.ai.advisor_cache.finish_memos();
+        } else {
+            self.sim.ai.advisor_cache.clear_memos();
+        }
         let applied = self.sim.apply_for(self.seat, command);
         if self.started_memos {
             self.sim.ai.advisor_cache.begin_memos();
+        } else {
+            self.sim.ai.advisor_cache.clear_memos();
         }
         self.sim.flush_deferred_visibility();
         applied
