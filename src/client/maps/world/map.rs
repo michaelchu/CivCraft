@@ -24,8 +24,12 @@ impl Game {
         // from the top-right edge, matching Civ III's staggered neighbors.
         for (dx, dy, row) in [(0, -1, 1), (1, 0, 3), (0, 1, 2), (-1, 0, 0)] {
             let neighbor = render_neighbor(self.sim.map_wrap(), x, y, dx, dy);
-            let neighbor_owner =
-                neighbor.map(|(nx, ny)| self.sim.territory_geometry_owner_view(nx, ny));
+            let neighbor_owner = neighbor.map(|(nx, ny)| {
+                self.presentation
+                    .playback
+                    .border_owner(wrap.index(nx, ny))
+                    .unwrap_or_else(|| self.sim.territory_geometry_owner_view(nx, ny))
+            });
             // Continue real contours beneath the fog fringe; the fog atlas
             // clips them at the same boundary as terrain.
             if !should_draw_territory_edge(owner, neighbor_owner) {
@@ -115,11 +119,18 @@ impl Game {
     }
 
     pub(super) fn draw_grid_layer(&self, assets: &Assets, x: i32, y: i32, geometry: TileGeometry) {
-        let owner = if self.sim.render_tile_view(x, y).seen {
-            self.sim.territory_border_owner_view(x, y)
-        } else {
-            self.sim.territory_geometry_owner_view(x, y)
-        };
+        let index = self.sim.map_wrap().index(x, y);
+        let owner = self
+            .presentation
+            .playback
+            .border_owner(index)
+            .unwrap_or_else(|| {
+                if self.sim.render_tile_view(x, y).seen {
+                    self.sim.territory_border_owner_view(x, y)
+                } else {
+                    self.sim.territory_geometry_owner_view(x, y)
+                }
+            });
         if let Some(owner) = owner {
             self.draw_territory_border(
                 assets,

@@ -296,6 +296,9 @@ pub(super) struct Playback {
     held: VecDeque<PresentationEventView>,
     unit_overrides: BTreeMap<UnitId, RenderedUnitView>,
     city_overrides: BTreeMap<CityId, RenderedCityView>,
+    /// Pre-turn tile owners held back while rival combat against one of our
+    /// cities is still queued or playing so borders update with the city.
+    border_owners: Option<Vec<Option<usize>>>,
     /// The clock at the last update.
     now: f64,
     /// When the front event began, or will once the view has reached it.
@@ -451,6 +454,7 @@ impl Playback {
         self.events.clear();
         self.unit_overrides.clear();
         self.city_overrides.clear();
+        self.border_owners = None;
         self.sound_requests.clear();
         self.front_started = false;
         self.review_progress = None;
@@ -509,12 +513,21 @@ impl Playback {
         !self.events.is_empty()
     }
 
-    /// Whether a rival city-capture animation is still queued to play.
+    /// Whether a rival city-capture animation or attack on one of our cities is
+    /// still queued to play.
     pub(super) fn has_pending_rival_capture(&self) -> bool {
         self.events.iter().chain(&self.held).any(|event| {
             matches!(
                 event,
                 PresentationEventView::Capture { unit, .. } if unit.owner != super::HUMAN
+            ) || matches!(
+                event,
+                PresentationEventView::Combat(combat)
+                    if combat.attacker.owner != super::HUMAN
+                        && combat
+                            .city
+                            .as_ref()
+                            .is_some_and(|city| city.owner == super::HUMAN)
             )
         })
     }
@@ -553,7 +566,20 @@ impl Playback {
                     .or_insert_with(|| city.clone());
             }
         }
+        if !self.has_pending_rival_capture() {
+            self.border_owners = None;
+        }
     }
+    pub(super) fn set_border_snapshot(&mut self, owners: Vec<Option<usize>>) {
+        self.border_owners = Some(owners);
+    }
+
+    pub(super) fn border_owner(&self, index: usize) -> Option<Option<usize>> {
+        self.border_owners
+            .as_ref()
+            .and_then(|owners| owners.get(index).copied())
+    }
+
     pub(super) fn city_overrides(&self) -> &BTreeMap<CityId, RenderedCityView> {
         &self.city_overrides
     }

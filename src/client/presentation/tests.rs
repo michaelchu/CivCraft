@@ -790,3 +790,55 @@ fn unanimated_battle_steps_through_rounds_at_quarter_second_without_result_delay
     playback.update(VecDeque::new(), 0.55, None);
     assert!(playback.is_idle());
 }
+
+#[test]
+fn pending_rival_capture_waits_for_combat_against_our_city_until_override_clears() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    let (id, target) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(true);
+    let defender = sim.unit(id).unwrap().clone();
+    let attacker = sim
+        .units()
+        .iter()
+        .find(|unit| unit.owner != HUMAN)
+        .unwrap()
+        .clone();
+    let mut city = sim
+        .cities()
+        .iter()
+        .find(|city| (city.x, city.y) == target)
+        .unwrap()
+        .clone();
+    city.owner = HUMAN;
+    let city_id = city.city_id();
+    let mut combat_event =
+        sim.presentation_event_view_for_test(VisualEvent::Combat(Box::new(CombatVisual {
+            attacker,
+            defender,
+            hp: vec![(3, 3), (2, 0)],
+            city: Some(city),
+            trajectory: None,
+            battle_ended: true,
+        })));
+    let PresentationEventView::Combat(combat) = &mut combat_event else {
+        unreachable!()
+    };
+    combat.duration = 1.0;
+
+    let mut playback = Playback::default();
+    playback.set_border_snapshot(vec![Some(HUMAN)]);
+    playback.stage_turn(VecDeque::new(), VecDeque::from([combat_event]), 0.0);
+    assert!(playback.has_pending_rival_capture());
+    assert!(playback.city_overrides().contains_key(&city_id));
+    assert_eq!(playback.border_owner(0), Some(Some(HUMAN)));
+
+    playback.release_next(0.0);
+    playback.update(VecDeque::new(), 0.5, None);
+    assert!(playback.has_pending_rival_capture());
+    assert!(playback.city_overrides().contains_key(&city_id));
+    assert_eq!(playback.border_owner(0), Some(Some(HUMAN)));
+
+    playback.update(VecDeque::new(), 1.1, None);
+    assert!(!playback.has_pending_rival_capture());
+    assert!(!playback.city_overrides().contains_key(&city_id));
+    assert_eq!(playback.border_owner(0), None);
+}

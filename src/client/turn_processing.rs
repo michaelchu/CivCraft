@@ -178,6 +178,28 @@ impl Game {
             .research_progress_view(crate::sim::HUMAN)
             .map(|progress| progress.researching);
         let own_events = prepared.outcome.own_event_count();
+        let has_rival_city_combat = prepared.ready.iter().any(|event| {
+            matches!(
+                event,
+                PresentationEventView::Combat(combat)
+                    if combat.attacker.owner != super::HUMAN
+                        && combat
+                            .city
+                            .as_ref()
+                            .is_some_and(|city| city.owner == super::HUMAN)
+            )
+        });
+        if has_rival_city_combat {
+            let wrap = self.sim.map_wrap();
+            let (width, height) = (wrap.width(), wrap.height());
+            let mut owners = vec![None; (width * height) as usize];
+            for y in 0..height {
+                for x in 0..width {
+                    owners[wrap.index(x, y)] = self.sim.territory_geometry_owner_view(x, y);
+                }
+            }
+            self.presentation.playback.set_border_snapshot(owners);
+        }
         let autosave = prepared.outcome.commit(&mut self.sim);
         // A proposal that arrived this turn opens the diplomacy screen at the
         // table once the turn has played out (see `open_due_popup`); one
