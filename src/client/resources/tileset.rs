@@ -148,6 +148,10 @@ pub(in crate::client) struct ArtTileset {
 }
 
 impl ArtTileset {
+    pub(in crate::client) fn has_biome_hills(&self) -> bool {
+        self.ground.biome_hills
+    }
+
     pub(in crate::client) fn load(path: &Path, media: &MediaResolver) -> AssetResult<Self> {
         let theme = Theme::read_with_media(path, media)?;
         let unit_team_palettes = load_unit_team_palettes(&theme)?;

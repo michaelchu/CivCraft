@@ -562,7 +562,7 @@ struct Atlas {
 /// The ground tiles and the atlas of the corner junctions drawn from them.
 pub(super) struct BaseTerrain {
     art: GroundArt,
-    biome_hills: bool,
+    pub(super) biome_hills: bool,
     polar: Option<Image>,
     atlas: RefCell<Atlas>,
 }
