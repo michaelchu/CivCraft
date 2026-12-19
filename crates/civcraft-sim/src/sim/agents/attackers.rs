@@ -529,10 +529,11 @@ impl Simulation {
                 continue;
             }
             let mut score = self.chance_at(unit, x, y);
+            if self.has_works(x, y) {
+                score += BUILT;
+            }
             if city {
                 score += CITY;
-            } else if self.has_works(x, y) {
-                score += BUILT;
             }
             if score < wanted {
                 continue;
@@ -740,10 +741,10 @@ impl Simulation {
             };
             let city = self.city_at_cached(x, y).is_some();
             let mut score = self.chance_at(unit, x, y) / 64;
+            score += i32::from(self.has_works(x, y));
             if city {
                 score += 2;
             } else {
-                score += i32::from(self.has_works(x, y));
                 if owner == BARBARIANS {
                     score /= 2;
                 }

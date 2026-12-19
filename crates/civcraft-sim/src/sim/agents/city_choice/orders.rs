@@ -262,14 +262,16 @@ impl Simulation {
         }
     }
 
-    /// The most expensive thing the city can build, but no palace (`0x438640`).
+    /// The most expensive thing the city can build, skipping palaces (and the
+    /// Forbidden Palace only in the capital, `0x438640`).
     fn dearest_order(&self, city: &City) -> Option<Production> {
+        let is_capital = self
+            .capital_of(city.owner)
+            .is_some_and(|capital| capital.id == city.id);
         let buildings = Building::all()
             .filter(|building| {
-                !matches!(
-                    *building,
-                    Building::PALACE | Building::FORBIDDEN_PALACE | Building::COINAGE
-                )
+                !matches!(*building, Building::PALACE | Building::COINAGE)
+                    && !(*building == Building::FORBIDDEN_PALACE && is_capital)
             })
             .map(Production::Building);
         buildings
