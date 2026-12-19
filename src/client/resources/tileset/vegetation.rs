@@ -45,29 +45,8 @@ impl Vegetation {
 fn fill(cells: &mut Vec<u8>, seed: u64, wrap: MapWrap, count: usize) {
     cells.reserve(wrap.tile_count());
     let mut state = seed ^ (count as u64);
-    for i in 0..wrap.tile_count() {
-        let (x, y) = wrap.position(i);
+    for _ in 0..wrap.tile_count() {
         let mut available = (1u16 << count) - 1;
-        let mut distant = 0;
-        // In row order only the three northern neighbors and the two
-        // horizontal ones can be assigned, including the east wrap seam.
-        for dir in [7, 0, 1, 6, 2] {
-            let Some((a, b)) = wrap.eight_way_neighbor(x, y, dir) else {
-                continue;
-            };
-            if let Some(&v) = cells.get(wrap.index(a, b)) {
-                available &= !(1 << v);
-            }
-            if let Some((u, v)) = wrap.eight_way_neighbor(a, b, dir)
-                && let Some(&previous) = cells.get(wrap.index(u, v))
-            {
-                distant |= 1 << previous;
-            }
-        }
-        // Discourage alternating ABAB bands without forcing a fixed cycle.
-        if (available & !distant).count_ones() >= 2 {
-            available &= !distant;
-        }
         // SplitMix64 is local to this sheet. Pick a set bit by rank.
         state = state.wrapping_add(0x9e3779b97f4a7c15);
         let mut z = state;
@@ -85,35 +64,6 @@ fn fill(cells: &mut Vec<u8>, seed: u64, wrap: MapWrap, count: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn no_equal_neighbors_including_wrapped_edges() {
-        let cache = Vegetation::default();
-        for (width, height) in [
-            (16, 16),
-            (60, 60),
-            (80, 80),
-            (100, 100),
-            (130, 130),
-            (160, 160),
-            (512, 160),
-        ] {
-            let wrap = MapWrap::with_dimensions(width, height).unwrap();
-            for count in [8, 10, 12] {
-                let pick = |i| cache.variant(81, wrap, i, count);
-                let mut variants = 0u16;
-                for i in 0..wrap.tile_count() {
-                    let v = pick(i);
-                    variants |= 1 << v;
-                    let (x, y) = wrap.position(i);
-                    for (a, b) in wrap.eight_way_neighbors(x, y) {
-                        assert_ne!(v, pick(wrap.index(a, b)));
-                    }
-                }
-                assert_eq!(variants, (1 << count) - 1);
-            }
-        }
-    }
 
     #[test]
     fn variation_is_independent_of_draw_order_and_uses_the_entire_seed() {

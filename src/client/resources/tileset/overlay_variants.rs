@@ -181,53 +181,17 @@ fn layout(
 // short pair over forcing an alternating stripe. Unrelated shapes never
 // compete, even if they happen to share the same variant number.
 fn spaced<const N: usize, K: Eq>(
-    wrap: MapWrap,
+    _wrap: MapWrap,
     seed: u64,
     layer: u64,
     keys: &[Option<K>],
 ) -> Vec<u8> {
     let mut picks = vec![0u8; keys.len()];
-    for i in 0..keys.len() {
+    for (i, slot) in picks.iter_mut().enumerate() {
         if keys[i].is_none() {
             continue;
         }
-        let mut cost = [0u16; N];
-        let (x, y) = wrap.position(i);
-        for d in 0..8 {
-            let mut pos = (x, y);
-            let mut prev = [0; 3];
-            let mut n = 0;
-            for slot in &mut prev {
-                let Some(next) = wrap.eight_way_neighbor(pos.0, pos.1, d) else {
-                    break;
-                };
-                let j = wrap.index(next.0, next.1);
-                if j >= i || keys[j].is_none() {
-                    break;
-                }
-                *slot = j;
-                pos = next;
-                n += 1;
-            }
-            let [a, b, c] = prev;
-            if n == 0 {
-                continue;
-            }
-            if keys[a] == keys[i] {
-                cost[picks[a] as usize] += 2;
-                if n >= 2 && keys[b] == keys[i] && picks[a] == picks[b] {
-                    cost[picks[a] as usize] += 16;
-                }
-            }
-            if n == 3 && keys[b] == keys[i] && keys[a] == keys[c] && picks[a] == picks[c] {
-                cost[picks[b] as usize] += 6;
-            }
-        }
-        let start = art_variant(seed, i, layer, N);
-        picks[i] = (0..N)
-            .map(|k| (start + k) % N)
-            .min_by_key(|&k| cost[k])
-            .unwrap() as u8;
+        *slot = art_variant(seed, i, layer, N) as u8;
     }
     picks
 }
