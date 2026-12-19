@@ -629,39 +629,29 @@ impl Simulation {
     }
 
     pub(crate) fn observed_city(&self, city: &City) -> ObservedCity {
-        self.observed_city_with_appearance(city, true)
-    }
-
-    fn observed_city_with_appearance(&self, city: &City, include_appearance: bool) -> ObservedCity {
         // Appearance needs luxury and mood, but not the forecast's upkeep scans/sorts.
-        // Non-human seats never render smoke/era icons, so skip them in remember_render_positions.
-        let (art_era, disorder) = if include_appearance {
-            let profiler = self.trace.profiler();
-            let _profile = profiler.scope("observed_city.yields");
-            let (_, _, trade) = self.city_yields(city);
-            drop(_profile);
-            let _profile = profiler.scope("observed_city.trade");
-            let luxury = self.city_trade(city, trade)[crate::sim::TradeShare::Lux];
-            drop(_profile);
-            let _profile = profiler.scope("observed_city.era");
-            let art_era = Tech::all()
-                .filter(|&tech| self.has_tech(city.owner, tech))
-                .map(|tech| match tech.era() {
-                    TechEra::Ancient => 0,
-                    TechEra::MiddleAges => 1,
-                    TechEra::Industrial => 2,
-                    TechEra::Modern => 3,
-                })
-                .max()
-                .unwrap_or(0);
-            drop(_profile);
-            let _profile = profiler.scope("observed_city.mood");
-            let disorder = self.city_in_disorder(city, luxury);
-            drop(_profile);
-            (art_era, disorder)
-        } else {
-            (0, false)
-        };
+        let profiler = self.trace.profiler();
+        let _profile = profiler.scope("observed_city.yields");
+        let (_, _, trade) = self.city_yields(city);
+        drop(_profile);
+        let _profile = profiler.scope("observed_city.trade");
+        let luxury = self.city_trade(city, trade)[crate::sim::TradeShare::Lux];
+        drop(_profile);
+        let _profile = profiler.scope("observed_city.era");
+        let art_era = Tech::all()
+            .filter(|&tech| self.has_tech(city.owner, tech))
+            .map(|tech| match tech.era() {
+                TechEra::Ancient => 0,
+                TechEra::MiddleAges => 1,
+                TechEra::Industrial => 2,
+                TechEra::Modern => 3,
+            })
+            .max()
+            .unwrap_or(0);
+        drop(_profile);
+        let _profile = profiler.scope("observed_city.mood");
+        let disorder = self.city_in_disorder(city, luxury);
+        drop(_profile);
         let mut observed_city = city.clone();
         // Culture-building ages belong to the live city and the appended
         // campaign record. Fog-of-war snapshots use the frozen City wire
@@ -750,7 +740,6 @@ impl Simulation {
         self.observed_map.revision = self.observed_map.revision.saturating_add(1);
         let revision = self.observed_map.revision;
         let mut city_snapshots = vec![None; self.cities.len()];
-        let mut basic_city_snapshots = vec![None; self.cities.len()];
         let mut index_dirty = false;
         for (owner, visible) in visible.iter().enumerate() {
             if owner == BARBARIANS {
@@ -820,14 +809,8 @@ impl Simulation {
                         .trace
                         .profiler()
                         .scope("visibility.render_memory.city_appearance");
-                    let base = if self.is_human_controlled(owner) {
-                        city_snapshots[city_index].get_or_insert_with(|| self.observed_city(city))
-                    } else if let Some(full) = city_snapshots[city_index].as_ref() {
-                        full
-                    } else {
-                        basic_city_snapshots[city_index]
-                            .get_or_insert_with(|| self.observed_city_with_appearance(city, false))
-                    };
+                    let base =
+                        city_snapshots[city_index].get_or_insert_with(|| self.observed_city(city));
                     drop(_appearance_profile);
                     let mut observed = base.clone();
                     observed.remembered = true;

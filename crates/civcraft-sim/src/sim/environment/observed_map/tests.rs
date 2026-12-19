@@ -818,3 +818,45 @@ fn satellites_reveals_the_whole_map() {
     assert!(known(&sim));
     assert!(!sim.tiles.iter().all(|tile| tile.known_by[1]));
 }
+
+#[test]
+fn remembered_city_appearance_does_not_depend_on_the_viewers_control_mode() {
+    // Remembered snapshots are frozen at observation, so the same world seen
+    // by the same viewer must remember the same appearance whether a person
+    // or the computer controls that seat at the time.
+    use crate::sim::ControlMode;
+    let remember = |control: ControlMode| {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        crate::sim::ui_review::ReviewFixture::new(&mut game).observed_map();
+        game.players[1].known.push(Tech::SATELLITES);
+        game.players[HUMAN].control = control;
+        let tiles = game.tiles.len();
+        let mut visible = vec![vec![false; tiles]; game.players.len()];
+        visible[HUMAN] = vec![true; tiles];
+        game.remember_render_map(&visible);
+        game.players[HUMAN].control = ControlMode::Human;
+        let city = game.city_at(20, 24).unwrap().id;
+        assert!(!game.viewer_sees_at(20, 24));
+        let remembered = game
+            .render_cities()
+            .into_iter()
+            .find(|c| c.city.id == city)
+            .unwrap();
+        let full = game.observed_city(game.city_at(20, 24).unwrap());
+        (
+            remembered.art_era,
+            remembered.disorder,
+            full.art_era,
+            full.disorder,
+        )
+    };
+    let (human_era, human_disorder, full_era, _) = remember(ControlMode::Human);
+    assert_eq!(human_era, full_era, "sanity: human-observed memory is full");
+    assert_ne!(
+        full_era, 0,
+        "the test needs a non-zero era to mean anything"
+    );
+    let (ai_era, ai_disorder, _, _) = remember(ControlMode::Ai);
+    assert_eq!(ai_era, human_era, "AI-observed memory must keep the era");
+    assert_eq!(ai_disorder, human_disorder);
+}
