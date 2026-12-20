@@ -435,10 +435,7 @@ impl<'a> WorldPainter<'a> {
 
         let tile_w = TILE_W * view.zoom;
         let tile_h = TILE_H * view.zoom;
-        static PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let started = PROFILE
-            .get_or_init(|| std::env::var_os("CIVCRAFT_RENDER_STATS").is_some())
-            .then(std::time::Instant::now);
+        let started = super::profile_start();
         let wrap = game.sim.map_wrap();
         let mut scratch = game.presentation.world_scratch.borrow_mut();
         let super::WorldScratch {
@@ -464,9 +461,9 @@ impl<'a> WorldPainter<'a> {
         visible.extend(order.iter().map(|&(x, y, _)| (x, y)));
         let mut cities = std::collections::HashMap::new();
         let city_overrides = game.presentation.playback.city_overrides();
-        let observed_cities = game.sim.rendered_city_views_in(visible);
+        let observed_cities = game.sim.viewport_cities(visible);
         for city in observed_cities
-            .iter()
+            .into_iter()
             .filter(|city| !city_overrides.contains_key(&city.id))
             .chain(
                 city_overrides
@@ -477,9 +474,9 @@ impl<'a> WorldPainter<'a> {
             cities.entry((city.x, city.y)).or_insert(city);
         }
         let overrides = game.presentation.playback.overrides();
-        let observed_units = game.sim.rendered_unit_views_in(visible);
+        let observed_units = game.sim.viewport_units(visible);
         let units = observed_units
-            .iter()
+            .into_iter()
             .filter(|unit| !overrides.contains_key(&unit.id))
             .chain(
                 overrides

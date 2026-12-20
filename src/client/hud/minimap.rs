@@ -43,6 +43,7 @@ fn cached_owner_color(
 pub(in crate::client) struct MinimapCache {
     revision: Option<u64>,
     texture: Option<Texture2D>,
+    pixels: Option<Image>,
     cities: Vec<crate::sim::MinimapCityView>,
 }
 
@@ -50,6 +51,17 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
     let wrap = sim.map_wrap();
     let width = 2 * wrap.width();
     let mut image = Image::gen_image_color(width as u16, wrap.height() as u16, BLACK);
+    refresh_pixels(sim, &mut image);
+    image
+}
+
+// Visibility can change anywhere after a command. Compare final RGBA values
+// so unrelated revisions need no upload, even for remembered and tinted tiles.
+fn refresh_pixels(sim: &ClientSimulation, image: &mut Image) -> std::ops::Range<usize> {
+    let wrap = sim.map_wrap();
+    let width = 2 * wrap.width() as usize;
+    let mut changed = 0..0;
+    let pixels = image.get_image_data_mut();
     let mut owner_colors = Vec::new();
     for y in 0..wrap.height() {
         for x in 0..wrap.width() {
@@ -61,29 +73,70 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
             } else {
                 darken(tile_color(&mut owner_colors, sim, &tile), 0.53)
             };
-            let pixel = 2 * x + y % 2;
-            image.set_pixel(pixel as u32, y as u32, color);
-            image.set_pixel(((pixel + 1) % width) as u32, y as u32, color);
+            let color: [u8; 4] = color.into();
+            let pixel = (2 * x + y % 2) as usize;
+            let row = y as usize;
+            for col in [pixel, (pixel + 1) % width] {
+                let old = &mut pixels[row * width + col];
+                if *old != color {
+                    *old = color;
+                    if changed.is_empty() {
+                        changed.start = row;
+                    }
+                    changed.end = row + 1;
+                }
+            }
         }
     }
-    image
+    changed
 }
 
 impl Game {
-    /// Rebuilds the cached map picture after the campaign changes.
     fn refresh_minimap(&self) {
         let mut cache = self.presentation.minimap_cache.borrow_mut();
-        if cache.revision != Some(self.sim.view_revision()) {
-            let image = minimap_image(&self.sim);
-            if let Some(texture) = &cache.texture {
-                texture.update(&image);
-            } else {
-                let texture = Texture2D::from_image(&image);
-                texture.set_filter(FilterMode::Nearest);
-                cache.texture = Some(texture);
+        if cache.revision == Some(self.sim.view_revision()) {
+            return;
+        }
+        let started = crate::client::world::profile_start();
+        let MinimapCache {
+            texture, pixels, ..
+        } = &mut *cache;
+        let rows;
+        if let (Some(texture), Some(image)) = (texture.as_ref(), pixels.as_mut()) {
+            let changed = refresh_pixels(&self.sim, image);
+            rows = changed.len();
+            if rows == image.height as usize {
+                texture.update(image);
+            } else if rows > 0 {
+                let stride = image.width as usize * 4;
+                let band = Image {
+                    width: image.width,
+                    height: rows as u16,
+                    bytes: image.bytes[changed.start * stride..changed.end * stride].to_vec(),
+                };
+                texture.update_part(
+                    &band,
+                    0,
+                    changed.start as i32,
+                    i32::from(band.width),
+                    i32::from(band.height),
+                );
             }
-            cache.cities = self.sim.minimap_city_views();
-            cache.revision = Some(self.sim.view_revision());
+        } else {
+            let image = minimap_image(&self.sim);
+            rows = image.height as usize;
+            let uploaded = Texture2D::from_image(&image);
+            uploaded.set_filter(FilterMode::Nearest);
+            *texture = Some(uploaded);
+            *pixels = Some(image);
+        }
+        cache.cities = self.sim.minimap_city_views();
+        cache.revision = Some(self.sim.view_revision());
+        if let Some(started) = started {
+            eprintln!(
+                "minimap_cpu_us={} uploaded_rows={rows}",
+                started.elapsed().as_micros()
+            );
         }
     }
 
@@ -181,6 +234,20 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unchanged_minimap_skips_upload_and_dirty_rows_include_wrapped_pixels() {
+        let mut sim = ClientSimulation::new(crate::test_support::seeded_map());
+        let mut image = minimap_image(&sim);
+        assert!(refresh_pixels(&sim, &mut image).is_empty());
+        image.set_pixel(0, 3, crate::client::BLANK);
+        image.set_pixel(5, 6, crate::client::BLANK);
+        assert_eq!(refresh_pixels(&sim, &mut image), 3..7);
+        assert_eq!(image.bytes, minimap_image(&sim).bytes);
+        sim.review_fixture().reveal_all_tiles();
+        assert!(!refresh_pixels(&sim, &mut image).is_empty());
+        assert_eq!(image.bytes, minimap_image(&sim).bytes);
+    }
 
     #[test]
     fn minimap_tints_owned_tiles() {

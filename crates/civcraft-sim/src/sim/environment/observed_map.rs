@@ -843,7 +843,9 @@ impl Simulation {
 
     // Resolve live versus remembered cities once, without cloning city state or
     // computing appearance. Minimap markers only need these borrowed records.
-    fn render_city_sources(&self) -> BTreeMap<CityId, (&City, Option<&ObservedCity>)> {
+    pub(in crate::sim) fn render_city_sources(
+        &self,
+    ) -> BTreeMap<CityId, (&City, Option<&ObservedCity>)> {
         let viewer = self.viewer();
         let reveal = self.reveals_cities(viewer);
         let mut cities: BTreeMap<_, _> = self

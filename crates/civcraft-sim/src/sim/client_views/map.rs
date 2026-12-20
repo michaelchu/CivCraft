@@ -167,8 +167,8 @@ impl Simulation {
         self.tile(x, y).owner
     }
 
-    /// Every tile's `render_tile_view`, in map index order, for a client
-    /// that caches the whole map instead of rebuilding tiles every frame.
+    /// Full-grid baseline for the viewport timing probe.
+    #[cfg(all(test, feature = "desktop"))]
     pub(in crate::sim) fn render_tile_grid(&self) -> Vec<RenderTileView> {
         (0..self.tiles.len())
             .map(|index| {
@@ -349,7 +349,7 @@ impl Simulation {
         view
     }
 
-    fn rendered_unit_view(&self, unit: &Unit) -> RenderedUnitView {
+    pub(in crate::sim) fn rendered_unit_view(&self, unit: &Unit) -> RenderedUnitView {
         let stats = unit.kind.stats();
         RenderedUnitView {
             id: unit.unit_id(),
@@ -378,7 +378,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn rendered_city_view_from_observed(
+    pub(in crate::sim) fn rendered_city_view_from_observed(
         &self,
         observed: &ObservedCity,
     ) -> RenderedCityView {

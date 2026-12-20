@@ -91,6 +91,13 @@ pub(in crate::client) fn projected_screen_position(
         viewport.y + viewport.h * 0.5 + dy * WORLD_ART_SCALE * zoom,
     )
 }
+pub(in crate::client) fn profile_start() -> Option<std::time::Instant> {
+    static PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    PROFILE
+        .get_or_init(|| std::env::var_os("CIVCRAFT_RENDER_STATS").is_some())
+        .then(std::time::Instant::now)
+}
+
 type ProjectedTile = (i32, i32, Vec2);
 
 #[derive(Default)]
