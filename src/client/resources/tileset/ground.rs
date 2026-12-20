@@ -17,6 +17,7 @@ use std::{
     },
 };
 
+use crate::client::performance::render::{CacheEvent, cache_event};
 mod repeats;
 
 const CELL_W: usize = WIDTH + 2;
@@ -569,6 +570,15 @@ static GEOMETRY: LazyLock<[CellGeometry; PAGE * PAGE]> = LazyLock::new(|| {
 struct Atlas {
     cells: HashMap<CornerKey, usize>,
     pages: Vec<Mesh>,
+    warmed: usize,
+}
+
+impl Atlas {
+    // Never allocate a page speculatively. Across this atlas's lifetime, limit
+    // all speculative insertions together to at most one page worth of cells.
+    fn can_warm(&self) -> bool {
+        self.warmed < PAGE * PAGE && !self.cells.len().is_multiple_of(PAGE * PAGE)
+    }
 }
 
 /// The ground tiles and the atlas of the corner junctions drawn from them.
@@ -612,7 +622,7 @@ impl BaseTerrain {
         })
     }
 
-    fn resolve(&self, atlas: &mut Atlas, (key, cap): CornerKey) -> Slot {
+    fn resolve(&self, atlas: &mut Atlas, (key, cap): CornerKey, event: CacheEvent) -> Slot {
         let cap = cap.filter(|_| self.polar.is_some());
         let next = atlas.cells.len();
         let index = *atlas.cells.entry((key, cap)).or_insert(next);
@@ -635,8 +645,7 @@ impl BaseTerrain {
             });
         }
         let mesh = &mut atlas.pages[page];
-        use crate::client::performance::render::{Miss, miss};
-        miss(Miss::Ground);
+        cache_event(event);
         let mut image = self.art.rasterize_base(key);
         if let (Some(cap), Some(sheet)) = (cap, self.polar.as_ref()) {
             cap.paint(sheet, &mut image);
@@ -759,7 +768,9 @@ impl BaseTerrain {
             });
         }
         let mut atlas = self.atlas.borrow_mut();
-        let slots = corners.slots(self.atlas_id, |key| self.resolve(&mut atlas, key));
+        let slots = corners.slots(self.atlas_id, |key| {
+            self.resolve(&mut atlas, key, CacheEvent::Ground)
+        });
         let geometry = &*GEOMETRY;
         for (side, slot) in slots.into_iter().enumerate() {
             Self::queue_corner(
@@ -785,6 +796,23 @@ impl ArtTileset {
         biome_hills: bool,
     ) -> GroundCorners {
         BaseTerrain::junctions(game, x, y, biome_hills)
+    }
+
+    pub(in crate::client) fn prewarm_ground(&self, game: &Game, x: i32, y: i32) {
+        let mut atlas = self.ground.atlas.borrow_mut();
+        if !atlas.can_warm() {
+            return;
+        }
+        let corners = BaseTerrain::junctions(game, x, y, self.ground.biome_hills);
+        for (key, cap) in corners.keys {
+            let key = (key, cap.filter(|_| self.ground.polar.is_some()));
+            if !atlas.cells.contains_key(&key) {
+                self.ground
+                    .resolve(&mut atlas, key, CacheEvent::PrefetchedGround);
+                atlas.warmed += 1;
+                break;
+            }
+        }
     }
 
     pub(in crate::client) fn queue_junctions(
@@ -829,6 +857,24 @@ mod tests {
     use super::Ground::{Coast, Desert, Grass, Ice, Ocean, Plains, Sea, Tundra};
     use super::{CELL_W, GroundArt, Junction};
     use crate::client::{BLACK, BLUE, Color, DARKBLUE, GREEN, Image};
+
+    #[test]
+    fn speculative_uploads_require_an_open_page_and_budget() {
+        use super::{Atlas, PAGE};
+        let mut atlas = Atlas::default();
+        assert!(!atlas.can_warm());
+        for i in 0..PAGE * PAGE {
+            let key = Junction {
+                ground: [Grass; 4],
+                variant: i as u8,
+            };
+            atlas.cells.insert((key, None), i);
+            assert_eq!(atlas.can_warm(), i + 1 < PAGE * PAGE);
+        }
+        atlas.cells.retain(|_, i| *i == 0);
+        atlas.warmed = PAGE * PAGE;
+        assert!(!atlas.can_warm());
+    }
 
     #[test]
     fn resolved_corners_belong_to_the_atlas_that_assigned_them() {

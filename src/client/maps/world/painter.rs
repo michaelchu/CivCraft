@@ -543,6 +543,22 @@ impl<'a> WorldPainter<'a> {
         visible.clear();
         visible.extend(order.iter().map(|&(x, y, _)| (x, y)));
         let frame = occupants.prepare(game, visible);
+        let playback = &game.presentation.playback;
+        let prewarm = view.interactive && !game.turn_busy();
+        let candidates_for_warmup = || {
+            let selected = game.play.selection.active_unit();
+            let units = || frame.representatives();
+            playback
+                .upcoming_combatants()
+                .chain(units().filter(move |u| Some(u.id) == selected))
+                .chain(units().filter(move |u| Some(u.id) != selected))
+                .map(|u| (u, game.sim.player_team_palette_view(u.owner)))
+        };
+        if prewarm {
+            assets
+                .art_tileset
+                .prewarm_unit_animations(candidates_for_warmup());
+        }
         timer.prepared();
         game.draw_edge_water(assets, view, edges);
         // Draw every tile base first in a single batched pass per atlas page.
@@ -567,6 +583,9 @@ impl<'a> WorldPainter<'a> {
             }
         }
         assets.art_tileset.flush_base_batch();
+        if prewarm && playback.is_idle() && !playback.holding() {
+            art.prewarm(game, &assets.art_tileset, order, visible, view);
+        }
         if view.interactive
             && let Some(unit_id) = game.play.selection.active_unit()
             && let Some((targets, color)) = match game.play.targeting {
@@ -680,6 +699,12 @@ impl<'a> WorldPainter<'a> {
         }
         fog_batch.flush();
         timer.fog();
+        // A first clip may already be ready by the time terrain has been drawn.
+        if prewarm {
+            assets
+                .art_tileset
+                .poll_unit_animations(candidates_for_warmup());
+        }
         // The team ring shows under each unit that has no selection marker or
         // playback of its own.
         let preferences = game.shell.preferences;

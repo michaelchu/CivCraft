@@ -1,4 +1,5 @@
 //! Unit art: animation clips tinted per team, the unit cursor and team ring, icon sheets.
+mod prewarm;
 use super::ArtTileset;
 use super::pcx::{
     DecodedPcx, UnitTeamPalette, decode_pcx_indexed, decode_pcx_palette, team_colored,
@@ -10,12 +11,13 @@ use super::unit_sources::{
     UnitSoundSource, load_unit_animation_sources,
 };
 use crate::client::asset_error::{AssetError, AssetResult};
-use crate::client::performance::render::{Miss, miss};
+use crate::client::performance::render::{CacheEvent, cache_event};
 use crate::client::{
     Color, DrawTextureParams, FilterMode, Image, Rect, RenderedUnitView, Texture2D, UnitKind, Vec2,
     WHITE, WORLD_ART_SCALE, draw_texture_ex, get_time, vec2,
 };
 use crate::sim::{UnitDress, UnitLook};
+use prewarm::{Images, Prepared, Prewarm};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -27,6 +29,8 @@ use std::{
 const UNIT_TEAM_PALETTE_COUNT: usize = 32;
 /// Upper bound on decoded unit FLC animation sheets kept resident simultaneously.
 const UNIT_ART_CACHE_LIMIT: usize = 96;
+/// Combined decoded frame and RGBA texture payload. Excludes driver overhead.
+const UNIT_ART_CACHE_BYTES: usize = 256 * 1024 * 1024;
 
 /// Civ III unit cursor art.
 struct UnitCursor {
@@ -48,6 +52,7 @@ struct UnitArt {
     untinted: Option<(Texture2D, Texture2D)>,
     team_textures: HashMap<u8, Texture2D>,
     last_used_tick: u64,
+    payload_bytes: usize,
     width: f32,
     height: f32,
     frame_count: usize,
@@ -64,21 +69,49 @@ struct UnitArt {
     fast_speed: Option<u32>,
 }
 
+fn flic_bytes(flic: &crate::client::flc::Flic) -> usize {
+    let pixels: usize = flic.animations.iter().flatten().map(Vec::len).sum();
+    let palettes: usize = flic
+        .frame_palettes
+        .iter()
+        .map(|row| std::mem::size_of_val(row.as_slice()))
+        .sum();
+    pixels + palettes + std::mem::size_of_val(&flic.palette)
+}
+
 impl UnitArt {
-    // Decoded frame payload plus uploaded RGBA sheets, excluding driver overhead.
     fn payload_bytes(&self) -> usize {
-        let pixels: usize = self.flic.animations.iter().flatten().map(Vec::len).sum();
-        let palettes: usize = self
-            .flic
-            .frame_palettes
+        self.payload_bytes
+    }
+
+    fn add_palette(&mut self, index: Option<u8>, bytes: usize) {
+        self.payload_bytes += bytes;
+        if self.payload_bytes > UNIT_ART_CACHE_BYTES {
+            // Multiple palettes of the same very large animation can fill the
+            // budget alone. Always leave the variant requested by this draw.
+            self.team_textures.retain(|i, _| Some(*i) == index);
+            if index.is_some() {
+                self.untinted = None;
+            }
+            self.payload_bytes = flic_bytes(&self.flic) + bytes;
+        }
+    }
+}
+
+/// Demand loads protect the current draw. Unused speculative entries have
+/// tick zero and are therefore evicted before any displayed animation.
+fn trim_cache<T>(cache: &mut HashMap<String, T>, keep: &str, usage: impl Fn(&T) -> (u64, usize)) {
+    let mut total = cache.values().map(|value| usage(value).1).sum::<usize>();
+    while total > UNIT_ART_CACHE_BYTES || cache.len() > UNIT_ART_CACHE_LIMIT {
+        let Some((oldest, value)) = cache
             .iter()
-            .map(|row| std::mem::size_of_val(row.as_slice()))
-            .sum();
-        let rgba = |t: &Texture2D| t.width() as usize * t.height() as usize * 4;
-        pixels
-            + palettes
-            + self.team_textures.values().map(rgba).sum::<usize>()
-            + self.untinted.as_ref().map_or(0, |(a, b)| rgba(a) + rgba(b))
+            .filter(|(key, _)| key.as_str() != keep)
+            .min_by_key(|(_, value)| usage(value).0)
+        else {
+            break;
+        };
+        total -= usage(value).1;
+        cache.remove(&oldest.clone());
     }
 }
 
@@ -260,6 +293,7 @@ type ResolvedUnitRoleCache = HashMap<(UnitKind, UnitDress, UnitArtAction), Optio
 pub(super) struct UnitSprites {
     unit_art: RefCell<HashMap<String, UnitArt>>,
     unit_art_tick: Cell<u64>,
+    prewarm: RefCell<Prewarm>,
     unit_team_palettes: Vec<UnitTeamPalette>,
     /// Cached decoded `units_32.pcx` indexed sheet, reused across team palettes.
     icon_sheet_source: RefCell<Option<(PathBuf, DecodedPcx)>>,
@@ -289,6 +323,7 @@ impl UnitSprites {
         Ok(Self {
             unit_art: RefCell::default(),
             unit_art_tick: Cell::new(0),
+            prewarm: RefCell::default(),
             unit_team_palettes,
             icon_sheet_source: RefCell::default(),
             team_icon_sheets: RefCell::default(),
@@ -473,36 +508,32 @@ impl UnitSprites {
         if self.unit_art.borrow().contains_key(role) {
             return Ok(());
         }
-        miss(Miss::Animation);
+        cache_event(CacheEvent::Animation);
         let source = self
             .unit_animation_sources
             .get(role)
             .ok_or_else(|| format!("no Civ III animation is mapped for {role}"))?;
-        let bytes = fs::read(&source.path)
-            .map_err(|error| AssetError::io("read animation", &source.path, error))?;
-        let flic = crate::client::flc::decode_flic(&bytes)
-            .map_err(|error| AssetError::decode(&source.path, error))?;
+        let team = palette_index.and_then(|i| self.team_palette(i).map(|palette| (i, palette)));
+        let clip = Prepared::load(&source.path, team)?;
+        let next_tick = self.unit_art_tick.get().wrapping_add(1);
+        self.unit_art_tick.set(next_tick);
+        self.install_animation(source, clip, next_tick);
+        Ok(())
+    }
+
+    /// All uploads, including prepared clips, happen on the drawing thread.
+    fn install_animation(&self, source: &UnitAnimationSource, clip: Prepared, last_used_tick: u64) {
+        let payload_bytes = clip.payload_bytes();
+        let Prepared { flic, images } = clip;
         let mut team_textures = HashMap::new();
         let mut untinted = None;
-        if let Some((index, palette)) = palette_index.and_then(|index| {
-            self.unit_team_palettes
-                .get(usize::from(index))
-                .map(|palette| (index, palette))
-        }) {
-            let image = flic
-                .team_color_atlas(palette)
-                .map_err(|error| AssetError::decode(&source.path, error))?;
-            let texture = nearest_texture(&image);
-            team_textures.insert(index, texture);
-        } else {
-            let (base_image, tint_image) = flic
-                .image_atlases()
-                .map_err(|error| AssetError::decode(&source.path, error))?;
-            let base = Texture2D::from_image(&base_image);
-            let tint = Texture2D::from_image(&tint_image);
-            base.set_filter(FilterMode::Nearest);
-            tint.set_filter(FilterMode::Nearest);
-            untinted = Some((base, tint));
+        match images {
+            Images::Team(index, image) => {
+                team_textures.insert(index, nearest_texture(&image));
+            }
+            Images::Untinted(base, tint) => {
+                untinted = Some((nearest_texture(&base), nearest_texture(&tint)));
+            }
         }
         let width = flic.width as f32;
         let height = flic.height as f32;
@@ -514,24 +545,15 @@ impl UnitSprites {
         let offset_left = flic.offset_left as f32;
         let offset_top = flic.offset_top as f32;
         let timing_seconds = flic.animation_time_seconds.or(source.timing_seconds);
-        let next_tick = self.unit_art_tick.get().wrapping_add(1);
-        self.unit_art_tick.set(next_tick);
         let mut cache = self.unit_art.borrow_mut();
-        if cache.len() >= UNIT_ART_CACHE_LIMIT
-            && let Some(oldest_key) = cache
-                .iter()
-                .min_by_key(|(_, art)| art.last_used_tick)
-                .map(|(k, _)| k.clone())
-        {
-            cache.remove(&oldest_key);
-        }
         cache.insert(
-            role.to_owned(),
+            source.role.clone(),
             UnitArt {
                 flic,
                 untinted,
                 team_textures,
-                last_used_tick: next_tick,
+                last_used_tick,
+                payload_bytes,
                 width,
                 height,
                 frame_count,
@@ -546,7 +568,9 @@ impl UnitSprites {
                 fast_speed: source.fast_speed,
             },
         );
-        Ok(())
+        trim_cache(&mut cache, &source.role, |art| {
+            (art.last_used_tick, art.payload_bytes)
+        });
     }
 
     fn ensure_unit_palette_texture(
@@ -566,7 +590,7 @@ impl UnitSprites {
             if art.team_textures.contains_key(&index) {
                 return Ok(());
             }
-            miss(Miss::Palette);
+            cache_event(CacheEvent::Palette);
             let palette = self
                 .unit_team_palettes
                 .get(usize::from(index))
@@ -577,8 +601,9 @@ impl UnitSprites {
                 .map_err(|error| AssetError::decode(&source.path, error))?;
             let texture = nearest_texture(&image);
             art.team_textures.insert(index, texture);
+            art.add_palette(Some(index), image.bytes.len());
         } else if art.untinted.is_none() {
-            miss(Miss::Palette);
+            cache_event(CacheEvent::Palette);
             let (base_image, tint_image) = art
                 .flic
                 .image_atlases()
@@ -588,7 +613,13 @@ impl UnitSprites {
             base.set_filter(FilterMode::Nearest);
             tint.set_filter(FilterMode::Nearest);
             art.untinted = Some((base, tint));
+            art.add_palette(None, base_image.bytes.len() + tint_image.bytes.len());
+        } else {
+            return Ok(());
         }
+        trim_cache(&mut unit_art, role, |art| {
+            (art.last_used_tick, art.payload_bytes)
+        });
         Ok(())
     }
 
@@ -826,6 +857,20 @@ impl UnitSprites {
 }
 
 impl ArtTileset {
+    pub(in crate::client) fn prewarm_unit_animations<'a>(
+        &self,
+        units: impl IntoIterator<Item = (&'a RenderedUnitView, Option<u8>)>,
+    ) {
+        self.units.prewarm(units, true);
+    }
+
+    pub(in crate::client) fn poll_unit_animations<'a>(
+        &self,
+        units: impl IntoIterator<Item = (&'a RenderedUnitView, Option<u8>)>,
+    ) {
+        self.units.prewarm(units, false);
+    }
+
     pub(in crate::client) fn animation_cache_bytes(&self) -> usize {
         self.units
             .unit_art
@@ -934,6 +979,29 @@ impl ArtTileset {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cache_obeys_both_limits_and_protects_the_demanded_role() {
+        use super::{UNIT_ART_CACHE_BYTES, UNIT_ART_CACHE_LIMIT, trim_cache};
+        use std::collections::HashMap;
+        let mut cache = HashMap::from([
+            (String::from("wanted"), (1, UNIT_ART_CACHE_BYTES / 2)),
+            (String::from("prefetched"), (0, 500)),
+            (String::from("older"), (2, UNIT_ART_CACHE_BYTES / 2)),
+            (String::from("recent"), (3, 1000)),
+        ]);
+        trim_cache(&mut cache, "wanted", |usage| *usage);
+        assert_eq!(cache.len(), 2);
+        assert!(cache.contains_key("wanted"));
+        assert!(cache.contains_key("recent"));
+        for i in 0..UNIT_ART_CACHE_LIMIT {
+            cache.insert(i.to_string(), (10 + i as u64, 1));
+        }
+        trim_cache(&mut cache, "wanted", |usage| *usage);
+        assert_eq!(cache.len(), UNIT_ART_CACHE_LIMIT);
+        assert!(cache.contains_key("wanted"));
+        assert!(!cache.contains_key("recent"));
+    }
+
     #[test]
     fn fortified_units_hold_a_pose_for_each_available_clip() {
         use super::UnitArtAction::{Fortify, FortifyHold};

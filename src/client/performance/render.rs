@@ -12,9 +12,11 @@ const PASSES: usize = UNITS + 1;
 #[derive(Default)]
 pub(super) struct Frame {
     cpu_us: [u64; PASSES],
-    animation_misses: u64,
-    palette_misses: u64,
-    ground_misses: u64,
+    animation_misses: u32,
+    palette_misses: u32,
+    ground_misses: u32,
+    prefetched_ground: u32,
+    prefetched_animations: u32,
     gpu: render_stats::Stats,
 }
 
@@ -38,19 +40,23 @@ pub(super) fn stop() {
     render_stats::stop();
 }
 
-pub(in crate::client) enum Miss {
+pub(in crate::client) enum CacheEvent {
     Animation,
     Palette,
     Ground,
+    PrefetchedGround,
+    PrefetchedAnimation,
 }
 
-pub(in crate::client) fn miss(kind: Miss) {
+pub(in crate::client) fn cache_event(kind: CacheEvent) {
     CURRENT.with_borrow_mut(|current| {
         if let Some(frame) = current {
             match kind {
-                Miss::Animation => frame.animation_misses += 1,
-                Miss::Palette => frame.palette_misses += 1,
-                Miss::Ground => frame.ground_misses += 1,
+                CacheEvent::Animation => frame.animation_misses += 1,
+                CacheEvent::Palette => frame.palette_misses += 1,
+                CacheEvent::Ground => frame.ground_misses += 1,
+                CacheEvent::PrefetchedGround => frame.prefetched_ground += 1,
+                CacheEvent::PrefetchedAnimation => frame.prefetched_animations += 1,
             }
         }
     });
@@ -100,7 +106,9 @@ impl Frame {
             "draws": self.gpu.draws, "texture_switches": self.gpu.texture_switches,
             "buffer_bytes": self.gpu.buffer_bytes, "texture_bytes": self.gpu.texture_bytes,
             "animation_misses": self.animation_misses, "palette_misses": self.palette_misses,
-            "ground_misses": self.ground_misses, "animation_cache_bytes": cache_bytes,
+            "ground_misses": self.ground_misses,
+            "prefetched_ground": self.prefetched_ground,
+            "prefetched_animations": self.prefetched_animations, "animation_cache_bytes": cache_bytes,
             "rss_kib": cache_bytes.and_then(|_| resident_kib()), "map_cpu_us": cpu,
         })
     }
@@ -129,11 +137,15 @@ mod tests {
     #[test]
     fn counters_are_per_frame_and_disabled_after_stop() {
         begin();
-        miss(Miss::Ground);
-        miss(Miss::Animation);
-        miss(Miss::Palette);
+        cache_event(CacheEvent::Ground);
+        cache_event(CacheEvent::Animation);
+        cache_event(CacheEvent::Palette);
+        cache_event(CacheEvent::PrefetchedGround);
+        cache_event(CacheEvent::PrefetchedAnimation);
         let row = end().row(false, 12., Some(100));
         assert_eq!(row["ground_misses"], 1);
+        assert_eq!(row["prefetched_ground"], 1);
+        assert_eq!(row["prefetched_animations"], 1);
         assert_eq!(row["animation_misses"], 1);
         assert_eq!(row["palette_misses"], 1);
         assert_eq!(row["map_cpu_us"]["Roads"], 0);
