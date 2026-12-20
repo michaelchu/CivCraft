@@ -44,6 +44,9 @@ struct MemoData {
     pf_actions: crate::sim::fast_hash::FastHashMap<ActionKey, PfAction>,
     sight_layers: HashMap<usize, (SightRevision, SightLayers)>,
     tile_yields: crate::sim::fast_hash::FastHashMap<TileYieldKey, TileYieldEntry>,
+    /// Owners whose trade links were checked in this read-only scope, each
+    /// with the water labels if a walk has asked for them.
+    trade_checked: BTreeMap<usize, Option<Arc<[Option<u32>]>>>,
 }
 
 impl AdvisorMemos {
@@ -167,6 +170,18 @@ impl AdvisorMemos {
     }
     pub(in crate::sim) fn remember_trade_network(&self, capital: CityId, value: Arc<[bool]>) {
         self.0.borrow_mut().trade_networks.insert(capital, value);
+    }
+    /// `None` until `owner`'s trade links are checked in this scope; then
+    /// the water labels, once fetched.
+    pub(in crate::sim) fn trade_checked(&self, owner: usize) -> Option<Option<Arc<[Option<u32>]>>> {
+        self.0.borrow().trade_checked.get(&owner).cloned()
+    }
+    pub(in crate::sim) fn remember_trade_checked(
+        &self,
+        owner: usize,
+        water: Option<Arc<[Option<u32>]>>,
+    ) {
+        self.0.borrow_mut().trade_checked.insert(owner, water);
     }
     pub(in crate::sim) fn pf_action(&self, key: ActionKey) -> Option<PfAction> {
         self.0.borrow().pf_actions.get(&key).copied()

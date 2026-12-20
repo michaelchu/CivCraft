@@ -121,75 +121,78 @@ impl Simulation {
     }
 
     fn strategic_priorities_uncached(&self, owner: usize) -> StrategicPriorities {
-        let rules = policy();
-        let mut economy = 100;
-        let mut science = 100;
-        let mut military = 100;
-        if let Some(civ) = self.ai_civilization(owner) {
-            for (name, weights) in &rules.traits {
-                if ai_traits::trait_enabled(civ, name) {
-                    economy += weights.economy;
-                    science += weights.science;
-                    military += weights.military;
+        // Read-only: one check of the trade network serves every walk below.
+        self.ai.advisor_cache.with_memos(|| {
+            let rules = policy();
+            let mut economy = 100;
+            let mut science = 100;
+            let mut military = 100;
+            if let Some(civ) = self.ai_civilization(owner) {
+                for (name, weights) in &rules.traits {
+                    if ai_traits::trait_enabled(civ, name) {
+                        economy += weights.economy;
+                        science += weights.science;
+                        military += weights.military;
+                    }
                 }
             }
-        }
-        let base_reserve = self.ai_gold_reserve(owner);
-        // Income and the upkeep buffer read the same per-city forecast at the
-        // player's current rates; build it once for both.
-        let forecasts: std::collections::HashMap<CityId, crate::sim::economy::CityForecast> = self
-            .cities_owned_by(owner)
-            .map(|city| (city.id, self.city_forecast(city)))
-            .collect();
-        let projected_income = self
-            .ai_projected_budget_with(owner, self.players[owner].rates, Some(&forecasts))
-            .0;
-        let gold_reserve = base_reserve
-            .saturating_add(self.strategic_upkeep_buffer(owner))
-            .saturating_add(
-                projected_income
-                    .saturating_neg()
-                    .max(0)
-                    .saturating_mul(rules.deficit_reserve_turns),
-            );
-        let economic_crisis = projected_income < 0 && self.players[owner].gold < gold_reserve;
-        let wars = self.war_enemies(owner).count();
-        let preparing = self.prepares_war(owner);
-        let space_program = self.ai_space_commitment(owner);
-        if economic_crisis {
-            economy += rules.crisis_economy_bonus;
-        }
-        if wars > 0 {
-            military += rules.war_military_bonus;
-        } else if preparing {
-            military += rules.preparation_military_bonus;
-        }
-        if space_program {
-            science += rules.space_science_bonus;
-        }
-        let posture = if economic_crisis {
-            Posture::Recover
-        } else if wars > 0 {
-            Posture::Defend
-        } else if preparing {
-            Posture::Prepare
-        } else if space_program {
-            Posture::SpaceRace
-        } else {
-            Posture::Develop
-        };
-        StrategicPriorities {
-            economy,
-            science,
-            military,
-            posture,
-            economic_crisis,
-            wars,
-            preparing,
-            space_program,
-            projected_income,
-            gold_reserve,
-        }
+            let base_reserve = self.ai_gold_reserve(owner);
+            // Income and the upkeep buffer read the same per-city forecast at the
+            // player's current rates; build it once for both.
+            let forecasts: std::collections::HashMap<CityId, crate::sim::economy::CityForecast> =
+                self.cities_owned_by(owner)
+                    .map(|city| (city.id, self.city_forecast(city)))
+                    .collect();
+            let projected_income = self
+                .ai_projected_budget_with(owner, self.players[owner].rates, Some(&forecasts))
+                .0;
+            let gold_reserve = base_reserve
+                .saturating_add(self.strategic_upkeep_buffer(owner))
+                .saturating_add(
+                    projected_income
+                        .saturating_neg()
+                        .max(0)
+                        .saturating_mul(rules.deficit_reserve_turns),
+                );
+            let economic_crisis = projected_income < 0 && self.players[owner].gold < gold_reserve;
+            let wars = self.war_enemies(owner).count();
+            let preparing = self.prepares_war(owner);
+            let space_program = self.ai_space_commitment(owner);
+            if economic_crisis {
+                economy += rules.crisis_economy_bonus;
+            }
+            if wars > 0 {
+                military += rules.war_military_bonus;
+            } else if preparing {
+                military += rules.preparation_military_bonus;
+            }
+            if space_program {
+                science += rules.space_science_bonus;
+            }
+            let posture = if economic_crisis {
+                Posture::Recover
+            } else if wars > 0 {
+                Posture::Defend
+            } else if preparing {
+                Posture::Prepare
+            } else if space_program {
+                Posture::SpaceRace
+            } else {
+                Posture::Develop
+            };
+            StrategicPriorities {
+                economy,
+                science,
+                military,
+                posture,
+                economic_crisis,
+                wars,
+                preparing,
+                space_program,
+                projected_income,
+                gold_reserve,
+            }
+        })
     }
 }
 

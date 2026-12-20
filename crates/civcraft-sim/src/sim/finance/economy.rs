@@ -166,8 +166,11 @@ impl Simulation {
         city: &City,
         granted: Option<Tech>,
     ) -> CityForecast {
-        let yields = self.city_yields_with_tech(city, granted);
-        self.city_forecast_from_final_yields(city, yields)
+        // Read-only: one check of the trade network serves every walk below.
+        self.ai.advisor_cache.with_memos(|| {
+            let yields = self.city_yields_with_tech(city, granted);
+            self.city_forecast_from_final_yields(city, yields)
+        })
     }
 
     fn city_manager_candidate_outputs(

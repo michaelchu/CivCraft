@@ -551,7 +551,7 @@ impl Simulation {
     pub(in crate::sim) fn city_resource_flood(
         &self,
         city: &City,
-    ) -> (Vec<(Resource, i32)>, Vec<bool>) {
+    ) -> (Vec<(Resource, i32)>, std::sync::Arc<[bool]>) {
         let mut found: Vec<(Resource, i32)> = Vec::new();
         let reached = self.walk_resource_network(city, |x, y, tile, hub| {
             if ((x, y) == (city.x, city.y) || self.trade_tile_counts(city.owner, x, y, tile, hub))
@@ -571,9 +571,8 @@ impl Simulation {
     /// hypothetical one, to the capital. A city needs no road of its own: one
     /// beside it is enough, as when the walk starts there.
     pub(in crate::sim) fn trade_network_joins(&self, capital: &City, city: &City) -> bool {
-        let walk = || -> std::sync::Arc<[bool]> {
+        let walk = || {
             self.walk_resource_network(capital, |_, _, _, _| std::ops::ControlFlow::Continue(()))
-                .into()
         };
         let reached = if self.ai.advisor_cache.active() {
             let memos = self.ai.advisor_cache.memos();
@@ -588,91 +587,6 @@ impl Simulation {
         std::iter::once((city.x, city.y))
             .chain(self.map_wrap.eight_way_neighbors(city.x, city.y))
             .any(|(x, y)| reached[self.map_wrap.index(x, y)])
-    }
-
-    /// Breadth-first walk of a city's trade network, as its owner sees it
-    /// (`0x58a680`): roads on any land but that of a nation at war with the
-    /// owner, jumping between Harbors on water its trade may cross (see
-    /// `harbor_network`) and between Airports on explored tiles. Cities of
-    /// nations not at war with it are links too. `visit` gets each reached
-    /// tile, whether one of the owner's cities stands on it, and may stop the
-    /// walk early. Returns the tiles reached so far, indexed by
-    /// `map_wrap.index`.
-    fn walk_resource_network(
-        &self,
-        city: &City,
-        mut visit: impl FnMut(i32, i32, &crate::sim::Tile, bool) -> std::ops::ControlFlow<()>,
-    ) -> Vec<bool> {
-        let open = |other: usize| !self.trade_closed(city.owner, other);
-        let mut reached = vec![false; self.tiles.len()];
-        let mut queue = std::collections::VecDeque::new();
-        reached[self.map_wrap.index(city.x, city.y)] = true;
-        queue.push_back((city.x, city.y));
-
-        // Harbor links depend on which water bodies the owner may cross.
-        // Label it on the first Harbor reached; expand each body once.
-        let mut harbor_water: Option<Vec<Option<u32>>> = None;
-        let mut expanded_water: Vec<u32> = Vec::new();
-        let mut air_network_expanded = false;
-        while let Some((x, y)) = queue.pop_front() {
-            // City tiles are unique, so the indexed lookup (O(1) while an
-            // advisor or planning index is active) matches the old scan.
-            let hub = self
-                .city_at_cached(x, y)
-                .filter(|candidate| open(candidate.owner));
-            let own = hub.is_some_and(|hub| hub.owner == city.owner);
-            if visit(x, y, self.tile(x, y), own).is_break() {
-                break;
-            }
-            if let Some(hub) = hub {
-                if hub.has_building(Building::HARBOR) {
-                    let labels =
-                        harbor_water.get_or_insert_with(|| self.trade_water_labels(city.owner));
-                    for body in self.harbor_water_labels_beside(labels, hub.x, hub.y) {
-                        if expanded_water.contains(&body) {
-                            continue;
-                        }
-                        expanded_water.push(body);
-                        for peer in self.cities.iter().filter(|peer| {
-                            open(peer.owner)
-                                && peer.has_building(Building::HARBOR)
-                                && self
-                                    .harbor_water_labels_beside(labels, peer.x, peer.y)
-                                    .contains(&body)
-                        }) {
-                            let idx = self.map_wrap.index(peer.x, peer.y);
-                            if !reached[idx] {
-                                reached[idx] = true;
-                                queue.push_back((peer.x, peer.y));
-                            }
-                        }
-                    }
-                }
-                if !air_network_expanded && hub.has_building(Building::AIRPORT) {
-                    air_network_expanded = true;
-                    for peer in self.cities.iter().filter(|peer| {
-                        open(peer.owner)
-                            && peer.has_building(Building::AIRPORT)
-                            && self.tile(peer.x, peer.y).known_by[city.owner]
-                    }) {
-                        let idx = self.map_wrap.index(peer.x, peer.y);
-                        if !reached[idx] {
-                            reached[idx] = true;
-                            queue.push_back((peer.x, peer.y));
-                        }
-                    }
-                }
-            }
-            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
-                let index = self.map_wrap.index(nx, ny);
-                let next = self.tile(nx, ny);
-                if next.owner.is_none_or(&open) && next.road && !reached[index] {
-                    reached[index] = true;
-                    queue.push_back((nx, ny));
-                }
-            }
-        }
-        reached
     }
 
     pub(in crate::sim) fn building_requirement_met(

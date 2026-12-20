@@ -72,6 +72,7 @@ impl Simulation {
             Some(true) => return "sails",
             blocked => blocked.is_some(),
         };
+        let mut found = None;
         if !blocked {
             if self.escorts_a_ship(ship) {
                 return "guard";
@@ -79,14 +80,14 @@ impl Simulation {
             if self.attacks_at_sea(ship, sea) {
                 return "attack";
             }
-            let mut routes = SeaRoutes::new(self, ship);
-            if damaged && self.ship_heals(ship, &routes) {
+            let routes = found.insert(SeaRoutes::new(self, ship));
+            if damaged && self.ship_heals(ship, routes) {
                 return "heals";
             }
             if self.ship_bombards(ship) {
                 return "bombard";
             }
-            if let Some(label) = self.takes_station(ship, sea, &mut routes, fleet) {
+            if let Some(label) = self.takes_station(ship, sea, routes, fleet) {
                 return label;
             }
             if self.explores_the_sea(ship, sea) {
@@ -96,7 +97,16 @@ impl Simulation {
         if self.hunts_at_sea(ship, sea) {
             return "attack";
         }
-        self.ship_retreats(ship, &mut SeaRoutes::new(self, ship));
+        // A step that declined moved nothing, so the routes found above still
+        // hold and the sea is not searched a second time. Debug builds check.
+        let mut routes = match found {
+            Some(routes) => {
+                debug_assert!(routes.same_as(&SeaRoutes::new(self, ship)));
+                routes
+            }
+            None => SeaRoutes::new(self, ship),
+        };
+        self.ship_retreats(ship, &mut routes);
         "retreats"
     }
 

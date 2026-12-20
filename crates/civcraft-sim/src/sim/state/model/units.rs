@@ -355,8 +355,8 @@ impl UnitKind {
     /// Whether it calms a city under martial law (`0x5b4519`): anything with
     /// an attack or a defense, so no Worker and no Artillery.
     pub(in crate::sim) fn keeps_order(self) -> bool {
-        let stats = self.stats();
-        stats.attack > 0 || stats.defense > 0
+        let rule = self.conquests_rule();
+        rule.attack > 0 || rule.defense > 0
     }
 
     /// Whether a mobilized nation's cities work harder to build it

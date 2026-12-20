@@ -115,20 +115,22 @@ impl Simulation {
     }
 
     fn cities_on_landmass(&self, city: &City) -> i32 {
-        let land = self.landmass(city.x, city.y);
+        let lands = self.landmasses();
+        let land = lands.at(city.x, city.y);
         self.cities_owned_by(city.owner)
-            .filter(|other| self.landmass(other.x, other.y) == land)
+            .filter(|other| lands.at(other.x, other.y) == land)
             .count() as i32
     }
 
     fn attackers_on_landmass(&self, city: &City) -> i32 {
-        let land = self.landmass(city.x, city.y);
+        let lands = self.landmasses();
+        let land = lands.at(city.x, city.y);
         self.units
             .iter()
             .filter(|unit| {
                 unit.owner == city.owner
                     && unit.kind.has_ai_strategy(Role::Offense)
-                    && self.landmass(unit.x, unit.y) == land
+                    && lands.at(unit.x, unit.y) == land
             })
             .count() as i32
     }

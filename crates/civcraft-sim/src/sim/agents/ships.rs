@@ -48,6 +48,11 @@ impl SeaRoutes {
         Self { routes, costs }
     }
 
+    /// Whether every tile is as far as in `other`.
+    pub(super) fn same_as(&self, other: &Self) -> bool {
+        self.costs == other.costs
+    }
+
     pub(super) fn cost(&self, index: usize) -> Option<i32> {
         Some(self.costs[index]).filter(|&cost| cost != i32::MAX)
     }

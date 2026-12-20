@@ -58,8 +58,9 @@ impl Simulation {
     }
 
     fn wanted_attackers(&self, city: &City, facts: &Facts) -> i32 {
+        let lands = self.landmasses();
         let cities = facts.landmass_cities;
-        let land = self.landmass(city.x, city.y);
+        let land = lands.at(city.x, city.y);
         let mut want = i32::from(facts.trains_troops)
             + cities / if facts.rivals > 0 { 1 } else { 2 }
             + i32::from(facts.here[Role::NavalTransport] > 0)
@@ -72,7 +73,7 @@ impl Simulation {
             .units
             .iter()
             .filter(|unit| unit.owner == facts.owner && unit.kind.has_ai_strategy(Role::Army))
-            .filter(|unit| self.landmass(unit.x, unit.y) == land)
+            .filter(|unit| lands.at(unit.x, unit.y) == land)
             .map(|army| self.unit_transport_capacity(army) as i32 - 1)
             .sum::<i32>();
         want += cities * (i32::from(facts.target) + i32::from(facts.invaded));
@@ -80,22 +81,23 @@ impl Simulation {
     }
 
     fn wanted_defenders(&self, city: &City, facts: &Facts) -> i32 {
+        let lands = self.landmasses();
         let owner = facts.owner;
-        let land = self.landmass(city.x, city.y);
+        let land = lands.at(city.x, city.y);
         let on_land = |role: Role| {
             self.units
                 .iter()
                 .filter(|unit| {
                     unit.owner == owner
                         && unit.kind.has_ai_strategy(role)
-                        && self.landmass(unit.x, unit.y) == land
+                        && lands.at(unit.x, unit.y) == land
                 })
                 .count() as i32
         };
         let colonies = self
             .colonies
             .iter()
-            .filter(|colony| colony.owner == owner && self.landmass(colony.x, colony.y) == land)
+            .filter(|colony| colony.owner == owner && lands.at(colony.x, colony.y) == land)
             .count() as i32;
         let half = facts.landmass_cities / 2;
         let field = i32::from(facts.trains_troops)
@@ -149,7 +151,12 @@ impl Simulation {
     /// those outside them, and each city's surplus. `None` counts the nation.
     fn spare_units(&self, choosing: &City, land: Option<usize>, role: Role) -> i32 {
         let owner = choosing.owner;
-        let in_play = |x, y| land.is_none() || self.landmass(x, y) == land;
+        // Fetched once: every city and unit of the nation is asked about.
+        let labels = land.map(|_| self.continent_labels());
+        let in_play = |x, y| match (&labels, land) {
+            (Some(labels), Some(land)) => land != 0 && labels[self.map_wrap.index(x, y)] == land,
+            _ => true,
+        };
         let cities: Vec<&City> = self
             .cities_owned_by(owner)
             .filter(|city| in_play(city.x, city.y))
@@ -181,16 +188,17 @@ impl Simulation {
     /// 0x50b3e0 returns one city per landmass. Tied camps follow map
     /// order, then tied cities follow city slot order.
     pub(super) fn nearest_to_a_camp(&self, city: &City) -> bool {
-        let land = self.landmass(city.x, city.y);
+        let lands = self.landmasses();
+        let land = lands.at(city.x, city.y);
         self.camps
             .iter()
             .filter_map(|camp| {
                 let (x, y) = camp.at;
-                if self.landmass(x, y) != land {
+                if lands.at(x, y) != land {
                     return None;
                 }
                 self.cities_owned_by(city.owner)
-                    .filter(|other| self.landmass(other.x, other.y) == land)
+                    .filter(|other| lands.at(other.x, other.y) == land)
                     .map(|other| (self.civ3_distance(x, y, other.x, other.y), other.id))
                     .filter(|&(distance, _)| distance < 10)
                     .min_by_key(|&(distance, _)| distance)
@@ -445,14 +453,15 @@ impl Simulation {
     /// 0x42ebdd checks native rings 3 and 4 outside all city work areas
     /// (tile bit 17), including culturally claimed but unworkable land.
     pub(super) fn free_land_near(&self, city: &City) -> i32 {
-        let land = self.landmass(city.x, city.y);
+        let lands = self.landmasses();
+        let land = lands.at(city.x, city.y);
         self.tiles_round((city.x, city.y), 81)
             .filter(|&(order, index)| {
                 if order < 25 || self.tiles[index].terrain.is_water() {
                     return false;
                 }
                 let at = self.map_wrap.position(index);
-                self.landmass(at.0, at.1) == land && !self.in_city_work_area(at)
+                lands.at(at.0, at.1) == land && !self.in_city_work_area(at)
             })
             .count() as i32
     }

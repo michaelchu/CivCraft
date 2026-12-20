@@ -419,22 +419,71 @@ impl Simulation {
         drop(_profile);
         // Each tile an owner sees, and whether that also finds submarines.
         let mut lit: Vec<(usize, usize, bool)> = Vec::new();
+        let mut kept = std::mem::take(&mut self.visibility_refresh.kept);
+        // Second steps depend on terrain alone.
+        if kept.terrain.len() != self.tiles.len()
+            || kept
+                .terrain
+                .iter()
+                .zip(&self.tiles)
+                .any(|(&was, tile)| was != tile.terrain)
+        {
+            kept.terrain = self.tiles.iter().map(|tile| tile.terrain).collect();
+            kept.second_steps = vec![None; self.tiles.len()];
+        }
         for unit in &self.units {
             let detects = detects_submarine(unit.kind);
-            for (x, y) in self.tiles_in_sight(self.lookout(unit)) {
+            let lookout = self.lookout(unit);
+            let (at, radar) = Self::lookout_place(lookout);
+            let second = (!radar).then(|| {
+                kept.second_steps[self.map_wrap.index(at.0, at.1)]
+                    .get_or_insert_with(|| self.second_step_in_sight(at).into())
+                    .clone()
+            });
+            for (x, y) in self.tiles_in_sight_with(lookout, second.as_deref().unwrap_or(&[])) {
                 let stealth = detects || (x, y) == (unit.x, unit.y);
                 lit.push((unit.owner, self.map_wrap.index(x, y), stealth));
             }
         }
-        let around =
-            self.cities
+        // Cities and territory see one step, the same until either changes.
+        let cities: Vec<(usize, usize)> = self
+            .cities
+            .iter()
+            .map(|city| (city.owner, self.map_wrap.index(city.x, city.y)))
+            .collect();
+        if kept.cities != cities
+            || kept.owners.len() != self.tiles.len()
+            || kept
+                .owners
                 .iter()
-                .map(|city| (city.owner, (city.x, city.y), 1))
-                .chain(self.tiles.iter().enumerate().filter_map(|(index, tile)| {
-                    Some((tile.owner?, self.map_wrap.position(index), 1))
-                }))
-                .chain(self.structure_lookouts());
-        for (owner, (x, y), steps) in around {
+                .zip(&self.tiles)
+                .any(|(&was, tile)| was != tile.owner)
+        {
+            kept.owners = self.tiles.iter().map(|tile| tile.owner).collect();
+            let owned = kept
+                .owners
+                .iter()
+                .enumerate()
+                .filter_map(|(index, &owner)| Some((owner?, index)));
+            let mut territory = Vec::new();
+            for (owner, index) in cities.iter().copied().chain(owned) {
+                let (x, y) = self.map_wrap.position(index);
+                for &(tx, ty, _) in self.map_wrap.tiles_within_steps_shared(x, y, 1).iter() {
+                    territory.push((owner, self.map_wrap.index(tx, ty)));
+                }
+            }
+            territory.sort_unstable();
+            territory.dedup();
+            kept.territory = territory;
+            kept.cities = cities;
+        }
+        lit.extend(
+            kept.territory
+                .iter()
+                .map(|&(owner, index)| (owner, index, false)),
+        );
+        self.visibility_refresh.kept = kept;
+        for (owner, (x, y), steps) in self.structure_lookouts() {
             for &(tx, ty, _) in self.map_wrap.tiles_within_steps_shared(x, y, steps).iter() {
                 lit.push((owner, self.map_wrap.index(tx, ty), false));
             }

@@ -770,8 +770,11 @@ impl Simulation {
         crate::sim::topology::EIGHT_WAY_DIRS
             .iter()
             .enumerate()
-            .any(|(direction, _)| {
+            .any(|(direction, &(_, dy))| {
+                // A step never wraps north or south, so only a direction
+                // with this change of row can arrive at `to`.
                 Self::movement_direction_is_cardinal(direction)
+                    && from.1 + dy == to.1
                     && self.map_wrap.eight_way_neighbor(from.0, from.1, direction) == Some(to)
             })
     }

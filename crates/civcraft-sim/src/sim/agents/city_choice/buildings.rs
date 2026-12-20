@@ -240,9 +240,11 @@ impl Simulation {
         let unhurried = facts.at_peace() && facts.defenders() >= 2;
         let weary = self.players[owner].government.war_weariness() != 0;
         let link = |effect| {
+            // Only the trade effects ask, so only they fetch the labels.
+            let lands = self.landmasses();
             let partner = self.cities_owned_by(owner).any(|other| {
                 other.id != city.id
-                    && self.landmass(other.x, other.y) == self.landmass(city.x, city.y)
+                    && lands.at(other.x, other.y) == lands.at(city.x, city.y)
                     && self.city_has_effect(other, effect)
             });
             (facts.linked && !facts.capital, partner)

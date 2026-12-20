@@ -239,73 +239,76 @@ impl Simulation {
         }
     }
     pub fn observe_cities(&self) -> Vec<CitySnapshot> {
-        self.cities()
-            .iter()
-            .map(|city| {
-                let forecast = self.city_forecast(city);
-                let food_surplus = forecast.food_surplus(city);
-                let growth_threshold = self.city_growth_box(city);
-                let food_to_growth = (growth_threshold - city.food).max(0);
-                let size_limit = self.city_size_limit(city);
-                let population_cost = match city.production {
-                    Production::Unit(kind) => kind.stats().pop_cost,
-                    _ => 0,
-                };
-                CitySnapshot {
-                    id: city.id,
-                    owner: city.owner,
-                    name: city.name.clone(),
-                    x: city.x,
-                    y: city.y,
-                    population: city.size,
-                    food: city.food,
-                    food_output: forecast.food,
-                    food_surplus,
-                    growth_threshold,
-                    food_to_growth,
-                    projected_growth_turns: (food_surplus > 0)
-                        .then(|| (food_to_growth + food_surplus - 1) / food_surplus),
-                    size_limit,
-                    production: city.production.name().into(),
-                    production_population_cost: population_cost,
-                    support_food: 0, // Preserve the report schema. Unit support is national gold.
-                    disorder: forecast.disorder,
-                    specialists: Specialists {
-                        scientists: city.specialist(crate::sim::Specialist::Scientist),
-                        taxmen: city.specialist(crate::sim::Specialist::Taxman),
-                        entertainers: city.entertainers(),
-                        policemen: city.policemen(),
-                        civil_engineers: city.civil_engineers(),
-                    },
-                    worked_tiles: city
-                        .worked_tiles
-                        .iter()
-                        .map(|&(x, y)| {
-                            let (food, shields, trade) =
-                                self.city_tile_yields(city, x, y, false, None);
-                            TileYield {
-                                x,
-                                y,
-                                food,
-                                shields,
-                                trade,
-                            }
-                        })
-                        .collect(),
-                    growth_status: if city.size >= size_limit {
-                        "growth_limited_by_city_size"
-                    } else if population_cost > 0 {
-                        "production_consumes_population"
-                    } else if food_surplus < 0 {
-                        "food_deficit"
-                    } else if food_surplus == 0 {
-                        "food_balance_zero"
-                    } else {
-                        "positive_forecast_surplus"
-                    },
-                }
-            })
-            .collect()
+        // Read-only: one check of the trade network serves every walk below.
+        self.ai.advisor_cache.with_memos(|| {
+            self.cities()
+                .iter()
+                .map(|city| {
+                    let forecast = self.city_forecast(city);
+                    let food_surplus = forecast.food_surplus(city);
+                    let growth_threshold = self.city_growth_box(city);
+                    let food_to_growth = (growth_threshold - city.food).max(0);
+                    let size_limit = self.city_size_limit(city);
+                    let population_cost = match city.production {
+                        Production::Unit(kind) => kind.stats().pop_cost,
+                        _ => 0,
+                    };
+                    CitySnapshot {
+                        id: city.id,
+                        owner: city.owner,
+                        name: city.name.clone(),
+                        x: city.x,
+                        y: city.y,
+                        population: city.size,
+                        food: city.food,
+                        food_output: forecast.food,
+                        food_surplus,
+                        growth_threshold,
+                        food_to_growth,
+                        projected_growth_turns: (food_surplus > 0)
+                            .then(|| (food_to_growth + food_surplus - 1) / food_surplus),
+                        size_limit,
+                        production: city.production.name().into(),
+                        production_population_cost: population_cost,
+                        support_food: 0, // Preserve the report schema. Unit support is national gold.
+                        disorder: forecast.disorder,
+                        specialists: Specialists {
+                            scientists: city.specialist(crate::sim::Specialist::Scientist),
+                            taxmen: city.specialist(crate::sim::Specialist::Taxman),
+                            entertainers: city.entertainers(),
+                            policemen: city.policemen(),
+                            civil_engineers: city.civil_engineers(),
+                        },
+                        worked_tiles: city
+                            .worked_tiles
+                            .iter()
+                            .map(|&(x, y)| {
+                                let (food, shields, trade) =
+                                    self.city_tile_yields(city, x, y, false, None);
+                                TileYield {
+                                    x,
+                                    y,
+                                    food,
+                                    shields,
+                                    trade,
+                                }
+                            })
+                            .collect(),
+                        growth_status: if city.size >= size_limit {
+                            "growth_limited_by_city_size"
+                        } else if population_cost > 0 {
+                            "production_consumes_population"
+                        } else if food_surplus < 0 {
+                            "food_deficit"
+                        } else if food_surplus == 0 {
+                            "food_balance_zero"
+                        } else {
+                            "positive_forecast_surplus"
+                        },
+                    }
+                })
+                .collect()
+        })
     }
     pub fn observe_civilizations(&self) -> Vec<CivilizationSnapshot> {
         (0..self.players().len())

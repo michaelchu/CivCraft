@@ -58,7 +58,7 @@ impl Simulation {
 
     /// The tiles two steps off that `at` sees without radar. Each is reached
     /// through the neighbour straight ahead or one turned a single direction.
-    fn second_step_in_sight(&self, at: (i32, i32)) -> Vec<(i32, i32)> {
+    pub(in crate::sim) fn second_step_in_sight(&self, at: (i32, i32)) -> Vec<(i32, i32)> {
         let from = self.tile(at.0, at.1).terrain;
         let mut seen = Vec::new();
         for direction in 0..8 {
@@ -117,6 +117,17 @@ impl Simulation {
 
     /// Every tile the lookout sees, its own included.
     pub(in crate::sim) fn tiles_in_sight(&self, lookout: Lookout) -> Vec<(i32, i32)> {
+        let second = (!lookout.radar).then(|| self.second_step_in_sight(lookout.at));
+        self.tiles_in_sight_with(lookout, second.as_deref().unwrap_or(&[]))
+    }
+
+    /// [`Self::tiles_in_sight`] for a caller that has the second steps of
+    /// the lookout's tile at hand; they are unused with radar.
+    pub(in crate::sim) fn tiles_in_sight_with(
+        &self,
+        lookout: Lookout,
+        second_steps: &[(i32, i32)],
+    ) -> Vec<(i32, i32)> {
         let (x, y) = lookout.at;
         let steps = if lookout.radar { 2 } else { 1 };
         let mut seen: Vec<_> = self
@@ -125,20 +136,25 @@ impl Simulation {
             .iter()
             .map(|&(tx, ty, _)| (tx, ty))
             .collect();
-        let mut add = |tiles: Vec<(i32, i32)>| {
-            for tile in tiles {
+        let mut add = |tiles: &[(i32, i32)]| {
+            for &tile in tiles {
                 if !seen.contains(&tile) {
                     seen.push(tile);
                 }
             }
         };
         if !lookout.radar {
-            add(self.second_step_in_sight(lookout.at));
+            add(second_steps);
         }
         if lookout.resting_ship {
-            add(self.water_in_sight(lookout.at));
+            add(&self.water_in_sight(lookout.at));
         }
         seen
+    }
+
+    /// Where the lookout stands and whether it has radar.
+    pub(in crate::sim) fn lookout_place(lookout: Lookout) -> ((i32, i32), bool) {
+        (lookout.at, lookout.radar)
     }
 
     pub(in crate::sim) fn lookout_sees(&self, lookout: Lookout, to: (i32, i32)) -> bool {
