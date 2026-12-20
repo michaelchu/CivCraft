@@ -159,6 +159,7 @@ pub(in crate::sim) use state::unit_catalog;
 pub(in crate::sim) use state::unit_catalog_data;
 pub(in crate::sim) use state::unit_lookups;
 pub(in crate::sim) use state::unit_rules;
+pub(in crate::sim) use state::watched::Watched;
 #[allow(
     clippy::wildcard_imports,
     reason = "the topology vocabulary is the sim-wide shared coordinate API"
@@ -291,9 +292,9 @@ pub struct Simulation {
     /// Settings chosen at the start of the campaign.
     game_rules: GameRules,
     map_wrap: MapWrap,
-    tiles: Vec<Tile>,
-    units: Vec<Unit>,
-    cities: Vec<City>,
+    tiles: Watched<Vec<Tile>>,
+    units: Watched<Vec<Unit>>,
+    cities: Watched<Vec<City>>,
     /// Reconstructible entity indexes; private storage and key validation live in `caches`.
     caches: caches::QueryCaches,
     /// Reconstructible research era and path memos, owned by `science/research`.
@@ -649,8 +650,8 @@ impl Simulation {
             game_rules,
             map_wrap,
             tiles,
-            units: Vec::new(),
-            cities: Vec::new(),
+            units: Vec::new().into(),
+            cities: Vec::new().into(),
             caches: Default::default(),
             research_cache: Default::default(),
             completed_wonders: Vec::new(),

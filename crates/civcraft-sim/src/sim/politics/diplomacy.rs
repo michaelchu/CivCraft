@@ -13,7 +13,8 @@ pub(in crate::sim) use deals::DealState;
 #[derive(Clone, Default)]
 pub(in crate::sim) struct DiplomacyState {
     /// Each pair's pact and history, keyed with the lower slot first.
-    pub(in crate::sim) relations: std::collections::BTreeMap<(usize, usize), Relation>,
+    pub(in crate::sim) relations:
+        crate::sim::Watched<std::collections::BTreeMap<(usize, usize), Relation>>,
     pub(in crate::sim) deals: DealState,
     pub(in crate::sim) vassalage: vassalage::VassalState,
     pub(in crate::sim) united_nations: super::united_nations::UnitedNations,

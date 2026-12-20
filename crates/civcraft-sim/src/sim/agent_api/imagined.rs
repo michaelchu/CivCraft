@@ -578,7 +578,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     // Diplomacy: the seat's own contacted pairs, public fields only, its
     // own deals and vassal links, and the last United Nations vote.
     let mut diplomacy = crate::sim::diplomacy::DiplomacyState {
-        relations: BTreeMap::new(),
+        relations: BTreeMap::new().into(),
         deals: real.diplomacy.deals.known_to(seat),
         vassalage: real.diplomacy.vassalage.known_to(seat),
         united_nations: real.diplomacy.united_nations.public(),
@@ -710,9 +710,9 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         civilization_count: real.civilization_count,
         game_rules,
         map_wrap,
-        tiles,
-        units,
-        cities,
+        tiles: tiles.into(),
+        units: units.into(),
+        cities: cities.into(),
         caches: Default::default(),
         research_cache: Default::default(),
         completed_wonders,

@@ -228,7 +228,7 @@ fn the_forecast_is_what_battles_do() {
     let forecast = game.fight_forecast(&horse, &spear, at.0, at.1);
     let (mut won, mut retreated) = (0, 0);
     for _ in 0..TRIALS {
-        game.units = vec![horse.clone(), spear.clone()];
+        game.units = vec![horse.clone(), spear.clone()].into();
         game.resolve_combat(horse.id, spear.id, at.0, at.1, None);
         match (game.unit_by_id(horse.id), game.unit_by_id(spear.id)) {
             (Some(_), None) => won += 1,

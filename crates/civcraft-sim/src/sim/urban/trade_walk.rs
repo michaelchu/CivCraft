@@ -2,10 +2,16 @@
 //!
 //! Mood, corruption and production ask for the same networks many times a
 //! turn. Roads, borders, buildings and treaties are written in hundreds of
-//! places, so nothing counts their changes. Instead [`TradeLinks`] holds
+//! places, so no single write is counted. Instead [`TradeLinks`] holds
 //! everything a walk reads, the walk is worked out from it alone, and a kept
 //! walk is used again only while the owner's links are equal to those it was
-//! made from. Water is checked the same way by `trade_water_labels`.
+//! made from.
+//!
+//! The tiles, cities and treaties are `Watched`: while their stamps are the
+//! ones the links were last compared at, nothing can have changed and the
+//! comparison is skipped. A changed stamp only brings the comparison back.
+//! Debug builds make it anyway and assert that it agrees. Water is checked
+//! the same way by `trade_water_labels`.
 
 use crate::sim::{Building, City, PLAYER_SLOTS, Simulation, Tile};
 use crate::world::topology::MapWrap;
@@ -45,10 +51,20 @@ struct TradeWalk {
     water: Option<WaterLabels>,
 }
 
+/// The stamps of the tiles, cities and treaties, see `Watched`.
+#[derive(Clone, Copy, PartialEq)]
+struct LinkStamps {
+    tiles: u64,
+    cities: u64,
+    treaties: u64,
+}
+
 /// The walks kept for one owner, by starting tile.
 #[derive(Clone)]
 pub(in crate::sim) struct OwnerWalks {
     links: Arc<TradeLinks>,
+    /// The stamps of what the links were last compared with.
+    stamps: LinkStamps,
     walks: BTreeMap<u32, TradeWalk>,
 }
 
@@ -59,24 +75,39 @@ const KEPT_WALKS: usize = 256;
 impl Simulation {
     /// What `owner`'s trade network walks read now.
     fn trade_links(&self, owner: usize) -> TradeLinks {
-        // The same few nations are asked about at every tile: look each up
-        // in the treaty table once.
+        TradeLinks {
+            road: self.trade_roads(owner),
+            cities: self.trade_link_cities(owner),
+        }
+    }
+
+    /// Whether each nation's land and cities are open to `owner`'s trade,
+    /// looking each up in the treaty table once.
+    fn trade_open(&self, owner: usize) -> impl Fn(usize) -> bool + '_ {
         let known: [Cell<Option<bool>>; PLAYER_SLOTS] = std::array::from_fn(|_| Cell::new(None));
-        let open = |other: usize| match known.get(other) {
+        move |other: usize| match known.get(other) {
             Some(slot) => slot.get().unwrap_or_else(|| {
                 let answer = !self.trade_closed(owner, other);
                 slot.set(Some(answer));
                 answer
             }),
             None => !self.trade_closed(owner, other),
-        };
-        let road = self
-            .tiles
+        }
+    }
+
+    /// Reads the tiles and the treaties.
+    fn trade_roads(&self, owner: usize) -> Vec<bool> {
+        let open = self.trade_open(owner);
+        self.tiles
             .iter()
             .map(|tile| tile.road && tile.owner.is_none_or(&open))
-            .collect();
-        let cities = self
-            .cities
+            .collect()
+    }
+
+    /// Reads the cities, the tiles and the treaties.
+    fn trade_link_cities(&self, owner: usize) -> Vec<LinkCity> {
+        let open = self.trade_open(owner);
+        self.cities
             .iter()
             .map(|city| {
                 let index = self.map_wrap.index(city.x, city.y);
@@ -90,8 +121,47 @@ impl Simulation {
                     explored: open && self.tiles[index].known_by[owner],
                 }
             })
-            .collect();
-        TradeLinks { road, cities }
+            .collect()
+    }
+
+    /// The stamps of everything [`Self::trade_links`] reads.
+    fn trade_link_stamps(&self) -> LinkStamps {
+        LinkStamps {
+            tiles: self.tiles.stamp(),
+            cities: self.cities.stamp(),
+            treaties: self.diplomacy.relations.stamp(),
+        }
+    }
+
+    /// The owner's links if the kept ones no longer stand, else `None`.
+    /// Unchanged stamps settle it at once; a changed one says only that
+    /// something may have changed, so that part is read again and compared.
+    fn changed_trade_links(&self, owner: usize, kept: &mut OwnerWalks) -> Option<TradeLinks> {
+        let now = self.trade_link_stamps();
+        if kept.stamps == now {
+            debug_assert!(*kept.links == self.trade_links(owner));
+            return None;
+        }
+        let links = if (kept.stamps.tiles, kept.stamps.treaties) == (now.tiles, now.treaties) {
+            // Only the cities were touched; the roads stand.
+            let cities = self.trade_link_cities(owner);
+            if cities == kept.links.cities {
+                debug_assert!(kept.links.road == self.trade_roads(owner));
+                kept.stamps = now;
+                return None;
+            }
+            TradeLinks {
+                road: kept.links.road.clone(),
+                cities,
+            }
+        } else {
+            self.trade_links(owner)
+        };
+        if *kept.links == links {
+            kept.stamps = now;
+            return None;
+        }
+        Some(links)
     }
 
     /// Breadth-first walk of a city's trade network, as its owner sees it
@@ -127,26 +197,26 @@ impl Simulation {
         // such a scope checks the owner's links and water; the rest trust it.
         let scope = cache.read_only_scope().then(|| cache.memos());
         let checked = scope.and_then(|memos| memos.trade_checked(owner));
-        let links = match checked {
-            Some(_) => None,
-            None => Some(self.trade_links(owner)),
-        };
         let (links, found) = {
             let mut kept = kept.borrow_mut();
             if kept.len() <= owner {
                 kept.resize(owner + 1, None);
             }
-            match (&mut kept[owner], links) {
+            let slot = &mut kept[owner];
+            // A scope that checked vouches for the kept links; otherwise
+            // they are compared with the game as it stands.
+            let changed = match slot {
+                Some(walks) if checked.is_some() => None,
+                Some(walks) => self.changed_trade_links(owner, walks),
+                None => Some(self.trade_links(owner)),
+            };
+            match (slot, changed) {
                 (Some(walks), None) => (walks.links.clone(), walks.walks.get(&start).cloned()),
-                (Some(walks), Some(links)) if *walks.links == links => {
-                    (walks.links.clone(), walks.walks.get(&start).cloned())
-                }
                 (slot, links) => {
-                    // Without links the scope vouched for walks that are gone:
-                    // look again.
                     let links = Arc::new(links.unwrap_or_else(|| self.trade_links(owner)));
                     *slot = Some(OwnerWalks {
                         links: links.clone(),
+                        stamps: self.trade_link_stamps(),
                         walks: BTreeMap::new(),
                     });
                     (links, None)

@@ -23,6 +23,27 @@ pub(in crate::sim) fn harbor_water_tier_of(terrain: Terrain) -> Option<u8> {
     }
 }
 
+/// The stamps of what an owner's trade water was last compared with (see
+/// `Watched`), and the depth its advances allowed.
+#[derive(Clone, Copy, PartialEq)]
+struct WaterStamps {
+    tier: u8,
+    tiles: u64,
+    units: u64,
+    treaties: u64,
+}
+
+/// One owner's trade water and its labelling, kept while the water stands.
+#[derive(Clone)]
+pub(in crate::sim) struct TradeWater {
+    stamps: WaterStamps,
+    /// The water open to the owner before any unit blocks it.
+    open: Vec<bool>,
+    /// The water its trade may cross: what the labels were made from.
+    usable: Vec<bool>,
+    labels: Arc<[Option<u32>]>,
+}
+
 impl Simulation {
     /// The deepest water `owner`'s Harbors may link across: 0 coastal, 1 sea
     /// (Astronomy or the Great Lighthouse), 2 ocean (Navigation or Magnetism).
@@ -62,49 +83,102 @@ impl Simulation {
     /// the trade may cross are exactly the ones it was made from, which is
     /// everything the labels depend on.
     pub(in crate::sim) fn trade_water_labels(&self, owner: usize) -> Arc<[Option<u32>]> {
-        let usable = self.trade_water(owner);
+        let tier = self.harbor_water_tier(owner);
+        let now = WaterStamps {
+            tier,
+            tiles: self.tiles.stamp(),
+            units: self.units.stamp(),
+            treaties: self.diplomacy.relations.stamp(),
+        };
         let kept = &self.ai.advisor_cache.trade_water;
-        if let Some((water, labels)) = kept.borrow().get(owner).and_then(Option::as_ref)
-            && *water == usable
-        {
-            return labels.clone();
-        }
-        let labels: Arc<[Option<u32>]> = self.water_labels(|index| usable[index]).into();
         let mut kept = kept.borrow_mut();
         if kept.len() <= owner {
             kept.resize(owner + 1, None);
         }
-        kept[owner] = Some((usable, labels.clone()));
+        // Unchanged stamps settle it at once. A changed one says only that
+        // something may have changed: that part is read again and compared.
+        let (open, usable) = match &mut kept[owner] {
+            Some(water) if water.stamps == now => {
+                debug_assert!(water.usable == self.trade_water(owner, tier).1);
+                return water.labels.clone();
+            }
+            Some(water)
+                if (water.stamps.tier, water.stamps.tiles, water.stamps.treaties)
+                    == (now.tier, now.tiles, now.treaties) =>
+            {
+                // Only units were touched: the open water stands.
+                debug_assert!(water.open == self.open_trade_water(owner, tier));
+                let mut usable = water.open.clone();
+                self.block_trade_water(owner, &mut usable);
+                if usable == water.usable {
+                    water.stamps = now;
+                    return water.labels.clone();
+                }
+                (water.open.clone(), usable)
+            }
+            _ => self.trade_water(owner, tier),
+        };
+        if let Some(water) = &mut kept[owner]
+            && water.usable == usable
+        {
+            water.open = open;
+            water.stamps = now;
+            return water.labels.clone();
+        }
+        let labels: Arc<[Option<u32>]> = self.water_labels(|index| usable[index]).into();
+        kept[owner] = Some(TradeWater {
+            stamps: now,
+            open,
+            usable,
+            labels: labels.clone(),
+        });
         labels
     }
 
-    /// The tiles `owner`'s trade may cross by water now.
-    fn trade_water(&self, owner: usize) -> Vec<bool> {
-        let tier = self.harbor_water_tier(owner);
-        // Each nation is asked at most once whether it closes its waters.
+    /// The water open to `owner`'s trade before any unit blocks it, and the
+    /// tiles its trade may cross by water now.
+    fn trade_water(&self, owner: usize, tier: u8) -> (Vec<bool>, Vec<bool>) {
+        let open = self.open_trade_water(owner, tier);
+        let mut usable = open.clone();
+        self.block_trade_water(owner, &mut usable);
+        (open, usable)
+    }
+
+    /// Whether each nation closes its waters to `owner`, asked at most once.
+    fn waters_closed(&self, owner: usize) -> impl Fn(usize) -> bool + '_ {
         let known: [Cell<Option<bool>>; PLAYER_SLOTS] = std::array::from_fn(|_| Cell::new(None));
-        let closed = |other: usize| match known.get(other) {
+        move |other: usize| match known.get(other) {
             Some(slot) => slot.get().unwrap_or_else(|| {
                 let answer = self.trade_closed(owner, other);
                 slot.set(Some(answer));
                 answer
             }),
             None => self.trade_closed(owner, other),
-        };
-        let mut usable: Vec<bool> = self
-            .tiles
+        }
+    }
+
+    /// Reads the tiles and the treaties.
+    fn open_trade_water(&self, owner: usize, tier: u8) -> Vec<bool> {
+        let closed = self.waters_closed(owner);
+        self.tiles
             .iter()
             .map(|tile| {
                 harbor_water_tier_of(tile.terrain).is_some_and(|needed| needed <= tier)
                     && tile.known_by[owner]
                     && !tile.owner.is_some_and(&closed)
             })
-            .collect();
+            .collect()
+    }
+
+    /// Takes out the open water that a unit blocks. Reads the units and the
+    /// treaties.
+    fn block_trade_water(&self, owner: usize, usable: &mut [bool]) {
+        let closed = self.waters_closed(owner);
         // 0x579cc0 returns the first ordinary combat owner on a tile.
         // A foreign privateer or barbarian is a fallback if none is found.
         // Only tiles still usable matter, and those are all water.
         let mut occupants = std::collections::BTreeMap::new();
-        for unit in &self.units {
+        for unit in self.units.iter() {
             let index = self.map_wrap.index(unit.x, unit.y);
             if !usable[index] || !unit.kind.keeps_order() {
                 continue;
@@ -130,7 +204,6 @@ impl Simulation {
                 usable[index] = false;
             }
         }
-        usable
     }
 
     fn water_labels(&self, usable: impl Fn(usize) -> bool) -> Vec<Option<u32>> {

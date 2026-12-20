@@ -24,7 +24,7 @@ pub(in crate::sim) struct AdvisorCaches {
     pub(in crate::sim) trade_walks: RefCell<Vec<Option<crate::sim::urban::trade_walk::OwnerWalks>>>,
 }
 
-pub(in crate::sim) type TradeWater = (Vec<bool>, std::sync::Arc<[Option<u32>]>);
+pub(in crate::sim) use crate::sim::environment::harbor_network::TradeWater;
 
 impl AdvisorCaches {
     pub(in crate::sim) fn active(&self) -> bool {

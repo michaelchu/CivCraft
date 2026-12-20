@@ -465,7 +465,7 @@ fn defender_selection_matches_native_rules() {
     let mut healthy_defender = fragile_defender.clone();
     healthy_defender.id = UnitId::new(3);
     healthy_defender.hp = 10;
-    game.units = vec![attacker.clone(), fragile_defender, healthy_defender];
+    game.units = vec![attacker.clone(), fragile_defender, healthy_defender].into();
     game.tile_mut(1, 0).terrain = Terrain::Grassland;
 
     assert_eq!(game.best_defender_id(&attacker, 1, 0), Some(UnitId::new(3)));
