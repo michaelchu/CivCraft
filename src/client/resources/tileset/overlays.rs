@@ -55,7 +55,7 @@ fn irrigation_source(index: usize) -> Rect {
 }
 
 /// Native small vegetation rows and four-by-four connected relief cells.
-fn overlay_cell(
+pub(in crate::client) fn overlay_cell(
     terrain: Terrain,
     context: TerrainOverlayContext,
     x: i32,
@@ -193,45 +193,15 @@ impl OverlayArt {
         })
     }
 
-    fn draw_river(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
+    fn draw_river(
+        &self,
+        river: (crate::client::rivers::RiverSheet, usize),
+        center: Vec2,
+        size: Vec2,
+    ) {
         use crate::client::rivers::RiverSheet;
-
-        let wrap = game.sim.map_wrap();
-        let at = |direction| {
-            wrap.eight_way_neighbor(x, y, direction)
-                .map(|(nx, ny)| game.sim.render_tile_view(nx, ny))
-        };
-        let Some(north) = at(1) else { return };
-        let Some(east) = at(2) else { return };
-        let Some(south) = at(3) else { return };
-        let west = game.sim.render_tile_view(x, y);
-        if !west.seen {
-            return;
-        }
-        let edges = |tile: &RenderTileView| if tile.seen { tile.river_edges } else { 0 };
-        let Some(index) = crate::client::rivers::river_junction_index(
-            edges(&north),
-            edges(&east),
-            edges(&south),
-            edges(&west),
-        ) else {
-            return;
-        };
-        // A nearby water tile is not enough to make this a river mouth: that
-        // promoted every coastal junction to a delta. The mouth is the tile
-        // whose own river edge crosses into water; this also keeps the fan
-        // anchored to the shoreline tile rather than its offshore neighbor.
-        let is_mouth = !west.terrain.is_water()
-            && (0..8).any(|direction| {
-                west.river_edges & (1 << direction) != 0
-                    && wrap
-                        .eight_way_neighbor(x, y, direction)
-                        .is_some_and(|(nx, ny)| {
-                            let neighbor = game.sim.render_tile_view(nx, ny);
-                            neighbor.seen && neighbor.terrain.is_water()
-                        })
-            });
-        let texture = match crate::client::rivers::river_sheet_cell(index, is_mouth) {
+        let (sheet, index) = river;
+        let texture = match sheet {
             RiverSheet::Delta => &self.river_delta,
             RiverSheet::Mountain => &self.river_mountain,
         };
@@ -251,7 +221,7 @@ impl OverlayArt {
     fn draw_overlay(
         &self,
         terrain: Terrain,
-        context: TerrainOverlayContext,
+        cell: Option<(usize, usize, usize)>,
         (x, y): (i32, i32),
         center: Vec2,
         size: Vec2,
@@ -273,7 +243,7 @@ impl OverlayArt {
             );
             return true;
         }
-        let Some((mut index, mut row, mut col)) = overlay_cell(terrain, context, x, y) else {
+        let Some((mut index, mut row, mut col)) = cell else {
             return true;
         };
         if self.overlays[index].is_none()
@@ -321,17 +291,61 @@ impl OverlayArt {
     }
 }
 
+pub(in crate::client) fn river_cell(
+    game: &Game,
+    x: i32,
+    y: i32,
+) -> Option<(crate::client::rivers::RiverSheet, usize)> {
+    let wrap = game.sim.map_wrap();
+    let at = |direction| {
+        wrap.eight_way_neighbor(x, y, direction)
+            .map(|(nx, ny)| game.sim.render_tile_view(nx, ny))
+    };
+    let north = at(1)?;
+    let east = at(2)?;
+    let south = at(3)?;
+    let west = game.sim.render_tile_view(x, y);
+    if !west.seen {
+        return None;
+    }
+    let edges = |tile: &RenderTileView| if tile.seen { tile.river_edges } else { 0 };
+    let index = crate::client::rivers::river_junction_index(
+        edges(&north),
+        edges(&east),
+        edges(&south),
+        edges(&west),
+    )?;
+    // A nearby water tile is not enough to make this a river mouth: that
+    // promoted every coastal junction to a delta. The mouth is the tile
+    // whose own river edge crosses into water; this also keeps the fan
+    // anchored to the shoreline tile rather than its offshore neighbor.
+    let is_mouth = !west.terrain.is_water()
+        && (0..8).any(|direction| {
+            west.river_edges & (1 << direction) != 0
+                && wrap
+                    .eight_way_neighbor(x, y, direction)
+                    .is_some_and(|(nx, ny)| {
+                        let neighbor = game.sim.render_tile_view(nx, ny);
+                        neighbor.seen && neighbor.terrain.is_water()
+                    })
+        });
+    Some((
+        crate::client::rivers::river_sheet_cell(index, is_mouth),
+        index,
+    ))
+}
+
 impl ArtTileset {
     pub(in crate::client) fn draw_overlay(
         &self,
         terrain: Terrain,
-        context: TerrainOverlayContext,
+        cell: Option<(usize, usize, usize)>,
         (x, y): (i32, i32),
         center: Vec2,
         size: Vec2,
     ) -> bool {
         self.overlays
-            .draw_overlay(terrain, context, (x, y), center, size)
+            .draw_overlay(terrain, cell, (x, y), center, size)
     }
 
     pub(in crate::client) fn draw_irrigation(
@@ -346,13 +360,11 @@ impl ArtTileset {
 
     pub(in crate::client) fn draw_river(
         &self,
-        game: &Game,
-        x: i32,
-        y: i32,
+        river: (crate::client::rivers::RiverSheet, usize),
         center: Vec2,
         size: Vec2,
     ) {
-        self.overlays.draw_river(game, x, y, center, size)
+        self.overlays.draw_river(river, center, size)
     }
 }
 

@@ -37,7 +37,7 @@ pub(super) const LAND_SHEETS: [(&str, &str, [Ground; 3]); 6] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct Junction {
+pub(in crate::client) struct Junction {
     ground: [Ground; 4],
     variant: u8,
 }
@@ -492,7 +492,11 @@ impl BaseTerrain {
     }
 
     fn queue_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
-        for (side, key) in Self::junctions(game, x, y).into_iter().enumerate() {
+        self.queue_junctions(Self::junctions(game, x, y), center, size);
+    }
+
+    fn queue_junctions(&self, corners: [Junction; 4], center: Vec2, size: Vec2) {
+        for (side, key) in corners.into_iter().enumerate() {
             self.queue_corner(key, side, center, size);
         }
     }
@@ -504,6 +508,19 @@ impl BaseTerrain {
 }
 
 impl ArtTileset {
+    pub(in crate::client) fn junctions(game: &Game, x: i32, y: i32) -> [Junction; 4] {
+        BaseTerrain::junctions(game, x, y)
+    }
+
+    pub(in crate::client) fn queue_junctions(
+        &self,
+        corners: [Junction; 4],
+        center: Vec2,
+        size: Vec2,
+    ) {
+        self.ground.queue_junctions(corners, center, size);
+    }
+
     pub(in crate::client) fn queue_base(
         &self,
         game: &Game,

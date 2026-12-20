@@ -7,19 +7,22 @@ fn should_draw_territory_edge(owner: usize, neighbor: Option<Option<usize>>) -> 
     neighbor != Some(Some(owner))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Border {
+    owner: usize,
+    edges: [Option<bool>; 4],
+}
+
 impl Game {
-    fn draw_territory_border(
-        &self,
-        assets: &Assets,
-        x: i32,
-        y: i32,
-        owner: usize,
-        center: Vec2,
-        zoom: f32,
-    ) {
+    pub(super) fn border(&self, x: i32, y: i32) -> Option<Border> {
+        let owner = if self.sim.render_tile_view(x, y).seen {
+            self.sim.territory_border_owner_view(x, y)
+        } else {
+            self.sim.territory_geometry_owner_view(x, y)
+        }?;
         let hill_terrain = |terrain| matches!(terrain, Terrain::Hills | Terrain::Mountains);
         let current_hilly = hill_terrain(self.sim.render_tile_view(x, y).terrain);
-        let palette_index = self.sim.player_team_palette_view(owner);
+        let mut edges = [None; 4];
         // Source rows are NW, NE, SW, SE; tile edges are traversed clockwise
         // from the top-right edge, matching Civ III's staggered neighbors.
         for (dx, dy, row) in [(0, -1, 1), (1, 0, 3), (0, 1, 2), (-1, 0, 0)] {
@@ -35,15 +38,9 @@ impl Game {
                 && neighbor.is_some_and(|(nx, ny)| {
                     hill_terrain(self.sim.render_tile_view(nx, ny).terrain)
                 });
-            assets.art_tileset.draw_territory_border(
-                center,
-                row,
-                hilly,
-                palette_index,
-                owner,
-                zoom,
-            );
+            edges[row] = Some(hilly);
         }
+        Some(Border { owner, edges })
     }
 
     pub(super) fn edge_water_rows(&self) -> impl Iterator<Item = i32> + use<> {
@@ -103,21 +100,26 @@ impl Game {
         }
     }
 
-    pub(super) fn draw_grid_layer(&self, assets: &Assets, x: i32, y: i32, geometry: TileGeometry) {
-        let owner = if self.sim.render_tile_view(x, y).seen {
-            self.sim.territory_border_owner_view(x, y)
-        } else {
-            self.sim.territory_geometry_owner_view(x, y)
+    pub(super) fn draw_grid_layer(
+        &self,
+        assets: &Assets,
+        border: Option<Border>,
+        geometry: TileGeometry,
+    ) {
+        let Some(Border { owner, edges }) = border else {
+            return;
         };
-        if let Some(owner) = owner {
-            self.draw_territory_border(
-                assets,
-                x,
-                y,
-                owner,
-                geometry.center,
-                geometry.width / TILE_W,
-            );
+        for row in [1, 3, 2, 0] {
+            if let Some(hilly) = edges[row] {
+                assets.art_tileset.draw_territory_border(
+                    geometry.center,
+                    row,
+                    hilly,
+                    self.sim.player_team_palette_view(owner),
+                    owner,
+                    geometry.width / TILE_W,
+                );
+            }
         }
     }
 }

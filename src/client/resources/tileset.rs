@@ -34,9 +34,10 @@ mod units;
 
 pub(in crate::client) use cities::city_picture;
 pub(crate) use fog_atlas::load_source_fog_atlas;
+pub(in crate::client) use ground::Junction;
 pub(in crate::client) use improvements::{DigArt, FieldArt, TerrainBuilding, dig_art, field_art};
 pub(in crate::client) use markers::{CityIcon, CityMarker};
-pub(in crate::client) use overlays::TerrainOverlayContext;
+pub(in crate::client) use overlays::{TerrainOverlayContext, overlay_cell, river_cell};
 pub(in crate::client) use pcx::decode_pcx;
 #[cfg(test)]
 pub(in crate::client) use pcx::is_team_entry;

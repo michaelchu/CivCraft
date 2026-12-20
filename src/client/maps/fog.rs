@@ -32,21 +32,13 @@ impl FogBatch {
         }
     }
 
-    pub(in crate::client) fn push_intersection(
+    pub(in crate::client) fn push_cell(
         &mut self,
-        wrap: crate::world::topology::MapWrap,
         center: Vec2,
         w: f32,
         h: f32,
-        tile: (i32, i32),
-        at: impl Fn(i32, i32) -> Knowledge,
+        (row, col): (usize, usize),
     ) {
-        let neighbor = |direction| neighbor_knowledge(wrap, tile, direction, &at);
-        let north = neighbor(0);
-        let south = fog_status(tile, &at);
-        let east = neighbor(1);
-        let west = neighbor(7);
-        let (row, col) = source_fog_cell(north, south, east, west);
         if (row, col) == (8, 8) {
             return;
         }
@@ -100,6 +92,15 @@ impl Game {
             Knowledge::Remembered
         }
     }
+}
+
+pub(in crate::client) fn intersection(
+    wrap: crate::world::topology::MapWrap,
+    tile: (i32, i32),
+    at: impl Fn(i32, i32) -> Knowledge,
+) -> (usize, usize) {
+    let neighbor = |direction| neighbor_knowledge(wrap, tile, direction, &at);
+    source_fog_cell(neighbor(0), fog_status(tile, &at), neighbor(1), neighbor(7))
 }
 
 fn neighbor_knowledge(

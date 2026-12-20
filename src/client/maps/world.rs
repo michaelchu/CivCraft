@@ -9,6 +9,7 @@ use super::{
 #[cfg(test)]
 use crate::sim::Simulation;
 use crate::sim::UnitId;
+mod cache;
 mod painter;
 pub(in crate::client) use painter::{WorldMapView, WorldPainter};
 mod entities;
@@ -94,6 +95,7 @@ type ProjectedTile = (i32, i32, Vec2);
 
 #[derive(Default)]
 pub(in crate::client) struct WorldScratch {
+    art: cache::ArtCache,
     order: Vec<ProjectedTile>,
     edges: Vec<ProjectedTile>,
     visible: std::collections::HashSet<(i32, i32)>,
