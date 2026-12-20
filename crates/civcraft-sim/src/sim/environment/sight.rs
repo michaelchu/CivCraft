@@ -152,9 +152,10 @@ impl Simulation {
         seen
     }
 
-    /// Where the lookout stands and whether it has radar.
-    pub(in crate::sim) fn lookout_place(lookout: Lookout) -> ((i32, i32), bool) {
-        (lookout.at, lookout.radar)
+    /// Where the lookout stands, whether it has radar, and whether it is a
+    /// resting ship: all that its sight depends on besides the terrain.
+    pub(in crate::sim) fn lookout_parts(lookout: Lookout) -> ((i32, i32), bool, bool) {
+        (lookout.at, lookout.radar, lookout.resting_ship)
     }
 
     pub(in crate::sim) fn lookout_sees(&self, lookout: Lookout, to: (i32, i32)) -> bool {

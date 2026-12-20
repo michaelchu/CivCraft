@@ -418,32 +418,39 @@ impl Simulation {
         }
         drop(_profile);
         // Each tile an owner sees, and whether that also finds submarines.
-        let mut lit: Vec<(usize, usize, bool)> = Vec::new();
         let mut kept = std::mem::take(&mut self.visibility_refresh.kept);
-        // Second steps depend on terrain alone.
-        if kept.terrain.len() != self.tiles.len()
-            || kept
-                .terrain
-                .iter()
-                .zip(&self.tiles)
-                .any(|(&was, tile)| was != tile.terrain)
+        let mut lit = std::mem::take(&mut kept.lit);
+        lit.clear();
+        // While the tiles' stamp stands, the terrain and borders do too.
+        let tiles_stand = kept.tiles_stamp == self.tiles.stamp();
+        // Unit sight depends on terrain alone.
+        if !tiles_stand
+            && (kept.terrain.len() != self.tiles.len()
+                || kept
+                    .terrain
+                    .iter()
+                    .zip(self.tiles.iter())
+                    .any(|(&was, tile)| was != tile.terrain))
         {
             kept.terrain = self.tiles.iter().map(|tile| tile.terrain).collect();
-            kept.second_steps = vec![None; self.tiles.len()];
+            kept.unit_sight = vec![None; self.tiles.len() * 4];
         }
-        for unit in &self.units {
+        for unit in self.units.iter() {
             let detects = detects_submarine(unit.kind);
             let lookout = self.lookout(unit);
-            let (at, radar) = Self::lookout_place(lookout);
-            let second = (!radar).then(|| {
-                kept.second_steps[self.map_wrap.index(at.0, at.1)]
-                    .get_or_insert_with(|| self.second_step_in_sight(at).into())
-                    .clone()
+            let (at, radar, resting_ship) = Self::lookout_parts(lookout);
+            let own = self.map_wrap.index(at.0, at.1);
+            let slot = refresh::KeptSight::slot(own, radar, resting_ship);
+            let sight = kept.unit_sight[slot].get_or_insert_with(|| {
+                self.tiles_in_sight(lookout)
+                    .into_iter()
+                    .map(|(x, y)| self.map_wrap.index(x, y) as u32)
+                    .collect()
             });
-            for (x, y) in self.tiles_in_sight_with(lookout, second.as_deref().unwrap_or(&[])) {
-                let stealth = detects || (x, y) == (unit.x, unit.y);
-                lit.push((unit.owner, self.map_wrap.index(x, y), stealth));
-            }
+            lit.extend(sight.iter().map(|&index| {
+                let index = index as usize;
+                (unit.owner, index, detects || index == own)
+            }));
         }
         // Cities and territory see one step, the same until either changes.
         let cities: Vec<(usize, usize)> = self
@@ -452,12 +459,13 @@ impl Simulation {
             .map(|city| (city.owner, self.map_wrap.index(city.x, city.y)))
             .collect();
         if kept.cities != cities
-            || kept.owners.len() != self.tiles.len()
-            || kept
-                .owners
-                .iter()
-                .zip(&self.tiles)
-                .any(|(&was, tile)| was != tile.owner)
+            || (!tiles_stand
+                && (kept.owners.len() != self.tiles.len()
+                    || kept
+                        .owners
+                        .iter()
+                        .zip(self.tiles.iter())
+                        .any(|(&was, tile)| was != tile.owner)))
         {
             kept.owners = self.tiles.iter().map(|tile| tile.owner).collect();
             let owned = kept
@@ -477,12 +485,23 @@ impl Simulation {
             kept.territory = territory;
             kept.cities = cities;
         }
+        debug_assert!(
+            kept.terrain
+                .iter()
+                .zip(self.tiles.iter())
+                .all(|(&was, tile)| was == tile.terrain)
+                && kept
+                    .owners
+                    .iter()
+                    .zip(self.tiles.iter())
+                    .all(|(&was, tile)| was == tile.owner)
+        );
+        kept.tiles_stamp = self.tiles.stamp();
         lit.extend(
             kept.territory
                 .iter()
                 .map(|&(owner, index)| (owner, index, false)),
         );
-        self.visibility_refresh.kept = kept;
         for (owner, (x, y), steps) in self.structure_lookouts() {
             for &(tx, ty, _) in self.map_wrap.tiles_within_steps_shared(x, y, steps).iter() {
                 lit.push((owner, self.map_wrap.index(tx, ty), false));
@@ -516,7 +535,7 @@ impl Simulation {
             })
             .collect();
         let _profile = profiler.scope("visibility.refresh.revealers");
-        for (owner, idx, stealth) in lit {
+        for &(owner, idx, stealth) in &lit {
             if owner != BARBARIANS {
                 for &target in &recipients[owner] {
                     self.mark_known(idx, target);
@@ -530,6 +549,8 @@ impl Simulation {
                 self.grant_seat_sight(seat, idx, stealth);
             }
         }
+        kept.lit = lit;
+        self.visibility_refresh.kept = kept;
         drop(_profile);
         let _profile = profiler.scope("visibility.refresh.contact_on_sight");
         self.make_contact_on_sight(&render_seen);

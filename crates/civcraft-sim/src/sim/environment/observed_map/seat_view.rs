@@ -195,7 +195,11 @@ impl Simulation {
     /// `player` now knows this tile.
     #[inline]
     pub(in crate::sim) fn mark_known(&mut self, index: usize, player: usize) {
-        self.tiles[index].known_by.set(player, true);
+        // Most marks are of tiles long known. Writing only news leaves the
+        // tiles' stamp alone, and with it everything kept by that stamp.
+        if !self.tiles[index].known_by[player] {
+            self.tiles[index].known_by.set(player, true);
+        }
     }
 
     /// Record the live border owner as the one `seat` last saw here.

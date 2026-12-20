@@ -160,3 +160,30 @@ fn queued_refreshes_clone_independently_and_are_excluded_from_campaign_saves() {
         clone.encode_campaign().unwrap()
     );
 }
+
+#[test]
+fn a_refresh_that_learns_nothing_leaves_the_tiles_and_cities_untouched() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.refresh_visibility();
+    let stamps = |game: &Simulation| (game.tiles.stamp(), game.cities.stamp());
+    let before = stamps(&game);
+    game.refresh_visibility();
+    assert_eq!(stamps(&game), before);
+
+    // News does touch the tiles: a unit moved to unknown land sees it.
+    let far = game
+        .tiles
+        .iter()
+        .position(|tile| !tile.known_by[HUMAN])
+        .expect("an unexplored tile");
+    let (x, y) = game.map_wrap.position(far);
+    let unit = game
+        .units
+        .iter_mut()
+        .find(|unit| unit.owner == HUMAN)
+        .expect("a unit of the viewer");
+    (unit.x, unit.y) = (x, y);
+    game.refresh_visibility();
+    assert!(game.tiles[far].known_by[HUMAN]);
+    assert_ne!(game.tiles.stamp(), before.0);
+}

@@ -291,7 +291,10 @@ impl Simulation {
                 .take(city.tile_workers() as usize)
                 .collect::<Vec<_>>();
             occupied.extend(tiles.iter().copied());
-            self.cities[index].worked_tiles = tiles;
+            // Nearly always nothing changed; do not touch the cities then.
+            if self.cities[index].worked_tiles != tiles {
+                self.cities[index].worked_tiles = tiles;
+            }
         }
         for index in 0..self.cities.len() {
             let city = &self.cities[index];

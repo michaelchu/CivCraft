@@ -11,23 +11,35 @@ pub(in crate::sim) struct VisibilityRefresh {
     pub(super) kept: KeptSight,
 }
 
-/// The tiles two steps off that one tile sees.
-type SecondSteps = std::sync::Arc<[(i32, i32)]>;
+/// The tiles one lookout sees.
+type SightTiles = std::sync::Arc<[u32]>;
 
 /// What a refresh works out the same way every time until the land or the
 /// borders change. Each part is made again when what it was made from
 /// differs, so nothing has to tell it of a change.
 #[derive(Clone, Default)]
 pub(in crate::sim) struct KeptSight {
-    /// The terrain the second steps were read from.
+    /// The tiles' stamp when the terrain and borders below were last
+    /// compared (see `Watched`); while it stands neither can have changed.
+    pub(super) tiles_stamp: u64,
+    /// The terrain the unit sight was read from.
     pub(super) terrain: Vec<crate::sim::Terrain>,
-    /// By tile: what a unit there sees two steps off without radar.
-    pub(super) second_steps: Vec<Option<SecondSteps>>,
+    /// What a lookout sees, as tile numbers: four slots a tile, see `KeptSight::slot`. Unit sight depends on the terrain alone.
+    pub(super) unit_sight: Vec<Option<SightTiles>>,
     /// The border owners and cities the territory sight was made from.
     pub(super) owners: Vec<Option<usize>>,
     pub(super) cities: Vec<(usize, usize)>,
     /// Each owner with a tile its cities and territory see, once.
     pub(super) territory: Vec<(usize, usize)>,
+    /// The last refresh's list, kept for its room.
+    pub(super) lit: Vec<(usize, usize, bool)>,
+}
+
+impl KeptSight {
+    /// Where the sight of a lookout on tile `index` is kept.
+    pub(super) fn slot(index: usize, radar: bool, resting_ship: bool) -> usize {
+        index * 4 + usize::from(radar) * 2 + usize::from(resting_ship)
+    }
 }
 
 /// Restore the caller's deferral state, including an enclosing AI path batch.
