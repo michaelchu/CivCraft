@@ -46,12 +46,13 @@ impl Simulation {
             .player_units_ordered(1)
             .map(|u| u.id)
             .collect::<Vec<_>>()
-            == [old, recent]
+            == [recent]
+            && self.unit_by_id(old).is_none()
             && self
                 .tile_units_ordered(p.0, p.1)
                 .map(|u| u.id)
                 .collect::<Vec<_>>()
-                == [recent, old];
+                == [recent];
         let cities = self
             .player_cities_ordered(1)
             .map(|c| c.id)
@@ -112,12 +113,7 @@ impl Simulation {
             .player_cities_ordered(HUMAN)
             .map(|city| city.id)
             .collect();
-        // Each city consumes the C2C3 conversion roll before city activity
-        // selection, even though these cities have no foreign residents.
         let mut reference_rng = crate::random::GameRng::new(2);
-        for _ in &city_ids {
-            reference_rng.draw(1000);
-        }
         let expected_first_city = city_ids[reference_rng.draw(city_ids.len() as u32) as usize];
         self.set_random_seed(2);
         self.process_player_cities(HUMAN);

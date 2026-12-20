@@ -77,6 +77,14 @@ impl<K, V> Index<K, V> {
 }
 
 impl ClientSimulation {
+    /// Pre-playback fog snapshots need only the visibility bits, not full tile art.
+    pub fn fog_state(&self, x: i32, y: i32) -> (bool, bool) {
+        (
+            self.simulation.viewer_known_tile(x, y).is_some(),
+            self.simulation.viewer_sees_at(x, y),
+        )
+    }
+
     /// Allocate tile storage in blocks and project only cells actually read.
     pub fn render_tile_view(&self, x: i32, y: i32) -> RenderTileView {
         let wrap = self.map_wrap();
@@ -219,6 +227,21 @@ mod tests {
         client.review_fixture().reobserve_map();
         compare(&client, &tiles);
         assert_eq!(client.viewport_cities(&tiles)[0].name, "Rebuilt Athens");
+    }
+
+    #[test]
+    fn fog_snapshot_matches_rendered_knowledge_without_projecting_tiles() {
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
+        client.review_fixture().observed_map();
+        for viewer in [HUMAN, 1] {
+            client.set_viewer(viewer);
+            for index in 0..client.map_wrap().tile_count() {
+                let (x, y) = client.map_wrap().position(index);
+                let tile = client.simulation.render_tile_view(x, y);
+                assert_eq!(client.fog_state(x, y), (tile.seen, tile.visible));
+            }
+            assert!(client.views.viewport.blocks.get().is_none());
+        }
     }
 
     #[test]

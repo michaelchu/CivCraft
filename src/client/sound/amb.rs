@@ -1,15 +1,25 @@
-use std::{fs, path::Path};
+use std::{collections::HashMap, fs, path::Path};
 
 /// Reads the timed WAV cue names from Civ III's PRGM/KMAP/MIDI AMB container.
+/// A track plays the program its MIDI data selects by number, and that program
+/// names the key map holding the WAV.
 pub(in crate::client) fn read_amb_cues(path: &Path) -> Result<Vec<(f64, String)>, String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let mut offset = 0;
-    let mut wav_names = Vec::new();
+    let mut programs = HashMap::new();
+    let mut key_maps = Vec::new();
     let mut tracks = Vec::new();
     let mut division = 0u16;
     while offset + 8 <= bytes.len() {
         let tag = &bytes[offset..offset + 4];
         if tag == b"prgm" || tag == b"glbl" {
+            if tag == b"prgm" {
+                let number = read_u32_le(&bytes, offset + 8)?;
+                let (_, end) = read_cstr(&bytes, offset + 36)?;
+                let (key_map, _) = read_cstr(&bytes, end + 1)?;
+                // ChariotAttack numbers two programs alike; the first counts.
+                programs.entry(number).or_insert(key_map);
+            }
             let size = read_u32_le(&bytes, offset + 4)? as usize;
             offset = offset
                 .checked_add(8 + size)
@@ -30,9 +40,7 @@ pub(in crate::client) fn read_amb_cues(path: &Path) -> Result<Vec<(f64, String)>
                 }
                 item = end + 5;
             }
-            if !name.is_empty() {
-                wav_names.push(first);
-            }
+            key_maps.push((name, first));
             // A few shipped KMAP chunks (notably GalleyAttack) have an
             // inaccurate declared size. Their item terminator still leads
             // directly to the next known chunk, with up to three pad bytes.
@@ -78,10 +86,19 @@ pub(in crate::client) fn read_amb_cues(path: &Path) -> Result<Vec<(f64, String)>
     let seconds_per_tick = f64::from(tempo) / 1_000_000.0 / f64::from(division);
     let mut cues = Vec::new();
     for (index, track) in tracks.iter().skip(1).enumerate() {
-        let Some(wav) = wav_names.get(index).filter(|name| !name.is_empty()) else {
+        let Some((program, tick)) = first_note(track)? else {
             continue;
         };
-        if let Some(tick) = first_note_on_tick(track)? {
+        let named = programs.get(&program).and_then(|wanted| {
+            key_maps
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+        });
+        // A few shipped files select a program or key map they do not have
+        // (GalleyAttack names "Bow" for "Bowg"); there the order has to do.
+        if let Some((_, wav)) = named.or_else(|| key_maps.get(index))
+            && !wav.is_empty()
+        {
             cues.push((f64::from(tick) * seconds_per_tick, wav.clone()));
         }
     }
@@ -125,9 +142,11 @@ fn midi_tempo(track: &[u8]) -> Option<u32> {
     None
 }
 
-fn first_note_on_tick(track: &[u8]) -> Result<Option<u32>, String> {
+/// The program selected when the track's first note starts, and its tick.
+fn first_note(track: &[u8]) -> Result<Option<(u32, u32)>, String> {
     let mut i = 0;
     let mut tick = 0u32;
+    let mut program = 0;
     let mut running = 0u8;
     while i < track.len() {
         let (delta, next) = read_varlen(track, i)?;
@@ -152,7 +171,10 @@ fn first_note_on_tick(track: &[u8]) -> Result<Option<u32>, String> {
                 .get(i..i + n)
                 .ok_or("truncated AMB MIDI channel event")?;
             if status & 0xf0 == 0x90 && data.len() == 2 && data[1] > 0 {
-                return Ok(Some(tick));
+                return Ok(Some((program, tick)));
+            }
+            if status & 0xf0 == 0xc0 {
+                program = u32::from(data[0]);
             }
             i += n;
         } else {
@@ -227,6 +249,36 @@ mod tests {
                 "missing AMB component {name}"
             );
         }
+    }
+
+    #[test]
+    fn a_track_plays_the_wav_its_program_names() {
+        let Some(root) = std::env::var_os("CIVCRAFT_SOURCE_DIR") else {
+            return;
+        };
+        let names = |path: &str| {
+            let cues = read_amb_cues(&Path::new(&root).join(path)).unwrap();
+            cues.into_iter().map(|(_, wav)| wav).collect::<Vec<_>>()
+        };
+        // An empty key map comes before the one for the last footstep.
+        assert_eq!(
+            names("Conquests/Art/Units/Crusader/CrusaderRun.amb"),
+            [
+                "CrusaderRunFoot1.wav",
+                "CrusaderRunClothes.wav",
+                "CrusaderRunVox.wav",
+                "CrusaderRunFoot2.wav"
+            ]
+        );
+        // Its programs and key maps do not match by name.
+        assert_eq!(
+            names("Art/Units/Galley/GalleyAttack.amb"),
+            [
+                "GalleyAttackWater.wav",
+                "GalleyAttackBow.wav",
+                "GalleyAttackArrow.wav"
+            ]
+        );
     }
 
     #[test]

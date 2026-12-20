@@ -4,6 +4,7 @@ use crate::sim::HUMAN;
 use crate::sim::Terrain;
 use crate::sim::client_views::{Attitude, DealItem};
 use crate::sim::commands::Command;
+use crate::sim::diplomacy::record::Deed;
 use crate::sim::diplomacy::war_planning_game;
 
 /// Players 0 and 1 at peace, capitals (with Palace) joined by road; player 0
@@ -77,7 +78,7 @@ fn capitals_need_a_network() {
 /// Player 0 sends `resources` to player 1, running since this turn.
 fn exporting(game: &mut Simulation, resources: Vec<Resource>) {
     game.add_deal(Deal {
-        id: 0,
+        id: crate::sim::DealId::default(),
         parties: (HUMAN, 1),
         gold_per_turn: [0, 0],
         resources: [resources, Vec::new()],
@@ -121,13 +122,19 @@ fn deals_survive_a_save() {
     exporting(&mut game, vec![Resource::Wine]);
     let path = std::env::temp_dir().join(format!("civcraft-deals-{}.sav", std::process::id()));
     game.save_campaign(&path).unwrap();
-    let loaded = Simulation::load_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
     std::fs::remove_file(&path).ok();
     assert_eq!(
         loaded.deals_between(HUMAN, 1).collect::<Vec<_>>(),
         game.deals_between(HUMAN, 1).collect::<Vec<_>>()
     );
     assert_eq!(loaded.deals_between(HUMAN, 1).count(), 1);
+    let id = game.deals_between(HUMAN, 1).next().unwrap().id;
+    game.turn += DEAL_TURNS;
+    loaded.turn += DEAL_TURNS;
+    assert!(game.apply(Command::CancelDeal(id.get())));
+    assert!(loaded.apply(Command::cancel_deal(id)));
+    assert_eq!(loaded.deals_between(HUMAN, 1).count(), 0);
 }
 
 /// Offer in which player 0 pays `gold_per_turn` and player 1 sends nothing.
@@ -219,7 +226,7 @@ fn processing_a_turn_records_income() {
 /// Player 0 pays player 1 five gold a turn.
 fn paying_five(game: &mut Simulation) {
     game.add_deal(Deal {
-        id: 0,
+        id: crate::sim::DealId::default(),
         parties: (HUMAN, 1),
         gold_per_turn: [5, 0],
         resources: Default::default(),
@@ -228,8 +235,8 @@ fn paying_five(game: &mut Simulation) {
     });
 }
 
-fn grievance(game: &Simulation, observer: usize, other: usize) -> i32 {
-    game.observe_relationship(observer, other).grievance
+fn breaches(game: &Simulation, observer: usize, other: usize) -> i32 {
+    game.diplomacy.record(observer, other)[Deed::BrokeDeal]
 }
 
 #[test]
@@ -264,7 +271,7 @@ fn unpaid_deal_ends() {
 }
 
 #[test]
-fn lost_resource_ends_the_newest_deal_without_blame() {
+fn lost_resource_ends_the_newest_deal_and_blames_the_exporter() {
     let mut game = trading_game(3);
     exporting(&mut game, vec![Resource::Wine]);
     exporting(&mut game, vec![Resource::Wine]);
@@ -278,7 +285,28 @@ fn lost_resource_ends_the_newest_deal_without_blame() {
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
     let capital = game.capital_of(1).unwrap();
     assert!(!game.connected_resources(capital).contains(&Resource::Wine));
-    assert_eq!(grievance(&game, 1, HUMAN), 0);
+    assert_eq!(breaches(&game, 1, HUMAN), 2);
+    assert_eq!(breaches(&game, HUMAN, 1), 0);
+}
+
+#[test]
+fn a_broken_exchange_blames_the_first_missing_good_once() {
+    for (goods, seller) in [
+        ([Resource::Wine, Resource::Iron], 1),
+        ([Resource::Horses, Resource::Iron], HUMAN),
+        ([Resource::Gems, Resource::Wine], 1),
+    ] {
+        let mut game = trading_game(2);
+        exporting(&mut game, vec![Resource::Wine]);
+        game.diplomacy.deals.deals[0].resources = goods.map(|r| vec![r]);
+        for (x, y) in route_between_capitals(&game) {
+            game.tile_mut(x, y).road = false;
+        }
+        game.advance_deals_for(HUMAN);
+        let recipient = 1 - seller;
+        assert_eq!(breaches(&game, recipient, seller), 1);
+        assert_eq!(breaches(&game, seller, recipient), 0);
+    }
 }
 
 #[test]
@@ -325,7 +353,7 @@ fn eliminated_civilization_leaves_no_deals() {
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
 }
 
-/// A running deal, with player 2 also acquainted with player 0.
+/// A running deal. Player 2 knows player 0, but is no party to it.
 fn witnessed_deal() -> Simulation {
     let mut game = trading_game(1);
     game.make_diplomatic_contact(2, HUMAN);
@@ -338,9 +366,9 @@ fn declaring_war_early_breaks_the_deal() {
     let mut game = witnessed_deal();
     assert!(game.cancel_pact(HUMAN, 1));
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
-    assert!(game.promise_distrusted(1, HUMAN));
-    assert!(game.promise_distrusted(2, HUMAN));
-    assert!(!game.promise_distrusted(HUMAN, 1));
+    assert_eq!(breaches(&game, 1, HUMAN), 1);
+    assert_eq!(breaches(&game, 2, HUMAN), 0);
+    assert_eq!(breaches(&game, HUMAN, 1), 0);
 }
 
 #[test]
@@ -348,7 +376,7 @@ fn war_after_the_term_is_not_a_breach() {
     let mut game = witnessed_deal();
     game.turn += DEAL_TURNS;
     assert!(game.cancel_pact(HUMAN, 1));
-    assert!(!game.promise_distrusted(2, HUMAN));
+    assert_eq!(breaches(&game, 1, HUMAN), 0);
 }
 
 #[test]
@@ -364,7 +392,7 @@ fn unpaid_deal_is_a_breach() {
     let mut game = witnessed_deal();
     game.players[HUMAN].gold = 0;
     game.advance_deals_for(HUMAN);
-    assert!(game.promise_distrusted(2, HUMAN));
+    assert_eq!(breaches(&game, 1, HUMAN), 1);
 }
 
 #[test]
@@ -372,20 +400,13 @@ fn cancel_only_after_the_term() {
     let mut game = witnessed_deal();
     let id = game.deals_between(HUMAN, 1).next().unwrap().id;
     game.turn += DEAL_TURNS - 1;
-    assert!(!game.apply(Command::CancelDeal(id)));
+    assert!(!game.apply(Command::cancel_deal(id)));
     game.turn += 1;
-    assert!(!game.cancel_deal(2, id));
-    assert!(game.apply(Command::CancelDeal(id)));
+    assert!(!game.cancel_deal_for(game.player_slot(2).unwrap(), id));
+    assert!(game.apply(Command::cancel_deal(id)));
+    assert!(!game.apply(Command::CancelDeal(id.get())));
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
     assert!(!game.promise_distrusted(1, HUMAN));
-}
-
-#[test]
-fn distrust_fades() {
-    let mut game = witnessed_deal();
-    assert!(game.cancel_pact(HUMAN, 1));
-    game.turn += 36;
-    assert!(!game.promise_distrusted(2, HUMAN));
 }
 
 fn gold_each_turn(amount: i32) -> Concessions {
@@ -398,28 +419,58 @@ fn balance(game: &Simulation, give: &Concessions, receive: &Concessions) -> Opti
 }
 
 #[test]
-fn gold_per_turn_is_valued_over_the_term() {
+fn gold_per_turn_has_the_same_discount_in_both_directions() {
     let mut game = trading_game(1);
     game.diplomacy.deals.income.insert(HUMAN, 10);
     game.diplomacy.deals.income.insert(1, 10);
     let none = Concessions::default();
-    assert_eq!(balance(&game, &none, &gold_each_turn(4)), Some(60));
-    assert_eq!(balance(&game, &gold_each_turn(4), &none), Some(-80));
+    assert_eq!(balance(&game, &none, &gold_each_turn(4)), Some(72));
+    assert_eq!(balance(&game, &gold_each_turn(4), &none), Some(-72));
 }
 
 #[test]
-fn luxury_value_counts_cities_and_unrest() {
+fn incoming_gold_is_capped_for_valuation_but_the_full_promise_must_be_legal() {
+    let mut game = trading_game(1);
+    game.diplomacy.deals.income.insert(HUMAN, 3);
+    game.players[HUMAN].gold = 10;
+    let mut offer = TreatyOffer::default();
+    offer.terms[0] = gold_each_turn(5).set_gold(2);
+    assert_eq!(balance(&game, &offer.terms[1], &offer.terms[0]), Some(56));
+    assert!(!game.execute_offer(HUMAN, 1, &offer));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    offer.terms[0] = offer.terms[0].set_gold_per_turn(3);
+    assert!(game.execute_offer(HUMAN, 1, &offer));
+}
+
+#[test]
+fn ai_income_reserve_caps_credit_and_vetoes_unaffordable_outgoing_payments() {
+    let mut game = trading_game(1);
+    for owner in [HUMAN, 1] {
+        game.diplomacy.deals.income.insert(owner, 10);
+        game.players[owner].control = crate::sim::ControlMode::Ai;
+    }
+    let none = Concessions::default();
+    assert_eq!(game.trade_income(1), 8);
+    assert_eq!(balance(&game, &none, &gold_each_turn(10)), Some(144));
+    assert_eq!(balance(&game, &gold_each_turn(9), &none), None);
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
+    assert_eq!(balance(&game, &none, &gold_each_turn(10)), Some(180));
+}
+
+#[test]
+fn luxury_value_counts_marginal_market_faces_and_scarcity() {
+    assert_eq!(luxury_price(5, 2, 3, 0), 80);
+    assert_eq!(luxury_price(4, 2, 3, 3), 100);
+    assert_eq!(luxury_price(0, 0, 1, 5), 0);
     let mut game = trading_game(2);
-    let city = game.capital_of(1).unwrap();
-    let (_, unhappy, angry) = game.city_feelings(city, 0);
-    let expected = 40 + 40 * i64::from(unhappy + angry);
+    let expected = 20;
     assert_eq!(game.resource_value(1, Resource::Wine), expected);
     let wine = Concessions::default().add_resource(Resource::Wine);
     game.diplomacy.deals.income.insert(1, 1000);
-    let pay = i32::try_from(expected / 20).unwrap();
+    let pay = i32::try_from((expected + 17) / 18).unwrap();
     assert_eq!(
         balance(&game, &gold_each_turn(pay), &wine),
-        Some(expected - i64::from(pay) * 20)
+        Some(expected - i64::from(pay) * 18)
     );
 }
 
@@ -437,7 +488,9 @@ fn strategic_value_follows_the_units_it_unlocks() {
     game.players[1].known = Tech::all().collect();
     let after = game.resource_value(1, Resource::Iron);
     assert!(after > before);
-    assert_eq!(after % 200, 0);
+    assert_eq!(after % 20, 0);
+    assert_eq!(strategic_price(2, 3, 0), 80);
+    assert_eq!(strategic_price(3, 3, 3), 240);
 }
 
 #[test]
@@ -452,14 +505,15 @@ fn bonus_resources_cannot_be_traded() {
 }
 
 #[test]
-fn distrusted_side_cannot_pay_over_time_but_can_swap_once() {
+fn distrusted_side_can_give_a_stream_but_cannot_buy_immediate_goods_on_credit() {
     let mut game = witnessed_deal();
     game.diplomacy.deals.income.insert(HUMAN, 20);
     game.players[HUMAN].gold = 0;
     game.advance_deals_for(HUMAN);
     assert!(game.promise_distrusted(1, HUMAN));
     let none = Concessions::default();
-    assert_eq!(balance(&game, &none, &gold_each_turn(4)), None);
+    assert_eq!(balance(&game, &none, &gold_each_turn(4)), Some(72));
+    assert_eq!(balance(&game, &none.set_gold(1), &gold_each_turn(4)), None);
     assert_eq!(balance(&game, &none, &none.set_gold(30)), Some(30));
 }
 
@@ -467,7 +521,8 @@ fn market(copies: i32) -> Simulation {
     let mut game = trading_game(copies);
     game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.players[1].control = crate::sim::ControlMode::Ai;
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    game.players[1].gold = 500;
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [-24; 2]);
     game.diplomacy.deals.income.insert(HUMAN, 10);
     game.diplomacy.deals.income.insert(1, 10);
     // Equal knowledge leaves no technology business to come first.
@@ -518,7 +573,7 @@ fn ai_offers_the_human_per_turn_terms_to_accept() {
 fn meeting_lists_spare_resources_only_between_connected_capitals() {
     let mut game = trading_game(2);
     game.players[1].control = crate::sim::ControlMode::Ai;
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [-24; 2]);
     let view = game.diplomacy_meeting_view(1, None).unwrap();
     assert_eq!(view.sides[0].luxuries, [Resource::Wine]);
     assert!(view.sides[0].strategics.is_empty());
@@ -551,30 +606,76 @@ fn meeting_lists_running_deals_with_turns_left() {
     assert_eq!(view.deals[0].turns_left, 0);
 }
 
-/// We want 100 of their gold and hold less than that.
-fn asking_for_gold() -> (Simulation, TreatyOffer) {
-    let mut game = trading_game(1);
+/// We want their spare Wine and have cash and income to offer.
+fn asking_for_wine() -> (Simulation, TreatyOffer) {
+    let mut game = trading_game(0);
+    for x in 13..=14 {
+        road(&mut game, x, 24, Some(1));
+        game.tile_mut(x, 24).resource = Some(Resource::Wine);
+    }
+    game.players[HUMAN].known = game.players[1].known.clone();
     game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 40;
     game.players[1].gold = 500;
     game.diplomacy.deals.income.insert(HUMAN, 20);
     let mut wanted = TreatyOffer::default();
-    wanted.terms[1].gold = 100;
+    wanted.terms[1] = wanted.terms[1].add_resource(Resource::Wine);
     (game, wanted)
 }
 
 #[test]
 fn price_is_enough_to_be_accepted() {
-    let (mut game, wanted) = asking_for_gold();
-    assert_eq!(game.deal_verdict(1, &wanted), DealVerdict::Insufficient);
+    let (mut game, wanted) = asking_for_wine();
+    assert_eq!(game.deal_verdict(1, &wanted), DealVerdict::Strong);
     let price = game.asking_price(1, &wanted).unwrap();
     assert_eq!(game.deal_verdict(1, &price), DealVerdict::Acceptable);
     assert!(game.execute_offer(HUMAN, 1, &price));
 }
 
 #[test]
+fn only_the_exact_current_counteroffer_can_be_accepted() {
+    let (mut game, wanted) = asking_for_wine();
+    let quoted = game.asking_price(1, &wanted).unwrap();
+    let mut fake = quoted.clone();
+    fake.terms[0] = Concessions::default();
+    let accept = |price| Command::AcceptCounter(1, Box::new([wanted.clone(), price]));
+    assert!(!game.apply(accept(fake)));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    assert!(game.apply(accept(quoted.clone())));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+    assert!(!game.apply(accept(quoted)));
+}
+
+#[test]
+fn quote_keeps_the_lower_seat_first_even_when_the_viewer_is_second() {
+    let mut game = trading_game(2);
+    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
+    game.players[1].control = crate::sim::ControlMode::Human;
+    game.players[1].gold = 1000;
+    game.players[1].known = game.players[HUMAN].known.clone();
+    assert!(game.set_viewer(1));
+    let mut wanted = TreatyOffer::default();
+    wanted.terms[0] = wanted.terms[0].add_resource(Resource::Wine);
+    let quoted = game.asking_price(HUMAN, &wanted).unwrap();
+    assert_eq!(quoted.terms[0], wanted.terms[0]);
+    let price = quoted.terms[1].gold;
+    assert!(price > 0);
+    assert!(game.apply(Command::AcceptCounter(HUMAN, Box::new([wanted, quoted]))));
+    assert_eq!(game.players[1].gold, 1000 - price);
+}
+
+#[test]
+fn a_quote_cannot_outlive_the_resource_sale() {
+    let (mut game, wanted) = asking_for_wine();
+    let quoted = game.asking_price(1, &wanted).unwrap();
+    game.tile_mut(14, 24).resource = None;
+    assert!(!game.apply(Command::AcceptCounter(1, Box::new([wanted, quoted]))));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}
+
+#[test]
 fn price_asks_for_no_more_than_we_have() {
-    let (game, wanted) = asking_for_gold();
+    let (game, wanted) = asking_for_wine();
     let price = game.asking_price(1, &wanted).unwrap();
     assert!(price.terms[0].gold <= 40);
     assert!(price.terms[0].gold_per_turn <= 20);
@@ -582,17 +683,47 @@ fn price_asks_for_no_more_than_we_have() {
 }
 
 #[test]
-fn price_trims_what_it_does_not_need() {
-    let (mut game, wanted) = asking_for_gold();
+fn price_adds_a_tenth_and_rounds_large_cash_requests_up() {
+    let (mut game, wanted) = asking_for_wine();
     game.players[HUMAN].gold = 1000;
     let price = game.asking_price(1, &wanted).unwrap();
-    assert_eq!(price.terms[0].gold, 100);
+    let cost = game.resource_value(HUMAN, Resource::Wine) * game.asking_percent(1, HUMAN) / 100;
+    let target = cost + cost / 10;
+    let rounded = if target > 25 {
+        (target + 9) / 10 * 10
+    } else {
+        target
+    };
+    assert_eq!(i64::from(price.terms[0].gold), rounded);
     assert_eq!(price.terms[0].gold_per_turn, 0);
 }
 
 #[test]
+fn counter_does_not_exchange_cash_for_gold_per_turn() {
+    let (mut game, _) = asking_for_wine();
+    game.players[HUMAN].gold = 1000;
+    let mut wanted = TreatyOffer::default();
+    wanted.terms[1].gold = 100;
+    assert_eq!(game.asking_price(1, &wanted), None);
+}
+
+#[test]
+fn offering_wine_can_draw_a_counter_from_the_buyer() {
+    let mut game = trading_game(2);
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    game.players[1].gold = 500;
+    game.players[1].known = game.players[HUMAN].known.clone();
+    let mut wanted = TreatyOffer::default();
+    wanted.terms[0] = wanted.terms[0].add_resource(Resource::Wine);
+    let price = game.asking_price(1, &wanted).unwrap();
+    assert!(price.terms[1].gold > 0);
+    assert_eq!(price.terms[0], wanted.terms[0]);
+    assert_eq!(game.players[1].gold, 500);
+}
+
+#[test]
 fn refused_pact_has_no_price() {
-    let (game, _) = asking_for_gold();
+    let (game, _) = asking_for_wine();
     assert!(game.pact_refusal(1, HUMAN, Pact::Peace).is_some());
     let wanted = TreatyOffer {
         pact: Some(Pact::Peace),
@@ -604,21 +735,20 @@ fn refused_pact_has_no_price() {
 
 #[test]
 fn asking_changes_nothing() {
-    let (game, wanted) = asking_for_gold();
+    let (game, wanted) = asking_for_wine();
     let before = game.encode_campaign().unwrap();
     game.asking_price(1, &wanted);
     game.deal_verdict(1, &wanted);
     assert_eq!(game.encode_campaign().unwrap(), before);
 }
 
-// The seller could pillage the road next turn and keep what was paid.
 #[test]
-fn ai_pays_nothing_up_front_for_a_resource() {
+fn a_resource_keeps_its_value_against_an_immediate_payment() {
     let mut game = trading_game(2);
     game.players[1].gold = 500;
     let lump = Concessions::default().set_gold(30);
     let wine = Concessions::default().add_resource(Resource::Wine);
-    assert_eq!(balance(&game, &lump, &wine), Some(-30));
+    assert_eq!(balance(&game, &lump, &wine), Some(-10));
 }
 
 #[test]
@@ -664,27 +794,291 @@ fn paying_five_if_ended(game: &mut Simulation) {
 }
 
 #[test]
-fn a_demand_takes_what_the_price_would_not() {
+fn a_demand_cannot_take_what_they_lack() {
     let mut game = trading_game(1);
-    game.players[HUMAN].gold = 100;
-    game.players[1].control = crate::sim::ControlMode::Ai;
     let mut offer = TreatyOffer::default();
-    offer.terms[1] = Concessions::default().set_gold(40);
-    let before = game.players[1].gold;
-    assert!(!game.execute_offer(HUMAN, 1, &offer));
-    assert!(game.demand_treaty(1, offer));
-    assert_eq!(game.players[1].gold, before - 40);
-    assert_eq!(game.players[HUMAN].gold, 140);
+    offer.terms[1] = Concessions::default().set_gold(game.players[1].gold + 1);
+    assert!(!game.demand_treaty(1, offer));
 }
 
 #[test]
-fn a_demand_costs_trust_and_cannot_take_what_they_lack() {
-    let mut game = trading_game(1);
-    let key = (HUMAN, 1);
-    let trust = |game: &Simulation| game.diplomacy.relations.get(&key).map_or(0, |r| r.trust[1]);
+fn one_sided_expiry_checks_actual_lists_at_equality_only() {
+    let mut game = trading_game(0);
+    game.players[1].control = crate::sim::ControlMode::Human;
+    let due = game.add_deal(Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS,
+        // A unilateral embargo binds both, but still leaves one list empty.
+        embargo: [vec![2], vec![]],
+        ..Default::default()
+    });
+    let missed = game.add_deal(Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS - 1,
+        gold_per_turn: [0, 1],
+        ..Default::default()
+    });
+    game.advance_deals_for(HUMAN);
+    let remaining: Vec<_> = game.deals_between(HUMAN, 1).map(|d| d.id).collect();
+    assert!(!remaining.contains(&due));
+    assert_eq!(remaining, [missed]);
+}
+
+#[test]
+fn computer_partners_keep_unequal_gold_but_end_the_whole_alliance_bundle() {
+    let mut game = market(0);
+    let started = game.turn - DEAL_TURNS;
+    let terms = Deal {
+        parties: (HUMAN, 1),
+        started,
+        gold_per_turn: [1, 9],
+        ..Default::default()
+    };
+    let kept = game.add_deal(terms.clone());
+    game.add_deal(Deal {
+        alliance: vec![2],
+        ..terms
+    });
+    for _ in 0..2 {
+        let before = game.players[1].gold;
+        game.advance_deals_for(1);
+        assert_eq!(game.players[1].gold, before - 9);
+        let remaining: Vec<_> = game
+            .deals_between(HUMAN, 1)
+            .map(|d| (d.id, d.started))
+            .collect();
+        assert_eq!(remaining, [(kept, started)]);
+        game.turn += 1;
+    }
+}
+
+#[test]
+fn computer_importer_reconsiders_when_it_gains_a_domestic_supply() {
+    let mut game = market(2);
+    game.add_deal(Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS,
+        resources: [vec![Resource::Wine], vec![]],
+        gold_per_turn: [0, 1],
+        ..Default::default()
+    });
+    game.players[HUMAN].gold = 100;
+    game.advance_deals_for(HUMAN);
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+    road(&mut game, 13, 24, Some(1));
+    game.tile_mut(13, 24).resource = Some(Resource::Wine);
+    assert_eq!(game.resource_copies(1, Resource::Wine), 1);
+    game.turn += 1;
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}
+
+#[test]
+fn protection_and_embargo_depend_on_the_reviewing_computers_wars() {
+    let mut game = market(0);
+    let bundle = Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS,
+        protection: true,
+        embargo: [vec![2], vec![]],
+        ..Default::default()
+    };
+    game.set_scenario_diplomacy(1, 2, Pact::War, 1, [0; 2]);
+    game.add_deal(bundle.clone());
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+    game.advance_deals_for(HUMAN);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    game.set_scenario_diplomacy(1, 2, Pact::Peace, 1, [0; 2]);
+    game.add_deal(Deal {
+        protection: false,
+        gold_per_turn: [0, 1],
+        ..bundle
+    });
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}
+
+#[test]
+fn human_terms_are_repriced_without_duplicate_commitments_and_only_one_rejection_per_pass() {
+    let mut game = market(0);
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
+    game.players[HUMAN].gold = 100;
+    let started = game.turn - DEAL_TURNS;
+    let mut add = |payments| {
+        game.add_deal(Deal {
+            parties: (HUMAN, 1),
+            started,
+            gold_per_turn: payments,
+            ..Default::default()
+        })
+    };
+    let acceptable = add([6, 1]);
+    let first = add([1, 3]);
+    let second = add([1, 3]);
+    let remaining = |game: &Simulation| {
+        game.deals_between(HUMAN, 1)
+            .map(|d| (d.id, d.started))
+            .collect::<Vec<_>>()
+    };
+    game.advance_deals_for(HUMAN);
+    assert_eq!(
+        remaining(&game),
+        [(acceptable, started), (first, started), (second, started)]
+    );
+    game.advance_deals_for(1);
+    assert_eq!(remaining(&game), [(acceptable, started), (second, started)]);
+    game.turn += 1;
+    game.advance_deals_for(1);
+    assert_eq!(remaining(&game), [(acceptable, started)]);
+}
+
+#[test]
+fn exporting_the_last_copy_leaves_only_incoming_trade_usable() {
+    let mut game = market(1);
+    let export = Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS,
+        resources: [vec![Resource::Wine], vec![]],
+        gold_per_turn: [0, 1],
+        ..Default::default()
+    };
+    let import = Deal {
+        parties: (HUMAN, 2),
+        started: game.turn - DEAL_TURNS,
+        resources: [vec![], vec![Resource::Wine]],
+        gold_per_turn: [1, 0],
+        ..Default::default()
+    };
+    // Inject the last-copy export directly. New offers still reserve one,
+    // and the normal lapse pass checks for resource loss before expiry.
+    game.add_deal(export.clone());
+    assert!(!game.retained_domestic(HUMAN, Resource::Wine, 1));
+    assert!(game.retained_domestic(HUMAN, Resource::Wine, 2));
+    assert!(game.ai_ends_expired_deal(HUMAN, 1, &export));
+    game.add_deal(import.clone());
+    assert!(!game.ai_ends_expired_deal(HUMAN, 1, &export));
+    assert!(!game.ai_ends_expired_deal(HUMAN, 2, &import));
+    assert_eq!(game.spare_copies(HUMAN, Resource::Wine), 0);
+}
+
+#[test]
+fn failed_supply_in_a_peace_bundle_makes_the_exporter_declare_war() {
+    for disconnected in [false, true] {
+        let mut game = trading_game(2);
+        let mut terms = selling_wine();
+        terms.pact = Some(Pact::Peace);
+        game.start_deal(HUMAN, 1, &terms);
+        if disconnected {
+            for (x, y) in route_between_capitals(&game) {
+                game.tile_mut(x, y).road = false;
+            }
+        } else {
+            game.tile_mut(6, 20).road = false;
+        }
+        game.advance_deals_for(1);
+        assert!(game.at_war(HUMAN, 1));
+        assert_eq!(
+            game.diplomacy.relations[&(HUMAN, 1)].war_aggressor,
+            Some(HUMAN)
+        );
+        assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    }
+}
+
+#[test]
+fn loss_of_a_resource_after_peace_renewal_opens_does_not_declare_war() {
+    let mut game = trading_game(2);
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    let mut terms = selling_wine();
+    terms.pact = Some(Pact::Peace);
+    game.start_deal(HUMAN, 1, &terms);
+    game.turn += DEAL_TURNS;
+    game.advance_deals_for(1);
+    assert!(game.renewing_peace(1));
+    game.tile_mut(6, 20).road = false;
+    game.advance_deals_for(HUMAN);
+    assert!(game.renewing_peace(1));
+    assert!(!game.at_war(HUMAN, 1));
+}
+
+#[test]
+fn advisor_bands_keep_equal_thresholds_in_the_lower_band() {
+    use DealVerdict::*;
+    assert_eq!(DealVerdict::from_price(80, 80), Acceptable);
+    assert_eq!(DealVerdict::from_price(71, 80), Insufficient);
+    assert_eq!(DealVerdict::from_price(70, 80), Neutral);
+    assert_eq!(DealVerdict::from_price(41, 80), Neutral);
+    assert_eq!(DealVerdict::from_price(40, 80), Strong);
+}
+
+#[test]
+fn reputation_requires_an_incoming_promise_and_an_immediate_outlay() {
+    let mut game = trading_game(2);
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    game.diplomacy.deals.income.insert(1, 12);
+    game.diplomacy.remember(1, HUMAN, Deed::BrokeDeal);
+    let goods = Concessions::default().add_resource(Resource::Wine);
+    let stream = gold_each_turn(5);
+    // The outgoing stream is larger. Even one gold now creates exposure.
+    assert!(balance(&game, &stream, &goods).is_some());
+    assert_eq!(balance(&game, &stream.set_gold(1), &goods), None);
+    assert!(
+        balance(
+            &game,
+            &stream.set_gold(1),
+            &Concessions::default().set_gold(50)
+        )
+        .is_some()
+    );
+}
+
+#[test]
+fn direct_breach_refuses_even_a_generous_stream_and_hearsay_requires_a_strong_rejection() {
+    let (mut game, _) = asking_for_wine();
+    game.make_diplomatic_contact(1, 2);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.diplomacy.remember(2, HUMAN, Deed::BrokeDeal);
     let mut offer = TreatyOffer::default();
-    offer.terms[1] = Concessions::default().set_gold(game.players[1].gold + 1);
-    let before = trust(&game);
-    assert!(!game.demand_treaty(1, offer));
-    assert!(trust(&game) <= before);
+    offer.terms[0] = gold_each_turn(1);
+    offer.terms[1] = Concessions::default().set_gold(100);
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::BrokenDeal(2));
+    offer.terms[1] = offer.terms[1].set_gold(5);
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::Neutral);
+    offer.terms[0] = gold_each_turn(20);
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::Acceptable);
+    game.diplomacy.remember(1, HUMAN, Deed::BrokeDeal);
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::BrokenDeal(1));
+    offer.terms[1] = Concessions::default();
+    assert_eq!(game.deal_verdict(1, &offer), DealVerdict::Acceptable);
+}
+
+#[test]
+fn military_then_passage_then_credit_in_the_strong_rejection_band() {
+    let (mut game, _) = asking_for_wine();
+    game.make_diplomatic_contact(1, 2);
+    game.sign_pact(1, 2, Pact::Peace);
+    game.diplomacy.remember(2, HUMAN, Deed::BrokeDeal);
+    game.diplomacy.remember(1, HUMAN, Deed::StruckFromInside);
+    game.diplomacy.remember(2, HUMAN, Deed::DesertedUs);
+    let none = Concessions::default();
+    let passage = none.set_passage(true);
+    let refuse = |terms| game.strong_refusal(1, HUMAN, &terms, true);
+    assert_eq!(
+        refuse([none.clone(), none.clone()]),
+        DealVerdict::BrokenDeal(2)
+    );
+    assert_eq!(
+        refuse([passage.clone(), none.clone()]),
+        DealVerdict::PassageViolation(1)
+    );
+    assert_eq!(
+        refuse([passage.clone(), none.add_alliance(2)]),
+        DealVerdict::MilitaryRetract(2)
+    );
+    assert_eq!(
+        refuse([none.set_protection(true), passage]),
+        DealVerdict::MilitaryRetract(2)
+    );
 }

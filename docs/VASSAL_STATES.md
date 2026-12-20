@@ -37,7 +37,7 @@ eligible when they retain less than half their original land, or when both land
 and population exceed half the master's. Land counts owned non-water tiles;
 population sums city sizes. Exact equality does not meet a strict threshold.
 Eligibility alone does not end an agreement. AI departure considers protection
-failure, trust, visible military strength and threats to its survival.
+failure, attitude, visible military strength and threats to its survival.
 
 As a CivCraft convenience, masters can explicitly grant independence. Elimination
 of either participant cleans up the agreement. Independence preserves existing
@@ -53,7 +53,7 @@ victory conditions retain their existing rules.
 ## Ownership and integration
 
 - `sim/politics/diplomacy/vassalage` owns directional agreements, independence, AI
-  evaluation, configured thresholds and its save extension.
+  evaluation, configured thresholds and validation of loaded offers.
 - `sim/politics/diplomacy/transitions` computes group changes before mutation. Native
   pact transitions remain in `pacts`; mandatory changes use its raw writer.
 - `TreatyOffer` carries the explicit master and agreement type. `offers`
@@ -64,9 +64,10 @@ victory conditions retain their existing rules.
 - `Command` is the player's mutation boundary. The client receives projections
   through `ClientSimulation`; scenarios use commands or the existing `Drive`
   wrappers rather than widening simulation mutation visibility.
-- Save format `0x2F` appends agreements, negotiation schedules and pending terms
-  to the frozen campaign core. Formats `0x26`–`0x2E` load with no vassals.
-  Loading validates participants, graph shape, dates and group war consistency.
+- Every [supported save format](SAVE_COMPATIBILITY.md) stores agreements
+  and negotiation cooldowns in the campaign core. Treaty offers carry pending
+  submission terms. Loading validates participants, graph shape, dates and
+  group war consistency.
 - The existing diplomacy provider includes agreements and independence reasons.
   `diplomacy.transition` records formation, eligibility changes and dissolution;
   the diplomacy analyzer retains the normal event evidence references.
@@ -87,7 +88,7 @@ turn pipeline, with no scripted submission or acceptance:
 | --- | --- | --- |
 | `ai-vassal-capitulation` | 2 | AI surrender is proposed, accepted and maintained. |
 | `ai-vassal-voluntary` | 2 | An AI obtains protection from another AI, which inherits its war. |
-| `ai-vassal-war-peace` | 5 | After formation, a prepared AI war plan produces declarations for both members; normal negotiation subsequently produces a shared peace. |
+| `ai-vassal-war-peace` | 60 | After formation, a prepared AI war plan produces declarations for both members; the computers later settle on a shared peace. |
 | `ai-vassal-independence` | 3 | Loss of two remote cities causes protection failure and automatic independence during ordinary turn processing. |
 
 The armies occupy visible islands separated by water so formation checks do not

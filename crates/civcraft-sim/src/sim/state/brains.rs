@@ -1,5 +1,4 @@
-//! The decision code behind a computer seat (Freeciv's `struct ai_type`,
-//! common/ai.h).
+//! Decision policies for computer seats.
 //!
 //! Rule code asks a seat's [`Brain`] for every computer decision, through
 //! `Simulation::brain` (`state/seats.rs`), and never names the classic AI in
@@ -12,16 +11,41 @@
 use crate::rules::{Building, Tech};
 use crate::sim::{CityId, Production, Simulation, TreatyOffer};
 
+/// How the conqueror answers a captured city's pending question.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CaptureResponse {
+    Keep,
+    Raze,
+}
+
+impl CaptureResponse {
+    pub(in crate::sim) fn from_raze_flag(raze: bool) -> Self {
+        if raze { Self::Raze } else { Self::Keep }
+    }
+}
+
 /// One computer player's decisions. `ClassicBrain` (`agents/classic_brain.rs`)
 /// forwards each method to the classic AI.
 pub(in crate::sim) trait Brain: Sync {
-    /// Freeciv `phase_begin` / `first_activities`: the seat's turn. True when
-    /// planning ran.
+    /// The turn opens, before the seat's units get their moves back.
+    fn open_turn(&self, _sim: &mut Simulation, _owner: usize) {}
+    /// Plan the seat’s orders. Return whether planning ran.
     fn plan_turn(&self, sim: &mut Simulation, owner: usize) -> bool;
-    /// Freeciv `last_activities`: government, rates, city management, research.
-    fn last_activities(&self, sim: &mut Simulation, owner: usize);
+    /// Review government after this seat’s workers have moved.
+    fn after_workers(&self, sim: &mut Simulation, owner: usize);
     /// What `city` builds next.
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production;
+    /// `city`'s turn, after its growth and before its shields are added.
+    fn manage_city(&self, _sim: &mut Simulation, _city: CityId) {}
+    /// `city` can no longer build the wonder on order.
+    fn lost_wonder(&self, sim: &mut Simulation, owner: usize, city: CityId) {
+        let next = self.choose_production(sim, owner, city);
+        if let Some(index) = sim.city_index_by_id(city) {
+            sim.set_production(index, next);
+        }
+    }
+    /// A war began between the seat and another nation.
+    fn war_declared(&self, _sim: &mut Simulation, _owner: usize) {}
     /// Picks and applies the seat's government.
     fn choose_government(&self, sim: &mut Simulation, owner: usize);
     /// The advance to research next.
@@ -45,8 +69,9 @@ pub(in crate::sim) trait Brain: Sync {
         from: usize,
         offer: &TreatyOffer,
     ) -> bool;
-    /// Whether the seat burns `city`, which it has just captured.
-    fn raze_captured(&self, sim: &mut Simulation, owner: usize, city: CityId) -> bool;
+    /// How the seat treats `city`, which it has just captured.
+    fn capture_response(&self, sim: &mut Simulation, owner: usize, city: CityId)
+    -> CaptureResponse;
     /// Whether the seat, holding the United Nations, calls an election.
     fn hold_election(&self, sim: &mut Simulation, owner: usize) -> bool;
     /// The seat's vote among `candidates`; none abstains.
@@ -60,8 +85,7 @@ pub(in crate::sim) struct BrainTable {
     pub agent: &'static dyn Brain,
 }
 
-/// A brain that does nothing and answers with neutral defaults (Freeciv
-/// `ai/stub`): it plans nothing, builds Coinage, researches the cheapest
+/// The fallback brain makes no plans, builds Coinage, researches the cheapest
 /// advance, consents to nothing, keeps captured cities, holds no election and
 /// abstains. It runs an agent seat bound to no registered agent (only
 /// fixtures that set the control directly), and gives `AgentBrain` its
@@ -78,7 +102,7 @@ impl Brain for StubBrain {
         false
     }
 
-    fn last_activities(&self, _sim: &mut Simulation, _owner: usize) {}
+    fn after_workers(&self, _sim: &mut Simulation, _owner: usize) {}
 
     fn choose_production(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> Production {
         Production::Building(Building::COINAGE)
@@ -109,8 +133,13 @@ impl Brain for StubBrain {
         false
     }
 
-    fn raze_captured(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> bool {
-        false
+    fn capture_response(
+        &self,
+        _sim: &mut Simulation,
+        _owner: usize,
+        _city: CityId,
+    ) -> CaptureResponse {
+        CaptureResponse::Keep
     }
 
     fn hold_election(&self, _sim: &mut Simulation, _owner: usize) -> bool {

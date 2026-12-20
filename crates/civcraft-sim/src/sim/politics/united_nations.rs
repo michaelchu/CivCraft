@@ -3,7 +3,7 @@
 
 use crate::rules::Building;
 use crate::rules::engine_rules::VictoryCondition;
-use crate::sim::{BARBARIANS, Pact, Simulation};
+use crate::sim::{Attitude, BARBARIANS, PlayerSlot, Simulation};
 
 /// Turns from one chance to hold an election to the next.
 const INTERVAL: i32 = 11;
@@ -47,6 +47,23 @@ pub struct Election {
     pub winner: Option<usize>,
 }
 
+/// A valid answer to a ballot. A rejected answer cannot close the poll.
+#[derive(Clone, Copy)]
+pub(in crate::sim) enum BallotChoice {
+    Abstain,
+    Candidate(PlayerSlot),
+}
+
+impl BallotChoice {
+    /// Election records and the brain interface use the original slot indices.
+    pub(in crate::sim) fn candidate(self) -> Option<usize> {
+        match self {
+            Self::Abstain => None,
+            Self::Candidate(slot) => Some(slot.index()),
+        }
+    }
+}
+
 impl Simulation {
     /// Who holds the United Nations.
     pub(in crate::sim) fn united_nations_owner(&self) -> Option<usize> {
@@ -80,7 +97,9 @@ impl Simulation {
     pub(in crate::sim) fn advance_united_nations(&mut self) {
         // A question left unanswered is a refusal or an abstention.
         match self.diplomacy.united_nations.waiting.take() {
-            Some(ElectionQuestion::Ballot(candidates)) => self.hold_election(&candidates, None),
+            Some(ElectionQuestion::Ballot(candidates)) => {
+                self.hold_election(&candidates, BallotChoice::Abstain)
+            }
             Some(ElectionQuestion::Hold) | None => {}
         }
         if self.game_over.is_some() || !self.victory_enabled(VictoryCondition::Diplomatic) {
@@ -114,7 +133,7 @@ impl Simulation {
         if human {
             self.diplomacy.united_nations.waiting = Some(ElectionQuestion::Ballot(candidates));
         } else {
-            self.hold_election(&candidates, None);
+            self.hold_election(&candidates, BallotChoice::Abstain);
         }
     }
 
@@ -136,6 +155,21 @@ impl Simulation {
         true
     }
 
+    /// Check the live roster independently of the (possibly saved) ballot.
+    pub(in crate::sim) fn checked_vote(
+        &self,
+        candidates: &[usize],
+        choice: Option<usize>,
+    ) -> Option<BallotChoice> {
+        let Some(index) = choice else {
+            return Some(BallotChoice::Abstain);
+        };
+        let slot = self.player_slot(index)?;
+        candidates
+            .contains(&slot.index())
+            .then_some(BallotChoice::Candidate(slot))
+    }
+
     /// The human's vote, which closes the ballot. Only the person at the
     /// screen is asked, so another seat's command is refused.
     pub(in crate::sim) fn cast_vote(&mut self, choice: Option<usize>) -> bool {
@@ -147,9 +181,9 @@ impl Simulation {
         else {
             return false;
         };
-        if choice.is_some_and(|choice| !candidates.contains(&choice)) {
+        let Some(choice) = self.checked_vote(&candidates, choice) else {
             return false;
-        }
+        };
         self.diplomacy.united_nations.waiting = None;
         self.hold_election(&candidates, choice);
         true
@@ -192,8 +226,21 @@ impl Simulation {
         (0..self.players.len()).filter(|&owner| owner != BARBARIANS && self.player_alive(owner))
     }
 
-    /// A candidate backs itself. Others back the candidate they like best of
-    /// those they know and are not fighting, unless all of them annoy it.
+    /// A computer owner of the United Nations calls a vote only when itself
+    /// and the nations Gracious towards it are more than half (`0x443920`).
+    pub(in crate::sim) fn expects_to_win_election(&self, owner: usize) -> bool {
+        let backers = self
+            .voters()
+            .filter(|&voter| {
+                let score = self.attitude_score_ignoring_power(voter, owner);
+                voter == owner || self.attitude_word(score) == Attitude::Gracious
+            })
+            .count();
+        backers * 2 > self.voters().count()
+    }
+
+    /// A candidate backs itself. Others back the one with the lowest attitude
+    /// score below 0, the first of equals, whatever its power (`0x443990`).
     pub(in crate::sim) fn computer_vote(
         &self,
         voter: usize,
@@ -204,32 +251,28 @@ impl Simulation {
         }
         candidates
             .iter()
-            .filter_map(|&candidate| {
-                if self.contacted_pact(voter, candidate)? == Pact::War {
-                    return None;
-                }
-                let key = Self::relation_key(voter, candidate);
-                let relation = self.diplomacy.relations.get(&key)?;
-                let love = relation.trust[usize::from(voter == key.1)] / 10;
-                (love >= -100).then_some((love, candidate))
+            .map(|&candidate| {
+                let score = self.attitude_score_ignoring_power(voter, candidate);
+                (score, candidate)
             })
-            .max_by_key(|&(love, _)| love)
+            .filter(|&(score, _)| score < 0)
+            .min()
             .map(|(_, candidate)| candidate)
     }
 
-    fn hold_election(&mut self, candidates: &[usize], human_choice: Option<usize>) {
+    fn hold_election(&mut self, candidates: &[usize], human_choice: BallotChoice) {
         let voters: Vec<_> = self.voters().collect();
         let mut votes = Vec::with_capacity(voters.len());
         for voter in voters {
             let choice = if self.is_interactive_viewer(voter) {
-                human_choice
+                human_choice.candidate()
             } else if self.is_agent(voter)
                 && let Some(brain) = self.brain(voter)
             {
                 // A vote for someone not standing is an abstention.
-                brain
-                    .vote(self, voter, candidates)
-                    .filter(|choice| candidates.contains(choice))
+                let answer = brain.vote(self, voter, candidates);
+                self.checked_vote(candidates, answer)
+                    .and_then(BallotChoice::candidate)
             } else {
                 self.computer_vote(voter, candidates)
             };
@@ -302,13 +345,35 @@ mod tests {
     }
 
     #[test]
+    fn an_invalid_slot_never_counts_as_an_abstention_or_closes_the_ballot() {
+        use crate::sim::Command;
+        let mut game = game();
+        game.advance_united_nations();
+        assert!(game.answer_election_offer(true));
+        let ballot = game.election_question().cloned();
+        let outside = game.players.len();
+        // Even an out-of-date candidate list cannot confer roster membership.
+        assert!(game.checked_vote(&[outside], Some(outside)).is_none());
+        for index in [BARBARIANS, outside, usize::MAX] {
+            assert!(!game.apply(Command::Vote(Some(index))));
+            assert_eq!(game.election_question(), ballot.as_ref());
+            assert!(game.last_election().is_none());
+        }
+        assert!(game.apply(Command::Vote(None)));
+        assert!(game.election_question().is_none());
+        assert!(game.last_election().unwrap().votes.contains(&(HUMAN, None)));
+    }
+
+    #[test]
     fn a_majority_of_all_voters_wins_and_abstentions_count_against() {
         let mut game = game();
         game.advance_united_nations();
         game.answer_election_offer(true);
         let voters = game.voters().count();
-        for relation in game.diplomacy.relations.values_mut() {
-            relation.trust = [-10_000, -10_000];
+        for voter in game.voters().collect::<Vec<_>>() {
+            for other in 0..game.players.len() {
+                game.set_scenario_attitude(voter, other, 100);
+            }
         }
         assert!(game.cast_vote(Some(HUMAN)));
         let election = game.last_election().unwrap();
@@ -323,9 +388,8 @@ mod tests {
         let rivals: Vec<_> = game.voters().filter(|&owner| owner != HUMAN).collect();
         for &rival in &rivals {
             game.make_diplomatic_contact(HUMAN, rival);
-            game.sign_pact(HUMAN, rival, Pact::Peace);
-            let key = Simulation::relation_key(HUMAN, rival);
-            game.diplomacy.relations.get_mut(&key).unwrap().trust = [5_000, 5_000];
+            game.sign_pact(HUMAN, rival, crate::sim::Pact::Peace);
+            game.set_scenario_attitude(rival, HUMAN, -20);
         }
         game.advance_united_nations();
         game.answer_election_offer(true);
@@ -334,6 +398,37 @@ mod tests {
         let backing = rivals.len() - (candidates.len() - 1) + 1;
         let expected = (backing * 2 > rivals.len() + 1).then_some(HUMAN);
         assert_eq!(game.last_election().unwrap().winner, expected);
+    }
+
+    /// `0x443920`, `0x443990`: eight nations need four Gracious friends.
+    #[test]
+    fn a_computer_calls_a_vote_it_expects_to_win_and_only_friends_back_it() {
+        let mut game = game();
+        let voters: Vec<_> = game.voters().collect();
+        let owner = voters[1];
+        let others: Vec<_> = voters.iter().copied().filter(|&v| v != owner).collect();
+        let needed = voters.len() / 2;
+        let set = |game: &mut Simulation, voter, score: i32| {
+            game.make_diplomatic_contact(owner, voter);
+            game.sign_pact(owner, voter, crate::sim::Pact::Peace);
+            game.set_scenario_attitude(voter, owner, 0);
+            let base = game.attitude_score_ignoring_power(voter, owner);
+            game.set_scenario_attitude(voter, owner, score - base);
+        };
+        let gracious = -game.attitude_limit() / 10 - 1;
+        for &voter in &others {
+            set(&mut game, voter, gracious + 1);
+        }
+        assert!(!game.expects_to_win_election(owner), "Polite is not enough");
+        for (friends, &voter) in others.iter().enumerate().take(needed) {
+            assert!(!game.expects_to_win_election(owner), "{friends} friends");
+            set(&mut game, voter, gracious);
+        }
+        assert!(game.expects_to_win_election(owner));
+        let voter = others[needed];
+        assert_eq!(game.computer_vote(voter, &[owner]), Some(owner));
+        set(&mut game, voter, 0);
+        assert_eq!(game.computer_vote(voter, &[owner]), None, "Cautious");
     }
 
     #[test]

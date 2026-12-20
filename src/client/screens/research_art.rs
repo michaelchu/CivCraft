@@ -30,6 +30,7 @@ pub(crate) struct ResearchArt {
     pub(in crate::client) button: Texture2D,
     pub(in crate::client) exit: Texture2D,
     pub(in crate::client) optional: Texture2D,
+    pub(in crate::client) optional_shadow: Option<Texture2D>,
 }
 
 /// Catalog names that `PediaIcons.txt` files under another name.
@@ -192,6 +193,10 @@ impl ResearchArt {
             button: keyed(&media.resolve("Art/Tech Chooser/scienceNAV.pcx")?)?,
             exit: keyed(&media.resolve("Art/exitBox-backgroundStates.pcx")?)?,
             optional: keyed(&media.resolve("Art/Advisors/non_required.pcx")?)?,
+            optional_shadow: media
+                .lookup("Art/Advisors/non_required_shadow.pcx")?
+                .map(|found| keyed(&found.path))
+                .transpose()?,
         })
     }
 }

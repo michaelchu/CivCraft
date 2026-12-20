@@ -25,15 +25,14 @@
 //! (`io/trace`, `io/lifecycle`, the military and research observation sinks,
 //! and `presentation`), `unit` (unit rules and the combat and movement rule
 //! tables), `mobility` (movement and path finding), `military`, `environment`
-//! (climate, disasters, borders, observed map), `finance`, `science`, `urban`
-//! (cities), `politics` (diplomacy, government, religion, score), `agents`
+//! (climate, borders, observed map), `finance`, `science`, `urban`
+//! (cities), `politics` (diplomacy, government, score), `agents`
 //! (computer players), the readers of everything (`io/observation`, `io/save`)
 //! and this level (commands, the turn pipeline and the client layer). A folder
 //! names only what sits at or below it; `layering_tests.rs` enforces that for
 //! named paths and lists the remaining exceptions (docs/SIMULATION_STATE.md,
 //! "Simulation folder order").
 
-pub use religion::FaithPolicy;
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
 #[cfg(feature = "desktop")]
@@ -58,10 +57,13 @@ mod headless;
 mod presentation;
 pub use crate::random::GameRng;
 use crate::rules::game_rules::{GameRules, Handicaps};
+use crate::rules::seating::{self, RosterChoice, StartPlace};
+use crate::world::Regions;
 pub use presentation::VisualEvent;
 use score::NationScore;
 mod turn;
-use climate::{ClimatePressure, ClimateState};
+mod turnless;
+use climate::ClimateState;
 use spaceship::{SpaceRace, Spaceship};
 #[cfg(any(test, feature = "scenarios"))]
 mod drive;
@@ -93,29 +95,24 @@ mod science;
 mod state;
 mod unit;
 mod urban;
-use crate::rules::engine_rules::EffectKind;
+
 use crate::rules::{Building, Tech};
 pub(in crate::sim) use agents::advisors;
 pub(in crate::sim) use agents::ai;
 pub(in crate::sim) use agents::ai_memory;
 pub(in crate::sim) use agents::ai_strategy;
-pub(in crate::sim) use agents::ai_traits;
-pub(in crate::sim) use agents::ferries;
+use agents::attackers;
+use agents::escorts;
 pub(in crate::sim) use agents::guards;
-pub(in crate::sim) use agents::offense;
-pub(in crate::sim) use agents::settlement_ferries;
+pub(in crate::sim) use agents::ships;
+pub(in crate::sim) use agents::transports;
+use agents::warships;
 pub(in crate::sim) use environment::climate;
 pub(in crate::sim) use environment::disease;
-pub(in crate::sim) use environment::harbor_network;
 pub(in crate::sim) use environment::observed_map;
-#[cfg(test)]
-pub(in crate::sim) use environment::pollution;
-#[cfg(test)]
 pub(in crate::sim) use environment::terrain_work;
-pub(in crate::sim) use environment::villages;
 pub(in crate::sim) use environment::volcanoes;
 pub(in crate::sim) use finance::economy;
-pub(in crate::sim) use finance::trade_routes;
 pub use governor::{CityGovernor, GovernorOrders};
 pub use governor_production::{GovernorScopes, GovernorSheet, ProductionOrders};
 // Only the desktop client facade re-exports these governor settings.
@@ -139,14 +136,16 @@ pub(in crate::sim) use mobility::search_queue;
 pub use model::*;
 pub(in crate::sim) use politics::diplomacy;
 pub(in crate::sim) use politics::government;
-pub use politics::religion;
 pub(in crate::sim) use politics::score;
 pub(in crate::sim) use politics::united_nations;
 pub(in crate::sim) use politics::verdict;
 pub(in crate::sim) use science::research;
+pub use state::brains::CaptureResponse;
 pub(in crate::sim) use state::brains::{Brain, BrainTable, StubBrain};
 pub(in crate::sim) use state::caches;
-pub use state::entity_ids::{CityId, UnitId};
+pub(in crate::sim) use state::calendar;
+pub use state::calendar::year_label;
+pub use state::entity_ids::{CityId, DealId, PlayerSlot, UnitId};
 pub(in crate::sim) use state::fast_hash;
 pub(in crate::sim) use state::goto_orders;
 pub(in crate::sim) use state::ids;
@@ -160,6 +159,7 @@ pub(in crate::sim) use state::unit_catalog;
 pub(in crate::sim) use state::unit_catalog_data;
 pub(in crate::sim) use state::unit_lookups;
 pub(in crate::sim) use state::unit_rules;
+pub(in crate::sim) use state::watched::Watched;
 #[allow(
     clippy::wildcard_imports,
     reason = "the topology vocabulary is the sim-wide shared coordinate API"
@@ -168,18 +168,19 @@ use topology::*;
 pub(in crate::sim) use unit::action_rules;
 pub(in crate::sim) use unit::civilization_start_rules;
 pub(in crate::sim) use unit::combat_rules;
+pub(in crate::sim) use unit::disband_choice;
 pub(in crate::sim) use unit::movement_rules;
-pub(in crate::sim) use unit::upkeep;
-pub(in crate::sim) use unit::veterancy;
 pub(in crate::sim) use urban::buildings;
 pub(in crate::sim) use urban::cities;
 pub(in crate::sim) use urban::city_records;
 pub(in crate::sim) use urban::culture;
 pub(in crate::sim) use urban::governor;
 pub(in crate::sim) use urban::governor_production;
-pub(in crate::sim) use urban::migration;
 pub(in crate::sim) use urban::settlement;
+pub(in crate::sim) use urban::settler_danger;
+pub(in crate::sim) use urban::site_score;
 pub(in crate::sim) use urban::spaceship;
+pub(in crate::sim) use urban::wonder_gifts;
 pub(in crate::sim) use urban::worklist;
 
 pub const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
@@ -189,9 +190,9 @@ pub const HUMAN: usize = 0;
 pub const PLAYER_SLOTS: usize = 512;
 pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
 const PERCENT_SCALE: i32 = crate::world::PERCENT_SCALE;
-use combat_rules::{POWER_FACTOR, combat_win_chance, unit_rating};
+use combat_rules::{POWER_FACTOR, unit_rating};
 use movement_rules::campaign_move_fragments;
-use random_state::{apply_player_shuffle_randomness, apply_start_assignment_randomness};
+
 // Movement fixtures are written in the campaign's move-fragment scale.
 #[cfg(test)]
 use crate::rules::engine_rules::MOVE_FRAGMENTS;
@@ -266,6 +267,17 @@ pub struct BuiltWonder {
     pub wonder: &'static str,
 }
 
+/// Pending client prompts and notices. Each queue drains independently and
+/// starts empty on campaign load.
+#[derive(Clone, Default)]
+struct HumanNotifications {
+    built_units: Vec<BuiltUnit>,
+    built_wonders: Vec<BuiltWonder>,
+    built_improvements: Vec<BuiltImprovement>,
+    population_limits: Vec<PopulationLimit>,
+    gained_advances: Vec<GainedAdvance>,
+}
+
 /// Complete mutable campaign state and the operations that advance its rules.
 ///
 /// The save module defines the disk representation and initializes derived state on load.
@@ -274,30 +286,21 @@ pub struct Simulation {
     trace: trace::Collector,
     /// Full caller-provided campaign/game seed used as the reproducible world ID.
     world_seed: u64,
-    /// 32-bit map seed drawn from the initialized Freeciv gameplay stream.
+    /// Map seed recorded with the campaign, independent of later gameplay draws.
     map_seed: u32,
     civilization_count: usize,
     /// Settings chosen at the start of the campaign.
     game_rules: GameRules,
     map_wrap: MapWrap,
-    tiles: Vec<Tile>,
-    units: Vec<Unit>,
-    cities: Vec<City>,
+    tiles: Watched<Vec<Tile>>,
+    units: Watched<Vec<Unit>>,
+    cities: Watched<Vec<City>>,
     /// Reconstructible entity indexes; private storage and key validation live in `caches`.
     caches: caches::QueryCaches,
     /// Reconstructible research era and path memos, owned by `science/research`.
     research_cache: research::ResearchCache,
-    trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
-    /// Our cities that finished a unit since the client last took the list. Not saved.
-    built_units_for_human: Vec<BuiltUnit>,
-    /// Our cities that finished a wonder since the client last took the list. Not saved.
-    built_wonders_for_human: Vec<BuiltWonder>,
-    /// Our cities that finished a building and await their next order. Not saved.
-    built_improvements_for_human: Vec<BuiltImprovement>,
-    /// Our cities held at their size cap this turn. Not saved.
-    population_limits_for_human: Vec<PopulationLimit>,
-    advances_gained_for_human: Vec<GainedAdvance>,
+    human_notifications: HumanNotifications,
     /// The foreign combat units near each of our ordered units when its
     /// orders were last checked; a new one stops it. Not saved.
     order_threats: std::collections::BTreeMap<UnitId, std::collections::BTreeSet<UnitId>>,
@@ -308,31 +311,26 @@ pub struct Simulation {
     nation_scores: Vec<NationScore>,
     diplomacy: diplomacy::DiplomacyState,
     /// Technologies ever discovered by any civilization, including advances
-    /// later lost to upkeep. Freeciv's `survives=true, range=World` checks use
-    /// this monotonic campaign history.
+    /// later lost to upkeep.
     global_advances: Vec<Tech>,
     players: Vec<Player>,
     government_adoptions: Vec<i32>,
     turn: i32,
     year: i32,
-    /// Freeciv's one-turn state after skipping year zero.
-    year_0_hack: bool,
     ids: ids::Ids,
     random: random_state::RandomState,
     /// Text-only mirror retained for source-adjacent legacy assertions.
     #[cfg(test)]
     events: Vec<String>,
     notifications: Vec<notifications::Notification>,
-    religion: religion::ReligionState,
     visual_events: presentation::VisualEvents,
     game_over: Option<String>,
     game_result: Option<GameResult>,
     conquests: raze::Conquests,
+    /// Cities changing sides by culture. Saved.
+    conversions: urban::conversion::Conversions,
     outbreaks: OutbreakReports,
-    /// Turn the Statue of Zeus was completed; its free cavalry clock.
-    zeus_completed_turn: Option<i32>,
-    /// Turn the Knights Templar was completed; its free Crusader clock.
-    templar_completed_turn: Option<i32>,
+    wonder_gifts: wonder_gifts::WonderGifts,
     climate: ClimateState,
     observed_map: observed_map::ObservedMap,
     /// The seat the client presents and commands (AD-6). Saved.
@@ -342,7 +340,12 @@ pub struct Simulation {
     play_seconds: u64,
     /// The colonies on resource tiles outside every border. Saved.
     colonies: Vec<urban::colonies::Colony>,
-    /// The barbarians that came out of villages, until all are dead. Saved.
+    forests: terrain_work::ForestHistory,
+    /// The owner of every Radar Tower, by its tile. Saved.
+    structures: std::collections::BTreeMap<(i32, i32), usize>,
+    /// The Airfields that have sent an airlift this turn. Saved.
+    airfields_used: std::collections::BTreeSet<(i32, i32)>,
+    /// Persistent aggressive barbarian camps. Saved.
     camps: Vec<environment::camps::Camp>,
     /// Each seat's current sight (only the viewer's is live) and
     /// remembered border owners (AD-8).
@@ -354,9 +357,11 @@ pub struct Simulation {
     volcanoes: VolcanoState,
     goto_orders: goto_orders::GotoOrders,
     list_order: list_order::ListOrder,
-    founder_phase: bool,
     /// What the AI remembers, plans and has cached.
     ai: ai::AiState,
+    // Explore directions are a stack, with the next step last.
+    explorer_paths: std::collections::BTreeMap<UnitId, Vec<u8>>,
+    turnless: Option<turnless::Clock>,
     visibility_refresh: observed_map::VisibilityRefresh,
     /// The brain each kind of computer seat runs (`state/brains.rs`). Not
     /// saved: the constructor and the loader set it.
@@ -378,10 +383,6 @@ pub struct Simulation {
 
 fn percent_of(value: i32, percent: i32) -> i32 {
     value * percent / PERCENT_SCALE
-}
-
-fn apply_percent_bonus(value: i32, bonus: i32) -> i32 {
-    percent_of(value, PERCENT_SCALE + bonus)
 }
 
 /// Campaign setup and the trace stream, read through narrow accessors so the
@@ -490,7 +491,7 @@ impl Simulation {
 
     /// The starting roster is followed by reserved slots, barbarians, and
     /// any civilizations created during play.
-    pub(super) fn campaign_civilizations(&self) -> impl Iterator<Item = usize> + use<> {
+    pub(super) fn campaign_civilizations(&self) -> impl DoubleEndedIterator<Item = usize> + use<> {
         (0..self.civilization_count).chain(BARBARIANS + 1..self.players.len())
     }
     /// Returns the current campaign turn number.
@@ -509,12 +510,25 @@ impl Simulation {
 
     /// Builds a new campaign with the civilizations the player asked for.
     pub fn new_chosen(
-        map: crate::world::GeneratedMap,
-        choice: &crate::rules::civilizations::RosterChoice,
+        mut map: crate::world::GeneratedMap,
+        choice: &RosterChoice,
         game_rules: GameRules,
     ) -> Self {
-        let roster =
-            crate::rules::civilizations::choose_roster(map.seed, MAX_CIVILIZATIONS, choice);
+        let regions = Regions::new(map.map_wrap, |tile| map.tiles[tile].terrain.is_water());
+        let mut places: Vec<_> = map
+            .starts
+            .iter()
+            .map(|&at| {
+                let tile = map.map_wrap.index(at.0, at.1);
+                StartPlace {
+                    at,
+                    landmass: regions.id(tile),
+                    by_sea: regions.by_sea(tile),
+                }
+            })
+            .collect();
+        let roster = seating::seat_nations(map.map_seed, MAX_CIVILIZATIONS, choice, &mut places);
+        map.starts = places.into_iter().map(|place| place.at).collect();
         Self::new_with_roster(
             map,
             game_rules,
@@ -534,12 +548,10 @@ impl Simulation {
             map_seed,
             map_wrap,
             tiles: generated_tiles,
-            mut starts,
+            starts,
             civilization_count,
-            mut game_random,
+            game_random,
         } = map;
-
-        apply_player_shuffle_randomness(&mut game_random);
 
         let tiles = generated_tiles.into_iter().map(Tile::from).collect();
 
@@ -565,8 +577,8 @@ impl Simulation {
                 wonders_heard_of: None,
                 known: known.to_vec(),
                 researching: Tech::UNSET,
-                researching_saved: None,
-                research_saved: 0,
+                retired_researching_saved: None,
+                research_turns: 0,
                 research_goal: Tech::UNSET,
                 future_techs: 0,
                 pending_free_advance: None,
@@ -578,6 +590,8 @@ impl Simulation {
                     ControlMode::Ai
                 },
                 agent_memory: Vec::new(),
+                diplomatic_news: Vec::new(),
+                leadership: Default::default(),
             });
         }
 
@@ -602,8 +616,8 @@ impl Simulation {
             wonders_heard_of: None,
             known: Vec::new(),
             researching: Tech::FUTURE,
-            researching_saved: None,
-            research_saved: 0,
+            retired_researching_saved: None,
+            research_turns: 0,
             research_goal: Tech::FUTURE,
             future_techs: 0,
             pending_free_advance: None,
@@ -611,6 +625,8 @@ impl Simulation {
             last_science: 0,
             control: ControlMode::Ai,
             agent_memory: Vec::new(),
+            diplomatic_news: Vec::new(),
+            leadership: Default::default(),
         });
 
         let mut global_advances = Vec::new();
@@ -634,17 +650,12 @@ impl Simulation {
             game_rules,
             map_wrap,
             tiles,
-            units: Vec::new(),
-            cities: Vec::new(),
+            units: Vec::new().into(),
+            cities: Vec::new().into(),
             caches: Default::default(),
             research_cache: Default::default(),
-            trade_routes: Vec::new(),
             completed_wonders: Vec::new(),
-            built_units_for_human: Vec::new(),
-            built_wonders_for_human: Vec::new(),
-            built_improvements_for_human: Vec::new(),
-            population_limits_for_human: Vec::new(),
-            advances_gained_for_human: Vec::new(),
+            human_notifications: Default::default(),
             order_threats: Default::default(),
             human_build_preferences: Default::default(),
             space_race: SpaceRace::new(players.len()),
@@ -655,7 +666,6 @@ impl Simulation {
             government_adoptions: vec![0; Government::count()],
             turn: 1,
             year: start_year,
-            year_0_hack: false,
             ids: ids::Ids::new(),
             random: random_state::RandomState {
                 legacy: 0x9e37_79b9_7f4a_7c15,
@@ -665,18 +675,20 @@ impl Simulation {
             #[cfg(test)]
             events: Vec::new(),
             notifications: Vec::new(),
-            religion: Default::default(),
             game_over: None,
             game_result: None,
             conquests: Default::default(),
+            conversions: Default::default(),
             outbreaks: Default::default(),
-            zeus_completed_turn: None,
-            templar_completed_turn: None,
-            climate: ClimateState::new(map.map_wrap.tile_count()),
+            wonder_gifts: Default::default(),
+            climate: ClimateState::default(),
             observed_map: Default::default(),
             viewer: HUMAN,
             play_seconds: 0,
             colonies: Vec::new(),
+            forests: Default::default(),
+            structures: Default::default(),
+            airfields_used: Default::default(),
             camps: Vec::new(),
             seat_views: Default::default(),
             city_records: Default::default(),
@@ -685,7 +697,8 @@ impl Simulation {
             volcanoes: Default::default(),
             goto_orders: Default::default(),
             list_order: Default::default(),
-            founder_phase: false,
+            explorer_paths: Default::default(),
+            turnless: None,
             ai: Default::default(),
             visibility_refresh: Default::default(),
             brains: Default::default(),
@@ -697,13 +710,6 @@ impl Simulation {
         for owner in 0..civilization_count {
             game.players[owner].researching = game.choose_research_target(owner);
         }
-        let mut game_random = game
-            .random
-            .native
-            .take()
-            .expect("new campaign has an initialized Freeciv random stream");
-        apply_start_assignment_randomness(&mut game_random, &mut starts);
-        game.random.native = Some(game_random);
 
         for (owner, start) in starts.iter().take(civilization_count).enumerate() {
             let profile = game.players[owner]
@@ -716,8 +722,7 @@ impl Simulation {
                         game.players[owner].name
                     )
                 });
-            let extra = game.starting_handicap_units(owner);
-            for (name, count) in profile.units().into_iter().chain(extra) {
+            for (name, count) in profile.units() {
                 let kind = UnitKind::from_catalog_name(name).unwrap_or_else(|| {
                     panic!(
                         "unsupported Civ III starting unit {name} for {}",
@@ -742,9 +747,6 @@ impl Simulation {
         }
         game.sync_list_order();
         game.refresh_visibility();
-        // Freeciv's initial begin_turn() calculates score before any player
-        // or AI activity, just as every later turn does.
-        game.refresh_score_snapshot();
         game
     }
 
@@ -783,27 +785,6 @@ impl Simulation {
         }
     }
 
-    /// Extra units higher difficulties give each computer player.
-    fn starting_handicap_units(&self, owner: usize) -> Vec<(&'static str, usize)> {
-        let Some(handicaps) = self.ai_handicaps(owner) else {
-            return Vec::new();
-        };
-        let attacker = if self.has_tech(owner, Tech::WARRIOR_CODE) {
-            "Archer"
-        } else {
-            "Warrior"
-        };
-        [
-            ("Warrior", handicaps.ai_defenders),
-            (attacker, handicaps.ai_attackers),
-            ("Settler", handicaps.ai_settlers),
-            ("Worker", handicaps.ai_workers),
-        ]
-        .into_iter()
-        .filter(|&(_, count)| count > 0)
-        .collect()
-    }
-
     #[cfg(test)]
     pub(super) fn idx(x: i32, y: i32) -> usize {
         let wx = x.rem_euclid(MAP_W);
@@ -830,11 +811,11 @@ impl Simulation {
     }
 
     fn rand_below(&mut self, max: i32) -> i32 {
+        if let Some(random) = &mut self.random.native {
+            return random.draw(max.max(0) as u32) as i32;
+        }
         if max <= 1 {
             return 0;
-        }
-        if let Some(random) = &mut self.random.native {
-            return random.draw(max as u32) as i32;
         }
         self.random.legacy ^= self.random.legacy << 13;
         self.random.legacy ^= self.random.legacy >> 7;
@@ -852,13 +833,7 @@ impl Simulation {
         (self.random.legacy, self.random.native.clone())
     }
 
-    #[cfg(test)]
-    fn restore_random(&mut self, snapshot: (u64, Option<GameRng>)) {
-        (self.random.legacy, self.random.native) = snapshot;
-    }
-
-    /// Checks the native random stream is seeded per world and matches the
-    /// fc_srand/fc_rand oracle.
+    /// Check campaign seeding and bounded choices.
     #[cfg(test)]
     pub(crate) fn native_random_stream_test(&mut self) {
         let same = Self::new(crate::mapgen::generate_with_wrap(
@@ -873,30 +848,36 @@ impl Simulation {
         ));
         let seed_matters = self.random_snapshot() != other.random_snapshot();
         self.set_random_seed(42);
-        // Literal fc_srand/fc_rand oracle values, independent of this wrapper.
         let oracle = [
             (0, 0),
             (1, 0),
             (2, 0),
             (3, 2),
-            (7, 4),
-            (56, 41),
-            (100, 4),
-            (1000, 186),
+            (7, 2),
+            (56, 1),
+            (100, 41),
+            (1000, 808),
         ];
-        let equal = oracle
-            .into_iter()
-            .all(|(bound, value)| self.rand_below(bound) == value);
-        let before = self.random_snapshot();
-        let trivial =
-            self.rand_below(0) == 0 && self.rand_below(1) == 0 && self.random_snapshot() == before;
+        for (bound, expected) in oracle {
+            assert_eq!(self.rand_below(bound), expected);
+        }
         assert!(reproducible);
         assert!(seed_matters);
-        assert!(equal);
-        assert!(trivial);
     }
 
     /// Checks whether a player has unlocked a unit kind.
+    /// Whether `owner` could build `kind` by its advances and civilization
+    /// alone (`0x576c60`): what a captor needs to keep one.
+    pub(crate) fn unit_within_reach(&self, owner: usize, kind: UnitKind) -> bool {
+        kind.required_tech()
+            .is_none_or(|tech| self.has_tech(owner, tech))
+            && (owner >= self.civilization_count
+                || self.players[owner]
+                    .civilization_id
+                    .as_deref()
+                    .is_some_and(|id| kind.conquests_rule().available_to(id)))
+    }
+
     pub(crate) fn unit_available(&self, owner: usize, kind: UnitKind) -> bool {
         // Cheap flag and technology tests run before the civilization lookup,
         // which compares rule names.
@@ -929,15 +910,11 @@ impl Simulation {
     pub fn map_distance(&self, ax: i32, ay: i32, bx: i32, by: i32) -> i32 {
         self.map_wrap.step_distance(ax, ay, bx, by)
     }
-}
 
-/// Formats an in-game year using the selected ruleset's calendar labels.
-pub fn year_label(year: i32) -> String {
-    let calendar = crate::rules::engine_rules::CalendarSettings::campaign();
-    if year < 0 {
-        format!("{} {}", -year, calendar.negative_label)
-    } else {
-        format!("{} {}", year, calendar.positive_label)
+    /// Civ III's own distance between two places (0x439480): the longer
+    /// diagonal span plus half the shorter, dropping the remainder.
+    pub(in crate::sim) fn civ3_distance(&self, ax: i32, ay: i32, bx: i32, by: i32) -> i32 {
+        self.map_wrap.culture_rank_distance(ax, ay, bx, by) / 2
     }
 }
 

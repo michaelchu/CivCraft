@@ -1,7 +1,10 @@
 //! What a conqueror does with a city: keep it, or raze it and leave ruins.
 
 use crate::rules::Genus;
-use crate::sim::{BARBARIANS, Building, CityId, Simulation, UnitKind, lifecycle, notifications};
+use crate::sim::state::deeds::Deed;
+use crate::sim::{
+    BARBARIANS, Building, CaptureResponse, CityId, Simulation, UnitKind, lifecycle, notifications,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -54,6 +57,11 @@ fn rival_razes(size: i32, wonder: bool, foreigners: i32, distance: Option<i32>) 
 impl Simulation {
     pub(crate) fn ruins_at(&self, x: i32, y: i32) -> Option<u8> {
         self.conquests.ruins.get(&(x, y)).copied()
+    }
+
+    /// Leaves the ruins of a city of `size` at `at`.
+    pub(in crate::sim) fn leave_ruins(&mut self, at: (i32, i32), size: i32) {
+        self.conquests.ruins.insert(at, ruin_size(size));
     }
 
     /// The captured city the actor (`Simulation::actor`, the viewer outside
@@ -123,23 +131,27 @@ impl Simulation {
                 && !self.is_agent_turn_open(taker)
                 && let Some(brain) = self.brain(taker)
             {
-                let raze = brain.raze_captured(self, taker, city_id);
-                self.settle_capture(taker, city_id, raze);
+                let response = brain.capture_response(self, taker, city_id);
+                self.settle_capture(taker, city_id, response);
             }
             return;
         }
-        let raze = match self.brain(taker) {
-            Some(brain) => brain.raze_captured(self, taker, city_id),
-            None => self.classic_razes(city_id, taker),
+        let response = match self.brain(taker) {
+            Some(brain) => brain.capture_response(self, taker, city_id),
+            None => self.classic_capture_response(city_id, taker),
         };
-        if raze {
+        if response == CaptureResponse::Raze {
             self.raze_city(city_id, taker, former, loot);
         }
     }
 
     /// Whether the classic computer player burns `city_id`, which `taker`
     /// has just captured and holds: [`rival_razes`] for that city.
-    pub(in crate::sim) fn classic_razes(&self, city_id: CityId, taker: usize) -> bool {
+    pub(in crate::sim) fn classic_capture_response(
+        &self,
+        city_id: CityId,
+        taker: usize,
+    ) -> CaptureResponse {
         let index = self
             .city_index_by_id(city_id)
             .expect("a captured city being decided on is held");
@@ -154,14 +166,14 @@ impl Simulation {
             .iter()
             .find(|other| other.owner == taker && other.has_building(Building::PALACE))
             .map(|capital| self.map_distance(capital.x, capital.y, city.x, city.y));
-        rival_razes(city.size, wonder, foreigners, distance)
+        CaptureResponse::from_raze_flag(rival_razes(city.size, wonder, foreigners, distance))
     }
 
     /// The actor keeps or burns the city it was asked about.
-    pub(in crate::sim) fn answer_capture(&mut self, raze: bool) -> bool {
+    pub(in crate::sim) fn answer_capture(&mut self, response: CaptureResponse) -> bool {
         let seat = self.actor();
         self.capture_decision_for(seat)
-            .is_some_and(|decision| self.settle_capture(seat, decision.city_id, raze))
+            .is_some_and(|decision| self.settle_capture(seat, decision.city_id, response))
     }
 
     /// `seat` keeps or burns `city_id`, a capture waiting for its answer.
@@ -170,7 +182,7 @@ impl Simulation {
         &mut self,
         seat: usize,
         city_id: CityId,
-        raze: bool,
+        response: CaptureResponse,
     ) -> bool {
         if self.game_over.is_some() || !self.city_is_held_by(city_id, seat) {
             return false;
@@ -187,7 +199,7 @@ impl Simulation {
         self.conquests
             .waiting
             .retain(|waiting| waiting.city_id != city_id);
-        if raze {
+        if response == CaptureResponse::Raze {
             self.raze_city(city_id, seat, decision.former, decision.loot);
             self.check_game_over_by(&[seat]);
         }
@@ -196,7 +208,8 @@ impl Simulation {
 
     /// Conquests' Abandon City order: the owner gives the city up. It is
     /// destroyed and leaves ruins; its people are lost and its units stay
-    /// on the tile without a home. A nation's last city cannot be abandoned.
+    /// on the tile without a home. A foreign nation that was its largest group
+    /// remembers it (`0x4f37d0`). A nation's last city cannot be abandoned.
     pub(in crate::sim) fn abandon_city(&mut self, owner: usize, city_id: CityId) -> bool {
         if !self.can_abandon_city(owner, city_id) {
             return false;
@@ -205,6 +218,16 @@ impl Simulation {
             return false;
         };
         let (x, y, size, name) = (city.x, city.y, city.size, city.name.clone());
+        let natives = city.domestic_citizens();
+        let largest = city
+            .foreign_citizens
+            .iter()
+            .copied()
+            .filter(|&(_, count)| count > natives)
+            .max_by_key(|&(nation, count)| (count, std::cmp::Reverse(nation)));
+        if let Some((nation, _)) = largest {
+            self.diplomacy.remember(nation, owner, Deed::RazedCity);
+        }
         self.remove_city_because(city_id, lifecycle::CityRemoval::Abandoned, Some(owner));
         self.conquests.ruins.insert((x, y), ruin_size(size));
         self.refresh_visibility();
@@ -227,7 +250,7 @@ impl Simulation {
     }
 
     /// Burns a city its holder has taken: its people are marched off as
-    /// Workers, and everyone who knows the razer thinks the worse of them.
+    /// Workers, and its former owner remembers it (`0x56f656`).
     fn raze_city(&mut self, city_id: CityId, razer: usize, former: usize, loot: i32) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
@@ -254,10 +277,11 @@ impl Simulation {
                 worker.moves_left = 0;
             }
         }
-        for observer in 0..self.players.len() {
-            self.remember_relationship(observer, razer, "city_razed");
-        }
+        self.diplomacy.remember(former, razer, Deed::RazedCity);
         self.refresh_visibility();
+        // The city's former owner is told of the burning, so it no longer
+        // remembers a city there, even out of sight.
+        self.witness_site(former, x, y);
         if self.is_viewer(former) && !self.is_viewer(razer) {
             self.add_contextual_notification(
                 format!("{} burned {name} to the ground.", self.players[razer].name),
@@ -312,11 +336,24 @@ mod tests {
     }
 
     #[test]
+    fn capture_responses_preserve_the_public_raze_flag() {
+        for (response, flag) in [
+            (CaptureResponse::Keep, false),
+            (CaptureResponse::Raze, true),
+        ] {
+            assert!(
+                matches!(Command::answer_capture(response), Command::AnswerCapture(value) if value == flag)
+            );
+            assert_eq!(CaptureResponse::from_raze_flag(flag), response);
+        }
+    }
+
+    #[test]
     fn we_are_asked_about_a_city_we_capture_and_may_keep_it() {
         let (mut game, id) = captured(6);
         let decision = game.capture_decision().unwrap();
         assert_eq!(decision.city_id, id);
-        assert!(game.apply(Command::AnswerCapture(false)));
+        assert!(game.apply(Command::answer_capture(CaptureResponse::Keep)));
         assert!(game.capture_decision().is_none());
         assert!(game.city_index_by_id(id).is_some());
         assert!(game.ruins_at(20, 24).is_none());
@@ -326,12 +363,12 @@ mod tests {
     fn razing_leaves_ruins_and_gives_a_worker_for_each_citizen() {
         let (mut game, id) = captured(8);
         let left = game.cities[game.city_index_by_id(id).unwrap()].size;
-        let grievance = game.observe_relationship(1, HUMAN).grievance;
-        assert!(game.apply(Command::AnswerCapture(true)));
+        assert!(game.apply(Command::answer_capture(CaptureResponse::Raze)));
         assert!(game.city_index_by_id(id).is_none());
         assert_eq!(workers(&game), left as usize);
         assert_eq!(game.ruins_at(20, 24), Some(1));
-        assert!(game.observe_relationship(1, HUMAN).grievance > grievance);
+        assert_eq!(game.diplomacy.record(1, HUMAN)[Deed::RazedCity], 1);
+        assert_eq!(game.diplomacy.record(2, HUMAN)[Deed::RazedCity], 0);
         assert!(!game.apply(Command::AnswerCapture(true)));
     }
 
@@ -502,5 +539,69 @@ mod tests {
         assert!(game.unit_by_id(warrior).is_some());
         assert!(!game.abandon_city(HUMAN, second));
         assert!(game.city_by_id(second).is_some());
+    }
+
+    /// A size-`size` city of ours, far from anything else we can see with,
+    /// just captured by seat 1 (which decides nothing about it).
+    fn ours_taken_out_of_sight(size: i32) -> (Simulation, CityId) {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.players[1].control = ControlMode::Inert;
+        game.create_city(1, 10, 4);
+        game.cities[0].buildings.push(Building::PALACE);
+        game.create_city(HUMAN, 30, 4);
+        game.create_city(HUMAN, 10, 44);
+        let index = game.cities.len() - 1;
+        game.cities[index].size = size;
+        let id = game.cities[index].id;
+        game.refresh_visibility();
+        game.sign_pact(HUMAN, 1, Pact::War);
+        let attacker = game.spawn_unit(1, UnitKind::Warrior, 10, 44);
+        game.capture_city_if_needed(attacker, 10, 44);
+        assert!(!game.viewer_sees_at(10, 44));
+        (game, id)
+    }
+
+    fn drawn_owner(game: &Simulation, id: CityId) -> Option<usize> {
+        let views = game.rendered_city_views();
+        views.iter().find(|city| city.id == id).map(|c| c.owner)
+    }
+
+    #[test]
+    fn a_city_lost_out_of_sight_is_drawn_as_its_takers() {
+        let (game, id) = ours_taken_out_of_sight(8);
+        assert!(game.city_is_held_by(id, 1));
+        assert_eq!(drawn_owner(&game, id), Some(1));
+        assert_eq!(game.observed_city_owner(HUMAN, 10, 44), Some(1));
+        let views = game.rendered_city_views();
+        let city = views.iter().find(|city| city.id == id).unwrap();
+        assert!(city.growth.is_none() && city.production.is_none());
+    }
+
+    #[test]
+    fn what_happens_to_a_lost_city_later_stays_unseen() {
+        let (mut game, id) = ours_taken_out_of_sight(8);
+        let index = game.city_index_by_id(id).unwrap();
+        let size = game.cities[index].size;
+        game.cities[index].size += 3;
+        game.refresh_visibility();
+        let views = game.rendered_city_views();
+        assert_eq!(views.iter().find(|c| c.id == id).unwrap().size, size);
+    }
+
+    #[test]
+    fn a_lost_city_burned_out_of_sight_is_no_longer_drawn() {
+        let (mut game, id) = ours_taken_out_of_sight(8);
+        game.raze_city(id, 1, HUMAN, 0);
+        assert!(!game.viewer_sees_at(10, 44));
+        assert_eq!(drawn_owner(&game, id), None);
+        assert_eq!(game.observed_city_owner(HUMAN, 10, 44), None);
+        assert!(game.render_tile_view(10, 44).ruins.is_some());
+    }
+
+    #[test]
+    fn a_size_one_city_lost_out_of_sight_is_no_longer_drawn() {
+        let (game, id) = ours_taken_out_of_sight(1);
+        assert_eq!(drawn_owner(&game, id), None);
+        assert!(game.render_tile_view(10, 44).ruins.is_some());
     }
 }

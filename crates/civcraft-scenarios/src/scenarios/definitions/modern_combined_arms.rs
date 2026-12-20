@@ -211,7 +211,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         world.treasury(owner, 2500);
         world.tax_rates(owner, [20, 60, 20]);
     }
-    world.diplomacy(ROME, GERMANY, Pact::War, 200, [-5000, -5000]);
+    world.diplomacy(ROME, GERMANY, Pact::War, 200, [20, 20]);
 
     for y in 12..=40 {
         for x in 4..=42 {

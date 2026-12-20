@@ -1,13 +1,15 @@
 //! Dispatch of UI actions into simulation commands and client state changes.
 
 use super::diplomacy_screen::Said;
+use super::reports::confirm::Trespass;
 use super::{
     AppRequest, Building, Command, EspionageMission, EspionageRisk, ForeignTab, Game, Government,
     HUMAN, MenuPage, Overlay, Pact, Production, StandingsPage, TargetingMode, Tech, TreatyOffer,
     UnitKind, WorkKind, WorklistEdit, city_manager, diplomacy_screen, preferences_screen,
 };
-use crate::sim::DealVerdict;
-use crate::sim::{CityId, UnitId};
+use crate::sim::{BorderDemand, CaptureResponse, DealVerdict};
+use crate::sim::{CityId, DealId, EconomicRates, UnitId};
+use crate::world::topology::TilePos;
 
 /// How soon a second click on a popup's choice counts as a double click.
 const DOUBLE_CLICK_SECONDS: f64 = 0.4;
@@ -75,8 +77,10 @@ pub(crate) enum UiAction {
     PatrolTo(i32, i32),
     CompleteProduction(CityId),
     FormArmy,
+    StartAgeOfScience,
     JoinCity(CityId),
     Airlift(CityId),
+    AirliftToAirfield(i32, i32),
     BeginParadrop,
     ParadropTo(i32, i32),
     BeginCaptureUnits,
@@ -114,7 +118,7 @@ pub(crate) enum UiAction {
     ToggleStandingsMenu,
     ElectionChoice(usize),
     CaptureChoice(usize),
-    AnswerCapture(bool),
+    AnswerCapture(CaptureResponse),
     OutbreakChoice(usize),
     /// Close the disease report, going to the city when true.
     AnswerOutbreak(bool),
@@ -160,13 +164,6 @@ pub(crate) enum UiAction {
     ShowRivalArmy(usize),
     /// Puts this row first in one side of the Military Advisor.
     ScrollUnitList(usize, usize),
-    ToggleReligion,
-    ReligionCity(usize),
-    ReligionFoundingChoice,
-    ReligionFaith,
-    ReligionPolicy(crate::sim::FaithPolicy),
-    FoundReligion,
-    ConfirmReligion,
 
     ToggleDiplomacy,
     ToggleEspionage,
@@ -193,12 +190,16 @@ pub(crate) enum UiAction {
     /// The foreign advisor's next remark on this leader.
     NextRemark(usize),
     AskPrice(usize, TreatyOffer),
-    CancelDeal(u32),
+    CancelDeal(DealId),
     ProposeTreaty(usize, TreatyOffer),
     DemandTreaty(usize, TreatyOffer),
     CancelPact(usize),
     ReleaseVassal(usize),
     DeclineOffer(usize),
+    /// Whether our units leave this leader's land, as it demands.
+    AnswerBorderDemand(usize, bool),
+    /// Tells this leader to take its units off our land.
+    DemandWithdrawal(usize),
     AcceptOffer(usize, TreatyOffer),
     ChangeGovernment(Government),
     Mobilize,
@@ -218,8 +219,6 @@ pub(crate) enum UiAction {
     Fortify,
     Wait,
     /// Dismiss the unit for the rest of the turn without giving it an order.
-    /// Not yet bound to a button or key; remove the allow once it is.
-    #[allow(dead_code)]
     Skip,
     Automate,
     Produce(Production),
@@ -240,6 +239,9 @@ pub(crate) enum UiAction {
     ShowCityInfo(CityId),
     AbandonCity(CityId),
     ShowTerrainInfo,
+    /// Opens the map menu's Change production submenu.
+    OpenBuildMenu,
+    ChangeProduction(CityId, Production),
     WakeUnit(UnitId),
     FortifyUnits(Vec<UnitId>),
 }
@@ -250,6 +252,33 @@ impl UiAction {
     /// a plus or minus button held down would otherwise step every frame.
     pub(super) fn follows_held_pointer(&self) -> bool {
         matches!(self, UiAction::DragRates(_))
+    }
+}
+
+impl UiAction {
+    /// The menu and sound stay usable while a turn runs or plays out, or the
+    /// game is over.
+    pub(super) fn stays_usable(&self) -> bool {
+        matches!(
+            self,
+            UiAction::ToggleMenu
+                | UiAction::MenuPage(_)
+                | UiAction::Confirmed(_)
+                | UiAction::Preference(_)
+                | UiAction::ClosePreferences(_)
+                | UiAction::ToggleScrollSpeeds
+                | UiAction::PickScrollSpeed(_)
+                | UiAction::ElectionChoice(_)
+                | UiAction::CloseElection
+                | UiAction::CloseEndGame
+                | UiAction::CloseVerdict
+                | UiAction::CloseRanking
+                | UiAction::SavesPick(_)
+                | UiAction::SavesStep(_)
+                | UiAction::SavesScroll(_)
+                | UiAction::SavesAccept
+                | UiAction::SavesCancel
+        )
     }
 }
 
@@ -267,6 +296,36 @@ impl Game {
             Default::default()
         };
         diplomacy_screen::DiplomacyState::opened(target, page)
+    }
+
+    /// Leaving the talk answers a demand about our borders. A warning costs
+    /// nothing; to the last one it means war, which is asked first (`0x517a25`).
+    /// A demand for tribute is refused. Returns whether that question keeps the talk open.
+    pub(super) fn answering_demand(&mut self) -> bool {
+        if self.screens.overlay != Overlay::Diplomacy {
+            return false;
+        }
+        let Some(owner) = self.screens.diplomacy.target else {
+            return false;
+        };
+        if self.sim.renewing_peace(owner) {
+            self.ask_for_war(owner, Command::DeclineOffer(owner));
+            return true;
+        }
+        if self.sim.demands_tribute(owner) {
+            self.sim.apply(Command::DeclineOffer(owner));
+        }
+        match self.sim.border_demand(owner) {
+            Some(BorderDemand::Final) => {
+                self.ask_to_refuse_border_demand(owner);
+                true
+            }
+            Some(BorderDemand::Warning) => {
+                self.sim.apply(Command::AnswerBorderDemand(owner, false));
+                false
+            }
+            None => false,
+        }
     }
 
     /// Puts `offer` on the table and asks the advisor about it.
@@ -289,7 +348,7 @@ impl Game {
         let available = self
             .play
             .selection
-            .unit
+            .active_unit()
             .and_then(|id| self.sim.unit_action_view(id))
             .is_some_and(|view| available(&view));
         self.play.targeting = mode.when(available);
@@ -300,6 +359,51 @@ impl Game {
         if self.play.targeting == mode {
             self.play.targeting = TargetingMode::None;
         }
+    }
+
+    /// Whether `action` does anything just now.
+    pub(super) fn accepts(&self, action: &UiAction) -> bool {
+        let always = action.stays_usable();
+        if (self.turn_busy() && !always) || self.play.city_panel.pending_city_view.is_some() {
+            return false;
+        }
+        !self.sim.is_over() || always || matches!(action, UiAction::EndTurn | UiAction::LoadGame)
+    }
+
+    pub(super) fn active_unit_view(&self) -> Option<std::rc::Rc<crate::sim::UnitActionView>> {
+        self.play
+            .selection
+            .active_unit()
+            .and_then(|id| self.sim.unit_action_view(id))
+    }
+
+    fn apply_unit_command(&mut self, advance: bool, command: impl FnOnce(UnitId) -> Command) {
+        if let Some(id) = self.play.selection.active_unit()
+            && self.sim.apply(command(id))
+            && advance
+        {
+            self.select_next_unit();
+        }
+    }
+
+    fn toggle_list_overlay(&mut self, overlay: Overlay) {
+        self.screens.overlay.toggle(overlay);
+        self.play.pointer.dragging = false;
+    }
+
+    fn finish_targeting(
+        &mut self,
+        mode: TargetingMode,
+        command: impl FnOnce(UnitId) -> Command,
+    ) -> bool {
+        let moved = self.play.targeting == mode
+            && self
+                .play
+                .selection
+                .active_unit()
+                .is_some_and(|id| self.move_selected(command(id), id));
+        self.end_targeting(mode);
+        moved
     }
 
     pub(crate) fn perform_action(&mut self, action: UiAction) {
@@ -320,43 +424,16 @@ impl Game {
             return;
         }
         self.sync_build_preferences();
-        // The menu and sound stay usable while a turn runs or the game is over.
-        let always = matches!(
-            action,
-            UiAction::ToggleMenu
-                | UiAction::MenuPage(_)
-                | UiAction::Confirmed(_)
-                | UiAction::Preference(_)
-                | UiAction::ClosePreferences(_)
-                | UiAction::ToggleScrollSpeeds
-                | UiAction::PickScrollSpeed(_)
-                | UiAction::ElectionChoice(_)
-                | UiAction::CloseElection
-                | UiAction::CloseEndGame
-                | UiAction::CloseVerdict
-                | UiAction::CloseRanking
-                | UiAction::SavesPick(_)
-                | UiAction::SavesStep(_)
-                | UiAction::SavesScroll(_)
-                | UiAction::SavesAccept
-                | UiAction::SavesCancel
-        );
-        if (self.turn_busy() && !always) || self.play.city_panel.pending_city_view.is_some() {
+        if !self.accepts(&action) {
             return;
         }
-        if self.sim.is_over()
-            && !always
-            && !matches!(action, UiAction::EndTurn | UiAction::LoadGame)
-        {
-            return;
-        }
-        let active = self.play.selection.unit;
+        let active = self.play.selection.active_unit();
         let had_moves = active.is_some_and(|id| self.has_moves_left(id));
         self.dispatch_action(action);
         // An order that spent the active unit's last move hands the focus on.
         if had_moves
             && let Some(id) = active
-            && self.play.selection.unit == Some(id)
+            && self.play.selection.active_unit() == Some(id)
             && !self.has_moves_left(id)
         {
             self.select_next_unit();
@@ -411,7 +488,9 @@ impl Game {
                 self.screens.overlay.close(Overlay::Menu);
             }
             UiAction::SetRates(rates) | UiAction::DragRates(rates) => {
-                self.sim.apply(Command::SetRates(rates));
+                if let Some(split) = EconomicRates::from_array(rates) {
+                    self.sim.apply(Command::set_rates(split));
+                }
             }
             UiAction::CityGovernorPage => {
                 self.play.city_panel.governor_draft = self
@@ -462,122 +541,99 @@ impl Game {
                 self.citizens_by_hand(city, vec![change]);
             }
             UiAction::Disband(city) => {
-                if let Some(id) = self.play.selection.unit {
+                if let Some(id) = self.play.selection.active_unit() {
                     self.ask_to_disband(id, city);
                 }
             }
             UiAction::UpgradeUnit(target, price) => {
-                if let Some(id) = self.play.selection.unit {
+                if let Some(id) = self.play.selection.active_unit() {
                     self.ask_to_upgrade(id, target, price);
                 }
             }
-            UiAction::FormArmy => {
-                if let Some(id) = self.play.selection.unit
-                    && self.sim.apply(Command::FormArmy(id))
-                {
-                    self.select_next_unit();
-                }
+            UiAction::FormArmy => self.apply_unit_command(true, Command::FormArmy),
+            UiAction::StartAgeOfScience => {
+                self.apply_unit_command(true, Command::StartAgeOfScience);
             }
             UiAction::CompleteProduction(city) => {
-                if let Some(id) = self.play.selection.unit
-                    && self.sim.apply(Command::CompleteProduction {
-                        unit_id: id,
-                        city_id: city,
-                    })
-                {
-                    self.select_next_unit();
-                }
+                self.apply_unit_command(true, |id| Command::CompleteProduction {
+                    unit_id: id,
+                    city_id: city,
+                });
             }
-            UiAction::CancelUnitOrder => {
-                if let Some(id) = self.play.selection.unit {
-                    self.sim.apply(Command::CancelOrder(id));
-                }
-            }
-            UiAction::AirSuperiority => {
-                if let Some(id) = self.play.selection.unit {
-                    self.sim.apply(Command::AirSuperiority(id));
-                }
-            }
+            UiAction::CancelUnitOrder => self.apply_unit_command(false, Command::CancelOrder),
+            UiAction::AirSuperiority => self.apply_unit_command(false, Command::AirSuperiority),
             UiAction::Airlift(city) => {
-                if let Some(id) = self.play.selection.unit
+                if let Some(id) = self.play.selection.active_unit()
                     && self.sim.apply(Command::Airlift(id, city))
                     && let Some(unit) = self.sim.unit_action_view(id)
                 {
                     self.focus_camera_on(unit.x, unit.y);
                 }
             }
+            UiAction::AirliftToAirfield(x, y) => {
+                if let Some(id) = self.play.selection.active_unit()
+                    && self.sim.apply(Command::AirliftToAirfield(id, x, y))
+                {
+                    self.focus_camera_on(x, y);
+                }
+            }
             UiAction::JoinCity(city) => {
-                if let Some(id) = self.play.selection.unit
-                    && self.sim.apply(Command::JoinCity {
-                        unit_id: id,
-                        city_id: city,
-                    })
-                {
-                    self.select_next_unit();
-                }
+                self.apply_unit_command(true, |id| Command::JoinCity {
+                    unit_id: id,
+                    city_id: city,
+                });
             }
-            UiAction::BoardOrDeboard => {
-                if let Some(id) = self.play.selection.unit {
-                    self.sim.apply(Command::BoardOrDeboard(id));
-                }
-            }
-            UiAction::UnloadAll => {
-                if let Some(id) = self.play.selection.unit
-                    && self.sim.apply(Command::UnloadAll(id))
-                {
-                    self.select_next_unit();
-                }
-            }
-            UiAction::HomeCity => {
-                if let Some(id) = self.play.selection.unit {
-                    self.sim.apply(Command::HomeCity(id));
-                }
-            }
+            UiAction::BoardOrDeboard => self.apply_unit_command(false, Command::BoardOrDeboard),
+            UiAction::UnloadAll => self.apply_unit_command(true, Command::UnloadAll),
+            UiAction::HomeCity => self.apply_unit_command(false, Command::HomeCity),
             UiAction::FoundCity => {
-                if let Some(id) = self.play.selection.unit {
+                if let Some(id) = self.play.selection.active_unit()
+                    && self
+                        .sim
+                        .unit_action_view(id)
+                        .is_some_and(|view| view.found_city == Some(true))
+                    && !self.ask_to_trespass(Trespass::Found(id))
+                {
                     self.found_city(id);
                 }
             }
             UiAction::Road => {
-                if let Some(id) = self.play.selection.unit
+                if let Some(id) = self.play.selection.active_unit()
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
                     self.order_work(id, view.road_work);
                 }
             }
             UiAction::Irrigate => {
-                if let Some(id) = self.play.selection.unit
+                if let Some(id) = self.play.selection.active_unit()
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
                     self.order_work(id, view.irrigation_work);
                 }
             }
             UiAction::TerrainWork(kind) => {
-                if let Some(id) = self.play.selection.unit {
+                if let Some(id) = self.play.selection.active_unit()
+                    && !(matches!(kind, WorkKind::Pillage(_))
+                        && self.ask_to_trespass(Trespass::Pillage(id, kind)))
+                {
                     self.order_work(id, kind);
                 }
             }
             UiAction::Colony => {
-                if let Some(id) = self.play.selection.unit {
+                if let Some(id) = self.play.selection.active_unit() {
                     self.order_work(id, WorkKind::Colony);
                 }
             }
             UiAction::Mine => {
-                if let Some(id) = self.play.selection.unit
+                if let Some(id) = self.play.selection.active_unit()
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
                     self.order_work(id, view.mine_work);
                 }
             }
-            UiAction::Fortify => {
-                if let Some(id) = self.play.selection.unit
-                    && self.sim.apply(Command::Fortify(id))
-                {
-                    self.select_next_unit();
-                }
-            }
+            UiAction::Fortify => self.apply_unit_command(true, Command::Fortify),
             UiAction::Automate => {
-                if let Some(id) = self.play.selection.unit
+                if let Some(id) = self.play.selection.active_unit()
                     && self.sim.apply(Command::Automate(id))
                     // Automation acts at once and takes the unit out of the cycle.
                     && !self.sim.selectable_unit_ids_view().any(|unit| unit == id)
@@ -591,23 +647,15 @@ impl Game {
                 self.begin_targeting(TargetingMode::Paradrop, |view| view.paradrop);
             }
             UiAction::ParadropTo(x, y) => {
-                if self.play.targeting == TargetingMode::Paradrop
-                    && let Some(id) = self.play.selection.unit
-                {
-                    self.move_selected(Command::Paradrop(id, x, y), id);
-                }
-                self.end_targeting(TargetingMode::Paradrop);
+                self.finish_targeting(TargetingMode::Paradrop, |id| Command::Paradrop(id, x, y));
             }
             UiAction::BeginCaptureUnits => {
                 self.begin_targeting(TargetingMode::CaptureUnits, |view| view.capture_units);
             }
             UiAction::CaptureUnitsTo(x, y) => {
-                if self.play.targeting == TargetingMode::CaptureUnits
-                    && let Some(id) = self.play.selection.unit
-                {
-                    self.move_selected(Command::CaptureUnits(id, x, y), id);
-                }
-                self.end_targeting(TargetingMode::CaptureUnits);
+                self.finish_targeting(TargetingMode::CaptureUnits, |id| {
+                    Command::CaptureUnits(id, x, y)
+                });
             }
             UiAction::BeginBombard => self.begin_bombard(false, false),
             UiAction::BeginAutoBombard => self.begin_bombard(false, true),
@@ -618,28 +666,19 @@ impl Game {
                 self.begin_targeting(TargetingMode::Rebase, |view| view.rebase);
             }
             UiAction::RebaseTo(x, y) => {
-                if self.play.targeting == TargetingMode::Rebase
-                    && let Some(id) = self.play.selection.unit
-                    && self.move_selected(Command::Rebase(id, x, y), id)
-                {
+                if self.finish_targeting(TargetingMode::Rebase, |id| Command::Rebase(id, x, y)) {
                     self.focus_camera_on(x, y);
                 }
-                self.end_targeting(TargetingMode::Rebase);
             }
             UiAction::BeginRecon => {
                 self.begin_targeting(TargetingMode::Recon, |view| view.recon);
             }
             UiAction::ReconTo(x, y) => {
-                if self.play.targeting == TargetingMode::Recon
-                    && let Some(id) = self.play.selection.unit
-                {
-                    self.move_selected(Command::Recon(id, x, y), id);
-                }
-                self.end_targeting(TargetingMode::Recon);
+                self.finish_targeting(TargetingMode::Recon, |id| Command::Recon(id, x, y));
             }
             UiAction::NuclearStrikeTo(x, y) => {
                 if self.play.targeting == TargetingMode::NuclearStrike
-                    && let Some(id) = self.play.selection.unit
+                    && let Some(id) = self.play.selection.active_unit()
                     && self.sim.apply(Command::NuclearStrike(id, x, y))
                 {
                     self.select_next_unit();
@@ -653,25 +692,17 @@ impl Game {
                 self.begin_targeting(TargetingMode::Connect, |view| view.can_connect);
             }
             UiAction::ConnectTo(x, y) => {
-                if self.play.targeting == TargetingMode::Connect
-                    && let Some(id) = self.play.selection.unit
-                    && self.move_selected(Command::Connect(id, x, y), id)
-                {
+                if self.finish_targeting(TargetingMode::Connect, |id| Command::Connect(id, x, y)) {
                     self.select_next_unit();
                 }
-                self.end_targeting(TargetingMode::Connect);
             }
             UiAction::BeginPatrol => {
                 self.begin_targeting(TargetingMode::Patrol, |view| view.can_patrol);
             }
             UiAction::PatrolTo(x, y) => {
-                if self.play.targeting == TargetingMode::Patrol
-                    && let Some(id) = self.play.selection.unit
-                    && self.move_selected(Command::Patrol(id, x, y), id)
-                {
+                if self.finish_targeting(TargetingMode::Patrol, |id| Command::Patrol(id, x, y)) {
                     self.select_next_unit();
                 }
-                self.end_targeting(TargetingMode::Patrol);
             }
 
             // Unit selection, cycling, the spaceship, and turn end.
@@ -705,6 +736,15 @@ impl Game {
                     menu.terrain_info = true;
                 }
             }
+            UiAction::OpenBuildMenu => {
+                if let Some(menu) = &mut self.play.stack_menu {
+                    menu.builds.get_or_insert(0);
+                }
+            }
+            UiAction::ChangeProduction(city_id, target) => {
+                self.play.stack_menu = None;
+                self.ask_to_switch(city_id, target);
+            }
             UiAction::WakeUnit(id) => {
                 self.sim.apply(Command::Wake(id));
                 self.select_unit_group(vec![id], Some(id));
@@ -727,7 +767,11 @@ impl Game {
                 self.select_unit_group(ids, None);
             }
             UiAction::SelectSameUnitType(ids) => {
-                let active = self.play.selection.unit.filter(|id| ids.contains(id));
+                let active = self
+                    .play
+                    .selection
+                    .active_unit()
+                    .filter(|id| ids.contains(id));
                 self.select_unit_group(ids, active);
             }
             UiAction::BeginGoto => self.toggle_goto(),
@@ -764,7 +808,8 @@ impl Game {
             }
             UiAction::CycleSpecialist(id, job) => {
                 // Back to the land first, so that the new job takes them off it.
-                let change = [(job, -1), ((job + 1) % 5, 1)]
+                let next = self.sim.next_specialist(HUMAN, job);
+                let change = [(job, -1), (next, 1)]
                     .into_iter()
                     .map(|(index, delta)| Command::Specialist {
                         city_id: id,
@@ -790,6 +835,7 @@ impl Game {
             }
 
             // Espionage and the diplomacy screen.
+            UiAction::ToggleDiplomacy if self.answering_demand() => {}
             UiAction::ToggleDiplomacy => {
                 self.screens.overlay.toggle(Overlay::Diplomacy);
                 let target = self.first_leader();
@@ -854,13 +900,19 @@ impl Game {
                 match self.sim.asking_price_view(owner, &wanted) {
                     Some(price) => {
                         self.set_table(owner, price);
-                        self.screens.diplomacy.say(owner, Said::Price { war });
+                        self.screens.diplomacy.say(
+                            owner,
+                            Said::Price {
+                                war,
+                                inquiry: Box::new(wanted),
+                            },
+                        );
                     }
                     None => self.screens.diplomacy.say(owner, Said::NoPrice { war }),
                 }
             }
             UiAction::CancelDeal(id) => {
-                self.sim.apply(Command::CancelDeal(id));
+                self.sim.apply(Command::cancel_deal(id));
                 self.screens.diplomacy.scroll = [0; 4];
             }
             UiAction::ProposeTreaty(owner, offer) => self.propose_treaty(owner, offer),
@@ -877,6 +929,31 @@ impl Game {
                     self.screens.diplomacy.say(other, Said::Thanks);
                 }
             }
+            UiAction::AnswerBorderDemand(other, leave) => {
+                let last = self.sim.border_demand(other) == Some(BorderDemand::Final);
+                self.sim.apply(Command::AnswerBorderDemand(other, leave));
+                self.screens
+                    .diplomacy
+                    .say(other, if last { Said::Overlooks } else { Said::Trusts });
+            }
+            UiAction::DemandWithdrawal(other) => {
+                let said = if self.sim.border_complaint(other) != Some(BorderDemand::Final) {
+                    // A first request gets a promise, and nothing more.
+                    self.screens.diplomacy.warned = Some(other);
+                    Some(Said::WillRetreat)
+                } else {
+                    let left = self.sim.apply(Command::DemandWithdrawal(other));
+                    left.then_some(Said::Returned)
+                };
+                match said {
+                    Some(said) => self.screens.diplomacy.say(other, said),
+                    // They chose war, and greet us as enemies do.
+                    None => self.screens.diplomacy.feedback = None,
+                }
+            }
+            UiAction::DeclineOffer(other) if self.sim.renewing_peace(other) => {
+                self.ask_for_war(other, Command::DeclineOffer(other));
+            }
             UiAction::DeclineOffer(other) => {
                 self.sim.apply(Command::DeclineOffer(other));
                 self.screens.diplomacy.draft = None;
@@ -884,30 +961,7 @@ impl Game {
                 self.screens.diplomacy.say(other, Said::Declined);
             }
 
-            // Religion, government, and advisor lists.
-            UiAction::ToggleReligion => {
-                self.screens.overlay.toggle(Overlay::Religion);
-                self.screens.religion.draft = None;
-                self.screens.religion.feedback.clear();
-            }
-            UiAction::ReligionCity(index) => self.screens.religion.city = index,
-            UiAction::ReligionFoundingChoice => {
-                self.screens.religion.choice = (self.screens.religion.choice + 1)
-                    % self.sim.religion_management_view().founding.len()
-            }
-            UiAction::ReligionFaith => self.cycle_religion_faith(),
-            UiAction::ReligionPolicy(policy) => {
-                let view = self.sim.religion_management_view();
-                self.screens.religion.draft = Some((
-                    self.screens
-                        .religion
-                        .draft
-                        .map_or(view.current.declared, |x| x.0),
-                    policy,
-                ));
-            }
-            UiAction::FoundReligion => self.found_religion(),
-            UiAction::ConfirmReligion => self.confirm_religion(),
+            // Government and advisor lists.
             UiAction::ToggleGovernment => self.screens.overlay.toggle(Overlay::Government),
             UiAction::GovernmentChoice(index) => self.screens.government_choice = index,
             UiAction::Revolt => {
@@ -915,23 +969,19 @@ impl Game {
                 self.screens.overlay = Overlay::None;
             }
             UiAction::ToggleCityList => {
-                self.screens.overlay.toggle(Overlay::Cities);
-                self.play.pointer.dragging = false;
+                self.toggle_list_overlay(Overlay::Cities);
                 self.screens.lists.city_scroll = 0;
             }
             UiAction::ToggleUnitList => {
-                self.screens.overlay.toggle(Overlay::Units);
-                self.play.pointer.dragging = false;
+                self.toggle_list_overlay(Overlay::Units);
                 self.screens.lists.unit_scroll = [0; 2];
             }
             UiAction::ToggleCultureList => {
-                self.screens.overlay.toggle(Overlay::Culture);
-                self.play.pointer.dragging = false;
+                self.toggle_list_overlay(Overlay::Culture);
                 self.screens.lists.culture_scroll = [0; 2];
             }
             UiAction::ToggleTradeList => {
-                self.screens.overlay.toggle(Overlay::Trade);
-                self.play.pointer.dragging = false;
+                self.toggle_list_overlay(Overlay::Trade);
                 self.screens.lists.trade_scroll = [0; 3];
             }
 
@@ -967,8 +1017,15 @@ impl Game {
                     self.show_city_info(outbreak.city_id);
                 }
             }
-            UiAction::AnswerCapture(raze) => {
-                self.sim.apply(Command::AnswerCapture(raze));
+            UiAction::AnswerCapture(response) => {
+                // The second choice razes a captured city and rebuffs one that
+                // wants to join us.
+                let captured = self.sim.capture_decision().is_some();
+                self.sim.apply(if captured {
+                    Command::answer_capture(response)
+                } else {
+                    Command::AnswerConversion(response == CaptureResponse::Keep)
+                });
                 self.screens.overlay.close(Overlay::Capture);
             }
             UiAction::HoldElection(hold) => {
@@ -1091,12 +1148,12 @@ impl Game {
 
     fn bombard_to(&mut self, x: i32, y: i32) {
         if let TargetingMode::Bombard { precision, auto } = self.play.targeting {
-            if let Some(id) = self.play.selection.unit {
+            if let Some(id) = self.play.selection.active_unit() {
                 let command = match (precision, auto) {
                     (true, true) => Command::AutoPrecisionBombard(id, x, y),
                     (true, false) => Command::PrecisionBombard(id, x, y),
                     (false, true) => Command::AutoBombard(id, x, y),
-                    (false, false) => Command::Bombard(id, x, y),
+                    (false, false) => Command::Bombard(id, TilePos::new(x, y)),
                 };
                 self.move_selected(command, id);
             }
@@ -1160,15 +1217,25 @@ impl Game {
 
     fn propose_treaty(&mut self, owner: usize, offer: TreatyOffer) {
         let war = self.sim.pact(HUMAN, owner) == Pact::War;
-        let view = self.sim.diplomacy_meeting_view(owner, None);
-        let distrusted =
-            view.is_some_and(|view| view.distrusts_us) && offer.terms[HUMAN].has_per_turn();
         let verdict = self.sim.deal_verdict_view(owner, &offer);
         let vassalage = offer.vassalage.is_some();
         let gift = offer.pact.is_none() && offer.terms[1] == Default::default();
-        let outcome = self
-            .sim
-            .apply_with_outcome(Command::ProposeTreaty(owner, offer));
+        let command = match &self.screens.diplomacy.feedback {
+            Some((leader, Said::Price { inquiry, .. }))
+                if *leader == owner
+                    && **inquiry != offer
+                    && self
+                        .screens
+                        .diplomacy
+                        .draft
+                        .as_ref()
+                        .is_some_and(|(to, draft)| *to == owner && *draft == offer) =>
+            {
+                Command::AcceptCounter(owner, Box::new([(**inquiry).clone(), offer]))
+            }
+            _ => Command::ProposeTreaty(owner, offer),
+        };
+        let outcome = self.sim.apply_with_outcome(command);
         let accepted = outcome.accepted;
         let said = if vassalage {
             Said::Words(
@@ -1182,67 +1249,22 @@ impl Game {
             Said::Gift
         } else if accepted {
             Said::Accepted { war }
-        } else if distrusted {
-            Said::BrokenWord
-        } else if verdict == DealVerdict::Never {
-            Said::Never
         } else {
-            Said::Short
+            let report = |victim| (victim != owner).then_some(victim);
+            match verdict {
+                DealVerdict::BrokenDeal(victim) => Said::BrokenDeal(report(victim)),
+                DealVerdict::PassageViolation(victim) => Said::PassageViolation(report(victim)),
+                DealVerdict::MilitaryRetract(victim) => Said::MilitaryRetract(report(victim)),
+                DealVerdict::Never => Said::Never,
+                DealVerdict::Neutral => Said::NeutralReject,
+                DealVerdict::Strong => Said::StrongReject,
+                DealVerdict::Acceptable | DealVerdict::Insufficient => Said::Short,
+            }
         };
         if accepted {
             self.set_table(owner, TreatyOffer::default());
         }
         self.screens.diplomacy.say(owner, said);
-    }
-
-    fn cycle_religion_faith(&mut self) {
-        let view = self.sim.religion_management_view();
-        let (faith, policy) = self
-            .screens
-            .religion
-            .draft
-            .unwrap_or((view.current.declared, view.current.policy));
-        let choices: Vec<_> = std::iter::once(None)
-            .chain(view.faiths.iter().map(|(id, _)| Some(*id)))
-            .collect();
-        let i = choices.iter().position(|f| *f == faith).unwrap_or(0);
-        self.screens.religion.draft = Some((choices[(i + 1) % choices.len()], policy));
-    }
-
-    fn found_religion(&mut self) {
-        let view = self.sim.religion_management_view();
-        if let Some((id, _)) = view.cities.get(
-            self.screens
-                .religion
-                .city
-                .min(view.cities.len().saturating_sub(1)),
-        ) {
-            let ok = self.sim.apply(Command::FoundReligion(
-                *id,
-                view.founding[self.screens.religion.choice % view.founding.len()].id,
-            ));
-            self.screens.religion.feedback = if ok {
-                "Religion founded. You can now declare it below."
-            } else {
-                "Cannot found: check required technology, founding city and availability."
-            }
-            .into();
-        }
-    }
-
-    fn confirm_religion(&mut self) {
-        if let Some((faith, policy)) = self.screens.religion.draft {
-            let ok = self.sim.apply(Command::DeclareFaith(faith, policy));
-            self.screens.religion.feedback = if ok {
-                "Declared faith and policy updated."
-            } else {
-                "No change applied. Check cooldown and faith presence."
-            }
-            .into();
-            if ok {
-                self.screens.religion.draft = None;
-            }
-        }
     }
 }
 

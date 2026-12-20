@@ -201,7 +201,7 @@ mod tests {
 
         for _ in 0..2 {
             game.add_deal(crate::sim::diplomacy::deals::Deal {
-                id: 0,
+                id: crate::sim::DealId::default(),
                 parties: (HUMAN, 1),
                 gold_per_turn: [0, 5],
                 resources: [vec![Resource::Wine], Vec::new()],
@@ -226,7 +226,7 @@ mod tests {
         game.make_diplomatic_contact(HUMAN, 2);
         game.make_diplomatic_contact(1, 2);
         game.add_deal(crate::sim::diplomacy::deals::Deal {
-            id: 0,
+            id: crate::sim::DealId::default(),
             parties: (1, 2),
             gold_per_turn: [3, 0],
             resources: [Vec::new(), Vec::new()],

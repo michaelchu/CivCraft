@@ -1,119 +1,143 @@
-//! AI use of Great Leaders: walk to a city whose building production a Leader
-//! can complete, then complete it. See the Great Leader design spec.
+//! What a computer nation's Leaders do (`0x4622a0`): walk with an escort to
+//! the nearest own city and finish what it builds.
 
-use super::{City, GotoTask, Simulation, Unit, military_observation};
-use crate::rules::Genus;
-use crate::sim::CityId;
-use crate::sim::Production;
+use super::{GotoTask, Simulation, Unit, military_observation};
+use crate::sim::normal_paths::NormalPaths;
+use crate::sim::{BARBARIANS, CityId};
+
+/// An Army is formed only on a landmass of this many tiles.
+const ARMY_LANDMASS: usize = 75;
 
 impl Simulation {
-    /// The owner's city whose current building a Leader should complete: the
-    /// wonder city when it is building a wonder, otherwise the city with the
-    /// most shields still to go, ties to the nearest city, then the lowest id.
+    /// The own city on the landmass that is cheapest to reach, the oldest if
+    /// several are, whatever its size and whatever it builds that he may
+    /// finish.
     pub(in crate::sim) fn great_leader_target(&self, unit: &Unit) -> Option<CityId> {
-        let candidates: Vec<&City> = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == unit.owner && self.leader_can_complete_in(unit, city))
-            .collect();
-        if let Some(wonder_city) = self.ai_wonder_city(unit.owner)
-            && let Some(city) = candidates.iter().find(|city| city.id == wonder_city)
-            && matches!(city.production, Production::Building(building)
-                if matches!(building.data().genus, Genus::SmallWonder | Genus::GreatWonder))
-        {
-            return Some(city.id);
+        let land = self.landmass(unit.x, unit.y)?;
+        let mut routes = NormalPaths::goto_map(self, unit, GotoTask::None);
+        let mut best: Option<(i32, CityId)> = None;
+        for city in self.cities_owned_by(unit.owner) {
+            if self.landmass(city.x, city.y) != Some(land)
+                || !self.leader_can_complete_in(unit, city)
+            {
+                continue;
+            }
+            let limit = best.map_or(i32::MAX / 4, |(cost, _)| cost - 1);
+            let cost = if (city.x, city.y) == (unit.x, unit.y) {
+                Some(0)
+            } else {
+                routes.movement_cost_within(self, city.x, city.y, limit)
+            };
+            if let Some(cost) = cost {
+                best = Some((cost, city.id));
+            }
         }
-        candidates
-            .into_iter()
-            .max_by_key(|city| {
-                (
-                    self.production_cost(city.owner, city.production) - city.shields,
-                    std::cmp::Reverse(self.map_distance(unit.x, unit.y, city.x, city.y)),
-                    std::cmp::Reverse(city.id),
-                )
-            })
-            .map(|city| city.id)
+        best.map(|(_, city)| city)
     }
 
-    /// Moves a Leader toward its target city and completes production on
-    /// arrival. With no target it waits in a city of its owner. Returns true
-    /// because a Leader never takes part in other unit handling.
+    /// Finishes the order of the city he stands in, else goes to the next one.
+    /// With none he forms an Army or starts an Age of Science, or waits in a
+    /// city. Where his nation has no city on the landmass he is disbanded.
     pub(in crate::sim) fn run_ai_great_leader(&mut self, unit: &Unit) -> bool {
-        let Some(city_id) = self.great_leader_target(unit) else {
-            let can_form_army = self.can_form_army(unit);
-            self.shelter_great_leader(unit);
-            if self.trace.wants::<military_observation::LeaderEvent>() {
-                self.trace_leader_event(military_observation::LeaderEvent {
-                    owner: unit.owner,
-                    action: "sheltered",
-                    unit_id: Some(unit.id),
-                    leader_id: Some(unit.id),
-                    army_id: None,
-                    city_id: None,
-                    kind: None,
-                    building: None,
-                    attacked: None,
-                    denominator: None,
-                    heroic_epic: None,
-                    shields_saved: None,
-                    can_form_army: Some(can_form_army),
-                    members_now: None,
-                    capacity: None,
-                });
-            }
+        if unit.transport.is_some() {
             return true;
-        };
-        let Some((x, y)) = self.city_by_id(city_id).map(|city| (city.x, city.y)) else {
-            return true;
-        };
-        if (unit.x, unit.y) != (x, y) {
-            let result = self.ai_goto_unit(unit.id, (x, y), GotoTask::None);
-            if !result.alive || !result.at_goal {
-                if result.alive && self.trace.wants::<military_observation::LeaderEvent>() {
-                    self.trace_leader_event(military_observation::LeaderEvent {
-                        owner: unit.owner,
-                        action: "en_route",
-                        unit_id: Some(unit.id),
-                        leader_id: Some(unit.id),
-                        army_id: None,
-                        city_id: Some(city_id),
-                        kind: None,
-                        building: None,
-                        attacked: None,
-                        denominator: None,
-                        heroic_epic: None,
-                        shields_saved: None,
-                        can_form_army: None,
-                        members_now: None,
-                        capacity: None,
-                    });
-                }
-                return true;
-            }
         }
-        self.complete_production(unit.id, city_id);
+        let land = self.landmass(unit.x, unit.y);
+        if land.is_none_or(|land| self.own_cities_on(unit.owner, land).next().is_none()) {
+            self.disband_unit(unit.id, None);
+            return true;
+        }
+        let here = self
+            .city_at(unit.x, unit.y)
+            .filter(|city| city.owner == unit.owner)
+            .map(|city| city.id);
+        if here.is_some_and(|city| self.complete_production(unit.id, city)) {
+            return true;
+        }
+        if !self.travels_with_escort(unit) {
+            let stays = self
+                .unit_by_id(unit.id)
+                .is_some_and(|now| (now.x, now.y) == (unit.x, unit.y));
+            if stays {
+                self.fortify_unit(unit.id);
+                self.trace_leader_wait(unit, "sheltered", None);
+            }
+            return true;
+        }
+        // Once on his way he does not choose again.
+        let city = self
+            .goto_orders
+            .get(unit.id)
+            .and_then(|(x, y)| self.city_at(x, y))
+            .filter(|city| city.owner == unit.owner && Some(city.id) != here)
+            .map(|city| city.id)
+            .or_else(|| self.great_leader_target(unit));
+        let Some((city, goal)) = city
+            .and_then(|city| self.city_by_id(city))
+            .map(|city| (city.id, (city.x, city.y)))
+        else {
+            self.leader_without_city(unit, land);
+            return true;
+        };
+        self.set_goto_order(unit.id, goal);
+        let result = self.ai_goto_unit(unit.id, goal, GotoTask::None);
+        if result.at_goal {
+            self.cancel_goto_order(unit.id);
+            self.complete_production(unit.id, city);
+        } else if result.alive {
+            if !result.moved {
+                self.cancel_goto_order(unit.id);
+            }
+            self.trace_leader_wait(unit, "en_route", Some(city));
+        }
         true
     }
 
-    /// Without a legal target a Leader waits inside the nearest city of its
-    /// owner and uses the first target that appears.
-    fn shelter_great_leader(&mut self, unit: &Unit) {
-        if self
-            .cities
-            .iter()
-            .any(|city| city.owner == unit.owner && (city.x, city.y) == (unit.x, unit.y))
+    /// No city has anything for him. The program writes these steps down but
+    /// never gets to them, since its own Leaders may finish anything; ours may
+    /// not finish a Great Wonder in war (Civilopedia, LEA-11).
+    fn leader_without_city(&mut self, unit: &Unit, land: Option<usize>) {
+        let labels = self.continent_labels();
+        let tiles = labels.iter().filter(|&&label| Some(label) == land).count();
+        let contested = self.cities.iter().any(|city| {
+            city.owner != unit.owner
+                && city.owner != BARBARIANS
+                && self.landmass(city.x, city.y) == land
+        });
+        if tiles >= ARMY_LANDMASS
+            && contested
+            && self.can_form_army(unit)
+            && self.form_army(unit.id)
+            || self.start_age_of_science(unit.id)
         {
             return;
         }
-        let nearest = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == unit.owner)
-            .min_by_key(|city| (self.map_distance(unit.x, unit.y, city.x, city.y), city.id))
-            .map(|city| (city.x, city.y));
-        if let Some(goal) = nearest {
-            self.ai_goto_unit(unit.id, goal, GotoTask::None);
+        self.trace_leader_wait(unit, "sheltered", None);
+        self.retreats(unit);
+    }
+
+    fn trace_leader_wait(&mut self, unit: &Unit, action: &'static str, city: Option<CityId>) {
+        if !self.trace.wants::<military_observation::LeaderEvent>() {
+            return;
         }
+        let can_form_army = city.is_none().then(|| self.can_form_army(unit));
+        self.trace_leader_event(military_observation::LeaderEvent {
+            owner: unit.owner,
+            action,
+            unit_id: Some(unit.id),
+            leader_id: Some(unit.id),
+            army_id: None,
+            city_id: city,
+            kind: None,
+            building: None,
+            attacked: None,
+            denominator: None,
+            heroic_epic: None,
+            shields_saved: None,
+            can_form_army,
+            members_now: None,
+            capacity: None,
+        });
     }
 }
 
@@ -121,13 +145,16 @@ impl Simulation {
 mod tests {
     use super::super::UnitKind;
     use super::*;
-    use crate::sim::{Building, Tech, Terrain};
+    use crate::sim::guards::GuardTarget;
+    use crate::sim::{Building, Production, Tech, Terrain};
 
     fn game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         game.players[1].control = crate::sim::ControlMode::Ai;
+        // A nation that builds nothing more cheaply.
+        game.players[1].civilization_id = Some("inca".into());
         game.players[1].known = Tech::all().collect();
         game.flatten_terrain(Terrain::Forest);
         game
@@ -156,75 +183,106 @@ mod tests {
         game.unit_by_id(id).unwrap().clone()
     }
 
-    #[test]
-    fn great_leader_target_prefers_a_wonder_in_the_wonder_city() {
-        let mut game = game();
-        let a = city_with(
-            &mut game,
-            10,
-            24,
-            Production::Building(Building::MARKETPLACE),
-        );
-        let b = city_with(&mut game, 20, 24, Production::Building(Building::PYRAMIDS));
-        let c = city_with(
-            &mut game,
-            30,
-            24,
-            Production::Building(Building::MARKETPLACE),
-        );
-        game.reconcile_city_workers();
-        let wonder_city = game.ai_wonder_city(1).expect("three cities host one");
-        let wonder = game
-            .cities
-            .iter_mut()
-            .find(|city| city.id == wonder_city)
-            .unwrap();
-        wonder.production = Production::Building(Building::PYRAMIDS);
-        // Almost finished, so only the wonder-city rule can pick it over the
-        // Marketplaces that still need most of their shields.
-        wonder.shields = Production::Building(Building::PYRAMIDS).cost() - 10;
-        let leader = scientific_leader_at(&mut game, 10, 24);
-        assert!([a, b, c].contains(&wonder_city));
-        assert_eq!(game.great_leader_target(&leader), Some(wonder_city));
+    /// Gives him an escort, and the city he is in a garrison that can spare it.
+    fn escorted(game: &mut Simulation, leader: &Unit) {
+        for _ in 0..3 {
+            game.spawn_unit(1, UnitKind::Spearman, leader.x, leader.y);
+        }
+        let guard = game.spawn_unit(1, UnitKind::Spearman, leader.x, leader.y);
+        game.assign_ai_guard(guard, GuardTarget::Unit(leader.id));
+    }
 
-        // A military Leader cannot rush a Great Wonder, so it never targets one.
-        let military = leader_at(&mut game, 10, 24);
-        let target = game
-            .great_leader_target(&military)
-            .expect("the Marketplaces remain legal targets");
-        let production = game
-            .cities
-            .iter()
-            .find(|city| city.id == target)
-            .unwrap()
-            .production;
-        assert_eq!(production, Production::Building(Building::MARKETPLACE));
+    fn rested(game: &mut Simulation) {
+        for unit in &mut game.units {
+            unit.moves_left = 3;
+        }
     }
 
     #[test]
-    fn great_leader_target_falls_back_to_the_most_expensive_building_then_nearest() {
+    fn a_leader_goes_to_the_city_that_is_cheapest_to_reach() {
         let mut game = game();
-        let cheap = city_with(&mut game, 10, 24, Production::Building(Building::TEMPLE));
-        let dear = city_with(
-            &mut game,
-            30,
-            24,
-            Production::Building(Building::MARKETPLACE),
-        );
-        let leader = leader_at(&mut game, 10, 24);
-        assert_eq!(game.great_leader_target(&leader), Some(dear));
-        assert!(
-            Production::Building(Building::MARKETPLACE).cost()
-                > Production::Building(Building::TEMPLE).cost()
-        );
-
-        let mut game = self::game();
-        let far = city_with(&mut game, 30, 24, Production::Building(Building::TEMPLE));
+        let far = city_with(&mut game, 30, 24, Production::Building(Building::PYRAMIDS));
         let near = city_with(&mut game, 12, 24, Production::Building(Building::TEMPLE));
-        let leader = leader_at(&mut game, 10, 24);
+        // Neither the size of the order nor of the city matters.
+        game.cities[0].size = 12;
+        let leader = scientific_leader_at(&mut game, 16, 24);
         assert_eq!(game.great_leader_target(&leader), Some(near));
-        assert_ne!(far, near);
-        let _ = cheap;
+        // A Military Leader may not finish a Great Wonder, so he passes it by.
+        game.cities[1].production = Production::Building(Building::PYRAMIDS);
+        game.cities[0].production = Production::Building(Building::TEMPLE);
+        let military = leader_at(&mut game, 16, 24);
+        assert_eq!(game.great_leader_target(&military), Some(far));
+        // The older city wins between two as near.
+        game.cities[1].production = Production::Building(Building::TEMPLE);
+        let beside = city_with(&mut game, 20, 24, Production::Building(Building::TEMPLE));
+        let between = leader_at(&mut game, 16, 24);
+        assert_ne!(near, beside);
+        assert_eq!(game.great_leader_target(&between), Some(near));
+    }
+
+    #[test]
+    fn a_leader_finishes_even_a_nearly_finished_order_where_he_stands() {
+        let mut game = game();
+        let city = city_with(&mut game, 10, 24, Production::Building(Building::TEMPLE));
+        city_with(&mut game, 30, 24, Production::Building(Building::PYRAMIDS));
+        game.cities[0].shields = Production::Building(Building::TEMPLE).cost() - 1;
+        let leader = scientific_leader_at(&mut game, 10, 24);
+        assert!(game.run_ai_great_leader(&leader));
+        assert!(game.unit_by_id(leader.id).is_none());
+        assert!(game.city_by_id(city).unwrap().bought_production);
+        assert!(!game.in_age_of_science(1));
+    }
+
+    #[test]
+    fn with_nothing_to_finish_a_leader_starts_an_age_or_forms_an_army() {
+        let mut game = game();
+        for x in [10, 14, 18, 22] {
+            city_with(&mut game, x, 24, Production::Building(Building::COINAGE));
+        }
+        if !game.cities[0].has_building(Building::PALACE) {
+            game.cities[0].buildings.push(Building::PALACE);
+        }
+        let scientist = scientific_leader_at(&mut game, 10, 24);
+        // Not without an escort.
+        assert!(game.run_ai_great_leader(&scientist));
+        assert!(!game.in_age_of_science(1));
+        escorted(&mut game, &scientist);
+        rested(&mut game);
+        assert!(game.run_ai_great_leader(&scientist));
+        assert!(game.in_age_of_science(1));
+
+        let soldier = leader_at(&mut game, 10, 24);
+        escorted(&mut game, &soldier);
+        let armies = |game: &Simulation| {
+            game.units
+                .iter()
+                .filter(|unit| unit.kind == UnitKind::Army)
+                .count()
+        };
+        // An Army is for a landmass that another nation shares.
+        assert!(game.run_ai_great_leader(&soldier));
+        assert_eq!(armies(&game), 0);
+        game.create_city(0, 30, 30);
+        rested(&mut game);
+        assert!(game.run_ai_great_leader(&soldier));
+        assert_eq!(armies(&game), 1);
+        assert!(game.unit_by_id(soldier.id).is_none());
+    }
+
+    #[test]
+    fn a_leader_with_no_city_on_his_landmass_is_disbanded() {
+        let mut game = game();
+        for y in 0..game.map_wrap.height() {
+            game.tile_mut(30, y).terrain = Terrain::Ocean;
+            game.tile_mut(31, y).terrain = Terrain::Ocean;
+            game.tile_mut(0, y).terrain = Terrain::Ocean;
+            game.tile_mut(1, y).terrain = Terrain::Ocean;
+        }
+        city_with(&mut game, 20, 24, Production::Building(Building::TEMPLE));
+        let leader = leader_at(&mut game, 33, 24);
+        assert!(game.run_ai_great_leader(&leader));
+        assert!(game.unit_by_id(leader.id).is_none());
+        assert!(!game.cities[0].bought_production);
     }
 
     #[test]
@@ -268,6 +326,8 @@ mod tests {
             game.city_by_id(city).unwrap().y,
         );
         let leader = leader_at(&mut game, 16, 24);
+        let guard = game.spawn_unit(1, UnitKind::Spearman, leader.x, leader.y);
+        game.assign_ai_guard(guard, GuardTarget::Unit(leader.id));
         let before = game.map_distance(leader.x, leader.y, cx, cy);
         assert!(game.run_ai_great_leader(&leader));
         let after = game
@@ -282,7 +342,7 @@ mod tests {
         city_with(&mut game, 10, 24, Production::Unit(UnitKind::Warrior));
         let leader = leader_at(&mut game, 10, 24);
         game.refresh_ai_guards();
-        let defenders = game.assign_ai_city_defenders(1);
+        let defenders = game.held_garrisons(1);
         assert!(!defenders.contains(&leader.id));
         assert!(!game.ai.memory.guard_targets.contains_key(&leader.id));
         assert!(game.run_ai_great_leader(&leader));

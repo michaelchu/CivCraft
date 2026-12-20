@@ -72,7 +72,17 @@ pub(crate) fn mesh_is_full(mesh: &Mesh) -> bool {
 }
 
 pub(crate) fn window_conf() -> Conf {
-    let args: Vec<_> = std::env::args().collect();
+    window_conf_for(&std::env::args().skip(1).collect::<Vec<_>>())
+}
+
+fn window_conf_for(args: &[String]) -> Conf {
+    // Capture the requested window dimensions without a native fullscreen transition.
+    let automated = args.iter().any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--smoke-test" | "--screenshot" | "--ui-review" | "--ui-watch"
+        )
+    });
     let size = args
         .windows(2)
         .find(|a| a[0] == "--window-size")
@@ -88,6 +98,7 @@ pub(crate) fn window_conf() -> Conf {
         window_title: "CivCraft".to_owned(),
         window_width: size.0,
         window_height: size.1,
+        fullscreen: !automated && args.iter().any(|arg| arg == "--fullscreen"),
         window_resizable: true,
         window_min_size: Some(WINDOW_MIN_SIZE),
         window_aspect_ratio: Some(WINDOW_ASPECT_RATIO),
@@ -114,9 +125,6 @@ pub(crate) fn window_conf() -> Conf {
     }
 }
 
-/// The action name of the cue for a new era.
-pub(in crate::client) const ERA_CHANGE: &str = "ERA_CHANGE";
-
 /// The advisor-screen furniture every screen shares, loaded once: the exit
 /// button, the advisor's speech bubble and the scroll arrows. Textures are
 /// handles, so a screen's art clones them instead of loading its own copy.
@@ -141,7 +149,6 @@ pub(crate) struct Assets {
     chrome: UiChrome,
     era: OnceCell<super::era_splash::EraArt>,
     wonders: OnceCell<super::wonder_splash::WonderArt>,
-    era_sound: Option<std::path::PathBuf>,
     pub(in crate::client) art_tileset: super::tileset::ArtTileset,
     pub(in crate::client) research: super::research_art::ResearchArt,
     pub(in crate::client) domestic: super::city_list::DomesticArt,
@@ -162,11 +169,6 @@ pub(crate) struct Assets {
     pub(in crate::client) city_screen: super::city_screen::CityScreenArt,
     diplomacy: OnceCell<super::diplomacy_screen::DiplomacyArt>,
     pub(in crate::client) source_fog: Texture2D,
-    pub(in crate::client) hut_sound: Option<std::path::PathBuf>,
-    pub(in crate::client) sam_sound: Option<std::path::PathBuf>,
-    pub(in crate::client) sdi_sound: Option<std::path::PathBuf>,
-    /// A bombarding shot landing: a hit, a miss on land and one in water.
-    pub(in crate::client) trajectory_sounds: [Option<std::path::PathBuf>; 3],
 }
 
 impl Assets {
@@ -245,30 +247,6 @@ impl Assets {
         dress: UnitDress,
         action: &str,
     ) -> Option<std::path::PathBuf> {
-        if action == ERA_CHANGE {
-            return self.era_sound.clone();
-        }
-        if action.eq_ignore_ascii_case("HUT") {
-            return self.hut_sound.clone();
-        }
-        if action.eq_ignore_ascii_case("SAM_EFFECT") {
-            return self.sam_sound.clone();
-        }
-        if action.eq_ignore_ascii_case("SDI_EFFECT") {
-            return self.sdi_sound.clone();
-        }
-        for (name, sound) in [
-            "TRAJECTORY_HIT",
-            "TRAJECTORY_MISS_LAND",
-            "TRAJECTORY_MISS_WATER",
-        ]
-        .into_iter()
-        .zip(&self.trajectory_sounds)
-        {
-            if action.eq_ignore_ascii_case(name) {
-                return sound.clone();
-            }
-        }
         self.art_tileset
             .unit_sound_source(kind, dress, action)
             .map(|source| source.path.clone())
@@ -282,43 +260,6 @@ impl Assets {
         let source_fog = Texture2D::from_image(&source_fog_image);
         // Match OpenCiv3's nearest-filter sampling of the source fog atlas.
         source_fog.set_filter(FilterMode::Nearest);
-        #[cfg(feature = "desktop-audio")]
-        let hut_sound = match context.audio.as_ref() {
-            Some(library) => library.resolve_key("hut")?,
-            None => context
-                .media
-                .lookup("Sounds/Hut.wav")?
-                .map(|found| found.path),
-        };
-        #[cfg(not(feature = "desktop-audio"))]
-        let hut_sound = context
-            .media
-            .lookup("Sounds/Hut.wav")?
-            .map(|found| found.path);
-        let era_sound = context
-            .media
-            .lookup(super::era_splash::ERA_FANFARE)?
-            .map(|found| found.path);
-        let sam_sound = context
-            .media
-            .base_policy()
-            .lookup("Art/Animations/SAM/SAMAttack.wav")?
-            .map(|found| found.path);
-        let sdi_sound = context
-            .media
-            .base_policy()
-            .lookup("Art/Animations/SDI/Laser.wav")?
-            .map(|found| found.path);
-        let mut trajectory_sounds: [Option<std::path::PathBuf>; 3] = Default::default();
-        for (sound, name) in trajectory_sounds
-            .iter_mut()
-            .zip(["Hit", "MissLand", "MissWater"])
-        {
-            *sound = context
-                .media
-                .lookup(&format!("Art/Animations/Trajectory/{name}.wav"))?
-                .map(|found| found.path);
-        }
         let chrome = UiChrome::load(&context.media)?;
         let research = super::research_art::ResearchArt::load(&context.media)?;
         let domestic = super::city_list::DomesticArt::load(&context.media, &chrome)?;
@@ -355,17 +296,26 @@ impl Assets {
             source_fog,
             era: OnceCell::new(),
             wonders: OnceCell::new(),
-            era_sound,
-            hut_sound,
-            sam_sound,
-            sdi_sound,
-            trajectory_sounds,
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fullscreen_is_opt_in_and_automation_keeps_its_window_size() {
+        let config = |args: &[&str]| {
+            super::window_conf_for(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
+        };
+        assert!(!config(&[]).fullscreen);
+        assert!(config(&["--tileset", "snoopy-greener", "--fullscreen"]).fullscreen);
+        for mode in ["--smoke-test", "--screenshot", "--ui-review", "--ui-watch"] {
+            let conf = config(&["--fullscreen", "--window-size", "1600x900", mode]);
+            assert!(!conf.fullscreen, "{mode}");
+            assert_eq!((conf.window_width, conf.window_height), (1600, 900));
+        }
+    }
+
     #[test]
     fn a_full_quad_batch_still_fits_one_macroquad_draw_call() {
         // The desktop window uses this configuration, so its draw calls have
@@ -423,11 +373,9 @@ mod tests {
             .unwrap();
             let library = context.audio.as_ref().unwrap();
             assert!(Arc::ptr_eq(&context.media, &library.media));
-            let loader = super::super::audio_assets::AudioAssetLoader::new(library.clone());
-            assert!(Arc::ptr_eq(library, &loader.library));
             fs::write(&catalog, "broken TOML [").unwrap();
             // Consumers keep the parsed catalog; later disk edits cannot change it.
-            assert_eq!(loader.library.cue("click").unwrap().path, "click.wav");
+            assert_eq!(library.cue("click").unwrap().path, "click.wav");
         }
         fs::remove_dir_all(root).unwrap();
     }

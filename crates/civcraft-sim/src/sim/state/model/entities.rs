@@ -14,7 +14,25 @@ pub enum UnitState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(from = "SavedWorkKind", into = "SavedWorkKind")]
 pub enum WorkKind {
+    Road,
+    Railroad,
+    Irrigation,
+    Cultivate,
+    Plant,
+    Pillage(crate::sim::PillageTarget),
+    BuildBase(crate::sim::Base),
+    Clean(crate::sim::Contamination),
+    Mine,
+    /// A colony on a resource outside our borders.
+    Colony,
+}
+
+/// How a save names a job. Farmland and the oil works are gone and load as the
+/// job they stood on.
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+enum SavedWorkKind {
     Road,
     Railroad,
     Irrigation,
@@ -27,8 +45,42 @@ pub enum WorkKind {
     OilWell,
     OilPlatform,
     Mine,
-    /// A colony on a resource outside our borders.
     Colony,
+}
+
+impl From<SavedWorkKind> for WorkKind {
+    fn from(saved: SavedWorkKind) -> Self {
+        use SavedWorkKind as Saved;
+        match saved {
+            Saved::Road => Self::Road,
+            Saved::Railroad => Self::Railroad,
+            Saved::Irrigation | Saved::Farmland => Self::Irrigation,
+            Saved::Cultivate => Self::Cultivate,
+            Saved::Plant => Self::Plant,
+            Saved::Pillage(target) => Self::Pillage(target),
+            Saved::BuildBase(base) => Self::BuildBase(base),
+            Saved::Clean(target) => Self::Clean(target),
+            Saved::Mine | Saved::OilWell | Saved::OilPlatform => Self::Mine,
+            Saved::Colony => Self::Colony,
+        }
+    }
+}
+
+impl From<WorkKind> for SavedWorkKind {
+    fn from(kind: WorkKind) -> Self {
+        match kind {
+            WorkKind::Road => Self::Road,
+            WorkKind::Railroad => Self::Railroad,
+            WorkKind::Irrigation => Self::Irrigation,
+            WorkKind::Cultivate => Self::Cultivate,
+            WorkKind::Plant => Self::Plant,
+            WorkKind::Pillage(target) => Self::Pillage(target),
+            WorkKind::BuildBase(base) => Self::BuildBase(base),
+            WorkKind::Clean(target) => Self::Clean(target),
+            WorkKind::Mine => Self::Mine,
+            WorkKind::Colony => Self::Colony,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -62,14 +114,11 @@ impl WorkKind {
             Self::Road => "road",
             Self::Railroad => "railroad",
             Self::Irrigation => "irrigation",
-            Self::Farmland => "farmland",
             Self::Cultivate => "cultivate",
             Self::Plant => "plant",
             Self::Pillage(_) => "pillage",
             Self::BuildBase(base) => base.name(),
             Self::Clean(target) => target.name(),
-            Self::OilWell => "oil well",
-            Self::OilPlatform => "oil platform",
             Self::Mine => "mine",
             Self::Colony => "colony",
         }
@@ -115,14 +164,26 @@ pub struct Unit {
     /// owner turn. Reset with the unit's movement allowance.
     #[serde(default)]
     pub defensive_bombarded: bool,
-    #[serde(default)]
-    pub air_superiority_shot: bool,
+    /// Round-trip the legacy flag. Interception ends the patrol through the order.
+    #[serde(default, rename = "air_superiority_shot")]
+    pub(in crate::sim) retired_air_superiority_shot: bool,
+    /// Has attacked this turn; only a Blitz unit may do so again. Saved
+    /// beside the units, as is `promotion_due`.
+    #[serde(skip)]
+    pub(in crate::sim) attacked: bool,
+    /// Failed a promotion roll since its turn began: its next win promotes.
+    #[serde(skip)]
+    pub(in crate::sim) promotion_due: bool,
+    /// A Great Leader's name, from his nation's list. Also saved beside the
+    /// units.
+    #[serde(skip)]
+    pub leader_name: Option<&'static str>,
     pub automated: bool,
     pub work_kind: Option<WorkKind>,
     pub work_left: i32,
     pub(in crate::sim) work_done: i32,
-    /// Freeciv's per-turn paradrop guard. This is independent of `moved`:
-    /// units can move before paradropping, but may only paradrop once.
+    /// The per-turn paradrop guard is independent of `moved`.
+    /// Units can move before paradropping, but may only paradrop once.
     #[serde(default)]
     pub paradropped: bool,
     #[serde(default)]
@@ -163,7 +224,10 @@ impl Unit {
             state: UnitState::Idle,
             moved: false,
             defensive_bombarded: false,
-            air_superiority_shot: false,
+            retired_air_superiority_shot: false,
+            attacked: false,
+            promotion_due: false,
+            leader_name: None,
             automated: false,
             work_kind: None,
             work_left: 0,
@@ -171,6 +235,11 @@ impl Unit {
             paradropped: false,
             order: None,
         }
+    }
+
+    /// What the unit is called: a Great Leader's name, or its type's.
+    pub fn display_name(&self) -> &'static str {
+        self.leader_name.unwrap_or(self.kind.name())
     }
 
     pub fn max_hit_points(&self) -> i32 {
@@ -203,26 +272,17 @@ impl Production {
         }
     }
 
-    pub(in crate::sim) fn class(self) -> u8 {
-        match self {
-            Self::Unit(_) => 0,
-            Self::Building(building)
-                if matches!(
-                    building.data().genus,
-                    crate::rules::Genus::SmallWonder | crate::rules::Genus::GreatWonder
-                ) =>
-            {
-                1
-            }
-            Self::Building(_) => 2,
-        }
+    /// Whether the Civil Engineers' store counts towards this item: any
+    /// improvement, wonder or spaceship part, but not Wealth or a unit.
+    pub fn takes_engineers(self) -> bool {
+        matches!(self, Self::Building(building)
+            if building.data().genus != crate::rules::Genus::Convert)
     }
 }
 
 /// One share of a nation's trade: the slots of `Player::rates`, of the
 /// `[science, tax, luxury]` trade split, and of the AI's cached rates. The
-/// order is Freeciv's `O_SCIENCE, O_GOLD, O_LUXURY` rate order and is part of
-/// the save layout, so the discriminants must not change.
+/// save layout fixes the order of these discriminants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TradeShare {
     Science = 0,
@@ -253,8 +313,9 @@ impl std::ops::IndexMut<TradeShare> for [i32; 3] {
 }
 
 /// Slots of the six-element city output vectors (production, surplus, CM
-/// weights and minima), in Freeciv's `enum output_type_id` order.
+/// weights and minima), in saved output order.
 pub mod output_slot {
+    #[cfg(test)]
     use super::TradeShare;
 
     pub const FOOD: usize = 0;
@@ -263,9 +324,9 @@ pub mod output_slot {
     pub const GOLD: usize = 3;
     pub const LUXURY: usize = 4;
     pub const SCIENCE: usize = 5;
-    pub const COUNT: usize = 6;
 
     /// The output slot a trade share is paid into.
+    #[cfg(test)]
     pub const fn of_trade_share(share: TradeShare) -> usize {
         match share {
             TradeShare::Science => SCIENCE,
@@ -282,7 +343,6 @@ pub mod output_slot {
 pub enum Specialist {
     Scientist = 0,
     Taxman = 1,
-    /// Freeciv's "Elvis".
     Entertainer = 2,
     Policeman = 3,
     CivilEngineer = 4,
@@ -297,8 +357,21 @@ impl Specialist {
         Self::CivilEngineer,
     ];
 
+    /// conquests.biq CTZN "Civil Engineer" `construction`.
+    pub const CIVIL_ENGINEER_SHIELDS: i32 = 2;
+
     pub const fn index(self) -> usize {
         self as usize
+    }
+
+    /// The technology a civilization needs to employ one: conquests.biq CTZN
+    /// `prerequisite`, TECH 43 for the Policeman and 57 for the Civil Engineer.
+    pub const fn prerequisite(self) -> Option<Tech> {
+        match self {
+            Self::Policeman => Some(Tech::NATIONALISM),
+            Self::CivilEngineer => Some(Tech::REPLACEABLE_PARTS),
+            Self::Scientist | Self::Taxman | Self::Entertainer => None,
+        }
     }
 
     pub fn from_index(index: usize) -> Option<Self> {
@@ -328,13 +401,13 @@ pub struct City {
     pub specialists: [i32; 3],
     pub worked_tiles: Vec<(i32, i32)>,
     pub(in crate::sim) was_happy: bool,
-    /// Consecutive city turns in disorder; C2C3 uses this for revolutions.
+    /// Consecutive local disorder turns. Independent of national Anarchy.
     #[serde(default)]
     pub(in crate::sim) anarchy: i32,
     /// Temporarily unhappy citizens produced by failed propaganda attempts.
     #[serde(default)]
     pub(in crate::sim) confused_citizens: i32,
-    /// Freeciv cumulative city culture history.
+    /// Cumulative city culture history.
     pub(in crate::sim) history: i32,
     /// Civ III culture-source age and ownership, saved as an appended campaign
     /// record so older positional entity layouts stay frozen.
@@ -349,13 +422,11 @@ pub struct City {
     pub bought_production: bool,
     pub(in crate::sim) sold_building: bool,
     pub worklist: Vec<Production>,
-    pub(in crate::sim) protected_shields: i32,
-    pub(in crate::sim) production_before_switch: Option<(Production, i32)>,
     pub buildings: Vec<Building>,
     // The AI's stable advice for this city lives in `ai::AiState` (see
     // `agents/advisors/city_advice.rs`); the save writes it between
     // `buildings` and `drafts`, where it used to be a field.
-    /// Turns on which citizens were drafted, while still resented.
+    /// The turn of each citizen drafted this turn, for the draft limit.
     #[serde(default)]
     pub(in crate::sim) drafts: Vec<i32>,
     /// Citizens refusing to work after a capture, by nationality.
@@ -364,20 +435,57 @@ pub struct City {
     /// Conquests specialists beyond the original 3: `[policemen, civil_engineers]`.
     #[serde(default)]
     pub(in crate::sim) extra_specialists: [i32; 2],
-    /// Turns on which citizens were sacrificed for pop-rushing, while still resented.
+    /// Turns the city still resents forced labor: every citizen sacrificed
+    /// adds RULE `turnPenaltyForWhip` to this one timer (`[city+0x1c4]`).
+    /// Saved as an appended campaign record.
     #[serde(default)]
-    pub(in crate::sim) pop_rushes: Vec<i32>,
-    /// Disease struck last turn, so it strikes once more this turn.
+    pub(in crate::sim) whip_turns: i32,
+    /// Turns the city still resents the draft: RULE `draftTurnPenalty` per
+    /// citizen, on one timer like forced labor's. Saved the same way.
     #[serde(default)]
-    pub(in crate::sim) disease_relapse: bool,
-    /// A Granary does nothing until the city's food store has reached half
-    /// the box once (AGENTS.md "Granary"); new, starved and captured cities
-    /// start unfilled, and losing the Granary clears it.
+    pub(in crate::sim) draft_turns: i32,
+    /// Original terrain of a disease that strikes again this turn.
     #[serde(default)]
-    pub(in crate::sim) granary_filled: bool,
+    pub(in crate::sim) disease_relapse: Option<super::DiseaseSource>,
+    /// The Civil Engineers' own store (`[city+0x3b8]`): it counts towards
+    /// improvements, wonders and spaceship parts only. Saved as an appended
+    /// campaign record, so the positional city layout stays frozen.
+    #[serde(default)]
+    pub(in crate::sim) engineer_shields: i32,
+    /// Culture other nations earned here while they held the city; the owner's
+    /// is `history`. Saved, like the two fields below, as an appended record.
+    #[serde(default)]
+    pub(in crate::sim) former_culture: Vec<(usize, i32)>,
+    /// Turns until the city may go over to another nation (`[city+0x58]`).
+    #[serde(default)]
+    pub(in crate::sim) conversion_immunity: i32,
+    /// When its citizens were born and taken, by nationality.
+    #[serde(default)]
+    pub(in crate::sim) citizen_ages: Vec<CitizenAge>,
+}
+
+/// Citizens of a city with one history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CitizenAge {
+    pub(in crate::sim) nation: usize,
+    pub(in crate::sim) born: i32,
+    /// The turn the city last changed hands while they were foreign to the new
+    /// owner. Foreigners who joined the city themselves have none.
+    pub(in crate::sim) taken: Option<i32>,
+    pub(in crate::sim) count: i32,
 }
 
 impl City {
+    /// Citizens unhappy while a resentment timer has `turns` left: one for every
+    /// `per_citizen` turns, or part of them (`0x4c47c8`).
+    pub(in crate::sim) fn resentful_citizens(turns: i32, per_citizen: i32) -> i32 {
+        if turns <= 0 {
+            0
+        } else {
+            (turns - 1) / per_citizen + 1
+        }
+    }
+
     /// This city's persistent id (the same value as the `id` field).
     pub fn city_id(&self) -> CityId {
         self.id
@@ -406,9 +514,13 @@ impl City {
             drafts: Vec::new(),
             resisters: Vec::new(),
             extra_specialists: [0; 2],
-            pop_rushes: Vec::new(),
-            disease_relapse: false,
-            granary_filled: false,
+            whip_turns: 0,
+            draft_turns: 0,
+            disease_relapse: None,
+            engineer_shields: 0,
+            former_culture: Vec::new(),
+            conversion_immunity: 0,
+            citizen_ages: Vec::new(),
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),
@@ -420,8 +532,6 @@ impl City {
             bought_production: false,
             sold_building: false,
             worklist: Vec::new(),
-            protected_shields: 0,
-            production_before_switch: None,
             buildings: Vec::new(),
         }
     }
@@ -494,7 +604,7 @@ pub struct Player {
     pub gold: i32,
     pub rates: [i32; 3],
     pub government: crate::sim::Government,
-    /// Freeciv national culture history, separate from the history of cities.
+    /// National culture history, tracked separately from city history.
     #[serde(default)]
     pub history: i32,
     pub revolution_target: Option<crate::sim::Government>,
@@ -509,8 +619,9 @@ pub struct Player {
     /// it last recovered.
     #[serde(default)]
     pub treasury_warned: bool,
-    /// The turn this nation last suffered a forced upkeep loss (a sold
-    /// building or a disbanded unit); one per turn at most.
+    /// Compatibility only. Preserve the public field and its saved value even
+    /// though upkeep can now force several losses in a turn.
+    #[doc(hidden)]
     #[serde(default)]
     pub upkeep_loss_turn: Option<i32>,
     /// The small wonders its cities could build at the last look; `None`
@@ -533,9 +644,13 @@ pub struct Player {
     pub had_golden_age: bool,
     pub known: Vec<Tech>,
     pub researching: Tech,
-    /// Freeciv's single suspended project in non-multiresearch games.
-    pub researching_saved: Option<Tech>,
-    pub research_saved: i32,
+    /// Compatibility only. New games leave this suspended project empty.
+    #[doc(hidden)]
+    pub retired_researching_saved: Option<Tech>,
+    /// Turns of science the project under way has had, which Conquests limits
+    /// to 4 at least and 50 at most. Holds the place of a retired field that
+    /// was always 0.
+    pub research_turns: i32,
     pub research_goal: Tech,
     pub future_techs: i32,
     /// A first-discovery free advance the person at this seat has yet to
@@ -552,6 +667,24 @@ pub struct Player {
     /// An agent seat's saved notes, opaque to the game (`agent_api`): at most
     /// `MAX_MEMORY_BYTES`. Empty for every other seat.
     pub(in crate::sim) agent_memory: Vec<u8>,
+    /// What an agent seat was told of its diplomacy since its last turn
+    /// ended, at most `MAX_DIPLOMATIC_NEWS`. Empty for every other seat.
+    pub(in crate::sim) diplomatic_news: Vec<crate::sim::DiplomaticNews>,
+    /// Saved beside the players, whose layout is frozen.
+    #[serde(skip)]
+    pub(in crate::sim) leadership: Leadership,
+}
+
+/// What a nation's Great Leaders and Armies have done for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Leadership {
+    /// The turn its Age of Science ends, while one is under way.
+    pub(in crate::sim) age_of_science_ends: Option<i32>,
+    /// Whether it has won a battle with an Army, attacking or defending.
+    pub(in crate::sim) won_with_army: bool,
+    /// Where the next name comes from in its lists of military and of
+    /// scientific Leaders.
+    pub(in crate::sim) next_names: [usize; 2],
 }
 
 /// Who decides for a player seat (AD-6).
@@ -648,5 +781,31 @@ mod slot_tests {
                 None,
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod retired_job_tests {
+    use super::*;
+    use crate::sim::{Base, PillageTarget};
+
+    /// Saves name jobs and bases by position, so the removed ones keep theirs.
+    #[test]
+    fn old_saves_load_the_removed_improvements_as_what_they_stood_on() {
+        for (saved, job) in [
+            (SavedWorkKind::Farmland, WorkKind::Irrigation),
+            (SavedWorkKind::OilWell, WorkKind::Mine),
+            (SavedWorkKind::OilPlatform, WorkKind::Mine),
+        ] {
+            assert_eq!(WorkKind::from(saved), job);
+        }
+        let mine: WorkKind = bincode::deserialize(&bincode::serialize(&11_u32).unwrap()).unwrap();
+        assert_eq!(mine, WorkKind::Mine);
+        // The old Fort, first in the saved list.
+        let fort: Base = bincode::deserialize(&bincode::serialize(&0_u32).unwrap()).unwrap();
+        assert_eq!(fort, Base::Fortress);
+        let farm: PillageTarget =
+            bincode::deserialize(&bincode::serialize(&3_u32).unwrap()).unwrap();
+        assert_eq!(farm, PillageTarget::Irrigation);
     }
 }

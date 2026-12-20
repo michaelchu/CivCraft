@@ -1,17 +1,48 @@
 //! Implements terrain work behavior within the sim subsystem.
 
-#[cfg(test)]
-use crate::sim::{ISOHEX_DIRS, offset_native_by_map};
-use crate::sim::{Simulation, Terrain, Unit, WorkKind, lifecycle};
+use crate::sim::{Simulation, Terrain, Tile, Unit, WorkKind, lifecycle};
 
-#[cfg(test)]
-pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
-    ISOHEX_DIRS
-        .into_iter()
-        .map(move |(dx, dy)| offset_native_by_map(x, y, dx, dy))
+/// A site can pay once, even if no city accepted its first clearing.
+/// Planting records the actual prior terrain, which can differ from the map base.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub(in crate::sim) struct ForestHistory {
+    pub(in crate::sim) cleared: std::collections::BTreeSet<(i32, i32)>,
+    pub(in crate::sim) planted: std::collections::BTreeMap<(i32, i32), Terrain>,
+}
+
+/// The land under a wood, or `otherwise` where none is recorded.
+pub(in crate::sim) fn ground_beneath(tile: &Tile, otherwise: Terrain) -> Terrain {
+    use crate::world::TerrainBase;
+    match tile.base_terrain {
+        TerrainBase::Grassland => Terrain::Grassland,
+        TerrainBase::Tundra => Terrain::Tundra,
+        TerrainBase::Plains => Terrain::Plains,
+        _ => otherwise,
+    }
 }
 
 impl Simulation {
+    pub(in crate::sim) fn credit_forest(&mut self, owner: usize, x: i32, y: i32) {
+        if !self.forests.cleared.insert((x, y)) {
+            return;
+        }
+        // 0x463e64 scans native offsets 1..=20, including at map edges.
+        for (_, tile) in self
+            .tiles_round((x, y), 21)
+            .filter(|&(order, _)| order != 0)
+        {
+            let (nx, ny) = self.map_wrap.position(tile);
+            if let Some(index) = self.cities.iter().position(|city| {
+                (city.x, city.y) == (nx, ny)
+                    && city.owner == owner
+                    && self.outside_shield_room(city).is_some()
+            }) {
+                self.add_salvaged_shields(index, 10);
+                break;
+            }
+        }
+    }
+
     /// Runs `evaluate` with `tile` standing in for the real tile at `position`,
     /// then puts the real tile back. The swap runs no callbacks, so ownership,
     /// units, activity and the random stream stay as they were.
@@ -29,23 +60,30 @@ impl Simulation {
 
     pub fn terrain_work(&self, unit: &Unit, kind: WorkKind) -> Option<(Terrain, i32)> {
         let tile = self.tile(unit.x, unit.y);
-        let rules = crate::sim::movement_rules::MovementRules::campaign();
-        let terrain = rules.terrain_data(tile.terrain).ok()?;
-        let result = match kind {
-            WorkKind::Cultivate => terrain.cultivate_result,
-            WorkKind::Plant => terrain.plant_result,
-            _ => return None,
-        }?;
-        let target = result.civ3_terrain()?;
-        let time = match kind {
-            WorkKind::Cultivate => terrain.activity_times.cultivate,
-            WorkKind::Plant => terrain.activity_times.plant,
+        // Civilopedia TFRM_Plant_Forest. Clearing restores a recorded
+        // substrate, including bonus grassland, before using map defaults.
+        let target = match (kind, tile.terrain) {
+            (WorkKind::Plant, Terrain::Grassland | Terrain::GrasslandShield | Terrain::Plains) => {
+                Terrain::Forest
+            }
+            (WorkKind::Cultivate, Terrain::Forest) => self
+                .forests
+                .planted
+                .get(&(unit.x, unit.y))
+                .copied()
+                .unwrap_or_else(|| ground_beneath(tile, Terrain::Plains)),
+            (WorkKind::Cultivate, Terrain::Jungle | Terrain::Marsh) => Terrain::Grassland,
             _ => return None,
         };
+        let time = self.work_activity_time_fail_closed(kind, tile.terrain);
         if time <= 0 {
             return None;
         }
-        if unit.transport.is_some() {
+        // Never on a city, nor on another civilization's land (`0x56b5f0`).
+        if unit.transport.is_some()
+            || self.city_at(unit.x, unit.y).is_some()
+            || tile.owner.is_some_and(|owner| owner != unit.owner)
+        {
             return None;
         }
         self.terrain_change_allowed(unit.x, unit.y, target)
@@ -75,6 +113,17 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn alter_terrain(&mut self, x: i32, y: i32, target: Terrain) {
+        let old = self.tile(x, y).terrain;
+        if target == Terrain::Forest
+            && matches!(
+                old,
+                Terrain::Grassland | Terrain::GrasslandShield | Terrain::Plains | Terrain::Tundra
+            )
+        {
+            self.forests.planted.insert((x, y), old);
+        } else if target != Terrain::Forest {
+            self.forests.planted.remove(&(x, y));
+        }
         let tile = self.tile_mut(x, y);
         let changed_class = tile.terrain.is_water() != target.is_water();
         tile.apply_terrain_change(target);
@@ -107,7 +156,7 @@ impl Simulation {
             let destination = self.map_wrap.eight_way_neighbors(x, y).find(|&(nx, ny)| {
                 self.movement_cost_for(unit, nx, ny).is_some()
                     && !self.treaty_blocks_move(unit, nx, ny)
-                    && self.best_defender_id(unit, nx, ny).is_none()
+                    && !self.any_unit_at(nx, ny, |other| self.at_war(unit.owner, other.owner))
                     && !self.cities.iter().any(|city| {
                         (city.x, city.y) == (nx, ny) && self.at_war(city.owner, unit.owner)
                     })
@@ -142,10 +191,9 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{Building, Command, HUMAN, Resource, Tech, UnitKind, offset_native_by_map};
+    use crate::sim::{Command, HUMAN, UnitKind, offset_native_by_map};
 
-    /// City tile output reads each terrain's own Conquests record, so Civ III
-    /// identities no longer fall back to the C2C3 record they borrow.
+    /// Each terrain uses its own Conquests record for city output.
     #[test]
     fn city_tiles_yield_their_conquests_terrain_record() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -162,7 +210,6 @@ mod tests {
                 &city,
                 worked,
                 &tile,
-                false,
                 false,
                 None,
                 crate::sim::Government::MONARCHY,
@@ -207,22 +254,29 @@ mod tests {
         assert!(game.apply(Command::FoundCity(settler)));
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn terrain_changes_follow_selected_ruleset_results_and_times() {
+    fn terrain_changes_report_the_same_duration_as_work_orders() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
 
         game.tile_mut(x, y).terrain = Terrain::Forest;
-        assert_eq!(
-            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
-            Some((Terrain::Plains, 4))
-        );
+        use crate::world::TerrainBase;
+        for (base, result) in [
+            (TerrainBase::Plains, Terrain::Plains),
+            (TerrainBase::Grassland, Terrain::Grassland),
+            (TerrainBase::Tundra, Terrain::Tundra),
+        ] {
+            game.tile_mut(x, y).base_terrain = base;
+            assert_eq!(
+                game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+                Some((result, 4))
+            );
+        }
         game.tile_mut(x, y).terrain = Terrain::Jungle;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
-            Some((Terrain::Marsh, 16))
+            Some((Terrain::Grassland, 24))
         );
         game.tile_mut(x, y).terrain = Terrain::Marsh;
         assert_eq!(
@@ -232,49 +286,49 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Forest;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
-            Some((Terrain::Grassland, 15))
+            None
         );
 
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
-            Some((Terrain::Forest, 15))
+            Some((Terrain::Forest, 9))
         );
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
             None
         );
-    }
 
-    #[test]
-    fn transported_workers_build_oil_platforms_but_not_land_improvements() {
-        let game = Simulation::new(crate::test_support::seeded_map());
-        game.transport_worker_actions_test();
-    }
-
-    #[test]
-    fn deep_ocean_oil_platform_requires_technology_and_enables_offshore_shields() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (x, y) = (10, 20);
-        let (sx, sy) = offset_native_by_map(x, y, 1, 0);
+        game.tile_mut(x, y).terrain = Terrain::GrasslandShield;
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
+            Some((Terrain::Forest, 9))
+        );
+        game.alter_terrain(x, y, Terrain::Forest);
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+            Some((Terrain::GrasslandShield, 4))
+        );
+        game.alter_terrain(x, y, Terrain::GrasslandShield);
         game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.tile_mut(sx, sy).terrain = Terrain::Ocean;
-        game.tile_mut(sx, sy).resource = Some(Resource::Oil);
+
+        // Neither on another civilization's land nor on a city.
+        game.tile_mut(x, y).owner = Some(1);
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
+            None
+        );
+        game.tile_mut(x, y).owner = Some(HUMAN);
+        assert!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant)
+                .is_some()
+        );
         game.create_city(HUMAN, x, y);
-        let ship = game.spawn_unit(HUMAN, UnitKind::Transport, sx, sy);
-        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, sx, sy);
-        assert!(game.apply(Command::BoardOrDeboard(worker)));
-        assert!(!game.apply(Command::Work(ship, WorkKind::OilPlatform)));
-        game.players[HUMAN].known.push(Tech::MINIATURIZATION);
-        game.cities[0].worked_tiles = vec![(sx, sy)];
-        game.cities[0].buildings.push(Building::OFFSHORE_PLATFORM);
-        let before = game.city_yields(&game.cities[0]).1;
-        assert!(game.apply(Command::Work(worker, WorkKind::OilPlatform)));
-        for _ in 0..10 {
-            game.update_activities_and_restore();
-        }
-        assert!(game.tile(sx, sy).oil_platform);
-        assert_eq!(game.city_yields(&game.cities[0]).1, before + 1);
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
+            None
+        );
     }
 
     /// Flood Plains borrow the Desert record for yields but take no mine, so
@@ -296,35 +350,55 @@ mod tests {
     }
 
     #[test]
-    fn oil_well_requires_refining_and_mined_oil_terrain_then_adds_a_shield() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        game.cities.clear();
-        let (x, y) = (10, 20);
-        game.tile_mut(x, y).terrain = Terrain::Desert;
-        game.tile_mut(x, y).mine = true;
-        game.tile_mut(x, y).resource = Some(Resource::Oil);
-        let before = game.tile(x, y).yields().1;
-        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-
-        assert!(!game.apply(Command::Work(worker, WorkKind::OilWell)));
-        game.players[HUMAN].known.push(Tech::REFINING);
-        assert!(game.apply(Command::Work(worker, WorkKind::OilWell)));
-        for _ in 0..5 {
+    fn clearing_forest_credits_the_nearest_owned_city() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 20, 40);
+        game.create_city(HUMAN, 11, 20);
+        for city in &mut game.cities {
+            city.production = crate::sim::Production::Unit(UnitKind::Settler);
+        }
+        game.tile_mut(10, 20).terrain = Terrain::Forest;
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
+        assert!(game.apply(Command::Work(worker, WorkKind::Cultivate)));
+        for _ in 0..10 {
             game.update_activities_and_restore();
         }
+        assert_eq!(game.cities[0].shields, 0);
+        assert_eq!(game.cities[1].shields, 10);
+        assert!(game.cities[1].bought_production);
+        game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[1].shields, 10);
+    }
 
-        let tile = game.tile(x, y);
-        assert!(tile.oil_well);
-        assert!(tile.mine);
-        assert_eq!(tile.yields().1, before + 1);
+    #[test]
+    fn forest_tie_uses_native_ring_order_before_city_age() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 9, 20); // Native offset (-2, 0), sixth.
+        game.create_city(HUMAN, 10, 19); // (+1, -1), first.
+        for city in &mut game.cities {
+            city.production = crate::sim::Production::Unit(UnitKind::Settler);
+        }
+        game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[0].shields, 0);
+        assert_eq!(game.cities[1].shields, 10);
+    }
 
-        let glacier = offset_native_by_map(x, y, 1, 0);
-        game.tile_mut(glacier.0, glacier.1).terrain = Terrain::Glacier;
-        game.tile_mut(glacier.0, glacier.1).mine = true;
-        game.tile_mut(glacier.0, glacier.1).resource = Some(Resource::Oil);
-        let second_worker = game.spawn_unit(HUMAN, UnitKind::Worker, glacier.0, glacier.1);
-        assert!(game.apply(Command::Work(second_worker, WorkKind::OilWell)));
+    #[test]
+    fn forest_without_recipient_cannot_pay_after_a_city_is_founded() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 20, 40);
+        game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[0].shields, 0);
+        game.create_city(HUMAN, 11, 20);
+        game.cities[1].production = crate::sim::Production::Unit(UnitKind::Settler);
+        game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[1].shields, 0);
+        game.alter_terrain(10, 20, Terrain::Forest);
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+            Some((Terrain::Grassland, 4))
+        );
     }
 
     #[test]
@@ -333,6 +407,7 @@ mod tests {
         game.units.clear();
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Forest;
+        game.tile_mut(x, y).base_terrain = crate::world::TerrainBase::Plains;
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
         assert!(game.apply(Command::Work(worker, WorkKind::Cultivate)));
         for _ in 0..10 {

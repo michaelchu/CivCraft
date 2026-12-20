@@ -151,14 +151,12 @@ impl UnitKind {
                 *kind != Self::Army
                     && !kind.is_civilian()
                     && !kind.is_missile()
-                    && kind.fuel_capacity() == 0
+                    && !kind.is_air_type()
                     && kind.transport_capacity() < 8
                     && (class.is_ground()
                         || matches!(
                             class,
-                            unit_catalog::UnitClass::Air
-                                | unit_catalog::UnitClass::Helicopter
-                                | unit_catalog::UnitClass::Trireme
+                            unit_catalog::UnitClass::Air | unit_catalog::UnitClass::Trireme
                         )
                         || class == unit_catalog::UnitClass::Sea
                             && kind.stats().attack > 0
@@ -167,18 +165,21 @@ impl UnitKind {
             .collect()
     }
 
-    pub(in crate::sim) fn hp_loss_percent(self) -> i32 {
-        // Civ2Civ3 Helicopter loses 10% away from base; fixed-wing aircraft
-        // follow Civ III base-only rules and do not suffer field attrition.
-        if self.unit_class() == unit_catalog::UnitClass::Helicopter {
-            10
-        } else {
-            0
-        }
+    /// The advance that unlocks the unit (PRTO `requiredTech`); `None` for
+    /// a unit no advance gates.
+    pub fn required_tech(self) -> Option<Tech> {
+        self.metadata().tech
     }
 
-    pub(in crate::sim) fn required_tech(self) -> Option<Tech> {
-        self.metadata().tech
+    /// Whether every civilization may build the unit in a city: not a
+    /// civilization's unique unit or limited to some civilizations, and
+    /// not one that only a wonder, a battle or a Leader creates (`NoBuild`).
+    pub fn is_common(self) -> bool {
+        let rule = self.conquests_rule();
+        rule.unique_civilization.is_empty()
+            && rule.restricted_to.is_empty()
+            && rule.category != "wonder_created"
+            && !self.has_flag(unit_catalog::UnitFlag::NoBuild)
     }
 
     pub(in crate::sim) fn required_resources(self) -> Vec<crate::sim::Resource> {
@@ -196,7 +197,8 @@ impl UnitKind {
         )
     }
 
-    pub(crate) fn transport_capacity(self) -> usize {
+    /// Units it carries at once (PRTO `transportCapacity`); 0 for most.
+    pub fn transport_capacity(self) -> usize {
         self.metadata().capacity
     }
 
@@ -210,15 +212,14 @@ impl UnitKind {
             .and_then(Self::from_conquests_id)
     }
 
+    /// Readiness marker for the scenario and client interfaces. It does not limit travel.
     pub fn fuel_capacity(self) -> u8 {
-        crate::sim::unit_lookups::unit_type_fuel_capacity(self).expect("native unit mission budget")
+        u8::from(self.is_air_type())
     }
 
-    /// Whether a unit may start Automate. common/unit.c: ACTIVITY_EXPLORE
-    /// excludes fuelled types and helicopter-class units that lose HP away
-    /// from a base.
+    /// Whether a unit may start Automate: aircraft never explore.
     pub(crate) fn can_automate(self) -> bool {
-        self.fuel_capacity() == 0 && self != UnitKind::Helicopter
+        !self.is_air_type()
     }
 
     pub(in crate::sim) fn operational_range(self) -> i32 {
@@ -238,7 +239,20 @@ impl UnitKind {
     }
 
     pub(in crate::sim) fn rebase_range(self) -> i32 {
-        self.operational_range() * 3
+        self.operational_range() * 6
+    }
+
+    /// Tiles from its base a fighter on patrol guards.
+    pub(in crate::sim) fn patrol_range(self) -> i32 {
+        (self.operational_range() / 2).max(1)
+    }
+
+    /// Whether it flies Recon missions (PRTO air missions): every aircraft
+    /// but the Bombers.
+    pub(in crate::sim) fn can_fly_recon(self) -> bool {
+        self.is_air_domain()
+            && self.operational_range() > 0
+            && !matches!(self, Self::Bomber | Self::StealthBomber)
     }
 
     pub(in crate::sim) fn is_missile(self) -> bool {
@@ -250,7 +264,7 @@ impl UnitKind {
     }
 
     pub(crate) fn is_aircraft(self) -> bool {
-        self.fuel_capacity() > 0 || self.unit_class() == unit_catalog::UnitClass::Helicopter
+        self.is_air_type()
     }
 
     pub(in crate::sim) fn can_attack_aircraft(self) -> bool {
@@ -299,24 +313,26 @@ impl UnitKind {
         self.conquests_rule().bombard_effects > 0
     }
 
-    pub(in crate::sim) fn has_lethal_bombard_against(self, target: Self) -> bool {
-        if target.is_naval() {
+    /// Whether the unit's bombard can kill `target` (PRTO lethal land or sea
+    /// bombard; any can kill an aircraft); otherwise its shots stop at one
+    /// hit point.
+    pub fn has_lethal_bombard_against(self, target: Self) -> bool {
+        if target.is_air_domain() {
+            true
+        } else if target.is_naval() {
             self.conquests_rule().has_lethal_sea_bombard()
         } else {
             self.conquests_rule().has_lethal_land_bombard()
         }
     }
 
-    pub(in crate::sim) fn can_occupy_city(self) -> bool {
+    pub fn can_occupy_city(self) -> bool {
         self.conquests_rule().can_occupy_city()
     }
 
-    /// See `UnitRule::is_fast`: the units that may retreat.
-    pub(in crate::sim) fn is_fast(self) -> bool {
-        self.conquests_rule().is_fast()
-    }
-
-    pub(crate) fn can_carry(self, kind: Self) -> bool {
+    /// Whether it may carry `kind` (the transport rules the Civilopedia
+    /// shows: a ship carries land units, a carrier aircraft).
+    pub fn can_carry(self, kind: Self) -> bool {
         crate::sim::native_unit_rules::can_carry(self, kind)
     }
 
@@ -334,6 +350,21 @@ impl UnitKind {
     pub(crate) fn attack_strength(self) -> i32 {
         crate::sim::unit_lookups::missile_attack_strength(self)
             .unwrap_or_else(|| self.stats().attack)
+    }
+
+    /// Whether it calms a city under martial law (`0x5b4519`): anything with
+    /// an attack or a defense, so no Worker and no Artillery.
+    pub(in crate::sim) fn keeps_order(self) -> bool {
+        let rule = self.conquests_rule();
+        rule.attack > 0 || rule.defense > 0
+    }
+
+    /// Whether a mobilized nation's cities work harder to build it
+    /// (`0x4c74b0`): anything with an attack but a ship for passengers.
+    pub(in crate::sim) fn is_mobilization_unit(self) -> bool {
+        let carries_passengers = self.transport_capacity() > 0
+            && !matches!(self, Self::Carrier | Self::NuclearSubmarine);
+        self.stats().attack > 0 && !carries_passengers
     }
 
     pub(crate) fn is_civilian(self) -> bool {

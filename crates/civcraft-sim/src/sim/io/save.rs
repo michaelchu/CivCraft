@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x3D`). Runtime caches are excluded and reconstructed on load.
+//! format (`HEADER`). Runtime caches are excluded and reconstructed on load.
 
 use crate::sim::UnitId;
 use crate::sim::{
@@ -17,10 +17,11 @@ use std::{
 };
 
 pub(in crate::sim) mod city_record;
+mod layout;
 mod schema;
+use layout::{Extensions, HEADER};
 use schema::SavedCampaign;
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x3D";
 const MAX_PAYLOAD: u64 =
     16 * 1024 * 1024 + MapWrap::MAX_TILES * (256 + MAX_CIVILIZATIONS as u64 * 128);
 
@@ -32,6 +33,23 @@ pub struct SaveSummary {
     pub leader: String,
     pub noun: String,
     pub date: String,
+}
+
+/// Reads a saved field no rule keeps any more. It still has its place in the
+/// positional layout, and is empty from then on.
+pub(in crate::sim) fn retired<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de> + Default,
+{
+    T::deserialize(deserializer).map(|_| T::default())
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct TurnState {
+    explorers: std::collections::BTreeSet<UnitId>,
+    culture_income: Vec<i64>,
+    peace_deals: std::collections::BTreeSet<crate::sim::DealId>,
 }
 
 impl Simulation {
@@ -85,7 +103,42 @@ impl Simulation {
 
     pub fn encode_campaign(&self) -> io::Result<Vec<u8>> {
         codec(MAX_PAYLOAD)
-            .serialize(&SavedCampaign::from_game(self))
+            .serialize(&(
+                SavedCampaign::from_game(self),
+                &self.forests,
+                self.climate.nuclear_events(),
+                &self.airfields_used,
+                &self.diplomacy.trespasses,
+                &self.ai.memory.land_targets,
+                &self.diplomacy.records,
+                &self.diplomacy.dealings,
+                (
+                    &self.ai.memory.second_role_orders,
+                    &self.ai.memory.second_role_ships,
+                ),
+                &self.ai.memory.raiders,
+                (
+                    &self.ai.memory.exhausted_land,
+                    &self.ai.memory.exhausted_seas,
+                ),
+                TurnState {
+                    explorers: self.ai.memory.explorers.clone(),
+                    culture_income: self
+                        .nation_scores
+                        .iter()
+                        .map(|s| s.culture_income)
+                        .collect(),
+                    peace_deals: self
+                        .diplomacy
+                        .deals
+                        .deals
+                        .iter()
+                        .filter(|deal| deal.peace)
+                        .map(|deal| deal.id)
+                        .collect(),
+                },
+                (&self.explorer_paths, &self.turnless),
+            ))
             .map_err(io::Error::other)
     }
 
@@ -95,17 +148,29 @@ impl Simulation {
         let mut file = fs::File::open(path)?;
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
-        if header.as_slice() != HEADER {
-            return Err(invalid("Unsupported CivCraft save format"));
-        }
+        let decode = layout::decoder(&header)?;
         let mut payload = Vec::new();
         file.take(MAX_PAYLOAD + 1).read_to_end(&mut payload)?;
         if payload.len() as u64 > MAX_PAYLOAD {
             return Err(invalid("CivCraft save exceeds the size limit"));
         }
-        let saved: SavedCampaign<'_> = codec(MAX_PAYLOAD)
-            .deserialize(&payload)
-            .map_err(|error| invalid(error.to_string()))?;
+        let (
+            saved,
+            Extensions {
+                forests,
+                nuclear_events,
+                airfields_used,
+                trespasses,
+                land_targets,
+                records,
+                dealings,
+                second_roles: (mut orders, mut ships),
+                mut raiders,
+                exhausted,
+                turn_state: mut state,
+                schedules,
+            },
+        ) = decode(&payload).map_err(|error| invalid(error.to_string()))?;
         let mut game = saved.into_game().map_err(invalid)?;
         // Saves written before rank and level shared one mapping stored the
         // level one step below the rank; the rank is the source of truth.
@@ -113,9 +178,137 @@ impl Simulation {
             unit.normalize_veteran_level();
         }
 
+        let map = game.map_wrap;
+        if airfields_used
+            .iter()
+            .any(|&(x, y)| map.normalize(x, y) != Some((x, y)))
+        {
+            return Err(invalid("Invalid airlift record"));
+        }
+        game.airfields_used = airfields_used;
+        let players = game.players.len();
+        if trespasses
+            .keys()
+            .any(|&(owner, guest)| owner >= players || guest >= players)
+        {
+            return Err(invalid("Invalid border record"));
+        }
+        game.diplomacy.trespasses = trespasses;
+        game.diplomacy.records = records;
+        game.diplomacy.dealings = dealings;
+        if !game.diplomacy.records_valid(players) || !game.diplomacy.dealings.valid(players) {
+            return Err(invalid("Invalid record of another nation"));
+        }
+        if land_targets
+            .iter()
+            .any(|&(owner, city)| owner >= players || game.city_by_id(city).is_none())
+        {
+            return Err(invalid("Invalid city to march on"));
+        }
+        game.ai.memory.land_targets = land_targets;
+        orders.retain(|&city| game.city_by_id(city).is_some());
+        ships.retain(|&ship| game.unit_by_id(ship).is_some());
+        game.ai.memory.second_role_orders = orders;
+        game.ai.memory.second_role_ships = ships;
+        raiders.retain(|&raider| game.unit_by_id(raider).is_some());
+        game.ai.memory.raiders = raiders;
+        if forests
+            .cleared
+            .iter()
+            .chain(forests.planted.keys())
+            .any(|&(x, y)| map.normalize(x, y) != Some((x, y)))
+            || forests.planted.values().any(|t| {
+                !matches!(
+                    t,
+                    crate::sim::Terrain::Grassland
+                        | crate::sim::Terrain::GrasslandShield
+                        | crate::sim::Terrain::Plains
+                        | crate::sim::Terrain::Tundra
+                )
+            })
+        {
+            return Err(invalid("Invalid forest history"));
+        }
+        game.forests = forests;
+        if nuclear_events < 0 {
+            return Err(invalid("Invalid nuclear event count"));
+        }
+        game.climate =
+            crate::sim::climate::ClimateState::restore(nuclear_events, game.climate.current());
         game.validate_campaign()?;
-        if !game.valid_religion() {
-            return Err(invalid("Invalid religion state"));
+        if header.as_slice() >= layout::TURN_STATE_HEADER {
+            if state.culture_income.len() != players
+                || state
+                    .culture_income
+                    .iter()
+                    .any(|&n| !(0..=i64::from(i32::MAX)).contains(&n))
+            {
+                return Err(invalid("Invalid power income"));
+            }
+            for (nation, income) in game.nation_scores.iter_mut().zip(state.culture_income) {
+                nation.culture_income = income;
+            }
+            if state
+                .explorers
+                .iter()
+                .any(|id| !game.units.iter().any(|unit| unit.id == *id))
+            {
+                return Err(invalid("Unknown exploring unit"));
+            }
+            game.ai.memory.explorers = state.explorers;
+            for deal in &mut game.diplomacy.deals.deals {
+                deal.peace = state.peace_deals.remove(&deal.id);
+            }
+            if !state.peace_deals.is_empty() {
+                return Err(invalid("Unknown peace deal"));
+            }
+        }
+        (game.explorer_paths, game.turnless) = schedules;
+        for (id, path) in &game.explorer_paths {
+            if path.is_empty()
+                || path.len() > 256
+                || path.iter().any(|n| !(1..=8).contains(n))
+                || !game
+                    .unit_by_id(*id)
+                    .is_some_and(|unit| unit.automated || game.ai.memory.explorers.contains(id))
+            {
+                return Err(invalid("Invalid Explore route"));
+            }
+        }
+        if game.turnless.as_ref().is_some_and(|clock| !clock.valid()) {
+            return Err(invalid("Invalid Turnless clock"));
+        }
+        (game.ai.memory.exhausted_land, game.ai.memory.exhausted_seas) = exhausted;
+        // Both flood fills number connected components consecutively from one.
+        let memory = &game.ai.memory;
+        if !memory.exhausted_land.is_empty() {
+            let last = game.continent_labels().iter().copied().max().unwrap_or(0);
+            if memory
+                .exhausted_land
+                .iter()
+                .any(|&(owner, label)| owner >= players || !(1..=last).contains(&label))
+            {
+                return Err(invalid("Invalid exhausted continent"));
+            }
+        }
+        if !memory.exhausted_seas.is_empty() {
+            let last = game.ocean_labels().iter().copied().max().unwrap_or(0);
+            if memory
+                .exhausted_seas
+                .iter()
+                .any(|(&(owner, label), &mask)| {
+                    owner >= players
+                        || !(1..=last).contains(&label)
+                        || !matches!(mask, 1 | 3 | 5 | 7)
+                })
+            {
+                return Err(invalid("Invalid exhausted sea"));
+            }
+        }
+        for index in 0..game.cities.len() {
+            game.release_unavailable_specialists(index);
+            // Saves from before city tiles had roads of their own.
+            game.lay_city_road(index);
         }
         if !game.valid_vassalage() {
             return Err(invalid("Invalid vassalage state"));
@@ -133,14 +326,11 @@ impl Simulation {
             return Err(invalid("Invalid observed rendering map"));
         }
         game.rebuild_observed_city_index();
-        if game
-            .ai
-            .memory
-            .purchase_reserve
-            .iter()
-            .any(|(&owner, &price)| owner >= game.players.len() || price <= 0)
-        {
-            return Err(invalid("Invalid AI purchase reserve"));
+        if game.ai.memory.worker_tasks.iter().any(|&id| {
+            game.unit_by_id(id)
+                .is_none_or(|unit| !unit.kind.is_worker() && !unit.kind.stats().can_found)
+        }) {
+            return Err(invalid("Invalid worker task"));
         }
         if !game
             .city_records
@@ -148,49 +338,14 @@ impl Simulation {
         {
             return Err(invalid("Invalid city founder"));
         }
-        if game
-            .ai
-            .memory
-            .war_plans
-            .iter()
-            .any(|(&(owner, rival), plan)| {
-                owner >= game.players.len()
-                    || rival >= game.players.len()
-                    || owner == rival
-                    || owner == BARBARIANS
-                    || rival == BARBARIANS
-                    || plan.objective.is_some_and(|objective| {
-                        !(0..game.map_wrap.width()).contains(&objective.staging.0)
-                            || !(0..game.map_wrap.height()).contains(&objective.staging.1)
-                    })
-            })
-        {
+        if game.ai.memory.war_plans.iter().any(|&(owner, rival)| {
+            owner >= game.players.len()
+                || rival >= game.players.len()
+                || owner == rival
+                || owner == BARBARIANS
+                || rival == BARBARIANS
+        }) {
             return Err(invalid("Invalid AI war plan"));
-        }
-        if game
-            .ai
-            .memory
-            .space_warnings
-            .iter()
-            .any(|(&(owner, rival), &timer)| {
-                owner >= game.players.len()
-                    || rival >= game.players.len()
-                    || owner == rival
-                    || owner == BARBARIANS
-                    || rival == BARBARIANS
-                    || timer < 0
-            })
-        {
-            return Err(invalid("Invalid AI space warning"));
-        }
-        if game
-            .ai
-            .memory
-            .free_bulbs
-            .keys()
-            .any(|&owner| owner >= game.players.len() || owner == BARBARIANS)
-        {
-            return Err(invalid("Invalid AI free research bulbs"));
         }
         if game.ai.memory.ground_targets.iter().any(|(&unit, &city)| {
             !game.units.iter().any(|actor| actor.id == unit)
@@ -219,9 +374,6 @@ impl Simulation {
         {
             return Err(invalid("Invalid AI settlement reservation"));
         }
-        if !game.valid_relationship_memory() {
-            return Err(invalid("Invalid relationship history"));
-        }
         if game
             .ai
             .memory
@@ -236,15 +388,6 @@ impl Simulation {
             })
         {
             return Err(invalid("Invalid AI diplomatic memory"));
-        }
-        if game
-            .ai
-            .memory
-            .diplomatic_memory
-            .values()
-            .any(|memory| memory.spam < 0 || memory.asked_peace < 0)
-        {
-            return Err(invalid("Invalid AI diplomatic timers"));
         }
         // Raids and bombings are remembered by the turn they happened, so a
         // future turn or an unissued city ID cannot be genuine.
@@ -272,9 +415,6 @@ impl Simulation {
         {
             return Err(invalid("Invalid AI air threat memory"));
         }
-        if !game.ai.memory.ferries.valid(&game.units) {
-            return Err(invalid("Invalid AI ferry registry"));
-        }
         if game
             .ai
             .memory
@@ -284,7 +424,7 @@ impl Simulation {
                 owner >= game.players.len()
                     || cache.evaluated_turn > game.turn
                     || cache.next_evaluation < cache.evaluated_turn
-                    || cache.scores.iter().any(|score| !score.is_finite())
+                    || !cache.scores.is_empty()
             })
         {
             return Err(invalid("Invalid AI government cache"));
@@ -304,8 +444,8 @@ impl Simulation {
         {
             return Err(invalid("Invalid city celebration history"));
         }
-        // Older village losses left destinations for dead units. These routes
-        // are cleared on load, so accept them for previously issued unit IDs.
+        // Older village losses left destinations for dead units. Accept only
+        // previously issued IDs and valid tiles, then drop orphaned orders.
         if let Some((id, (x, y))) = game.goto_orders.iter().find(|&(id, (x, y))| {
             id == UnitId::VIRTUAL
                 || id >= game.ids.unit_bound()
@@ -316,11 +456,27 @@ impl Simulation {
                 "Invalid unit movement destination for {id}: ({x}, {y})"
             )));
         }
-        game.goto_orders.cancel_all();
+        if game
+            .campaign_civilizations()
+            .all(|seat| game.is_computer_controlled(seat))
+        {
+            // A headless checkpoint must resume the orders in progress. Replanning
+            // them on load can change even an unrelated seat's later decisions.
+            let stale: Vec<_> = game
+                .goto_orders
+                .iter()
+                .filter_map(|(id, _)| game.unit_by_id(id).is_none().then_some(id))
+                .collect();
+            for id in stale {
+                game.goto_orders.cancel(id);
+            }
+        } else {
+            // Interactive campaigns have always cancelled routes on load.
+            game.goto_orders.cancel_all();
+        }
         game.rebuild_armies();
         game.rebuild_city_ownership();
         game.rebuild_observed_city_index();
-        game.refresh_diplomatic_intelligence();
         game.clear_query_caches();
         Ok(game)
     }
@@ -329,14 +485,11 @@ impl Simulation {
         let players = self.players.len();
         let topology = MapWrap::with_dimensions(self.map_wrap.width(), self.map_wrap.height())
             .map_err(invalid)?;
-        let trade_route_settings =
-            crate::rules::engine_rules::TradeRouteRulesetSettings::campaign();
         let position = |x, y| {
             (0..self.map_wrap.width()).contains(&x) && (0..self.map_wrap.height()).contains(&y)
         };
         let tech = |tech: Tech| tech == Tech::FUTURE || tech.data().is_some();
         let building = |building| Building::all().any(|known| known == building);
-        let mut trade_route_pairs = std::collections::BTreeSet::new();
         let notification_ids: std::collections::BTreeSet<_> =
             self.notifications.iter().map(|item| item.id).collect();
         let max_notification_id = notification_ids.iter().next_back().copied().unwrap_or(0);
@@ -353,7 +506,6 @@ impl Simulation {
             || notification_ids.contains(&0)
             || self.ids.notification_bound() <= max_notification_id
             || self.notifications.len() > 500
-            || (self.year_0_hack && self.year != 1)
             || self
                 .global_advances
                 .iter()
@@ -361,11 +513,7 @@ impl Simulation {
                 .any(|(index, tech)| {
                     tech.data().is_none() || self.global_advances[..index].contains(tech)
                 })
-            || self
-                .random
-                .native
-                .as_ref()
-                .map_or(self.random.legacy == 0, |random| !random.is_initialized())
+            || (self.random.native.is_none() && self.random.legacy == 0)
             || self.climate.current().iter().any(|&count| {
                 !(0..=self.map_wrap.width() * self.map_wrap.height()).contains(&count)
             })
@@ -414,21 +562,7 @@ impl Simulation {
                         .any(|&(owner, count)| owner >= players || count <= 0)
                     || !production(city.production)
                     || city.worklist.iter().any(|&item| !production(item))
-                    || city
-                        .production_before_switch
-                        .is_some_and(|(item, _)| !production(item))
                     || city.buildings.iter().any(|&item| !building(item))
-            })
-            || self.trade_routes.iter().any(|route| {
-                route.from_city_id == route.to_city_id
-                    || self.city_by_id(route.from_city_id).is_none()
-                    || self.city_by_id(route.to_city_id).is_none()
-                    || route.goods_rule_name.trim().is_empty()
-                    || !trade_route_settings
-                        .goods
-                        .iter()
-                        .any(|good| good.id.eq_ignore_ascii_case(&route.goods_rule_name))
-                    || !trade_route_pairs.insert(route.unordered_city_pair())
             })
             || self.completed_wonders.iter().any(|&item| !building(item))
             || self.players.iter().any(|player| {
@@ -437,6 +571,7 @@ impl Simulation {
                     || player.known.iter().any(|&item| !tech(item))
                     || player.history < 0
                     || player.agent_memory.len() > MAX_MEMORY_BYTES
+                    || player.diplomatic_news.len() > crate::sim::MAX_DIPLOMATIC_NEWS
             })
             || self
                 .diplomacy

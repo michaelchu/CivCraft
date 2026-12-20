@@ -4,7 +4,6 @@ use super::{City, Simulation, Unit, UnitKind, UnitState, lifecycle};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
 use crate::sim::military_observation;
-use crate::sim::movement_rules::MovementRules;
 
 /// Boarding or leaving a transport on the unit's own tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,30 +19,38 @@ impl Simulation {
             .any(|(x, y)| self.tile(x, y).terrain.is_water())
     }
 
-    /// Freeciv `can_city_build_unit_direct`'s inland check,
-    /// `is_native_near_tile`: a ship has access to `city` when the city tile
-    /// or one of its eight neighbors is native to the ship's movement class
-    /// (the cached movement nativity). Ships are native only to water (owner
-    /// decision: no class sails rivers), and water terrains are NoCities, so
-    /// this is "the city touches water". Non-naval kinds keep the port test.
-    pub(in crate::sim) fn naval_city_access(&self, city: &City, kind: UnitKind) -> bool {
-        if !kind.is_naval() {
-            return self.is_port(city);
-        }
-        let class = MovementRules::campaign_unit_class(kind);
-        std::iter::once((city.x, city.y))
-            .chain(self.map_wrap.eight_way_neighbors(city.x, city.y))
-            .any(|(x, y)| self.pf_movement_native_to_class(class, x, y))
-    }
-
+    /// The slots of `carrier` in use: one for each unit it carries, and one
+    /// more for each unit inside that one (`0x5cd600`), so an Army of three
+    /// takes four slots of a ship.
     pub fn cargo_count(&self, carrier: UnitId) -> usize {
         if self.list_order.planning_active() {
-            return self.list_order.cargo(carrier).map_or(0, Vec::len);
+            return self.list_order.cargo(carrier).map_or(0, |cargo| {
+                cargo
+                    .iter()
+                    .filter_map(|&id| self.unit_by_id(id))
+                    .map(|unit| self.cargo_slots(unit))
+                    .sum()
+            });
         }
         self.units
             .iter()
             .filter(|unit| unit.transport == Some(carrier))
-            .count()
+            .map(|unit| self.cargo_slots(unit))
+            .sum()
+    }
+
+    /// The slots `unit` takes aboard a carrier, with all it carries itself.
+    pub(in crate::sim) fn cargo_slots(&self, unit: &Unit) -> usize {
+        if unit.kind.transport_capacity() == 0 {
+            return 1;
+        }
+        1 + self.cargo_count(unit.id)
+    }
+
+    /// Whether `carrier` has the free slots `passenger` needs.
+    pub(in crate::sim) fn has_room_for(&self, carrier: &Unit, passenger: &Unit) -> bool {
+        self.cargo_count(carrier.id) + self.cargo_slots(passenger)
+            <= self.unit_transport_capacity(carrier)
     }
 
     pub(in crate::sim) fn boarding_target(
@@ -79,14 +86,11 @@ impl Simulation {
             && passenger.id != ship.id
             && !self.transport_would_create_cycle(passenger.id, ship.id)
             && passenger.owner == ship.owner
-            && (ship.kind != UnitKind::Army
-                || (passenger.owner == ship.owner && ship.transport.is_none()))
-            && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, passenger.kind)
-            && (ship.kind != UnitKind::Helicopter
-                || self.helicopter_embark_access(passenger, ship.x, ship.y))
-            && (self.ruleset_transport_has_space_fail_closed(ship.kind, self.cargo_count(ship.id))
-                || (ship.kind == UnitKind::Army
-                    && self.cargo_count(ship.id) < self.unit_transport_capacity(ship)))
+            && ship.transport.is_none()
+            && ship.kind.can_carry(passenger.kind)
+            // Civilopedia: units board a Helicopter in a city.
+            && (!ship.kind.is_air_domain() || self.city_at(ship.x, ship.y).is_some())
+            && self.has_room_for(ship, passenger)
     }
 
     pub(in crate::sim) fn board_specific_ship(&mut self, unit_id: UnitId, ship_id: UnitId) -> bool {
@@ -152,22 +156,9 @@ impl Simulation {
         passenger.state = UnitState::Idle;
         self.list_order.unit(passenger);
         self.record_transport_change(unit_id, Some(ship_id));
-        self.assign_ai_ferry(ship_id, unit_id);
         self.ai_guard_follow_step(unit_id, old_position);
         self.refresh_visibility();
         true
-    }
-
-    /// Off the ruleset embark enablers, cargo may board or leave a Helicopter
-    /// where the Helicopter itself can refuel.
-    fn helicopter_embark_access(&self, passenger: &Unit, x: i32, y: i32) -> bool {
-        self.ruleset_unit_can_embark_fail_closed(passenger.kind, UnitKind::Helicopter)
-            || self.refuel_site(passenger.owner, UnitKind::Helicopter, x, y)
-    }
-
-    fn helicopter_disembark_access(&self, passenger: &Unit, x: i32, y: i32) -> bool {
-        self.ruleset_unit_can_disembark_fail_closed(passenger.kind, UnitKind::Helicopter)
-            || self.refuel_site(passenger.owner, UnitKind::Helicopter, x, y)
     }
 
     pub(in crate::sim) fn can_leave_transport(&self, passenger: &Unit) -> bool {
@@ -175,15 +166,7 @@ impl Simulation {
             self.units
                 .iter()
                 .find(|unit| unit.id == id)
-                .is_some_and(|carrier| {
-                    carrier.kind != UnitKind::Army
-                        && (carrier.kind != UnitKind::Helicopter
-                            || self.helicopter_disembark_access(
-                                passenger,
-                                passenger.x,
-                                passenger.y,
-                            ))
-                })
+                .is_some_and(|carrier| carrier.kind != UnitKind::Army)
         })
     }
 
@@ -192,7 +175,7 @@ impl Simulation {
             let can_exit = if unit.kind.is_fixed_wing_aircraft() {
                 self.refuel_site(unit.owner, unit.kind, unit.x, unit.y)
             } else {
-                unit.kind.is_aircraft() || !self.tile(unit.x, unit.y).terrain.is_water()
+                !self.tile(unit.x, unit.y).terrain.is_water()
             } && self.can_leave_transport(unit);
             (can_exit
                 && self.action_available_for_unit_fail_closed(
@@ -214,9 +197,7 @@ impl Simulation {
 
     pub(crate) fn can_unload_all(&self, carrier: &Unit) -> bool {
         self.is_actor(carrier.owner)
-            && self
-                .ruleset_transport_capacity(carrier.kind)
-                .is_ok_and(|capacity| capacity > 0)
+            && carrier.kind.transport_capacity() > 0
             && self.cargo_count(carrier.id) > 0
             && self.units.iter().any(|cargo| {
                 cargo.transport == Some(carrier.id)
@@ -228,9 +209,11 @@ impl Simulation {
         let Some(carrier) = self.unit_by_id(carrier_id) else {
             return false;
         };
-        if !self.can_unload_all(carrier) {
-            return false;
-        }
+        self.can_unload_all(carrier) && self.disembark_passengers(carrier_id)
+    }
+
+    /// Everyone aboard who may leave here does.
+    pub(in crate::sim) fn disembark_passengers(&mut self, carrier_id: UnitId) -> bool {
         let mut cargo: Vec<_> = self
             .units
             .iter()
@@ -270,16 +253,13 @@ impl Simulation {
 
     pub(in crate::sim) fn set_transport(&mut self, unit_index: usize, carrier: Option<UnitId>) {
         let previous = self.units[unit_index].transport;
+        self.explorer_paths.remove(&self.units[unit_index].id);
+        self.ai.memory.explorers.remove(&self.units[unit_index].id);
         self.record_transport_change(self.units[unit_index].id, carrier);
         self.units[unit_index].transport = carrier;
         self.units[unit_index].state = UnitState::Idle;
         self.units[unit_index].clear_work();
         let unit = self.units[unit_index].clone();
-        if let Some(ship) = carrier {
-            self.assign_ai_ferry(ship, unit.id);
-        } else {
-            self.release_ai_ferry(unit.id);
-        }
         if let Some(army) = carrier.filter(|id| {
             self.unit_by_id(*id)
                 .is_some_and(|u| u.kind == UnitKind::Army)
@@ -343,16 +323,26 @@ impl Simulation {
         let root_count = losses.len();
         let mut index = 0;
         while let Some(&lost) = losses.get(index) {
-            let mut cargo: Vec<_> = self
-                .units
-                .iter()
-                .filter(|unit| unit.transport == Some(lost) && !losses.contains(&unit.id))
-                .map(|unit| (!self.can_leave_transport(unit), unit.clone()))
-                .collect();
-            cargo.sort_by_key(|(helpless, _)| !*helpless);
-            for (helpless, passenger) in cargo {
-                if !self.rescue_transport_cargo(lost, &passenger, helpless, &losses) {
+            // Unit_despawn (Steam 0x5cab5b..0x5cabec). Linked cargo
+            // follows a sinking ship or a defeated Army recursively.
+            let Some(carrier) = self.unit_by_id(lost) else {
+                index += 1;
+                continue;
+            };
+            let destroy = carrier.kind == UnitKind::Army
+                || (carrier.kind.is_naval() && self.tile(carrier.x, carrier.y).terrain.is_water())
+                || (carrier.kind.is_air_domain() && reason == lifecycle::UnitRemoval::Combat);
+            for passenger in &mut self.units {
+                if passenger.transport != Some(lost) || losses.contains(&passenger.id) {
+                    continue;
+                }
+                if destroy {
                     losses.push(passenger.id);
+                } else {
+                    passenger.transport = None;
+                    if passenger.state == UnitState::Sentry {
+                        passenger.state = UnitState::Idle;
+                    }
                 }
             }
             index += 1;
@@ -368,110 +358,16 @@ impl Simulation {
                 },
             );
         }
+        if reason.uses_the_unit_up() {
+            for unit in self.units.iter().filter(|unit| losses.contains(&unit.id)) {
+                self.diplomacy
+                    .remember_dead_of(unit.nationality, unit.owner);
+            }
+        }
         self.units.retain(|unit| !losses.contains(&unit.id));
         for lost in losses {
             self.discard_unit_ai(lost);
         }
         self.rebuild_armies();
-    }
-
-    fn rescue_transport_cargo(
-        &mut self,
-        lost: UnitId,
-        passenger: &Unit,
-        helpless: bool,
-        losses: &[UnitId],
-    ) -> bool {
-        if self
-            .unit_by_id(lost)
-            .is_some_and(|carrier| carrier.kind == UnitKind::Army)
-        {
-            return false;
-        }
-        if passenger.kind.is_fixed_wing_aircraft()
-            && !self.refuel_site(passenger.owner, passenger.kind, passenger.x, passenger.y)
-        {
-            // Civ III rule: fixed-wing aircraft aboard a Carrier sunk at sea
-            // are destroyed with the Carrier rather than left hovering over water.
-            return false;
-        }
-        let tile = (passenger.x, passenger.y);
-        let can_survive = !helpless
-            && (passenger.kind.is_aircraft() || !self.tile(tile.0, tile.1).terrain.is_water());
-        let mut destination = tile;
-        let mut replacement = None;
-        if !can_survive {
-            if !helpless {
-                replacement = self
-                    .units
-                    .iter()
-                    .filter(|ship| (ship.x, ship.y) == tile && self.can_board_ship(passenger, ship))
-                    .filter_map(|ship| {
-                        let mut outermost = ship;
-                        let mut depth = 0;
-                        let mut total_moves = 0;
-                        loop {
-                            if losses.contains(&outermost.id) || outermost.id == passenger.id {
-                                return None;
-                            }
-                            total_moves += outermost.moves_left + self.unit_move_rate(outermost);
-                            let Some(parent) = outermost.transport else {
-                                break;
-                            };
-                            depth += 1;
-                            if depth >= 5 {
-                                return None;
-                            }
-                            outermost = self.unit_by_id(parent)?;
-                        }
-                        let busy = ship.state != UnitState::Idle || ship.work_left > 0;
-                        let restricted_unload = ship.kind == UnitKind::Helicopter
-                            && !self.helicopter_disembark_access(passenger, ship.x, ship.y);
-                        Some((
-                            (
-                                busy,
-                                restricted_unload,
-                                depth,
-                                -outermost.moves_left,
-                                -total_moves,
-                            ),
-                            ship.id,
-                        ))
-                    })
-                    .min_by_key(|(priority, _)| *priority)
-                    .map(|(_, id)| id);
-            }
-            if replacement.is_none() {
-                let carrier_kind = self.unit_by_id(lost).unwrap().kind;
-                let Some(city) = self
-                    .cities
-                    .iter()
-                    .filter(|city| {
-                        city.owner == passenger.owner
-                            && (!carrier_kind.is_naval()
-                                || self.naval_city_access(city, carrier_kind))
-                    })
-                    .min_by_key(|city| self.map_distance(tile.0, tile.1, city.x, city.y))
-                else {
-                    return false;
-                };
-                destination = (city.x, city.y);
-            }
-        }
-
-        let unit = self
-            .units
-            .iter_mut()
-            .find(|unit| unit.id == passenger.id)
-            .unwrap();
-        unit.transport = replacement;
-        if unit.state == UnitState::Sentry {
-            unit.state = UnitState::Idle;
-        }
-        if destination != tile {
-            (unit.x, unit.y) = destination;
-            self.move_cargo(passenger.id, destination.0, destination.1);
-        }
-        true
     }
 }

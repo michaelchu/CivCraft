@@ -1,13 +1,21 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::*;
-use crate::rules::engine_rules::ActionId;
+
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::UnitId;
+use crate::sim::diplomacy::record::Deed;
+use crate::sim::military::fight::{ODDS_SCALE, round_odds};
 use crate::sim::{
-    Base, Building, Command, Contamination, Government, MOVE_FRAGMENTS, POWER_FACTOR, Pact,
-    Production, Resource, Tech, offset_native_by_map,
+    Base, Building, Command, Government, MOVE_FRAGMENTS, POWER_FACTOR, Pact, Production, Resource,
+    Tech, offset_native_by_map,
 };
+
+fn keep_alive(game: &mut Simulation, owners: &[usize]) {
+    for (idx, &owner) in owners.iter().enumerate() {
+        game.spawn_unit(owner, UnitKind::Settler, 1 + idx as i32 * 2, 1);
+    }
+}
 
 fn prepare_zoc_test_map(game: &mut Simulation) {
     game.units.clear();
@@ -25,7 +33,7 @@ fn prepare_zoc_test_map(game: &mut Simulation) {
 }
 
 #[test]
-fn activity_completion_is_immediate_and_old_mp_controls_only_work_count() {
+fn completion_clears_the_crew_and_refill_is_independent() {
     let game = Simulation::new(crate::test_support::seeded_map());
     assert_eq!(
         game.activity_completion_order_test(),
@@ -40,17 +48,12 @@ fn stealth_bombing_does_not_grant_native_air_interception() {
             .conquests_rule()
             .has_capability(Capability::AttackAir)
     );
-    assert_eq!(
-        crate::sim::action_rules::unit_can_target_class(
-            UnitKind::StealthFighter,
-            UnitKind::Fighter
-        ),
-        Some(false)
-    );
-    assert_eq!(
-        crate::sim::action_rules::unit_can_target_class(UnitKind::Fighter, UnitKind::Fighter),
-        Some(true)
-    );
+    let game = Simulation::flat_world(Terrain::Grassland);
+    assert!(game.combat_target_reachable(UnitKind::Warrior, UnitKind::Worker, 10, 20));
+    assert!(!game.combat_target_reachable(UnitKind::Warrior, UnitKind::Fighter, 10, 20));
+    assert!(game.combat_target_reachable(UnitKind::Fighter, UnitKind::Warrior, 10, 20));
+    assert!(!game.combat_target_reachable(UnitKind::StealthFighter, UnitKind::Fighter, 10, 20));
+    assert!(game.combat_target_reachable(UnitKind::Fighter, UnitKind::Fighter, 10, 20));
 }
 
 #[test]
@@ -63,7 +66,9 @@ fn ordinary_attackers_keep_their_normal_defender_eligibility() {
     let defender = game.spawn_unit(1, UnitKind::Leader, 11, 24);
     let attacker = game.unit_by_id(attacker).unwrap().clone();
 
-    assert_eq!(game.best_defender_id(&attacker, 11, 24), Some(defender));
+    // A Leader does not defend; it is there to be taken.
+    assert_eq!(game.best_defender_id(&attacker, 11, 24), None);
+    assert_eq!(game.attack_target_id(&attacker, 11, 24), Some(defender));
 }
 
 #[test]
@@ -84,112 +89,192 @@ fn native_leaders_do_not_inherit_foreign_unique_or_king_flags_during_capture() {
     assert!(game.unit_by_id(second).is_some());
 }
 
-/// Mirrors Civ III behavior.
-#[test]
-fn defender_choice_uses_native_build_cost_when_win_chance_and_rating_tie() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 24);
-    let (tx, ty) = game.map_wrap.offset(x, y, 1, 0).unwrap();
-    game.tile_mut(x, y).terrain = Terrain::Grassland;
-    game.tile_mut(tx, ty).terrain = Terrain::Grassland;
+/// Two enemy units on one tile of a flat world and the unit attacking them.
+fn defender_choice(
+    first: (UnitKind, i32),
+    second: (UnitKind, i32),
+) -> (Simulation, Unit, [UnitId; 2], (i32, i32)) {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.sign_pact(HUMAN, 1, Pact::War);
-    let attacker_id = game.spawn_unit(HUMAN, UnitKind::ModernArmor, x, y);
-    // These BIQ units share attack, defense, movement, and HP. Their fixed
-    // Civ III catalog costs differ (Enkidu Warrior 10; Spearman 20).
-    let cheaper_id = game.spawn_unit(1, UnitKind::EnkiduWarrior, tx, ty);
-    let dearer_id = game.spawn_unit(1, UnitKind::Spearman, tx, ty);
-    let attacker = game.unit_by_id(attacker_id).unwrap().clone();
-    let cheaper = game.unit_by_id(cheaper_id).unwrap().clone();
-    let dearer = game.unit_by_id(dearer_id).unwrap().clone();
-
-    assert_eq!(
-        (
-            cheaper.kind.stats().attack,
-            cheaper.kind.stats().defense,
-            cheaper.kind.stats().cost,
-        ),
-        (1, 2, 10)
-    );
-    assert_eq!(
-        (
-            dearer.kind.stats().attack,
-            dearer.kind.stats().defense,
-            dearer.kind.stats().cost,
-        ),
-        (1, 2, 20)
-    );
-    let cheaper_rank = game.defender_rank(&attacker, &cheaper, tx, ty);
-    let dearer_rank = game.defender_rank(&attacker, &dearer, tx, ty);
-    assert_eq!(cheaper_rank.0, dearer_rank.0);
-    assert_eq!(cheaper_rank.2, dearer_rank.2);
-    assert_eq!(
-        game.tile_units_ordered(tx, ty).next().map(|unit| unit.id),
-        Some(dearer_id),
-        "the more expensive candidate is first, so cost must decide the tie"
-    );
-    assert_eq!(game.best_defender_id(&attacker, tx, ty), Some(cheaper_id));
+    let at = (11, 24);
+    let attacker = game.spawn_unit(HUMAN, UnitKind::ModernArmor, 10, 24);
+    let ids = [first, second].map(|(kind, hp)| {
+        let id = game.spawn_unit(1, kind, at.0, at.1);
+        game.units.iter_mut().find(|unit| unit.id == id).unwrap().hp = hp;
+        id
+    });
+    let attacker = game.unit_by_id(attacker).unwrap().clone();
+    (game, attacker, ids, at)
 }
 
 #[test]
-fn defender_choice_uses_defense_rating_after_equal_win_chance_and_cost() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 24);
-    let (tx, ty) = game.map_wrap.offset(x, y, 1, 0).unwrap();
-    game.tile_mut(x, y).terrain = Terrain::Grassland;
-    game.tile_mut(tx, ty).terrain = Terrain::Grassland;
-    game.sign_pact(HUMAN, 1, Pact::War);
-    let attacker_id = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-    let weaker_id = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
-    let stronger_id = game.spawn_unit(1, UnitKind::EnkiduWarrior, tx, ty);
-    // The zero-attack Worker gives both candidates the same zero attacker-win
-    // chance while retaining normal class reachability. The two defenders
-    // have equal Civ III cost.
-    let attacker = game.unit_by_id(attacker_id).unwrap().clone();
-    let weaker = game.unit_by_id(weaker_id).unwrap().clone();
-    let stronger = game.unit_by_id(stronger_id).unwrap().clone();
-    let weaker_rank = game.defender_rank(&attacker, &weaker, tx, ty);
-    let stronger_rank = game.defender_rank(&attacker, &stronger, tx, ty);
-
-    assert_eq!(weaker_rank.0, stronger_rank.0);
-    assert_eq!(weaker_rank.1, stronger_rank.1);
-    assert!(stronger_rank.2 > weaker_rank.2);
-    assert_eq!(game.best_defender_id(&attacker, tx, ty), Some(stronger_id));
+fn the_defender_is_the_unit_with_the_most_defense_times_hit_points() {
+    // A Pikeman at 1 hit point scores 3, a Spearman at 3 scores 6.
+    let (mut game, attacker, [pikeman, spearman], at) =
+        defender_choice((UnitKind::Pikeman, 1), (UnitKind::Spearman, 3));
+    let best = |game: &Simulation| game.best_defender_id(&attacker, at.0, at.1);
+    assert_eq!(best(&game), Some(spearman));
+    for (id, hp) in [(pikeman, 2), (spearman, 3)] {
+        game.units.iter_mut().find(|unit| unit.id == id).unwrap().hp = hp;
+    }
+    // Both 6: a fortified unit counts 25% more.
+    for fortified in [pikeman, spearman] {
+        for unit in &mut game.units {
+            unit.state = if unit.id == fortified {
+                UnitState::Fortified
+            } else {
+                UnitState::Idle
+            };
+        }
+        assert_eq!(best(&game), Some(fortified));
+    }
 }
 
 #[test]
-fn defender_choice_keeps_first_tile_list_unit_on_a_full_tie() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 24);
-    let (tx, ty) = game.map_wrap.offset(x, y, 1, 0).unwrap();
-    game.tile_mut(x, y).terrain = Terrain::Grassland;
-    game.tile_mut(tx, ty).terrain = Terrain::Grassland;
-    game.sign_pact(HUMAN, 1, Pact::War);
-    let attacker_id = game.spawn_unit(HUMAN, UnitKind::ModernArmor, x, y);
-    let earlier_id = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
-    let first_in_tile_list_id = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
-    let attacker = game.unit_by_id(attacker_id).unwrap().clone();
-    let earlier = game.unit_by_id(earlier_id).unwrap().clone();
-    let first_in_tile_list = game.unit_by_id(first_in_tile_list_id).unwrap().clone();
+fn a_defender_tie_goes_to_the_weaker_attacker_and_then_the_first_in_the_stack() {
+    // Defense 1 both; the Archer's attack 2 is the greater loss.
+    let (game, attacker, [_, warrior], at) =
+        defender_choice((UnitKind::Archer, 3), (UnitKind::Warrior, 3));
+    assert_eq!(game.best_defender_id(&attacker, at.0, at.1), Some(warrior));
+    let (game, attacker, [warrior, _], at) =
+        defender_choice((UnitKind::Warrior, 3), (UnitKind::Archer, 3));
+    assert_eq!(game.best_defender_id(&attacker, at.0, at.1), Some(warrior));
+    let (game, attacker, _, at) = defender_choice((UnitKind::Warrior, 3), (UnitKind::Warrior, 3));
+    assert_eq!(
+        game.best_defender_id(&attacker, at.0, at.1),
+        game.tile_units_ordered(at.0, at.1)
+            .next()
+            .map(|unit| unit.id)
+    );
+}
 
+#[test]
+fn units_without_a_defense_never_defend() {
+    let (game, attacker, [_, warrior], at) =
+        defender_choice((UnitKind::Catapult, 3), (UnitKind::Warrior, 1));
+    assert_eq!(game.best_defender_id(&attacker, at.0, at.1), Some(warrior));
+    let (game, attacker, [first, second], at) =
+        defender_choice((UnitKind::Settler, 3), (UnitKind::Catapult, 3));
+    assert_eq!(game.best_defender_id(&attacker, at.0, at.1), None);
+    let target = game.attack_target_id(&attacker, at.0, at.1);
+    assert!(target == Some(first) || target == Some(second));
+}
+
+#[test]
+fn a_unit_attacks_once_a_turn_unless_it_has_blitz() {
+    for (kind, attacks) in [(UnitKind::Cavalry, 1), (UnitKind::ModernArmor, 2)] {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        keep_alive(&mut game, &[HUMAN, 1]);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        let id = game.spawn_unit(HUMAN, kind, 10, 24);
+        let mut fought = 0;
+        for _ in 0..2 {
+            let (x, y) = {
+                let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
+                unit.hp = 100;
+                (unit.x, unit.y)
+            };
+            let target = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
+            let enemy = game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
+            game.units.iter_mut().find(|u| u.id == enemy).unwrap().hp = 1;
+            fought += i32::from(game.try_move_unit(id, 2) == MoveResult::Fought);
+        }
+        assert_eq!(fought, attacks, "{kind:?}");
+        assert!(game.unit_by_id(id).unwrap().moves_left > 0);
+        // It may still move, and attack again next turn.
+        assert_eq!(game.try_move_unit(id, 6), MoveResult::Moved, "{kind:?}");
+        game.restore_player_units(HUMAN);
+        assert!(!game.unit_by_id(id).unwrap().attacked);
+    }
+}
+
+#[test]
+fn an_armed_unit_walking_in_captures_what_cannot_defend() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.players[HUMAN].known = Tech::all().collect();
+    game.sign_pact(HUMAN, 1, Pact::War);
+    let at = game.map_wrap.eight_way_neighbor(10, 24, 2).unwrap();
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+    let settler = game.spawn_unit(1, UnitKind::Settler, at.0, at.1);
+    let catapult = game.spawn_unit(1, UnitKind::Catapult, at.0, at.1);
+    let leader = game.spawn_unit(1, UnitKind::Leader, at.0, at.1);
+    let explorer = game.spawn_unit(HUMAN, UnitKind::Explorer, 10, 24);
     assert_eq!(
-        game.defender_rank(&attacker, &earlier, tx, ty),
-        game.defender_rank(&attacker, &first_in_tile_list, tx, ty)
+        game.try_move_unit(explorer, 2),
+        MoveResult::Blocked,
+        "an unarmed unit captures nothing"
     );
+    assert_eq!(game.try_move_unit(warrior, 2), MoveResult::Moved);
+    let unit = game.unit_by_id(warrior).unwrap();
+    assert_eq!((unit.x, unit.y), at);
+    assert!(!unit.attacked, "walking in is no attack");
+    // A Settler becomes two Workers of its old nationality, the Catapult
+    // changes hands and the Leader dies.
+    let mut taken: Vec<_> = game
+        .tile_units_ordered(at.0, at.1)
+        .filter(|unit| unit.id != warrior)
+        .map(|unit| (unit.owner, unit.kind, unit.nationality))
+        .collect();
+    taken.sort_by_key(|&(_, kind, _)| kind.index());
+    let mut expected = vec![
+        (HUMAN, UnitKind::Worker, 1),
+        (HUMAN, UnitKind::Worker, 1),
+        (HUMAN, UnitKind::Catapult, 1),
+    ];
+    expected.sort_by_key(|&(_, kind, _): &(usize, UnitKind, usize)| kind.index());
+    assert_eq!(taken, expected);
+    for gone in [settler, catapult, leader] {
+        assert!(game.unit_by_id(gone).is_none_or(|unit| unit.owner != 1));
+    }
     assert_eq!(
-        game.tile_units_ordered(tx, ty).next().map(|unit| unit.id),
-        Some(first_in_tile_list_id)
+        game.notifications
+            .last()
+            .unwrap()
+            .script
+            .as_ref()
+            .unwrap()
+            .tag,
+        "THEIRUNITSCAPTURED"
     );
-    assert_eq!(
-        game.best_defender_id(&attacker, tx, ty),
-        Some(first_in_tile_list_id),
-        "get_defender only replaces the winner for a strictly better rank"
-    );
+}
+
+#[test]
+fn a_winner_moves_in_unless_a_unit_there_can_still_defend() {
+    for (left, moves_in) in [(UnitKind::Worker, true), (UnitKind::Warrior, false)] {
+        let (mut game, attacker, [first, second], at) =
+            defender_choice((UnitKind::Infantry, 1), (left, 3));
+        keep_alive(&mut game, &[HUMAN, 1]);
+        game.units
+            .iter_mut()
+            .find(|unit| unit.id == attacker.id)
+            .unwrap()
+            .hp = 100;
+        // In a city a stack does not die with its defender.
+        game.create_city(1, at.0, at.1);
+        game.cities.last_mut().unwrap().size = 3;
+        game.resolve_combat(attacker.id, first, at.0, at.1, None);
+        assert!(game.unit_by_id(first).is_none());
+        let unit = game.unit_by_id(attacker.id).unwrap();
+        assert_eq!((unit.x, unit.y) == at, moves_in, "{left:?}");
+        assert_eq!(
+            game.city_at(at.0, at.1).map(|city| city.owner == HUMAN),
+            Some(moves_in)
+        );
+        if !moves_in {
+            assert_eq!(game.unit_by_id(second).unwrap().owner, 1);
+        }
+    }
+}
+
+#[test]
+fn barbarians_destroy_what_they_would_capture() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    let at = game.map_wrap.eight_way_neighbor(10, 24, 2).unwrap();
+    let raider = game.spawn_unit(crate::sim::BARBARIANS, UnitKind::Warrior, 10, 24);
+    let worker = game.spawn_unit(1, UnitKind::Worker, at.0, at.1);
+    assert_eq!(game.try_move_unit(raider, 2), MoveResult::Moved);
+    assert!(game.unit_by_id(worker).is_none());
+    assert_eq!(game.units.len(), 1);
 }
 
 #[test]
@@ -249,7 +334,6 @@ fn attack_power_has_no_tired_attack_penalty() {
     );
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn defender_reachability_uses_ruleset_target_classes_and_city_exception() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -266,16 +350,14 @@ fn defender_reachability_uses_ruleset_target_classes_and_city_exception() {
     assert_eq!(game.best_defender_id(&attacker, x + 1, y), None);
     game.create_city(1, x + 1, y);
     game.cities.last_mut().unwrap().size = 2;
-    assert_eq!(game.best_defender_id(&attacker, x + 1, y), Some(heli));
-
-    // Civ III exception: fixed-wing aircraft do not defend against ground
-    // attacks, and capturing the undefended city destroys them.
-    game.remove_units_with_cargo(vec![heli]);
+    // Civ III exception: aircraft do not defend against ground attacks, and
+    // capturing the undefended city destroys them.
     let fighter = game.spawn_unit(1, UnitKind::Fighter, x + 1, y);
     assert_eq!(game.best_defender_id(&attacker, x + 1, y), None);
     assert!(game.apply(Command::MoveByDirection(ground, 2)));
     assert_eq!(game.city_at(x + 1, y).unwrap().owner, HUMAN);
     assert!(game.unit_by_id(fighter).is_none());
+    assert!(game.unit_by_id(heli).is_none());
 }
 
 #[test]
@@ -283,6 +365,7 @@ fn native_workers_can_be_captured_without_foreign_unit_aliases() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
+    keep_alive(&mut game, &[HUMAN, 1]);
     let (nx, ny) = game.map_wrap.offset(10, 24, 1, 0).unwrap();
     game.tile_mut(10, 24).terrain = Terrain::Grassland;
     game.tile_mut(nx, ny).terrain = Terrain::Grassland;
@@ -302,6 +385,7 @@ fn zero_range_bombarder_fires_one_defensive_shot_on_tile_attack() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
+    keep_alive(&mut game, &[HUMAN, 1]);
     let (sx, sy) = (10, 24);
     let (tx, ty) = game.map_wrap.offset(sx, sy, 1, 0).unwrap();
     for (x, y) in [(sx, sy), (tx, ty)] {
@@ -339,49 +423,45 @@ fn ranged_bombarder_can_fire_a_defensive_shot() {
     }
     game.sign_pact(HUMAN, 1, Pact::War);
     let attacker = game.spawn_unit(1, UnitKind::Warrior, sx, sy);
-    game.spawn_unit(HUMAN, UnitKind::Spearman, tx, ty);
+    let spearman = game.spawn_unit(HUMAN, UnitKind::Spearman, tx, ty);
     let cannon = game.spawn_unit(HUMAN, UnitKind::Cannon, tx, ty);
     assert!(UnitKind::Cannon.bombard_range() > 0);
 
     let attacker_unit = game.unit_by_id(attacker).unwrap().clone();
-    let cannon_unit = game.unit_by_id(cannon).unwrap().clone();
-    let attack = game.attack_power_against_with_base_for_action(
-        &cannon_unit,
-        attacker_unit.x,
-        attacker_unit.y,
+    let miss = round_odds(
         UnitKind::Cannon.bombard_strength(),
-        ActionId::Bombard,
-    );
-    let defense = game.defense_power_against(
-        &attacker_unit,
-        attacker_unit.x,
-        attacker_unit.y,
-        UnitKind::Cannon,
+        UnitKind::Warrior.stats().defense,
     );
     let winning_seed = (0..1000)
         .find(|seed| {
             let mut probe = game.clone();
             probe.random.legacy = *seed;
-            probe.rand_below(attack + defense) < attack
+            probe.rand_below(ODDS_SCALE) >= miss
         })
         .expect("a deterministic seed should hit");
     game.random.legacy = winning_seed;
     let hp_before = attacker_unit.hp;
 
-    assert!(game.try_defensive_bombard(attacker, tx, ty));
+    game.fire_defensive_shot(attacker, spearman);
     assert!(game.unit_by_id(cannon).unwrap().defensive_bombarded);
     assert_eq!(game.unit_by_id(attacker).unwrap().hp, hp_before - 1);
-    assert!(!game.try_defensive_bombard(attacker, tx, ty));
+    // One shot a turn.
+    let (us, them) = (
+        game.unit_by_id(attacker).unwrap(),
+        game.unit_by_id(spearman).unwrap(),
+    );
+    assert!(game.defensive_shooter(us, them).is_none());
 
     game.update_activities_and_restore();
     assert!(!game.unit_by_id(cannon).unwrap().defensive_bombarded);
 }
 
 #[test]
-fn fortress_bombarder_can_fire_at_an_attacker_on_a_neighboring_tile() {
+fn a_gun_on_a_neighboring_tile_stays_silent_even_in_a_fortress() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
+    keep_alive(&mut game, &[HUMAN, 1]);
     let (sx, sy) = (10, 24);
     let (tx, ty) = game.map_wrap.offset(sx, sy, 1, 0).unwrap();
     let (fx, fy) = game.map_wrap.offset(tx, ty, 0, -1).unwrap();
@@ -399,38 +479,7 @@ fn fortress_bombarder_can_fire_at_an_attacker_on_a_neighboring_tile() {
         game.try_move_unit_by_offset(attacker, 1, 0),
         MoveResult::Fought
     );
-    assert!(game.unit_by_id(cannon).unwrap().defensive_bombarded);
-}
-
-#[test]
-fn coastal_fortress_reacts_to_a_passing_enemy_ship() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (cx, cy) = (10, 24);
-    let (sx, sy) = game.map_wrap.offset(cx, cy, 1, 0).unwrap();
-    game.tile_mut(cx, cy).terrain = Terrain::Grassland;
-    game.tile_mut(sx, sy).terrain = Terrain::Sea;
-    game.sign_pact(1, HUMAN, Pact::War);
-    game.create_city(1, cx, cy);
-    game.cities[0]
-        .buildings
-        .push(crate::rules::Building::COASTAL_DEFENSE);
-    let ship = game.spawn_unit(HUMAN, UnitKind::Frigate, sx, sy);
-    let attacker = game.unit_by_id(ship).unwrap().clone();
-    let defense = game.defense_power_against(&attacker, sx, sy, UnitKind::Battleship);
-    game.random.native = None;
-    game.random.legacy = (0..1000)
-        .find(|seed| {
-            let mut probe = game.clone();
-            probe.random.legacy = *seed;
-            probe.rand_below(8 + defense) < 8
-        })
-        .expect("a deterministic seed should hit");
-    let hp_before = attacker.hp;
-
-    assert!(game.try_defensive_bombard(ship, sx, sy));
-    assert_eq!(game.unit_by_id(ship).unwrap().hp, hp_before - 1);
+    assert!(!game.unit_by_id(cannon).unwrap().defensive_bombarded);
 }
 
 #[test]
@@ -443,9 +492,7 @@ fn imported_marine_small_land_units_can_occupy_cities() {
     game.tile_mut(home.0, home.1).terrain = Terrain::Grassland;
     game.tile_mut(target.0, target.1).terrain = Terrain::Grassland;
     game.create_city(1, target.0, target.1);
-    // The initial city combat can consume one population point before the
-    // surviving defender is removed; keep the city above size one so the
-    // second attack exercises capture rather than size-one destruction.
+    // Keep the city large enough to survive transfer.
     game.cities.last_mut().unwrap().size = 4;
     game.sign_pact(HUMAN, 1, Pact::War);
     let marine = game.spawn_unit(HUMAN, UnitKind::Marine, home.0, home.1);
@@ -459,19 +506,21 @@ fn native_settlers_are_capture_targets() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
+    keep_alive(&mut game, &[HUMAN, 1]);
     let (nx, ny) = game.map_wrap.offset(10, 24, 1, 0).unwrap();
     game.tile_mut(10, 24).terrain = Terrain::Grassland;
     game.tile_mut(nx, ny).terrain = Terrain::Grassland;
     let attacker = game.spawn_unit(HUMAN, UnitKind::Swordsman, 10, 24);
-    let settler = game.spawn_unit(1, UnitKind::Settler, nx, ny);
+    game.spawn_unit(1, UnitKind::Settler, nx, ny);
     game.sign_pact(HUMAN, 1, Pact::War);
-    assert!(
-        game.action_available_for_unit_against_unit(
-            game.unit_by_id(attacker).unwrap(),
-            ActionId::CaptureUnits,
-            game.unit_by_id(settler).unwrap()
-        )
-        .unwrap()
+    assert!(game.apply(Command::CaptureUnits(attacker, nx, ny)));
+    assert_eq!(
+        game.tile_units_ordered(nx, ny)
+            .filter(|unit| unit.owner == HUMAN
+                && unit.kind == UnitKind::Worker
+                && unit.nationality == 1)
+            .count(),
+        2
     );
 }
 
@@ -495,10 +544,19 @@ fn worker_strength_keeps_actual_and_projected_foreign_worker_rates_aligned() {
     game.tile_mut(12, 24).terrain = Terrain::Forest;
 
     assert!(game.begin_work(native, WorkKind::Cultivate));
-    assert!(matches!(
-        game.take_visual_events().front(),
-        Some(VisualEvent::WorkStarted { unit, kind: WorkKind::Cultivate }) if unit.id == native
-    ));
+    let events = game.take_visual_events();
+    let Some(VisualEvent::WorkStarted {
+        unit,
+        kind: WorkKind::Cultivate,
+    }) = events.front()
+    else {
+        panic!("clearing raises a work event");
+    };
+    assert_eq!(unit.id, native);
+    assert_eq!(
+        game.rendered_unit_override_view(unit).clearing,
+        Some(Terrain::Forest)
+    );
     assert!(game.begin_work(foreign, WorkKind::Cultivate));
     let native_unit = game.unit_by_id(native).unwrap().clone();
     let foreign_unit = game.unit_by_id(foreign).unwrap().clone();
@@ -518,7 +576,7 @@ fn worker_strength_keeps_actual_and_projected_foreign_worker_rates_aligned() {
     // Democracy 150%, Fascism 200%, while captive Workers retain half strength.
     game.players[HUMAN].government = Government::DEMOCRACY;
     assert_eq!(game.activity_rate(&native_unit), 15);
-    assert_eq!(game.activity_rate(&foreign_unit), 7);
+    assert_eq!(game.activity_rate(&foreign_unit), 5);
     // Replaceable Parts doubles worker speed (2x).
     game.players[HUMAN].known.push(Tech::REPLACEABLE_PARTS);
     assert_eq!(game.activity_rate(&native_unit), 30);
@@ -530,7 +588,7 @@ fn worker_strength_keeps_actual_and_projected_foreign_worker_rates_aligned() {
     assert_eq!(game.activity_rate(&native_unit), 10);
     assert_eq!(game.activity_rate(&foreign_unit), 5);
 
-    // Industrious trait grants +50% speed to native workers only.
+    // Industrious also applies to foreign Workers before truncation.
     game.players[HUMAN].known.clear();
     game.players[HUMAN].government = Government::MONARCHY;
     game.players[HUMAN].civilization_id = Some("rome".into()); // Militaristic/Commercial -> not Industrious
@@ -541,60 +599,62 @@ fn worker_strength_keeps_actual_and_projected_foreign_worker_rates_aligned() {
     // Industrious + Replaceable Parts stack (1.5x * 2x = 3x).
     game.players[HUMAN].known.push(Tech::REPLACEABLE_PARTS);
     assert_eq!(game.activity_rate(&native_unit), 30);
-    assert_eq!(game.activity_rate(&foreign_unit), 10);
+    assert_eq!(game.activity_rate(&foreign_unit), 15);
+    game.players[HUMAN].government = Government::DEMOCRACY;
+    assert_eq!(game.activity_rate(&foreign_unit), 20);
+    game.players[HUMAN].known.clear();
+    game.players[HUMAN].government = Government::ANARCHY;
+    assert_eq!(game.activity_rate(&foreign_unit), 5);
 }
 
 #[test]
 fn conquests_tfrm_base_worker_turns_match_spec() {
     let game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(
-        game.work_activity_time_fail_closed(WorkKind::Road, Terrain::Grassland),
-        6
-    );
-    assert_eq!(
-        game.work_activity_time_fail_closed(WorkKind::Railroad, Terrain::Grassland),
-        12
-    );
-    assert_eq!(
-        game.work_activity_time_fail_closed(
-            WorkKind::BuildBase(Base::Fortress),
-            Terrain::Grassland
-        ),
-        16
-    );
-    assert_eq!(
-        game.work_activity_time_fail_closed(WorkKind::Cultivate, Terrain::Forest),
-        4
-    );
-    assert_eq!(
-        game.work_activity_time_fail_closed(WorkKind::Cultivate, Terrain::Jungle),
-        16
-    );
-    assert_eq!(
-        game.work_activity_time_fail_closed(WorkKind::Cultivate, Terrain::Marsh),
-        16
-    );
-    assert_eq!(
-        game.work_activity_time_fail_closed(
+    for (job, terrain, turns) in [
+        (WorkKind::Road, Terrain::Grassland, 3),
+        (WorkKind::Road, Terrain::Forest, 6),
+        (WorkKind::Road, Terrain::Mountains, 9),
+        (WorkKind::Railroad, Terrain::Grassland, 6),
+        (WorkKind::Mine, Terrain::Hills, 12),
+        (WorkKind::Irrigation, Terrain::Grassland, 4),
+        (WorkKind::BuildBase(Base::Fortress), Terrain::Grassland, 8),
+        (WorkKind::BuildBase(Base::Barricade), Terrain::Hills, 16),
+        (WorkKind::Plant, Terrain::Grassland, 9),
+        (WorkKind::Cultivate, Terrain::Forest, 4),
+        (WorkKind::Cultivate, Terrain::Jungle, 24),
+        (WorkKind::Cultivate, Terrain::Marsh, 16),
+        (
             WorkKind::Clean(crate::sim::Contamination::Pollution),
             Terrain::Grassland,
+            12,
         ),
-        24
-    );
+    ] {
+        assert_eq!(
+            game.work_activity_time_fail_closed(job, terrain),
+            turns,
+            "{job:?} on {terrain:?}"
+        );
+    }
 }
 
 #[test]
-fn native_capture_does_not_require_the_victims_technology() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.tile_mut(10, 24).terrain = Terrain::Grassland;
-    game.tile_mut(11, 24).terrain = Terrain::Grassland;
-    game.players[HUMAN].known.clear();
-    let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.spawn_unit(1, UnitKind::Artillery, 11, 24);
-    assert!(game.apply(Command::CaptureUnits(attacker, 11, 24)));
+fn captured_artillery_is_kept_only_by_a_nation_that_could_build_it() {
+    for (known, kept) in [(Vec::new(), false), (Tech::all().collect(), true)] {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        keep_alive(&mut game, &[HUMAN, 1]);
+        game.tile_mut(10, 24).terrain = Terrain::Grassland;
+        game.tile_mut(11, 24).terrain = Terrain::Grassland;
+        game.players[HUMAN].known = known;
+        let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.spawn_unit(1, UnitKind::Artillery, 11, 24);
+        assert!(game.apply(Command::CaptureUnits(attacker, 11, 24)));
+        let guns = |unit: &&Unit| unit.kind == UnitKind::Artillery;
+        let owners: Vec<_> = game.units.iter().filter(guns).map(|u| u.owner).collect();
+        assert_eq!(owners, if kept { vec![HUMAN] } else { vec![] });
+    }
 }
 
 #[test]
@@ -616,87 +676,61 @@ fn native_leaders_do_not_inherit_foreign_unique_or_king_flags() {
 }
 
 #[test]
-fn capture_success_move_cost_uses_selected_effect_in_movement_fragments() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let actor_id = game.spawn_unit(HUMAN, UnitKind::Marine, 10, 24);
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == actor_id)
-        .unwrap()
-        .moves_left = 18;
-    let actor = game.unit_by_id(actor_id).unwrap().clone();
-
-    let cost = game.spend_action_success_move_cost(&actor, ActionId::CaptureUnits);
-
-    assert_eq!(
-        cost, 6,
-        "selected C2C3 Capture Units costs 6 move fragments"
-    );
-    assert_eq!(game.unit_by_id(actor_id).unwrap().moves_left, 12);
+fn capture_command_and_movement_enter_and_pay_the_same_cost() {
+    for (terrain, road, points) in [
+        (Terrain::Grassland, true, 1),
+        (Terrain::Grassland, false, 1),
+        (Terrain::Hills, false, 2),
+    ] {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        keep_alive(&mut game, &[HUMAN, 1]);
+        let (x, y) = game.map_wrap.eight_way_neighbor(10, 24, 2).unwrap();
+        game.tile_mut(x, y).terrain = terrain;
+        game.tile_mut(x, y).road = road;
+        game.tile_mut(10, 24).road = road;
+        game.sign_pact(HUMAN, 1, Pact::War);
+        let rider = game.spawn_unit(HUMAN, UnitKind::Cavalry, 10, 24);
+        game.spawn_unit(1, UnitKind::Worker, x, y);
+        let before = game.unit_by_id(rider).unwrap().moves_left;
+        let mut via_move = game.clone();
+        assert!(via_move.apply(Command::MoveByDirection(rider, 2)));
+        assert!(game.apply(Command::CaptureUnits(rider, x, y)));
+        for sim in [&game, &via_move] {
+            let actor = sim.unit_by_id(rider).unwrap();
+            assert_eq!(
+                (actor.x, actor.y, actor.moves_left),
+                (x, y, before - points * MOVE_FRAGMENTS)
+            );
+            assert!(
+                sim.tile_units_ordered(x, y)
+                    .any(|u| u.owner == HUMAN && u.kind == UnitKind::Worker)
+            );
+        }
+        assert_eq!(game.random_snapshot(), via_move.random_snapshot());
+    }
 }
 
 #[test]
-fn capture_bounce_handles_city_tiles_and_unlisted_non_allied_units() {
-    let mut city_case = Simulation::new(crate::test_support::seeded_map());
-    city_case.units.clear();
-    city_case.cities.clear();
-    let (x, y) = (10, 24);
-    city_case.flatten_terrain(Terrain::Grassland);
-    city_case.create_city(1, x, y);
-    let captured = city_case.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-    let before_rng = city_case.random_snapshot();
-
-    city_case.bounce_captured_unit_if_needed(captured, &[]);
-
-    let bounced = city_case.unit_by_id(captured).unwrap();
-    assert_ne!((bounced.x, bounced.y), (x, y));
-    assert_ne!(city_case.random_snapshot(), before_rng);
-
-    let mut foreign_stack = Simulation::new(crate::mapgen::generate(43));
-    foreign_stack.units.clear();
-    foreign_stack.cities.clear();
-    foreign_stack.flatten_terrain(Terrain::Grassland);
-    let captured = foreign_stack.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-    let foreign = foreign_stack.spawn_unit(1, UnitKind::Warrior, x, y);
-    let before_rng = foreign_stack.random_snapshot();
-
-    foreign_stack.bounce_captured_unit_if_needed(captured, &[]);
-
-    assert_ne!(
-        (
-            foreign_stack.unit_by_id(captured).unwrap().x,
-            foreign_stack.unit_by_id(captured).unwrap().y
-        ),
-        (x, y)
-    );
-    assert!(foreign_stack.unit_by_id(foreign).is_some());
-    assert_ne!(foreign_stack.random_snapshot(), before_rng);
-
-    let mut listed_stack = Simulation::new(crate::mapgen::generate(44));
-    listed_stack.units.clear();
-    listed_stack.cities.clear();
-    let captured = listed_stack.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-    let foreign = listed_stack.spawn_unit(1, UnitKind::Warrior, x, y);
-    let before_rng = listed_stack.random_snapshot();
-
-    listed_stack.bounce_captured_unit_if_needed(captured, &[foreign]);
-
-    assert_eq!(
-        (
-            listed_stack.unit_by_id(captured).unwrap().x,
-            listed_stack.unit_by_id(captured).unwrap().y
-        ),
-        (x, y),
-        "a later unit in the capture list does not force a bounce"
-    );
-    assert_eq!(listed_stack.random_snapshot(), before_rng);
+fn capture_command_rejects_defenders_and_neutral_bystanders() {
+    for (other, kind) in [(1, UnitKind::Spearman), (2, UnitKind::Worker)] {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        keep_alive(&mut game, &[HUMAN, 1]);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.sign_pact(HUMAN, 2, Pact::Peace);
+        let actor = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+        let (x, y) = game.map_wrap.eight_way_neighbor(10, 24, 2).unwrap();
+        let worker = game.spawn_unit(1, UnitKind::Worker, x, y);
+        let other_id = game.spawn_unit(other, kind, x, y);
+        let before = game.unit_by_id(actor).unwrap().moves_left;
+        assert!(!game.apply(Command::CaptureUnits(actor, x, y)));
+        assert_eq!(game.unit_by_id(actor).unwrap().moves_left, before);
+        assert_eq!(game.unit_by_id(worker).unwrap().owner, 1);
+        assert_eq!(game.unit_by_id(other_id).unwrap().owner, other);
+    }
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn reference_bounce_uses_survivable_tiles_and_keeps_source_iteration_order() {
+fn relocation_requires_own_aircraft_bases_and_keeps_tile_order() {
     let mut game = Simulation::new(crate::mapgen::generate(45));
     game.units.clear();
     game.cities.clear();
@@ -709,7 +743,7 @@ fn reference_bounce_uses_survivable_tiles_and_keeps_source_iteration_order() {
     let fighter_id = game.spawn_unit(HUMAN, UnitKind::Fighter, x, y);
     let fighter = game.unit_by_id(fighter_id).unwrap().clone();
     assert!(!game.unit_can_survive_at_tile(&fighter, x + 1, y));
-    game.tile_mut(x + 1, y).base = Some(Base::Airstrip);
+    game.place_structure(Base::Airfield, HUMAN, (x + 1, y));
     assert!(game.unit_can_survive_at_tile(&fighter, x + 1, y));
     game.tile_mut(x + 1, y).base = None;
 
@@ -717,14 +751,13 @@ fn reference_bounce_uses_survivable_tiles_and_keeps_source_iteration_order() {
     let helicopter = game.unit_by_id(helicopter_id).unwrap().clone();
     assert!(!game.unit_can_survive_at_tile(&helicopter, x + 1, y));
     game.create_city(1, x + 1, y);
-    assert!(game.unit_can_survive_at_tile(&helicopter, x + 1, y));
+    assert!(!game.unit_can_survive_at_tile(&helicopter, x + 1, y));
+    game.create_city(HUMAN, x - 2, y);
+    assert!(game.unit_can_survive_at_tile(&helicopter, x - 2, y));
 
-    let ordered = game.map_wrap.square_radius_in_source_order(x, y, 2);
-    assert_eq!(ordered.len(), 19);
-    assert_eq!(
-        ordered,
-        game.map_wrap.square_radius_in_source_order(x, y, 2)
-    );
+    let ordered = game.map_wrap.tiles_within_steps(x, y, 2);
+    assert_eq!(ordered.len(), 25);
+    assert_eq!(ordered, game.map_wrap.tiles_within_steps(x, y, 2));
 }
 
 #[test]
@@ -748,9 +781,8 @@ fn enslave_result_ids_resolve_separately_from_capture_eligibility() {
     assert!(crate::sim::unit_rules::get(result).is_some());
 }
 
-/// Mirrors Civ III behavior.
 #[test]
-fn combat_uses_the_selected_attack_action_and_skips_native_enslavement_rng() {
+fn combat_draws_only_rounds_and_enslavement_when_promotion_is_disabled() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -769,25 +801,11 @@ fn combat_uses_the_selected_attack_action_and_skips_native_enslavement_rng() {
         .unwrap()
         .hp = 1;
     // Keep veteran checks from consuming random draws so this isolates combat
-    // rounds and the mandatory occupation-chance roll.
+    // rounds and the enslavement roll.
     for unit in &mut game.units {
         unit.veteran_level = u8::MAX as usize;
     }
     let attacker_unit = game.unit_by_id(attacker).unwrap().clone();
-    assert_eq!(
-        game.combat_action_for_unit(&attacker_unit),
-        ActionId::Attack
-    );
-    assert_eq!(
-        game.combat_action_for_unit(&game.make_unit(
-            UnitId::VIRTUAL,
-            HUMAN,
-            UnitKind::CruiseMissile,
-            x,
-            y
-        )),
-        ActionId::SuicideAttack
-    );
     let attack = game.attack_power_against(&attacker_unit, nx, ny);
     let defense = game.defense_power_against(
         game.unit_by_id(defender).unwrap(),
@@ -801,14 +819,15 @@ fn combat_uses_the_selected_attack_action_and_skips_native_enslavement_rng() {
             let mut probe = game.clone();
             probe.random.native = None;
             probe.random.legacy = *seed;
-            probe.rand_below(attack + defense) < attack
+            probe.rand_below(1024) >= defense * 1024 / (attack + defense)
+                && probe.rand_below(3) != 0
         })
         .expect("find a deterministic winning attack round");
     game.random.native = None;
     game.random.legacy = seed;
     let mut expected_random = game.clone();
-    expected_random.rand_below(attack + defense);
-    expected_random.rand_below(100); // Occupy_Chance draw, even at 0%.
+    expected_random.rand_below(1024);
+    expected_random.rand_below(3); // Enslaving.
 
     game.resolve_combat(attacker, defender, nx, ny, None);
 
@@ -821,15 +840,16 @@ fn combat_uses_the_selected_attack_action_and_skips_native_enslavement_rng() {
     assert_eq!(
         game.random_snapshot(),
         expected_random.random_snapshot(),
-        "Civ III Enslave data must not add a combat roll to the selected C2C3 mechanics"
+        "a round and the enslaving roll only"
     );
 }
 
 #[test]
-fn combat_recalculates_movement_from_post_combat_hp() {
+fn wounded_winner_pays_one_move_from_its_pre_attack_balance() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
+    keep_alive(&mut game, &[HUMAN, 1]);
     let (x, y) = (10, 24);
     let (nx, ny) = game.map_wrap.offset(x, y, 1, 0).unwrap();
     game.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -860,13 +880,14 @@ fn combat_recalculates_movement_from_post_combat_hp() {
             let mut attacker_hp = attacking_unit.hp;
             let mut defender_hp = defending_unit.hp;
             while attacker_hp > 0 && defender_hp > 0 {
-                if probe.rand_below(attack_power + defense_power) >= defense_power {
+                if probe.rand_below(1024) >= round_odds(attack_power, defense_power) {
                     defender_hp -= 1;
                 } else {
                     attacker_hp -= 1;
                 }
             }
-            attacker_hp > 0 && attacker_hp < attacking_unit.max_hit_points() && defender_hp <= 0
+            // At 1 hit point it would have rolled to retreat.
+            attacker_hp > 1 && attacker_hp < attacking_unit.max_hit_points() && defender_hp <= 0
         })
         .expect("find a battle where the surviving attacker was damaged");
     game.random.native = None;
@@ -878,80 +899,15 @@ fn combat_recalculates_movement_from_post_combat_hp() {
         .unit_by_id(attacker)
         .expect("winning attacker survives");
     assert!(attacker.hp < attacker.max_hit_points());
-    let expected_rate = game.unit_move_rate(attacker);
     assert_eq!(
         attacker.moves_left,
-        (expected_rate - moves_used - MOVE_FRAGMENTS).max(0),
-        "C2C3 DamageSlows movement is recalculated after the combat damage"
+        attacking_unit.moves_left - MOVE_FRAGMENTS,
+        "an attack costs one move, and damage none"
     );
 }
 
 #[test]
-fn combat_recalculates_defender_movement_from_post_combat_hp() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 24);
-    let (nx, ny) = game.map_wrap.offset(x, y, 1, 0).unwrap();
-    for (tx, ty) in [(x, y), (nx, ny)] {
-        let tile = game.tile_mut(tx, ty);
-        tile.terrain = Terrain::Grassland;
-        tile.river = false;
-        tile.road = false;
-        tile.railroad = false;
-        tile.base = None;
-        tile.hut = false;
-    }
-    game.sign_pact(HUMAN, 1, Pact::War);
-    let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-    let defender_id = game.spawn_unit(1, UnitKind::Horseman, nx, ny);
-    // Keep the units at maximum C2C3 veterancy so combat does not insert
-    // promotion draws into the movement-focused scenario.
-    for unit in &mut game.units {
-        unit.veteran_level = u8::MAX as usize;
-    }
-    let defender_rate_before = game.unit_move_rate(game.unit_by_id(defender_id).unwrap());
-    let defender_moves_used = 1;
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == defender_id)
-        .unwrap()
-        .moves_left = defender_rate_before - defender_moves_used;
-
-    // Pick a real combat stream where the damage-slowed Horseman survives
-    // after taking a hit; source do_attack recalculates both sides from the
-    // post-combat HP, preserving their pre-combat moves_used.
-    let seed = (1..10_000)
-        .find(|seed| {
-            let mut probe = game.clone();
-            probe.random.native = None;
-            probe.random.legacy = *seed;
-            probe.resolve_combat(attacker_id, defender_id, nx, ny, None);
-            probe
-                .unit_by_id(defender_id)
-                .is_some_and(|defender| defender.hp > 0 && defender.hp < defender.max_hit_points())
-        })
-        .expect("find a battle where the damaged defender survives");
-    game.random.native = None;
-    game.random.legacy = seed;
-
-    game.resolve_combat(attacker_id, defender_id, nx, ny, None);
-
-    let defender = game
-        .unit_by_id(defender_id)
-        .expect("defending Horseman survives");
-    assert!(defender.hp < defender.max_hit_points());
-    let defender_rate_after = game.unit_move_rate(defender);
-    assert!(defender_rate_after < defender_rate_before);
-    assert_eq!(
-        defender.moves_left,
-        (defender_rate_after - defender_moves_used).max(0),
-        "Freeciv server/unithand.c::do_attack recomputes defender movement from post-combat HP"
-    );
-}
-
-#[test]
-fn next_phase_refills_use_live_mountain_movement_effects() {
+fn next_phase_refills_every_move_on_a_mountain() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -966,7 +922,7 @@ fn next_phase_refills_use_live_mountain_movement_effects() {
     let unit = game.unit_by_id(id).unwrap();
     assert_eq!(
         unit.moves_left,
-        UnitKind::Chariot.stats().moves * MOVE_FRAGMENTS - MOVE_FRAGMENTS
+        UnitKind::Chariot.stats().moves * MOVE_FRAGMENTS
     );
     assert!(
         unit.moved,
@@ -1008,7 +964,7 @@ fn player_goto_continues_across_turns_until_destination() {
         .unwrap()
         .moves_left = 0;
     game.progress_player_unit_activities(HUMAN);
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN]);
 
     let second_turn_position = {
         let unit = game.unit_by_id(id).unwrap();
@@ -1025,7 +981,7 @@ fn player_goto_continues_across_turns_until_destination() {
             .unwrap()
             .moves_left = 0;
         game.progress_player_unit_activities(HUMAN);
-        game.continue_player_gotos();
+        game.continue_orders_of(&[HUMAN]);
         if (
             game.unit_by_id(id).unwrap().x,
             game.unit_by_id(id).unwrap().y,
@@ -1099,7 +1055,7 @@ fn end_phase_repairs_precede_city_builds_and_next_phase_activities() {
         && game.units.last().unwrap().moves_left > 0;
 
     let base = offset_native_by_map(10, 24, 0, -1);
-    game.tile_mut(base.0, base.1).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, HUMAN, base);
     let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
     game.units.last_mut().unwrap().hp = 1;
     game.restore_player_units(HUMAN);
@@ -1158,6 +1114,52 @@ fn moved_units_retain_the_matching_native_flic_direction_row() {
     assert_eq!(unit.facing, 4);
 }
 
+#[test]
+fn native_move_commands_reject_bad_inputs_before_feedback() {
+    let mut game = Simulation::empty_grassland_world();
+    let ours = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 0);
+    let theirs = game.spawn_unit(1, UnitKind::Warrior, 20, 10);
+    let seen = game.last_notification_id();
+    for command in [
+        Command::move_by_offset(&game, UnitId::VIRTUAL, 1, 0),
+        Command::move_by_offset(&game, ours, i32::MAX, 1),
+        Command::move_by_offset(&game, ours, i32::MIN, -1),
+        Command::move_by_offset(&game, ours, 4, 0),
+        Command::move_by_offset(&game, ours, 0, -1),
+        Command::MoveByDirection(ours, 0),
+        Command::MoveByDirection(ours, usize::MAX),
+        Command::move_by_offset(&game, theirs, 1, 0),
+    ] {
+        assert!(!game.apply(command));
+    }
+    for (id, expected) in [(ours, (10, 0)), (theirs, (20, 10))] {
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!((unit.x, unit.y), expected);
+    }
+
+    game.units
+        .iter_mut()
+        .find(|u| u.id == ours)
+        .unwrap()
+        .moves_left = 0;
+    assert!(!game.apply(Command::move_by_offset(&game, ours, 4, 0)));
+    assert_eq!(game.last_notification_id(), seen);
+    assert!(!game.apply(Command::move_by_offset(&game, ours, 1, 0)));
+    assert_eq!(game.script_tags_since(seen), ["ALREADYMOVED"]);
+}
+
+#[test]
+fn native_move_commands_resolve_staggered_offsets_across_the_seam() {
+    let mut game = Simulation::empty_grassland_world();
+    let west = game.map_wrap.width() - 1;
+    for (y, expected_x) in [(20, west), (21, 0)] {
+        let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 0, y);
+        assert!(game.apply(Command::move_by_offset(&game, id, -1, 0)));
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!((unit.x, unit.y), (expected_x, y - 1));
+    }
+}
+
 /// Mirrors Civ III behavior.
 #[test]
 fn native_move_commands_cover_all_eight_neighbors_and_facing_rows() {
@@ -1196,19 +1198,23 @@ fn native_move_command_rejects_an_invalid_direction_without_moving() {
 }
 
 #[test]
-fn big_land_has_no_terrain_defense_and_nuclear_is_not_air_attacker() {
+fn every_class_has_terrain_defense_and_nuclear_is_not_air_attacker() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.cities.clear();
     let p = (10, 24);
     game.tile_mut(p.0, p.1).terrain = Terrain::Grassland;
     game.tile_mut(p.0, p.1).base = None;
-    for kind in [UnitKind::Catapult, UnitKind::Chariot, UnitKind::Cannon] {
+    for kind in [UnitKind::Catapult, UnitKind::Chariot, UnitKind::Spearman] {
         let unit = game.make_unit(UnitId::VIRTUAL, HUMAN, kind, p.0, p.1);
-        let plain = game.defense_power_against(&unit, p.0, p.1, UnitKind::Warrior);
+        let defense = kind.stats().defense;
+        assert_eq!(
+            game.defense_power_against(&unit, p.0, p.1, UnitKind::Warrior),
+            defense * 110
+        );
         game.tile_mut(p.0, p.1).terrain = Terrain::Hills;
         assert_eq!(
             game.defense_power_against(&unit, p.0, p.1, UnitKind::Warrior),
-            plain
+            defense * 150
         );
         game.tile_mut(p.0, p.1).terrain = Terrain::Grassland;
     }
@@ -1221,39 +1227,24 @@ fn big_land_has_no_terrain_defense_and_nuclear_is_not_air_attacker() {
 }
 
 #[test]
-fn mountain_movement_effect_and_river_defense_follow_native_classes() {
+fn rivers_add_no_lone_defense() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.cities.clear();
     let p = (10, 24);
     let tile = game.tile_mut(p.0, p.1);
-    tile.terrain = Terrain::Mountains;
-    tile.road = false;
+    tile.terrain = Terrain::Grassland;
     tile.river = false;
     tile.base = None;
-    let horse = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Horseman, p.0, p.1);
-    assert_eq!(game.unit_move_rate(&horse), 6);
-    game.tile_mut(p.0, p.1).river = true;
-    assert_eq!(game.unit_move_rate(&horse), 12);
-    let chariot = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Chariot, p.0, p.1);
-    assert_eq!(game.unit_move_rate(&chariot), 6);
-    game.tile_mut(p.0, p.1).road = true;
-    assert_eq!(game.unit_move_rate(&chariot), 12);
-    game.tile_mut(p.0, p.1).terrain = Terrain::Grassland;
-    game.tile_mut(p.0, p.1).river = false;
     let legion = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Swordsman, p.0, p.1);
     let plain = game.defense_power_against(&legion, p.0, p.1, UnitKind::Warrior);
     game.tile_mut(p.0, p.1).river = true;
     assert_eq!(
         game.defense_power_against(&legion, p.0, p.1, UnitKind::Warrior),
-        plain + plain / 4
-    );
-    assert_eq!(
-        game.defense_power_against(&chariot, p.0, p.1, UnitKind::Warrior),
-        chariot.kind.stats().defense * POWER_FACTOR
+        plain,
+        "only an attack across a river meets its bonus"
     );
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn combat_terrain_defense_uses_selected_ruleset_terrain_and_class_rules() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1268,8 +1259,7 @@ fn combat_terrain_defense_uses_selected_ruleset_terrain_and_class_rules() {
 
     let warrior = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Warrior, x, y);
     let base = warrior.kind.stats().defense * POWER_FACTOR;
-    // Conquests Marsh is +20%, applied as floor(base * 120 / 100) in
-    // common/combat.c::get_defense_power.
+    // Marsh adds 20% before integer truncation.
     assert_eq!(
         game.defense_power_against(&warrior, x, y, UnitKind::Warrior),
         base * 120 / 100
@@ -1279,8 +1269,7 @@ fn combat_terrain_defense_uses_selected_ruleset_terrain_and_class_rules() {
     let base = big_land.kind.stats().defense * POWER_FACTOR;
     assert_eq!(
         game.defense_power_against(&big_land, x, y, UnitKind::Warrior),
-        base,
-        "C2C3 Big Land has no TerrainDefense flag"
+        base * 120 / 100
     );
 
     game.tile_mut(x, y).terrain = Terrain::Volcano;
@@ -1293,7 +1282,7 @@ fn combat_terrain_defense_uses_selected_ruleset_terrain_and_class_rules() {
 }
 
 #[test]
-fn combat_defense_counts_upgraded_base_underlays_from_selected_effects() {
+fn combat_defense_counts_fortress_and_barricade_once_each() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.cities.clear();
     let (x, y) = (10, 24);
@@ -1304,26 +1293,19 @@ fn combat_defense_counts_upgraded_base_underlays_from_selected_effects() {
         tile.base = None;
     }
     let defender = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Warrior, x, y);
-    // Conquests Grassland adds 10% before the base's defense effect.
-    let base_power = defender.kind.stats().defense * POWER_FACTOR * 110 / 100;
+    // Conquests Grassland's 10% and the base's defense are one sum.
+    let defense = defender.kind.stats().defense * POWER_FACTOR;
 
-    game.tile_mut(x, y).base = Some(Base::Fort);
-    assert_eq!(
-        game.defense_power_against(&defender, x, y, UnitKind::Warrior),
-        base_power * 150 / 100
-    );
     game.tile_mut(x, y).base = Some(Base::Fortress);
     assert_eq!(
         game.defense_power_against(&defender, x, y, UnitKind::Warrior),
-        base_power * 150 / 100,
-        "Fortress provides +50% defense bonus under Civ III rules"
+        defense * 160 / 100
     );
-
-    game.tile_mut(x, y).base = Some(Base::Airbase);
+    game.tile_mut(x, y).base = Some(Base::Barricade);
     assert_eq!(
-        game.defense_power_against(&defender, x, y, UnitKind::Bomber),
-        base_power * 200 / 100,
-        "Airbase retains both Airstrip and Airbase defense against aerial units"
+        game.defense_power_against(&defender, x, y, UnitKind::Warrior),
+        defense * 210 / 100,
+        "Barricade includes the underlying Fortress"
     );
 }
 
@@ -1336,7 +1318,8 @@ fn destroyer_defense_multiplier_uses_the_selected_submarine_flag() {
     game.tile_mut(x, y).river = false;
     game.tile_mut(x, y).base = None;
     let destroyer = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Destroyer, x, y);
-    let base = destroyer.kind.stats().defense * POWER_FACTOR;
+    // Water's 10%.
+    let base = destroyer.kind.stats().defense * POWER_FACTOR * 110 / 100;
     assert_eq!(
         game.defense_power_against(&destroyer, x, y, UnitKind::Submarine),
         base
@@ -1353,10 +1336,11 @@ fn destroyer_defense_multiplier_uses_the_selected_submarine_flag() {
 }
 
 #[test]
-fn combat_occupancy_uses_selected_chance_and_consumes_its_rng_draw() {
+fn uncontested_occupation_consumes_no_extra_random_draw() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
+    keep_alive(&mut game, &[HUMAN, 1]);
     let (x, y) = (10, 24);
     let (tx, ty) = game.map_wrap.offset(x, y, 1, 0).unwrap();
     game.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -1373,13 +1357,11 @@ fn combat_occupancy_uses_selected_chance_and_consumes_its_rng_draw() {
         .iter_mut()
         .find(|unit| unit.id == defender)
         .unwrap()
-        .hp = 0; // Skip the combat rounds; isolate the post-win occupy roll.
+        .hp = 0; // Skip the combat rounds; isolate post-win occupation.
     game.random.native = None;
     game.random.legacy = 91;
 
-    let mut expected = game.clone();
-    expected.rand_below(100); // pinned unithand.c occupancy chance roll
-    let expected_rng = expected.random.legacy;
+    let expected_rng = game.random.legacy;
     game.resolve_combat(attacker, defender, tx, ty, None);
 
     assert_eq!(
@@ -1399,48 +1381,31 @@ fn civilian_peace_borders_follow_ruleset_flags_and_still_exclude_foreign_stacks(
 }
 
 #[test]
-fn movement_rates_scale_damage_before_effects_and_use_whole_move_class_minima() {
+fn damaged_units_refill_every_move_and_nuclear_power_adds_none() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.damaged_movement_test();
     game.players[HUMAN]
         .known
         .retain(|&tech| tech != Tech::NUCLEAR_POWER);
     let mut horse = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Horseman, 10, 24);
-    let horse_minimum = MOVE_FRAGMENTS.min(horse.kind.stats().moves * MOVE_FRAGMENTS);
-    let horse_base = horse.kind.stats().moves * MOVE_FRAGMENTS;
-    let horse_bonus = game.unit_move_rate(&horse) - horse_base;
-    horse.hp = 5;
-    assert_eq!(
-        game.unit_move_rate(&horse),
-        (horse_base * horse.hp / horse.max_hit_points() + horse_bonus).max(horse_minimum)
-    );
+    let horse_moves = horse.kind.stats().moves * MOVE_FRAGMENTS;
     horse.hp = 1;
-    assert_eq!(
-        game.unit_move_rate(&horse),
-        (horse_base * horse.hp / horse.max_hit_points() + horse_bonus).max(horse_minimum)
-    );
+    assert_eq!(game.unit_move_rate(&horse), horse_moves);
     let mut ship = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Destroyer, 10, 24);
-    let ship_base = ship.kind.stats().moves * MOVE_FRAGMENTS;
-    let ship_bonus = game.unit_move_rate(&ship) - ship_base;
-    let ship_minimum = (2 * MOVE_FRAGMENTS).min(ship_base);
+    let healthy = game.unit_move_rate(&ship);
     ship.hp = 1;
-    assert_eq!(
-        game.unit_move_rate(&ship),
-        (ship_base * ship.hp / ship.max_hit_points() + ship_bonus).max(ship_minimum)
-    );
-    ship.hp = ship.max_hit_points() * 2 / 3;
-    assert_eq!(
-        game.unit_move_rate(&ship),
-        (ship_base * ship.hp / ship.max_hit_points() + ship_bonus).max(ship_minimum)
-    );
-    let before_nuclear = game.unit_move_rate(&ship);
-    game.players[HUMAN].known.push(Tech::NUCLEAR_POWER);
-    assert_eq!(game.unit_move_rate(&ship), before_nuclear + MOVE_FRAGMENTS);
-    for kind in [UnitKind::Worker, UnitKind::Bomber] {
-        let mut unit = game.make_unit(UnitId::VIRTUAL, HUMAN, kind, 10, 24);
-        let healthy = game.unit_move_rate(&unit);
-        unit.hp = 1;
-        assert_eq!(game.unit_move_rate(&unit), healthy);
+    assert_eq!(game.unit_move_rate(&ship), healthy);
+}
+
+#[test]
+fn nuclear_technologies_do_not_extend_missile_movement() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.players[HUMAN]
+        .known
+        .extend([Tech::ADVANCED_FLIGHT, Tech::ROCKETRY]);
+    for kind in [UnitKind::ICBM, UnitKind::TacticalNuke] {
+        let missile = game.make_unit(UnitId::VIRTUAL, HUMAN, kind, 10, 24);
+        assert_eq!(game.unit_move_rate(&missile), MOVE_FRAGMENTS);
     }
 }
 
@@ -1478,6 +1443,61 @@ fn newly_created_triremes_get_lighthouse_speed_in_their_actual_location() {
     let unit = game.unit_by_id(id).unwrap();
     assert_eq!(unit.moves_left, 24);
     assert_eq!(unit.moves_left, game.unit_move_rate(unit));
+}
+
+#[test]
+fn partial_move_pays_for_one_dispatch_and_spares_later_helpers() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    let helper = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 24);
+    let actor = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 24);
+    for id in [actor, helper] {
+        assert!(game.begin_work(id, WorkKind::Road));
+    }
+    let first = game.player_units_ordered(HUMAN).next().unwrap().id;
+    let later = if first == actor { helper } else { actor };
+    let i = game.unit_index_by_id(first).unwrap();
+    let rate = game.activity_rate(&game.units[i]);
+    game.units[i].moves_left = 1;
+    game.progress_unit_activities(HUMAN, false);
+    assert_eq!(game.units[i].moves_left, 0);
+    assert_eq!(game.units[i].work_done, rate);
+    assert!(!game.tile(10, 24).road);
+    game.refill_seat_moves(HUMAN);
+    let remaining = game.unit_by_id(later).unwrap().moves_left;
+    game.progress_unit_activities(HUMAN, false);
+    assert!(game.tile(10, 24).road);
+    assert_eq!(game.unit_by_id(first).unwrap().moves_left, 0);
+    assert_eq!(game.unit_by_id(later).unwrap().moves_left, remaining);
+    assert!(game.units.iter().all(|u| u.work_kind.is_none()));
+}
+
+#[test]
+fn job_completion_uses_only_matching_work_on_the_tile_across_owners() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    let builder = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 24);
+    let helper = game.spawn_unit(1, UnitKind::Worker, 10, 24);
+    let other = game.spawn_unit(1, UnitKind::Worker, 10, 24);
+    let remote = game.spawn_unit(1, UnitKind::Worker, 14, 24);
+    for id in [builder, helper, remote] {
+        assert!(game.begin_work(id, WorkKind::Road));
+    }
+    assert!(game.begin_work(other, WorkKind::Mine));
+    let rate = game.activity_rate(game.unit_by_id(builder).unwrap());
+    let needed = game.unit_by_id(builder).unwrap().work_left - rate;
+    for id in [helper, other, remote] {
+        let index = game.unit_index_by_id(id).unwrap();
+        game.units[index].work_done = needed;
+        game.units[index].work_left -= needed;
+    }
+    game.progress_unit_activities(HUMAN, false);
+    assert!(game.tile(10, 24).road);
+    assert!(!game.tile(14, 24).road);
+    for id in [helper, builder] {
+        assert_eq!(game.unit_by_id(id).unwrap().work_kind, None);
+    }
+    for id in [remote, other] {
+        assert_eq!(game.unit_by_id(id).unwrap().work_done, needed);
+    }
 }
 
 #[test]
@@ -1615,6 +1635,7 @@ fn a_winning_attacker_cannot_occupy_a_city_with_a_second_defender() {
     game.resolve_combat(attacker, first, nx, ny, None);
     assert!(!game.units.iter().any(|unit| unit.id == first));
     assert!(game.units.iter().any(|unit| unit.id == second));
+    assert_eq!(game.city_at(nx, ny).unwrap().size, 4);
     assert!(
         game.units
             .iter()
@@ -1649,7 +1670,7 @@ fn a_winning_attacker_cannot_occupy_a_city_with_a_second_defender() {
 }
 
 #[test]
-fn defeating_a_stack_defender_kills_all_reachable_hostile_units() {
+fn defeating_the_last_defender_captures_the_worker_on_entry() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.sign_pact(HUMAN, 1, Pact::War);
     let (x, y) = (12, 12);
@@ -1666,12 +1687,16 @@ fn defeating_a_stack_defender_kills_all_reachable_hostile_units() {
     game.set_random_seed(42);
     game.resolve_combat(attacker, first, nx, ny, None);
     assert!(!game.units.iter().any(|unit| unit.id == first));
-    assert!(game.units.iter().any(|unit| unit.id == second));
+    // The Worker left there is captured as the winner moves in.
+    assert!(!game.units.iter().any(|unit| unit.id == second));
     assert!(
         game.units
             .iter()
-            .any(|unit| unit.id == attacker && (unit.x, unit.y) == (x, y))
+            .any(|unit| unit.id == attacker && (unit.x, unit.y) == (nx, ny))
     );
+    assert!(game.units.iter().any(|unit| {
+        (unit.kind, unit.owner) == (UnitKind::Worker, HUMAN) && (unit.x, unit.y) == (nx, ny)
+    }));
 }
 
 #[test]
@@ -1733,40 +1758,32 @@ mod transport_tests {
     }
 
     #[test]
-    fn rescue_prefers_idle_carriers_then_uses_future_speed_to_break_ties() {
-        for fast_ship_working in [false, true] {
+    fn cargo_follows_a_sinking_ship_but_disembarks_in_port() {
+        for at_sea in [true, false] {
             let mut game = Simulation::new(crate::test_support::seeded_map());
             game.units.clear();
+            game.cities.clear();
             let (x, y) = (10, 20);
-            game.tile_mut(x, y).terrain = Terrain::Sea;
+            game.tile_mut(x, y).terrain = if at_sea {
+                Terrain::Sea
+            } else {
+                Terrain::Grassland
+            };
+            if !at_sea {
+                game.create_city(HUMAN, x, y);
+            }
             let lost = game.spawn_unit(HUMAN, UnitKind::Transport, x, y);
-            let slow = game.spawn_unit(HUMAN, UnitKind::Caravel, x, y);
-            let fast = game.spawn_unit(HUMAN, UnitKind::Transport, x, y);
+            let spare = game.spawn_unit(HUMAN, UnitKind::Caravel, x, y);
             let passenger = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
             assert!(game.board_specific_ship(passenger, lost));
-            for ship in game
-                .units
-                .iter_mut()
-                .filter(|unit| [slow, fast].contains(&unit.id))
-            {
-                ship.moves_left = MOVE_FRAGMENTS;
-                if ship.id == fast && fast_ship_working {
-                    ship.work_kind = Some(WorkKind::Clean(Contamination::Fallout));
-                    ship.work_left = 1;
-                }
-            }
-
             game.remove_units_with_cargo(vec![lost]);
-
-            let expected = if fast_ship_working { slow } else { fast };
-            assert_eq!(
-                game.units
-                    .iter()
-                    .find(|unit| unit.id == passenger)
-                    .unwrap()
-                    .transport,
-                Some(expected)
-            );
+            assert_eq!(game.cargo_count(spare), 0);
+            if at_sea {
+                assert!(game.unit_by_id(passenger).is_none());
+            } else {
+                let unit = game.unit_by_id(passenger).unwrap();
+                assert_eq!((unit.x, unit.y, unit.transport), (x, y, None));
+            }
         }
     }
 
@@ -1812,9 +1829,7 @@ mod transport_tests {
             .unwrap()
             .id;
         assert!(game.apply(Command::move_by_offset(&game, ship, 1, 0)));
-        let transport_capacity = game
-            .ruleset_transport_capacity(UnitKind::Transport)
-            .unwrap();
+        let transport_capacity = UnitKind::Transport.transport_capacity();
         for _ in 0..transport_capacity {
             let cannon = game.spawn_unit(HUMAN, UnitKind::Cannon, x, y);
             assert!(game.apply(Command::move_by_offset(&game, cannon, 1, 0)));
@@ -1927,32 +1942,6 @@ fn leader_cannot_be_captured_by_enemy_units() {
 }
 
 #[test]
-fn civ3_no_stack_death_preserves_other_units_in_non_city_stack() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 24);
-    let (nx, ny) = game.map_wrap.offset(x, y, 1, 0).unwrap();
-    game.tile_mut(x, y).terrain = Terrain::Grassland;
-    game.tile_mut(nx, ny).terrain = Terrain::Grassland;
-    game.sign_pact(HUMAN, 1, Pact::War);
-
-    let attacker = game.spawn_unit(HUMAN, UnitKind::Tank, x, y);
-    let defender1 = game.spawn_unit(1, UnitKind::Warrior, nx, ny);
-    let defender2 = game.spawn_unit(1, UnitKind::Warrior, nx, ny);
-
-    assert!(!game.stack_vulnerable(nx, ny));
-    let loser = game.unit_by_id(defender1).unwrap().clone();
-    let winner = game.unit_by_id(attacker).unwrap().clone();
-    let losses: Vec<UnitId> = game
-        .combat_stack_losses(&loser, &winner)
-        .map(|u| u.id)
-        .collect();
-    assert_eq!(losses, vec![defender1]);
-    assert!(game.unit_by_id(defender2).is_some());
-}
-
-#[test]
 fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -1963,15 +1952,15 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
     game.tile_mut(x, y).base = None;
 
     let mut defender = game.make_unit(UnitId::new(1), 1, UnitKind::Warrior, x, y);
-    // Grassland (+10%) on base defense (1 * POWER_FACTOR = 10) => 11.
+    // Grassland (+10%) on base defense (1 * POWER_FACTOR = 100).
     let open_power = game.defense_power_against(&defender, x, y, UnitKind::Warrior);
-    assert_eq!(open_power, 11);
+    assert_eq!(open_power, 110);
 
-    // Fortified gives +25% (11 * 125 / 100 = 13).
+    // Fortified adds 25 to the same sum.
     defender.state = UnitState::Fortified;
     assert_eq!(
         game.defense_power_against(&defender, x, y, UnitKind::Warrior),
-        13
+        135
     );
     defender.state = UnitState::Idle;
 
@@ -1987,7 +1976,7 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
     // Unfortified unit in city gets no fortify bonus.
     assert_eq!(
         game.defense_power_against(&defender, x, y, UnitKind::Warrior),
-        11
+        110
     );
     game.cities[city_idx].buildings.push(Building::CITY_WALLS);
     assert_eq!(
@@ -1995,12 +1984,17 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
         50
     );
 
-    // City (size 7..=12): +50% base; conquests.biq BLDG Walls defence_bonus 50
-    // has no size limit, so walls add to it (owner decision 2026-12-11).
+    // Any attacker meets them, a ship too.
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Galley, x, y, None),
+        50
+    );
+
+    // City (size 7..=12): +50% base, and its Walls no longer count.
     game.cities[city_idx].size = 7;
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
-        100
+        50
     );
     game.cities[city_idx].buildings.clear();
     assert_eq!(
@@ -2008,21 +2002,27 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
         50
     );
 
-    // Metropolis (size >= 13): +100% base, +50% City Walls.
+    // Metropolis (size >= 13): +100% base.
     game.cities[city_idx].size = 13;
     game.cities[city_idx].buildings.push(Building::CITY_WALLS);
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
-        150
+        100
     );
 
-    // Civil Defense adds +50%.
+    // Civil Defense adds +50% at any size, but in a town only the better
+    // of it and the Walls counts.
     game.cities[city_idx]
         .buildings
         .push(Building::CIVIL_DEFENSE);
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
-        200
+        150
+    );
+    game.cities[city_idx].size = 6;
+    assert_eq!(
+        game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
+        50
     );
 
     // City in resistance returns 0%.
@@ -2074,14 +2074,14 @@ fn great_wall_acts_as_walls_in_cities_on_its_continent() {
     game.cities[town_index].buildings.push(Building::CITY_WALLS);
     assert_eq!(bonus(&game, town), 50);
     game.cities[town_index].buildings.clear();
-    // Walls have no size limit: a City gets its own +50 on top.
+    // A City gets its own +50 instead.
     game.cities[town_index].size = 7;
-    assert_eq!(bonus(&game, town), 100);
+    assert_eq!(bonus(&game, town), 50);
     game.cities[town_index].size = 6;
-    // Not against ships.
+    // Against ships too.
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Galley, town.0, town.1, None),
-        0
+        50
     );
     game.discover(1, Tech::METALLURGY);
     assert_eq!(bonus(&game, town), 0, "obsolete with Metallurgy");
@@ -2090,7 +2090,7 @@ fn great_wall_acts_as_walls_in_cities_on_its_continent() {
 /// conquests.biq BLDG "The Great Wall" wonder flag `doubleCombatVsBarbarians`
 /// (Civilopedia: "Doubles unit combat values versus Barbarians").
 #[test]
-fn great_wall_doubles_combat_against_barbarians_until_metallurgy() {
+fn great_wall_strengthens_combat_against_barbarians_until_metallurgy() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     for tile in &mut game.tiles {
         tile.river = false;
@@ -2107,16 +2107,17 @@ fn great_wall_doubles_combat_against_barbarians_until_metallurgy() {
         24,
     );
     let powers = |game: &Simulation, attacker: &Unit, defender: &Unit| {
-        let p = game.combat_powers(attacker, defender, defender.x, defender.y);
-        (p.attack_power, p.defense_power)
+        game.fight(attacker, defender, defender.x, defender.y)
+            .strengths()
     };
     let (attack, _) = powers(&game, &ours, &barbarian);
     let (barbarian_attack, defense) = powers(&game, &barbarian, &ours);
     let against_rival = powers(&game, &ours, &rival);
 
     game.cities[0].buildings.push(Building::GREAT_WALL);
-    assert_eq!(powers(&game, &ours, &barbarian).0, attack * 2);
-    assert_eq!(powers(&game, &barbarian, &ours).1, defense * 2);
+    // 100 more in the same sum as every other bonus.
+    assert_eq!(powers(&game, &ours, &barbarian).0, attack + 100);
+    assert_eq!(powers(&game, &barbarian, &ours).1, defense + 2 * 100);
     // Barbarians gain nothing, and other nations are fought normally.
     assert_eq!(powers(&game, &barbarian, &ours).0, barbarian_attack);
     assert_eq!(powers(&game, &ours, &rival), against_rival);
@@ -2160,7 +2161,7 @@ fn railroads_cost_zero_movement_along_own_or_rop_tiles() {
 }
 
 #[test]
-fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_exempt() {
+fn river_crossing_uses_terrain_cost_until_engineering_bridges_roads() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     for tile in &mut game.tiles {
         tile.river = false;
@@ -2176,11 +2177,14 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
     game.tile_mut(start.0, start.1).river_edges |= 1 << 1;
     game.tile_mut(dest.0, dest.1).river_edges |= 1 << 5;
 
-    // Fast unit (2 MP = 12 fragments) loses all remaining movement crossing river without Engineering.
+    // Grassland costs one movement point even across a river.
     let cavalry = game.spawn_unit(HUMAN, UnitKind::Cavalry, start.0, start.1);
-    assert!(game.unit_by_id(cavalry).unwrap().moves_left >= 12);
+    let initial = game.unit_by_id(cavalry).unwrap().moves_left;
     assert!(game.apply(Command::MoveByDirection(cavalry, 1)));
-    assert_eq!(game.unit_by_id(cavalry).unwrap().moves_left, 0);
+    assert_eq!(
+        game.unit_by_id(cavalry).unwrap().moves_left,
+        initial - MOVE_FRAGMENTS
+    );
 
     // Connected by road with Engineering bridges the river (only 2 fragments spent).
     game.tile_mut(start.0, start.1).road = true;
@@ -2193,7 +2197,7 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
     assert!(game.apply(Command::MoveByDirection(cavalry2, 1)));
     assert_eq!(game.unit_by_id(cavalry2).unwrap().moves_left, before - 2);
 
-    // Amphibious unit (Marine) is exempt from river penalty even without Engineering.
+    // The ordinary land cost also applies to Marines.
     game.players[HUMAN].known.clear();
     game.tile_mut(start.0, start.1).road = false;
     game.tile_mut(dest.0, dest.1).road = false;
@@ -2207,11 +2211,9 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
 }
 
 #[test]
-fn naval_city_access_follows_the_ship_movement_class() {
+fn a_port_requires_adjacent_water_and_rivers_do_not_count() {
     let (x, y) = (10, 24);
     let neighbor = (x + 1, y);
-    let naval: Vec<UnitKind> = UnitKind::all().filter(|kind| kind.is_naval()).collect();
-    assert!(naval.contains(&UnitKind::Galley));
     // (label, terrain of one neighbor, river on the city tile, river on that neighbor)
     let cases = [
         ("land", Terrain::Grassland, false, false),
@@ -2235,19 +2237,7 @@ fn naval_city_access_follows_the_ship_movement_class() {
         game.tile_mut(x, y).river = city_river;
         game.create_city(HUMAN, x, y);
         let city = game.cities.last().unwrap().clone();
-        // Every ship class is native to every water terrain and to nothing
-        // on land, rivers included (owner decision, Civ III): access is the
-        // port test for every naval kind.
-        for &kind in &naval {
-            let access = game.naval_city_access(&city, kind);
-            assert_eq!(access, terrain.is_water(), "{label}: {kind:?}");
-            assert_eq!(access, game.is_port(&city), "{label}: {kind:?}");
-        }
-        assert_eq!(
-            game.naval_city_access(&city, UnitKind::Warrior),
-            game.is_port(&city),
-            "{label}"
-        );
+        assert_eq!(game.is_port(&city), terrain.is_water(), "{label}");
     }
 }
 
@@ -2291,6 +2281,36 @@ fn river_only_inland_cities_cannot_build_ships() {
 
 /// Owner decision (Civ III): no ship class is native to a river, so a ship
 /// can neither step nor path onto a river land tile.
+/// `0x5dbb50`: a step across a corner needs water on one side of it.
+#[test]
+fn a_ship_passes_a_corner_only_beside_water() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    let from = (10, 24);
+    // The four steps that cross a corner, in direction order.
+    for direction in [0, 2, 4, 6] {
+        game.flatten_terrain(Terrain::Grassland);
+        game.units.clear();
+        let to = game
+            .map_wrap
+            .eight_way_neighbor(from.0, from.1, direction)
+            .unwrap();
+        for at in [from, to] {
+            game.tile_mut(at.0, at.1).terrain = Terrain::Coast;
+        }
+        let ship = game.spawn_unit(HUMAN, UnitKind::Galley, from.0, from.1);
+        game.refresh_visibility();
+        assert!(game.path_to(ship, to.0, to.1).is_empty(), "{direction}");
+        assert_eq!(game.try_move_unit(ship, direction), MoveResult::Blocked);
+        let flank = game
+            .map_wrap
+            .eight_way_neighbor(from.0, from.1, (direction + 1) % 8)
+            .unwrap();
+        game.tile_mut(flank.0, flank.1).terrain = Terrain::Coast;
+        game.refresh_visibility();
+        assert_eq!(game.try_move_unit(ship, direction), MoveResult::Moved);
+    }
+}
+
 #[test]
 fn ships_cannot_enter_or_path_onto_river_land() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -2323,4 +2343,294 @@ fn ships_cannot_enter_or_path_onto_river_land() {
         );
         game.units.clear();
     }
+}
+
+#[test]
+fn observed_river_crossing_uses_the_remembered_bridge_until_revealed() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    let (x, y) = (10, 20);
+    let (nx, ny) = game.map_wrap.eight_way_neighbor(x, y, 1).unwrap();
+    for (a, b) in [(x, y), (nx, ny)] {
+        let tile = game.tile_mut(a, b);
+        tile.road = true;
+        tile.railroad = false;
+    }
+    game.tile_mut(x, y).river_edges = 1 << 1;
+    game.players[HUMAN]
+        .known
+        .push(crate::rules::Tech::ENGINEERING);
+    let id = game.spawn_unit(HUMAN, UnitKind::Cavalry, x, y);
+    game.set_viewer_view_everywhere(true, true);
+    game.remember_visible_viewer_tiles();
+    game.set_viewer_visible_at(nx, ny, false);
+    let cost = |game: &Simulation| {
+        let unit = game.unit_by_id(id).unwrap();
+        game.observed_move_cost_with_profile(
+            HUMAN,
+            unit,
+            nx,
+            ny,
+            game.observed_route_tile(HUMAN, nx, ny),
+            &game.step_movement_profile(unit.kind),
+        )
+        .unwrap()
+    };
+    assert_eq!(cost(&game), 2);
+    game.tile_mut(nx, ny).road = false;
+    assert_eq!(cost(&game), 2);
+    game.set_viewer_visible_at(nx, ny, true);
+    assert_eq!(cost(&game), MOVE_FRAGMENTS);
+}
+
+#[test]
+fn river_crossing_on_a_later_turn_uses_the_restored_allowance() {
+    let mut game = Simulation::flat_world(Terrain::Ocean);
+    let start = (10, 20);
+    let next = |(x, y)| game.map_wrap.eight_way_neighbor(x, y, 1).unwrap();
+    let bank = next(start);
+    let other = next(bank);
+    let end = next(other);
+    for (x, y) in [start, bank, other, end] {
+        let tile = game.tile_mut(x, y);
+        tile.terrain = Terrain::Grassland;
+        tile.river = false;
+        tile.river_edges = 0;
+        tile.road = true;
+        tile.railroad = false;
+    }
+    game.tile_mut(bank.0, bank.1).river_edges = 1 << 1;
+    let id = game.spawn_unit(HUMAN, UnitKind::Cavalry, start.0, start.1);
+    game.set_viewer_view_everywhere(true, true);
+    let mut unit = game.unit_by_id(id).unwrap().clone();
+    unit.moves_left = 1;
+    let cost = |game: &Simulation| {
+        game.search_route_graph(&unit, TilePos::new(end.0, end.1), Some(HUMAN), None)
+            .unwrap()
+            .1
+            .get()
+    };
+    // One fragment to reach the bank, a grassland crossing, then a road step.
+    assert_eq!(cost(&game), 1 + MOVE_FRAGMENTS + 2);
+    game.players[HUMAN]
+        .known
+        .push(crate::rules::Tech::ENGINEERING);
+    assert_eq!(cost(&game), 1 + 2 + 2);
+}
+
+#[test]
+fn route_graph_respects_inclusive_fragment_limits_and_partial_first_turns() {
+    let mut game = Simulation::empty_grassland_world();
+    let start = (10, 24);
+    let id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
+    let mut unit = game.unit_by_id(id).unwrap().clone();
+    unit.moves_left = 1;
+    let near = game.east_by(start, 1);
+    let far = game.east_by(start, 2);
+    let route = |limit| game.search_route_graph(&unit, TilePos::new(far.0, far.1), None, limit);
+    let unrestricted = route(None).unwrap();
+    let cost = MoveFragments::new(1 + MOVE_FRAGMENTS);
+    assert_eq!(unrestricted.1, cost);
+    assert!(route(Some(MoveFragments::new(MOVE_FRAGMENTS))).is_none());
+    assert_eq!(route(Some(cost)), Some(unrestricted));
+    assert_eq!(
+        game.route_costs_to_many(&unit, &[start, near, far, near]),
+        [0, 1, 1 + MOVE_FRAGMENTS, 1].map(|n| Some(MoveFragments::new(n)))
+    );
+}
+
+#[test]
+fn fragment_travel_time_matches_partial_and_full_turn_boundaries() {
+    for points in 1..=4 {
+        let allowance = MovePoints(points).fragments();
+        assert_eq!(allowance.get(), points * MOVE_FRAGMENTS);
+        for first in 0..=allowance.get() {
+            for spent in 0..=3 * allowance.get() {
+                let expected = if spent <= first {
+                    1
+                } else {
+                    1 + (spent - first + allowance.get() - 1) / allowance.get()
+                };
+                let cost = MoveFragments::new(spent);
+                let first = MoveFragments::new(first);
+                assert_eq!(
+                    cost.additional_turns(first, allowance),
+                    (expected - 1) as u32
+                );
+                if spent > 0 {
+                    assert_eq!(cost.travel_turns(first, allowance), expected as u32);
+                }
+            }
+        }
+    }
+}
+
+/// Civ III's movement rules as read from the program and the Civilopedia
+/// (`docs/civ3-rules-audit/movement.md`).
+mod civ3_movement {
+    use super::*;
+
+    const START: (i32, i32) = (10, 10);
+    const NEXT: (i32, i32) = (11, 11);
+
+    fn world() -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.players[HUMAN].known = Tech::all().collect();
+        game
+    }
+
+    fn unit(game: &mut Simulation, kind: UnitKind) -> Unit {
+        let id = game.spawn_unit(HUMAN, kind, START.0, START.1);
+        game.unit_by_id(id).unwrap().clone()
+    }
+
+    /// A third of a move on our own road, a whole one on a peaceful
+    /// neighbour's until it grants Right of Passage.
+    #[test]
+    fn foreign_roads_need_right_of_passage() {
+        let mut game = world();
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        for (x, y) in [START, NEXT] {
+            let tile = game.tile_mut(x, y);
+            tile.road = true;
+            tile.owner = Some(HUMAN);
+        }
+        let horse = unit(&mut game, UnitKind::Horseman);
+        let whole = campaign_move_fragments();
+        assert_eq!(game.raw_move_cost_for(&horse, NEXT.0, NEXT.1), whole / 3);
+        game.tile_mut(NEXT.0, NEXT.1).owner = Some(1);
+        assert_eq!(game.raw_move_cost_for(&horse, NEXT.0, NEXT.1), whole);
+        assert_eq!(game.closed_road_mask(HUMAN) & 0b11, 0b10);
+        game.add_deal(crate::sim::diplomacy::deals::Deal {
+            parties: (HUMAN, 1),
+            passage: [false, true],
+            ..Default::default()
+        });
+        assert!(game.diplomacy.passage_granted(1, HUMAN));
+        assert_eq!(game.raw_move_cost_for(&horse, NEXT.0, NEXT.1), whole / 3);
+        assert_eq!(game.closed_road_mask(HUMAN) & 0b11, 0);
+    }
+
+    #[test]
+    fn neither_damage_nor_mountains_take_moves_from_next_turn() {
+        let mut game = world();
+        game.tile_mut(START.0, START.1).terrain = Terrain::Mountains;
+        for kind in [UnitKind::Horseman, UnitKind::Cavalry] {
+            let mut unit = unit(&mut game, kind);
+            unit.hp = 1;
+            let whole = MovePoints(kind.stats().moves).fragments().get();
+            assert_eq!(game.unit_move_rate(&unit), whole, "{kind:?}");
+        }
+    }
+
+    /// The program asks whether the nation has either wonder.
+    #[test]
+    fn the_two_ship_wonders_share_one_move() {
+        use crate::sim::Building;
+        let mut game = world();
+        game.players[HUMAN].known.clear();
+        game.players[HUMAN].civilization_id = Some("rome".into());
+        game.create_city(HUMAN, START.0, START.1);
+        let ship = unit(&mut game, UnitKind::Galley);
+        let plain = game.unit_move_rate(&ship);
+        for wonder in [Building::LIGHTHOUSE, Building::MAGELLANS_EXPEDITION] {
+            game.cities[0].buildings.push(wonder);
+            let faster = game.unit_move_rate(&ship);
+            assert_eq!(faster - plain, campaign_move_fragments(), "{wonder:?}");
+        }
+    }
+
+    #[test]
+    fn landing_from_a_ship_at_sea_takes_every_move() {
+        let mut game = world();
+        game.tile_mut(START.0, START.1).terrain = Terrain::Coast;
+        let cavalry = unit(&mut game, UnitKind::Cavalry);
+        let cost = game.raw_move_cost_for(&cavalry, NEXT.0, NEXT.1);
+        assert_eq!(cost, cavalry.moves_left);
+        assert!(cost > campaign_move_fragments());
+    }
+
+    #[test]
+    fn keshiks_and_chasquis_cross_hills_and_mountains_as_open_ground() {
+        let mut game = world();
+        let whole = campaign_move_fragments();
+        for (terrain, horse_cost) in [(Terrain::Hills, 2), (Terrain::Mountains, 3)] {
+            game.tile_mut(NEXT.0, NEXT.1).terrain = terrain;
+            for (kind, cost) in [
+                (UnitKind::Keshik, 1),
+                (UnitKind::ChasquiScout, 1),
+                (UnitKind::Horseman, horse_cost),
+            ] {
+                let unit = unit(&mut game, kind);
+                let found = game.raw_move_cost_for(&unit, NEXT.0, NEXT.1);
+                assert_eq!(found, cost * whole, "{kind:?} {terrain:?}");
+            }
+        }
+    }
+
+    /// Both tiles need the road, and a Fortress is no help.
+    #[test]
+    fn wheels_cross_rough_ground_only_from_road_to_road() {
+        let mut game = world();
+        let catapult = unit(&mut game, UnitKind::Catapult);
+        let open = |game: &Simulation| game.movement_cost_for(&catapult, NEXT.0, NEXT.1).is_some();
+        assert!(open(&game));
+        game.tile_mut(NEXT.0, NEXT.1).terrain = Terrain::Mountains;
+        assert!(!open(&game));
+        game.tile_mut(NEXT.0, NEXT.1).base = Some(crate::sim::Base::Fortress);
+        assert!(!open(&game));
+        game.tile_mut(NEXT.0, NEXT.1).road = true;
+        assert!(!open(&game), "no road where it stands");
+        game.tile_mut(START.0, START.1).road = true;
+        assert!(open(&game));
+    }
+}
+
+#[test]
+fn a_privateer_fights_without_a_war_but_not_in_a_city() {
+    let game = || {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        for (x, y) in game
+            .map_wrap
+            .eight_way_neighbors(10, 24)
+            .collect::<Vec<_>>()
+        {
+            game.tile_mut(x, y).terrain = Terrain::Coast;
+        }
+        game.tile_mut(10, 24).terrain = Terrain::Coast;
+        game.make_diplomatic_contact(HUMAN, 1);
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        game.spawn_unit(HUMAN, UnitKind::Frigate, 30, 30);
+        game.spawn_unit(1, UnitKind::Frigate, 32, 30);
+        game
+    };
+    let (x, y) = game().map_wrap.eight_way_neighbors(10, 24).next().unwrap();
+    for (ours, theirs, fights) in [
+        (UnitKind::Privateer, UnitKind::Frigate, true),
+        (UnitKind::Frigate, UnitKind::Privateer, true),
+        (UnitKind::Frigate, UnitKind::Frigate, false),
+    ] {
+        let mut game = game();
+        let ship = game.spawn_unit(HUMAN, ours, 10, 24);
+        game.spawn_unit(1, theirs, x, y);
+        assert_eq!(game.peace_broken_by_move(ship, x, y).is_some(), !fights);
+        let result = game.try_move_unit_to(ship, x, y, None, None);
+        assert_eq!(result == MoveResult::Fought, fights, "{ours:?} {theirs:?}");
+        assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+        assert!(
+            game.diplomacy.record(HUMAN, 1)[Deed::Damage]
+                + game.diplomacy.record(1, HUMAN)[Deed::Damage]
+                == 0
+        );
+    }
+    // A ship in port is safe until there is a war.
+    let mut game = game();
+    game.create_city(1, x, y);
+    let ship = game.spawn_unit(HUMAN, UnitKind::Privateer, 10, 24);
+    game.spawn_unit(1, UnitKind::Musketman, x, y);
+    assert_eq!(
+        game.try_move_unit_to(ship, x, y, None, None),
+        MoveResult::Blocked
+    );
 }

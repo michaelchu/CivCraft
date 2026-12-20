@@ -18,7 +18,9 @@
 use super::view::Planning;
 use super::{AgentMemory, MAX_MEMORY_BYTES, Prompt, SeatAgent, SeatTurn, SeatView};
 use crate::rules::{Building, Tech};
-use crate::sim::{Brain, CityId, Command, Production, Simulation, StubBrain, TreatyOffer, trace};
+use crate::sim::{
+    Brain, CaptureResponse, CityId, Command, Production, Simulation, StubBrain, TreatyOffer, trace,
+};
 
 pub(in crate::sim) struct AgentBrain;
 
@@ -92,8 +94,9 @@ fn ask(
         budget: &budget,
         profiler: &profiler,
     };
+    let cities = std::cell::OnceCell::new();
     let answer = agent.answer(
-        &SeatView::planning(sim, owner, planning),
+        &SeatView::planning(sim, owner, planning).with_city_cache(&cities),
         &mut memory,
         prompt,
     );
@@ -146,7 +149,7 @@ fn first_available_government(sim: &mut Simulation, owner: usize) {
 /// none is left). An imagined seat settles the same way when it advances.
 pub(super) fn settle_left_pending(sim: &mut Simulation, owner: usize) {
     while let Some(capture) = sim.capture_decision_for(owner) {
-        sim.settle_capture(owner, capture.city_id, false);
+        sim.settle_capture(owner, capture.city_id, CaptureResponse::Keep);
     }
     if sim.players[owner].pending_free_advance.is_some() {
         if sim.free_advance_choices(owner).is_empty() {
@@ -155,6 +158,16 @@ pub(super) fn settle_left_pending(sim: &mut Simulation, owner: usize) {
             StubBrain.choose_free_advance(sim, owner);
         }
     }
+}
+
+/// Drops the `shown` news the seat's turn opened with: it has been shown for
+/// a whole turn. What arrived during the turn stays, so each item is read
+/// exactly once, at the start of one turn, saved games included. Only a feed
+/// that reached `MAX_DIPLOMATIC_NEWS` during the turn (its oldest items
+/// dropped to make room) can lose a new item here, as the cap already does.
+fn forget_shown_news(sim: &mut Simulation, owner: usize, shown: usize) {
+    let feed = &mut sim.players[owner].diplomatic_news;
+    feed.drain(..shown.min(feed.len()));
 }
 
 impl Brain for AgentBrain {
@@ -166,18 +179,29 @@ impl Brain for AgentBrain {
             return false;
         }
         let (memory, kept) = take_memory(sim, owner);
+        // The news shown when the turn opens; what its own turn adds (a deal
+        // it proposed, made or refused) is kept for its next turn.
+        let shown = sim.players[owner].diplomatic_news.len();
         let enclosing = sim.agent_turn.replace(owner);
+        let was_planning = sim.list_order.planning_active();
+        if !was_planning {
+            sim.begin_list_order_planning();
+        }
         let mut turn = SeatTurn::open(sim, owner, memory);
         agent.take_turn(&mut turn);
         let memory = turn.close();
+        if !was_planning {
+            sim.end_list_order_planning();
+        }
         sim.agent_turn = enclosing;
         store_memory(sim, owner, memory, kept);
+        forget_shown_news(sim, owner, shown);
         settle_left_pending(sim, owner);
         // The classic AI's post-planning pruning has nothing to do here.
         false
     }
 
-    fn last_activities(&self, _sim: &mut Simulation, _owner: usize) {}
+    fn after_workers(&self, _sim: &mut Simulation, _owner: usize) {}
 
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production {
         let Some(agent) = sim.seat_agent(owner) else {
@@ -293,16 +317,21 @@ impl Brain for AgentBrain {
         .unwrap_or(false)
     }
 
-    fn raze_captured(&self, sim: &mut Simulation, owner: usize, city: CityId) -> bool {
+    fn capture_response(
+        &self,
+        sim: &mut Simulation,
+        owner: usize,
+        city: CityId,
+    ) -> CaptureResponse {
         let Some(agent) = sim.seat_agent(owner) else {
-            return StubBrain.raze_captured(sim, owner, city);
+            return StubBrain.capture_response(sim, owner, city);
         };
         let prompt = Prompt::CaptureCity { city };
         ask_and_read(sim, agent, owner, prompt, |_, answer| match answer {
-            Command::AnswerCapture(raze) => Some(raze),
+            Command::AnswerCapture(raze) => Some(CaptureResponse::from_raze_flag(raze)),
             _ => None,
         })
-        .unwrap_or(false)
+        .unwrap_or(CaptureResponse::Keep)
     }
 
     fn hold_election(&self, sim: &mut Simulation, owner: usize) -> bool {
@@ -329,12 +358,11 @@ impl Brain for AgentBrain {
         let prompt = Prompt::Vote {
             candidates: candidates.to_vec(),
         };
-        ask_and_read(sim, agent, owner, prompt, |_, answer| match answer {
-            Command::Vote(None) => Some(None),
-            Command::Vote(Some(choice)) if candidates.contains(&choice) => Some(Some(choice)),
+        ask_and_read(sim, agent, owner, prompt, |sim, answer| match answer {
+            Command::Vote(choice) => sim.checked_vote(candidates, choice),
             _ => None,
         })
-        .flatten()
+        .and_then(|vote| vote.candidate())
     }
 }
 
@@ -352,7 +380,7 @@ impl Brain for ImaginedBrain {
         false
     }
 
-    fn last_activities(&self, _sim: &mut Simulation, _owner: usize) {}
+    fn after_workers(&self, _sim: &mut Simulation, _owner: usize) {}
 
     fn choose_production(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> Production {
         Production::Building(Building::COINAGE)
@@ -383,8 +411,13 @@ impl Brain for ImaginedBrain {
         false
     }
 
-    fn raze_captured(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> bool {
-        false
+    fn capture_response(
+        &self,
+        _sim: &mut Simulation,
+        _owner: usize,
+        _city: CityId,
+    ) -> CaptureResponse {
+        CaptureResponse::Keep
     }
 
     fn hold_election(&self, _sim: &mut Simulation, _owner: usize) -> bool {

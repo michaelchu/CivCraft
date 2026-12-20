@@ -13,16 +13,16 @@
 //! and UI previews. Turn phase ordering can restore or consume movement at
 //! different points, so avoid treating `moves_left` as a simple per-frame cap.
 
-use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::HUMAN;
 use crate::sim::UnitId;
 use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
 use crate::sim::{
-    City, EIGHT_WAY_DIRS, EffectKind, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
-    UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
+    City, EIGHT_WAY_DIRS, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind, UnitOrder,
+    UnitState, VisualEvent, WorkKind, lifecycle,
 };
+use crate::world::topology::{EightWayDirection, MapOffset, TilePos};
 use std::collections::BTreeMap;
 
 mod activities;
@@ -34,39 +34,72 @@ mod routes;
 mod sentry;
 mod transports;
 mod zoc;
-use std::{cmp::Reverse, collections::BinaryHeap, sync::OnceLock};
+use std::{cmp::Reverse, collections::BinaryHeap};
 #[cfg(any(test, feature = "desktop"))]
 pub use transports::TransportAction;
 
-#[allow(dead_code)]
 pub(in crate::sim) struct WorkerRouteZoneCache {
     city_owners: Vec<Option<usize>>,
     city_indices: Vec<Option<usize>>,
-    enemy_zoc: Vec<Option<bool>>,
-    allied_unit: Vec<Option<bool>>,
-    enemy_zoc_hits: u64,
-    allied_unit_hits: u64,
-    stacks: Option<RouteStacks>,
-}
-
-/// What one owner's route search needs to know about the units on each tile,
-/// gathered in a single pass over the unit list.
-#[allow(dead_code)]
-struct RouteStacks {
-    owner: usize,
-    occupied: Vec<bool>,
-    /// A unit with military access to the owner stands here.
-    friendly: Vec<bool>,
-    /// A unit that projects a zone of control against the owner stands here.
-    zoc_source: Vec<bool>,
 }
 
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct StepMovementProfile {
     class: crate::sim::unit_catalog::UnitClass,
     ignores_terrain: bool,
-    coast_strict: bool,
     can_occupy_city: bool,
+}
+
+/// Whole movement points from the rules catalog.
+struct MovePoints(i32);
+
+impl MovePoints {
+    fn fragments(self) -> MoveFragments {
+        MoveFragments(self.0 * campaign_move_fragments())
+    }
+}
+
+/// Movement budget or cost measured in campaign fragments.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::sim) struct MoveFragments(i32);
+
+impl std::ops::Add for MoveFragments {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+impl MoveFragments {
+    pub(in crate::sim) const fn new(value: i32) -> Self {
+        Self(value)
+    }
+
+    pub(in crate::sim) const fn get(self) -> i32 {
+        self.0
+    }
+
+    /// Exhaust this turn before replenishing on the next step.
+    pub(in crate::sim) fn spend_step(self, cost: Self) -> Self {
+        Self(self.0 - cost.min(self).0)
+    }
+
+    fn remaining_after(self, spent: Self, allowance: Self) -> Self {
+        Self(remaining_moves_after(spent.0, self.0, allowance.0))
+    }
+
+    /// Count the departure turn and any additional full or partial turns.
+    /// Callers handle an already occupied destination separately.
+    pub(in crate::sim) fn travel_turns(self, first: Self, allowance: Self) -> u32 {
+        1 + self.additional_turns(first, allowance)
+    }
+
+    /// Count only the turns after departure, as when ranking landing sites.
+    pub(in crate::sim) fn additional_turns(self, first: Self, allowance: Self) -> u32 {
+        let later = self.0.saturating_sub(first.0.max(0)).max(0) as u32;
+        later.div_ceil(allowance.0.max(1) as u32)
+    }
 }
 
 /// Move fragments remaining for the current turn after spending `spent`
@@ -89,7 +122,6 @@ impl StepMovementProfile {
         Self {
             class,
             ignores_terrain: caps.ignores_terrain,
-            coast_strict: caps.coast_strict,
             can_occupy_city,
         }
     }
@@ -98,8 +130,6 @@ impl StepMovementProfile {
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct WorkerRouteMovementProfile {
     pub(in crate::sim) step: StepMovementProfile,
-    #[allow(dead_code)]
-    ignores_zoc: bool,
     pub(in crate::sim) unknown_tile_cost: i32,
 }
 
@@ -115,45 +145,7 @@ impl WorkerRouteZoneCache {
         Self {
             city_owners,
             city_indices,
-            enemy_zoc: vec![None; sim.tiles.len()],
-            allied_unit: vec![None; sim.tiles.len()],
-            enemy_zoc_hits: 0,
-            allied_unit_hits: 0,
-            stacks: None,
         }
-    }
-
-    /// Route searches run where no per-tile unit index exists, so asking for
-    /// the units on a tile scans the whole unit list. Index them once instead.
-    #[allow(dead_code)]
-    fn stacks(&mut self, sim: &Simulation, owner: usize) -> &RouteStacks {
-        if self
-            .stacks
-            .as_ref()
-            .is_none_or(|stacks| stacks.owner != owner)
-        {
-            let mut stacks = RouteStacks {
-                owner,
-                occupied: vec![false; sim.tiles.len()],
-                friendly: vec![false; sim.tiles.len()],
-                zoc_source: vec![false; sim.tiles.len()],
-            };
-            for unit in &sim.units {
-                let tile = sim.map_wrap.index(unit.x, unit.y);
-                stacks.occupied[tile] = true;
-                if sim.diplomacy.military_access(owner, unit.owner) {
-                    stacks.friendly[tile] = true;
-                } else if unit.transport.is_none() && Simulation::unit_projects_zoc(unit.kind) {
-                    stacks.zoc_source[tile] = true;
-                }
-            }
-            self.stacks = Some(stacks);
-        }
-        self.stacks.as_ref().expect("route stacks were just built")
-    }
-
-    pub(in crate::sim) fn cache_hits(&self) -> (u64, u64) {
-        (self.enemy_zoc_hits, self.allied_unit_hits)
     }
 
     pub(in crate::sim) fn city_at<'a>(
@@ -251,49 +243,50 @@ impl Simulation {
     }
 
     pub(crate) fn unit_move_rate(&self, unit: &Unit) -> i32 {
-        let fragments = campaign_move_fragments();
+        self.movement_allowance(unit).get()
+    }
+
+    pub(in crate::sim) fn movement_allowance(&self, unit: &Unit) -> MoveFragments {
         if unit.kind == UnitKind::Army {
-            return self.army_move_rate(unit);
+            return MoveFragments::new(self.army_move_rate(unit));
         }
         if unit.kind.is_fixed_wing_aircraft() {
             // Civ III fixed-wing aircraft have a one-mission-per-turn action
             // budget; mission radius is governed by operational_range/rebase_range.
-            return fragments;
+            return MovePoints(1).fragments();
         }
         if unit.kind.is_air_domain() {
             // Air-domain units that are not fixed-wing (helicopters) execute
             // within their source range. Missiles are land-domain in the BIQ
             // and keep their unit move rate here.
-            return unit.kind.operational_range().max(1) * fragments;
+            return MovePoints(unit.kind.operational_range().max(1)).fragments();
         }
-        let (_, class) = MovementRules::campaign_unit_movement_data(unit.kind);
-        let base = unit.kind.stats().moves * fragments + unit.veteran_move_bonus();
-        let mut rate = if class.damage_slows {
-            base * unit.hp / unit.max_hit_points()
-        } else {
-            base
-        };
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit(self, unit);
-        let effect_bonus = context.move_bonus(unit.kind);
-        rate += i32::try_from(effect_bonus).expect("campaign C2C3 movement bonus fits in i32")
-            * fragments;
+        // Damage slows no one (`0x5dceb0`).
+        // 0x5dceb9–d2 uses PRTO moves for non-sea units, including missiles.
+        let rate = MovePoints(unit.kind.stats().moves).fragments();
         // Civ III: Seafaring ships move faster (Civilopedia `GCON_Strengths`;
         // the amount is an owner decision).
-        if unit.kind.is_naval()
+        let naval = unit.kind.is_naval();
+        let rate = if naval
             && self
                 .ai_civilization(unit.owner)
                 .is_some_and(|civ| civ.seafaring)
         {
-            rate += crate::rules::native::TRAIT_ADVANTAGES.seafaring_ship_moves * fragments;
-        }
-        let minimum = (class.min_speed * fragments).min(base);
-        rate.max(minimum)
-    }
-
-    pub(in crate::sim) fn live_route_tile(&self, x: i32, y: i32) -> RouteTile {
-        let mut tile = RouteTile::from(self.tile(x, y));
-        tile.city_owner = self.city_at(x, y).map(|city| city.owner);
-        tile
+            rate + MovePoints(crate::rules::native::TRAIT_ADVANTAGES.seafaring_ship_moves)
+                .fragments()
+        } else {
+            rate
+        };
+        // The Great Lighthouse and Magellan's Voyage share one bonus: the
+        // program asks whether the nation has either (`0x5dcef4`).
+        let faster = naval
+            && [
+                crate::sim::Building::LIGHTHOUSE,
+                crate::sim::Building::MAGELLANS_EXPEDITION,
+            ]
+            .into_iter()
+            .any(|wonder| self.has_active_wonder(unit.owner, wonder));
+        rate + MovePoints(i32::from(faster)).fragments()
     }
 
     /// The route facts `observer` knows about a tile: live under its current
@@ -320,7 +313,7 @@ impl Simulation {
         profile: &StepMovementProfile,
     ) -> Option<i32> {
         let kind = unit.kind;
-        if kind.is_aircraft() {
+        if kind.is_air_domain() {
             return Some(campaign_move_fragments());
         }
         let class = profile.class;
@@ -354,13 +347,6 @@ impl Simulation {
         );
         let to = to_movement_tile(destination, x, y, destination_known);
         let destination_native = self.cached_movement_native_to_class(to, class);
-        if destination_known
-            && destination.city_owner.is_none()
-            && profile.coast_strict
-            && !self.safe_ocean_at(x, y, Some(observer))
-        {
-            return None;
-        }
         if destination_known && kind.is_naval() {
             let native = destination_native;
             let port = destination
@@ -387,35 +373,64 @@ impl Simulation {
         } else if destination_known {
             let city_access = destination.city_owner.is_some_and(|owner| {
                 self.diplomacy.military_access(owner, unit.owner)
-                    || self.at_war(owner, unit.owner) && profile.can_occupy_city
+                    || (self.at_war(owner, unit.owner)
+                        || self.opens_war_on(unit.owner, unit.kind, owner))
+                        && profile.can_occupy_city
             });
             if !destination_native && !city_access {
                 return None;
             }
+        }
+        if destination_known
+            && self.unit_wheels_need_road(
+                unit,
+                self.known_or_live_tile(observer, unit.x, unit.y),
+                (x, y),
+                self.known_or_live_tile(observer, x, y),
+            )
+        {
+            return None;
+        }
+        if destination_known
+            && self.corner_stops_ship(kind, (unit.x, unit.y), (x, y), |x, y| {
+                self.observed_route_tile(observer, x, y)
+                    .map(|tile| tile.terrain.is_water())
+            })
+        {
+            return None;
         }
         let restricted = [(unit.x, unit.y), (x, y)].into_iter().any(|(tx, ty)| {
             self.observed_route_tile(observer, tx, ty).is_some()
                 && self
                     .known_or_live_tile(observer, tx, ty)
                     .owner
-                    .is_some_and(|owner| self.at_war(unit.owner, owner))
+                    .is_some_and(|owner| self.roads_closed_to(unit.owner, owner))
         });
+        // Never consult live roads hidden behind fog.
+        let restricted = restricted
+            || (destination_known
+                && self
+                    .known_tile_for(observer, unit.x, unit.y)
+                    .zip(self.known_tile_for(observer, x, y))
+                    .is_some_and(|(bank, far_bank)| {
+                        self.unbridged_crossing(unit.owner, bank, far_bank, || {
+                            self.river_direction((unit.x, unit.y), (x, y))
+                        })
+                    }));
         let mut cost = super::pf_actions::MovementCache.step_cost(
             from,
             to,
             class,
-            self.movement_is_cardinal((unit.x, unit.y), (x, y)),
             restricted,
             profile.ignores_terrain,
         );
+        cost = crate::sim::movement_rules::easy_terrain_cost(kind, to.terrain, cost);
         if destination_known
-            && source.is_some()
-            && self.river_crossing_penalty_applies(
-                unit,
-                (unit.x, unit.y),
-                (x, y),
-                restricted,
-                profile.ignores_terrain,
+            && self.step_ends_moves(
+                unit.owner,
+                kind,
+                self.known_or_live_tile(observer, unit.x, unit.y),
+                self.known_or_live_tile(observer, x, y),
             )
         {
             cost = cost.max(unit.moves_left);
@@ -423,65 +438,161 @@ impl Simulation {
         Some(cost)
     }
 
-    pub(in crate::sim) fn river_crossing_penalty_applies(
-        &self,
-        unit: &Unit,
-        from: (i32, i32),
-        to: (i32, i32),
-        restricted: bool,
-        ignores_terrain: bool,
-    ) -> bool {
-        self.river_crossing_penalty_applies_to_step(
-            unit,
-            self.tile(from.0, from.1),
-            self.tile(to.0, to.1),
-            || {
-                (0..crate::sim::topology::EIGHT_WAY_DIRS.len())
-                    .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
-            },
-            restricted,
-            ignores_terrain,
-        )
+    /// A unit attacks once a turn, unless it has Blitz.
+    pub(in crate::sim) fn may_attack_again(unit: &Unit) -> bool {
+        !unit.attacked
+            || unit
+                .kind
+                .conquests_rule()
+                .has_capability(crate::rules::unit_capabilities::Capability::Blitz)
     }
 
-    /// The one rule for "crossing a river ends the move", shared by live
-    /// moves, PF costs and worker route plans. A road on both banks bridges
-    /// the river once the owner knows Engineering (Conquests Civilopedia
-    /// `TECH_Engineering`: "Roads now bridge rivers"), unless the step is
-    /// restricted by an enemy's territory. Callers clamp the step to the
-    /// moves left at that point.
-    fn river_crossing_penalty_applies_to_step(
+    pub(in crate::sim) fn river_direction(
         &self,
-        unit: &Unit,
+        from: (i32, i32),
+        to: (i32, i32),
+    ) -> Option<usize> {
+        (0..crate::sim::topology::EIGHT_WAY_DIRS.len())
+            .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
+    }
+
+    /// Whether a step between two land tiles crosses the river between them.
+    pub(in crate::sim) fn step_crosses_river(
         source: &Tile,
         dest: &Tile,
         direction: impl FnOnce() -> Option<usize>,
-        restricted: bool,
-        ignores_terrain: bool,
     ) -> bool {
-        if ignores_terrain
-            || unit.kind.has_marine_attack()
-            || unit.kind.is_aircraft()
-            || unit.kind.is_naval()
-        {
-            return false;
-        }
         if source.terrain.is_water() || dest.terrain.is_water() {
             return false;
         }
-        let crosses_river = if source.river_edges != 0 || dest.river_edges != 0 {
+        if source.river_edges != 0 || dest.river_edges != 0 {
             direction().is_some_and(|dir| (source.river_edges & (1 << dir)) != 0)
         } else {
             source.river || dest.river
-        };
-        if !crosses_river {
+        }
+    }
+
+    /// An unbridged edge suppresses infrastructure rates. The usual
+    /// destination terrain cost and unit movement abilities still apply.
+    pub(in crate::sim) fn unbridged_crossing(
+        &self,
+        owner: usize,
+        source: &Tile,
+        dest: &Tile,
+        direction: impl FnOnce() -> Option<usize>,
+    ) -> bool {
+        (source.road || source.railroad)
+            && (dest.road || dest.railroad)
+            && Self::step_crosses_river(source, dest, direction)
+            && !self.has_tech(owner, crate::sim::Tech::ENGINEERING)
+    }
+
+    /// Whether `host`'s land keeps its roads and railroads from `mover`: any
+    /// foreign land without Right of Passage (Civilopedia `GCON_Movement`,
+    /// `0x58ce5d`). Peace alone is not enough.
+    pub(in crate::sim) fn roads_closed_to(&self, mover: usize, host: usize) -> bool {
+        !self.diplomacy.military_access(mover, host) && !self.diplomacy.passage_granted(host, mover)
+    }
+
+    /// `roads_closed_to` for every nation, one bit each, for path searches.
+    pub(in crate::sim) fn closed_road_mask(&self, mover: usize) -> u64 {
+        (0..self.players.len().min(64))
+            .filter(|&host| self.roads_closed_to(mover, host))
+            .fold(0, |mask, host| mask | 1 << host)
+    }
+
+    /// Whether the step takes every move the unit has left: into a Barricade
+    /// or from a ship at sea onto land (`0x5c7f3d`).
+    pub(in crate::sim) fn step_ends_moves(
+        &self,
+        owner: usize,
+        kind: UnitKind,
+        source: &Tile,
+        dest: &Tile,
+    ) -> bool {
+        let lands = source.terrain.is_water()
+            && !dest.terrain.is_water()
+            && !kind.is_naval()
+            && !kind.is_air_domain();
+        lands || self.barricade_ends_move(owner, kind, dest)
+    }
+
+    /// Whether a ship's step from water to water squeezes between two land
+    /// tiles that touch at a corner (`0x5dbb50`). One water tile beside the
+    /// corner is enough. `water` tells whether a tile is, and an unknown one
+    /// does not stop it.
+    pub(in crate::sim) fn corner_stops_ship(
+        &self,
+        kind: UnitKind,
+        from: (i32, i32),
+        to: (i32, i32),
+        water: impl Fn(i32, i32) -> Option<bool>,
+    ) -> bool {
+        let land = |(x, y): (i32, i32)| water(x, y) == Some(false);
+        if !kind.is_naval() || land(from) || land(to) || self.movement_is_cardinal(from, to) {
             return false;
         }
-        let connected_by_road = (source.road || source.railroad) && (dest.road || dest.railroad);
-        let has_engineering = self.players[unit.owner]
-            .known
-            .contains(&crate::sim::Tech::ENGINEERING);
-        !(!restricted && connected_by_road && has_engineering)
+        let mut flanks = self
+            .map_wrap
+            .eight_way_neighbors(from.0, from.1)
+            .filter(|&at| self.movement_is_cardinal(from, at) && self.movement_is_cardinal(at, to))
+            .peekable();
+        flanks.peek().is_some() && flanks.all(land)
+    }
+
+    /// Whether the step is closed to a wheeled unit: rough terrain, unless
+    /// both tiles have a road or its own city stands there (`0x5dbe89`).
+    pub(in crate::sim) fn wheels_need_road(
+        &self,
+        owner: usize,
+        kind: UnitKind,
+        source: &Tile,
+        (x, y): (i32, i32),
+        dest: &Tile,
+    ) -> bool {
+        MovementRules::campaign_unit_class(kind) == crate::sim::unit_catalog::UnitClass::BigLand
+            && !dest.terrain.is_water()
+            && !((source.road || source.railroad) && (dest.road || dest.railroad))
+            && !self.cached_movement_native_to_class(
+                MovementTile::new(dest.terrain, false, false, false, None),
+                crate::sim::unit_catalog::UnitClass::BigLand,
+            )
+            && !self.city_at(x, y).is_some_and(|city| city.owner == owner)
+    }
+
+    /// Whether `unit` (including an Army carrying a wheeled member, `0x5dbec7`
+    /// -> `0x5cb230` -> `0x5f4750`) is blocked from stepping onto rough terrain
+    /// without roads on both tiles.
+    pub(in crate::sim) fn unit_wheels_need_road(
+        &self,
+        unit: &Unit,
+        source: &Tile,
+        dest_pos: (i32, i32),
+        dest: &Tile,
+    ) -> bool {
+        self.wheels_need_road(unit.owner, unit.kind, source, dest_pos, dest)
+            || (unit.kind == UnitKind::Army
+                && self.army_members(unit).any(|member| {
+                    self.wheels_need_road(unit.owner, member.kind, source, dest_pos, dest)
+                }))
+    }
+
+    /// Entering a Barricade takes all the moves a ground unit has left, except
+    /// in its own territory or that of a civilization that granted it Right
+    /// of Passage (Civilopedia `TFRM_Barricade`). Shared by live moves and
+    /// every path cost, as the river rule above.
+    pub(in crate::sim) fn barricade_ends_move(
+        &self,
+        owner: usize,
+        kind: UnitKind,
+        dest: &Tile,
+    ) -> bool {
+        dest.base == Some(crate::sim::Base::Barricade)
+            && !kind.is_air_domain()
+            && !dest.owner.is_some_and(|host| {
+                self.diplomacy.military_access(owner, host)
+                    || self.diplomacy.passage_granted(host, owner)
+            })
     }
 
     pub(in crate::sim) fn movement_cost_for(&self, unit: &Unit, nx: i32, ny: i32) -> Option<i32> {
@@ -489,8 +600,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn step_movement_profile(&self, kind: UnitKind) -> StepMovementProfile {
-        let (class, data) = MovementRules::campaign_unit_movement_data(kind);
-        StepMovementProfile::new(kind, *class, data.can_occupy_city)
+        StepMovementProfile::new(kind, kind.unit_class(), kind.can_occupy_city())
     }
 
     pub(in crate::sim) fn movement_cost_with_profile(
@@ -532,8 +642,7 @@ impl Simulation {
     }
 
     /// The cost of one worker-route step. `remaining` is the moves the unit
-    /// has left when it reaches `from` on the route; a river crossing spends
-    /// all of them, exactly as a live move spends `moves_left`.
+    /// has left when it reaches `from` on the route. A Barricade spends all of them, exactly as a live move spends `moves_left`.
     #[expect(
         clippy::too_many_arguments,
         reason = "The indexed route step carries the route state a live move reads from the unit."
@@ -544,7 +653,7 @@ impl Simulation {
         from: usize,
         to: usize,
         direction: usize,
-        war_mask: u64,
+        closed_roads: u64,
         remaining: i32,
         profile: &WorkerRouteMovementProfile,
     ) -> i32 {
@@ -553,23 +662,18 @@ impl Simulation {
         let restricted = [source.owner, destination.owner]
             .into_iter()
             .flatten()
-            .any(|owner| owner < 64 && war_mask & (1_u64 << owner) != 0);
+            .any(|owner| owner < 64 && closed_roads & (1_u64 << owner) != 0);
+        let restricted = restricted
+            || self.unbridged_crossing(unit.owner, source, destination, || Some(direction));
         let mut cost = super::pf_actions::MovementCache.step_cost(
             MovementTile::from(source),
             MovementTile::from(destination),
             profile.step.class,
-            Self::movement_direction_is_cardinal(direction),
             restricted,
             profile.step.ignores_terrain,
         );
-        if self.river_crossing_penalty_applies_to_step(
-            unit,
-            source,
-            destination,
-            || Some(direction),
-            restricted,
-            profile.step.ignores_terrain,
-        ) {
+        cost = crate::sim::movement_rules::easy_terrain_cost(unit.kind, destination.terrain, cost);
+        if self.step_ends_moves(unit.owner, unit.kind, source, destination) {
             cost = cost.max(remaining);
         }
         cost
@@ -582,7 +686,7 @@ impl Simulation {
         ny: i32,
         profile: Option<&StepMovementProfile>,
     ) -> Option<i32> {
-        if unit.kind.is_aircraft() {
+        if unit.kind.is_air_domain() {
             return Some(campaign_move_fragments());
         }
         let class = profile.map_or_else(
@@ -593,7 +697,17 @@ impl Simulation {
             || crate::sim::native_unit_rules::get(unit.kind).ignores_terrain,
             |profile| profile.ignores_terrain,
         );
-        self.movement_destination_accessible(unit, nx, ny, class, None, profile)
+        let wheels_stop = self.unit_wheels_need_road(
+            unit,
+            self.tile(unit.x, unit.y),
+            (nx, ny),
+            self.tile(nx, ny),
+        );
+        let stopped = wheels_stop
+            || self.corner_stops_ship(unit.kind, (unit.x, unit.y), (nx, ny), |x, y| {
+                Some(self.tile(x, y).terrain.is_water())
+            });
+        (!stopped && self.movement_destination_accessible(unit, nx, ny, class, None, profile))
             .then(|| self.raw_move_cost_for_class(unit, nx, ny, class, ignores_terrain))
     }
 
@@ -606,50 +720,39 @@ impl Simulation {
         city_cache: Option<&WorkerRouteZoneCache>,
         profile: Option<&StepMovementProfile>,
     ) -> bool {
-        let coast_strict = profile.map_or_else(
-            || crate::sim::native_unit_rules::get(unit.kind).coast_strict,
-            |profile| profile.coast_strict,
-        );
         let dest = self.tile(nx, ny);
-        // AI and automated ships keep out of water where they could be lost
-        // at sea (see sea_hazard); a player's own orders may still take the
-        // risk, as in Civ III.
+        // An explorer may cross unsafe water only if the step leaves
+        // movement to get off it (0x58d1cd, 0x58d259).
         if unit.kind.is_naval()
             && (self.is_classic(unit.owner) || unit.automated)
             && self.water_unsafe_for(unit.owner, unit.kind, dest.terrain)
+            && (!self.is_exploring(unit)
+                || self.raw_move_cost_for_class(unit, nx, ny, class, false) >= unit.moves_left)
         {
             return false;
         }
         let destination_native =
             self.cached_movement_native_to_class(MovementTile::from(dest), class);
-        if destination_native && !coast_strict {
+        if destination_native {
             return true;
         }
         let city =
             city_cache.map_or_else(|| self.city_at(nx, ny), |cache| cache.city_at(self, nx, ny));
-        if city.is_none() && coast_strict && !self.safe_ocean_at(nx, ny, None) {
-            return false;
-        }
         if unit.kind.is_naval() {
-            return destination_native
-                || city.is_some_and(|city| {
-                    self.diplomacy.military_access(city.owner, unit.owner)
-                        && self.naval_city_access(city, unit.kind)
-                });
+            return city.is_some_and(|city| {
+                self.diplomacy.military_access(city.owner, unit.owner) && self.is_port(city)
+            });
         }
         let can_occupy_city = profile.map_or_else(
-            || {
-                MovementRules::campaign_unit_movement_data(unit.kind)
-                    .1
-                    .can_occupy_city
-            },
+            || unit.kind.can_occupy_city(),
             |profile| profile.can_occupy_city,
         );
-        let city_access = city.is_some_and(|city| {
+        city.is_some_and(|city| {
             self.diplomacy.military_access(city.owner, unit.owner)
-                || self.at_war(city.owner, unit.owner) && can_occupy_city
-        });
-        destination_native || city_access
+                || (self.at_war(city.owner, unit.owner)
+                    || self.opens_war_on(unit.owner, unit.kind, city.owner))
+                    && can_occupy_city
+        })
     }
 
     pub(in crate::sim) fn worker_route_movement_profile(
@@ -657,13 +760,9 @@ impl Simulation {
         kind: UnitKind,
     ) -> WorkerRouteMovementProfile {
         let rules = MovementRules::campaign();
-        let (class, unit_data) = MovementRules::campaign_unit_movement_data(kind);
         WorkerRouteMovementProfile {
-            step: StepMovementProfile::new(kind, *class, unit_data.can_occupy_city),
-            ignores_zoc: Self::unit_ignores_zoc(kind),
-            unknown_tile_cost: rules
-                .unknown_tile_move_cost(kind)
-                .expect("selected C2C3 unknown-tile movement cost"),
+            step: StepMovementProfile::new(kind, kind.unit_class(), kind.can_occupy_city()),
+            unknown_tile_cost: rules.unknown_tile_move_cost(),
         }
     }
 
@@ -671,65 +770,43 @@ impl Simulation {
         crate::sim::topology::EIGHT_WAY_DIRS
             .iter()
             .enumerate()
-            .any(|(direction, _)| {
+            .any(|(direction, &(_, dy))| {
+                // A step never wraps north or south, so only a direction
+                // with this change of row can arrive at `to`.
                 Self::movement_direction_is_cardinal(direction)
+                    && from.1 + dy == to.1
                     && self.map_wrap.eight_way_neighbor(from.0, from.1, direction) == Some(to)
             })
     }
 
-    /// Freeciv `common/map.c::is_cardinal_dir`: "Cardinal directions are
-    /// those in which adjacent tiles share an edge not just a vertex." On
-    /// CivCraft's staggered Civ III square grid those are the four diagonal
-    /// steps of [`EIGHT_WAY_DIRS`](crate::sim::topology::EIGHT_WAY_DIRS) (NE, SE,
-    /// SW, NW: 1, 3, 5, 7), the same edges mapgen's river tracer uses for
-    /// Freeciv's square-grid cardinals. The two-straight-step directions share
-    /// only a corner. The earlier six-way rule (all but 2 and 6) came from
-    /// civ2civ3's ISO|HEX server default, which does not describe this grid.
+    /// On the staggered grid NE, SE, SW and NW share an edge.
     pub(in crate::sim) fn movement_direction_is_cardinal(direction: usize) -> bool {
         matches!(direction, 1 | 3 | 5 | 7)
     }
 
-    /// Freeciv `common/map.c::is_safe_ocean`: some adjacent known tile must
-    /// not carry the selected C2C3 UnsafeCoast terrain flag. Freeciv walks
-    /// `adjc_iterate`, every adjacent tile, so all eight CivCraft neighbours
-    /// count. `observer=None` uses live map state; observer-scoped checks use
-    /// that player's stored observation, where an unknown tile (Freeciv's
-    /// `T_UNKNOWN`) never counts as safe. Movement, PF scope and combat
-    /// existence/survival all read this one helper.
-    pub(in crate::sim) fn safe_ocean_at(&self, x: i32, y: i32, observer: Option<usize>) -> bool {
-        let rules = MovementRules::campaign();
-        self.map_wrap.eight_way_neighbors(x, y).any(|(nx, ny)| {
-            let tile = match observer {
-                Some(owner) => self.known_tile_for(owner, nx, ny),
-                None => Some(self.tile(nx, ny)),
-            };
-            tile.is_some_and(|tile| {
-                match rules.terrain_has_flag(
-                    tile.terrain,
-                    crate::sim::movement_rules::TerrainFlag::UnsafeCoast,
-                ) {
-                    Ok(unsafe_coast) => !unsafe_coast,
-                    Err(crate::sim::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => {
-                        false
-                    }
-                    Err(error) => panic!("invalid selected C2C3 coast data: {error:?}"),
-                }
-            })
-        })
-    }
-
     pub(in crate::sim) fn class_can_occupy_city(&self, kind: UnitKind) -> bool {
-        MovementRules::campaign_unit_movement_data(kind)
-            .1
-            .can_occupy_city
+        kind.can_occupy_city()
     }
 
     /// Civ III eight-direction grid.
     pub fn direction_for_unit_offset(&self, unit_id: UnitId, dx: i32, dy: i32) -> Option<usize> {
+        self.step_for_offset(unit_id, MapOffset::new(dx, dy))
+            .map(EightWayDirection::index)
+    }
+
+    pub(in crate::sim) fn step_for_offset(
+        &self,
+        unit_id: UnitId,
+        offset: MapOffset,
+    ) -> Option<EightWayDirection> {
         let unit = self.unit_by_id(unit_id)?;
-        let destination = self.map_wrap.offset(unit.x, unit.y, dx, dy)?;
-        (0..crate::sim::topology::EIGHT_WAY_DIRS.len()).find(|&direction| {
-            self.map_wrap.eight_way_neighbor(unit.x, unit.y, direction) == Some(destination)
+        let destination = self
+            .map_wrap
+            .offset_tile(TilePos::new(unit.x, unit.y), offset)?;
+        EightWayDirection::all().find(|&direction| {
+            self.map_wrap
+                .neighbor_in_direction(unit.x, unit.y, direction)
+                == Some((destination.x, destination.y))
         })
     }
 
@@ -753,16 +830,48 @@ impl Simulation {
         unit_id: UnitId,
         direction: usize,
     ) -> MoveResult {
-        let Some(unit) = self.unit_by_id(unit_id).cloned() else {
+        let Some(direction) = EightWayDirection::new(direction) else {
             return MoveResult::Blocked;
         };
-        let Some((nx, ny)) = self.map_wrap.eight_way_neighbor(unit.x, unit.y, direction) else {
+        self.try_step(unit_id, direction)
+    }
+
+    pub(in crate::sim) fn try_step(
+        &mut self,
+        unit_id: UnitId,
+        direction: EightWayDirection,
+    ) -> MoveResult {
+        let Some(unit) = self.unit_by_id(unit_id) else {
             return MoveResult::Blocked;
         };
-        let Some(facing) = self.map_wrap.flic_direction_index(direction) else {
+        let Some((nx, ny)) = self
+            .map_wrap
+            .neighbor_in_direction(unit.x, unit.y, direction)
+        else {
             return MoveResult::Blocked;
         };
-        self.try_move_unit_to(unit_id, nx, ny, Some(facing))
+        self.try_move_unit_to(unit_id, nx, ny, Some(direction.flic_row()), None)
+    }
+
+    /// Attack the ship a person picked out of its stack; see `stealth_targets`.
+    pub(in crate::sim) fn try_stealth_attack(&mut self, unit_id: UnitId, target: UnitId) -> bool {
+        let (Some(unit), Some(target)) = (self.unit_by_id(unit_id), self.unit_by_id(target)) else {
+            return false;
+        };
+        let (from, to, target) = ((unit.x, unit.y), (target.x, target.y), target.id);
+        let Some(direction) = self.river_direction(from, to) else {
+            return false;
+        };
+        self.stealth_targets(unit, to.0, to.1)
+            .iter()
+            .any(|ship| ship.id == target)
+            && self.try_move_unit_to(
+                unit_id,
+                to.0,
+                to.1,
+                self.map_wrap.flic_direction_index(direction),
+                Some(target),
+            ) == MoveResult::Fought
     }
 
     fn try_move_unit_to(
@@ -771,6 +880,7 @@ impl Simulation {
         nx: i32,
         ny: i32,
         facing: Option<u8>,
+        picked: Option<UnitId>,
     ) -> MoveResult {
         let profiler = self.trace.profiler();
         let Some(index) = self.unit_index_by_id(unit_id) else {
@@ -780,23 +890,18 @@ impl Simulation {
         if unit.kind.is_nuclear_weapon() || unit.kind.is_fixed_wing_aircraft() {
             return MoveResult::Blocked;
         }
-        let action_available = {
-            let _profile = profiler.scope("movement.execute.action_availability");
-            if unit.transport.is_some() {
-                self.transport_disembark_action_for_unit_fail_closed(&unit, (nx, ny))
-                    .is_some()
-            } else {
-                self.action_available_for_unit(&unit, ActionId::UnitMove, (nx, ny))
-                    .is_ok_and(|available| available)
-            }
-        };
-        if !action_available {
-            return MoveResult::Blocked;
+        if unit.moves_left > 0 {
+            self.open_planned_war(&unit, (nx, ny));
         }
         if unit.moves_left <= 0 || unit.work_left > 0 || unit.state == UnitState::Sentry {
             return MoveResult::Blocked;
         }
         let _profile = profiler.scope("movement.execute.blocking_checks");
+        if self.corner_stops_ship(unit.kind, (unit.x, unit.y), (nx, ny), |x, y| {
+            Some(self.tile(x, y).terrain.is_water())
+        }) {
+            return MoveResult::Blocked;
+        }
         if self.treaty_blocks_move(&unit, nx, ny) {
             if self.is_viewer(unit.owner) {
                 self.add_event("A treaty prevents entry to that tile.");
@@ -820,46 +925,33 @@ impl Simulation {
                     MoveResult::Blocked
                 };
             }
-            // Units that may attack non-native tiles (Sea-class warships;
-            // `can_attack_non_native`) attack without entering the tile.
-            None if crate::sim::native_unit_rules::can_attack_non_native(unit.kind)
-                && self.best_defender_id(&unit, nx, ny).is_some() =>
-            {
-                MovementRules::campaign().move_fragments()
-            }
             None => return MoveResult::Blocked,
         };
-        let defender = self.best_defender_id(&unit, nx, ny);
+        let defender = picked.or_else(|| self.best_defender_id(&unit, nx, ny));
         drop(_profile);
         if let Some(defender_id) = defender {
             let Some(defender) = self.unit_by_id(defender_id).cloned() else {
                 return MoveResult::Blocked;
             };
-            let action = self.combat_action_for_unit(&unit);
-            if !self.action_available_for_unit_against_unit_fail_closed(&unit, action, &defender)
-                || !self.physical_attack_stack_allowed(&unit, nx, ny)
-            {
+            // A missile has no attack: it bombards what it flies into.
+            if unit.kind.is_missile() {
+                return self.try_bombard(&unit, nx, ny);
+            }
+            if !self.can_fight_defender(&unit, &defender) {
                 return MoveResult::Blocked;
             }
-            if self.unit_attack_strength(&unit) <= 0
-                || unit.kind.is_nuclear_weapon()
-                || (unit.transport.is_some()
-                    && !(unit.kind.is_missile() || unit.kind.has_marine_attack()))
-            {
-                return MoveResult::Blocked;
-            }
-            // Freeciv wakes nearby sentries before resolving the attack, so
-            // a defender survives combat in its normal active state.
             self.wake_neighbor_sentries(unit_id);
-            self.try_defensive_bombard(unit_id, nx, ny);
+            self.fire_defensive_shot(unit_id, defender_id);
             self.resolve_combat(unit_id, defender_id, nx, ny, facing);
             return MoveResult::Fought;
         }
 
-        if self.units.iter().any(|other| {
-            (other.x, other.y) == (nx, ny)
-                && self.at_war(unit.owner, other.owner)
+        // What is left cannot be attacked: a unit that can defend the tile
+        // keeps us out, the others fall to an armed unit that walks in.
+        if self.any_unit_at(nx, ny, |other| {
+            self.may_fight((unit.owner, unit.kind), other)
                 && !other.kind.is_fixed_wing_aircraft()
+                && (self.guards_its_tile(other) || !self.can_overrun(&unit))
         }) {
             return MoveResult::Blocked;
         }
@@ -873,42 +965,20 @@ impl Simulation {
             return MoveResult::Blocked;
         }
 
-        let hp_before_zoc = self.unit_by_id(unit_id).map_or(0, |mover| mover.hp);
-        if !self.resolve_zoc_attacks(unit_id, nx, ny) {
-            return MoveResult::Fought;
-        }
-        let hp_after_zoc = self.unit_by_id(unit_id).map_or(0, |mover| mover.hp);
-
-        if !self.ai_guard_allows_step(&unit, (nx, ny)) {
+        if !self.ai_guard_allows_step(&unit, (nx, ny)) || !self.escort_leads_to(&unit, (nx, ny)) {
             return MoveResult::Blocked;
         }
-        if self.is_classic(unit.owner)
-            && Self::is_ai_ferry(unit.kind)
-            && let Some(boss) = self.ferry_boss(unit_id)
-            && self
-                .units
-                .iter()
-                .any(|passenger| passenger.id == boss && passenger.transport == Some(unit_id))
-            && !self.ai_guard_prepare_ferry(boss, unit_id)
-        {
-            return MoveResult::Blocked;
-        }
-
-        // A unit fortified in a Fortress can bombard an enemy passing within
-        // one tile, even when the destination tile itself is empty. A zone of
-        // control hit and a bombard hit cannot both land on one step: the
-        // mover keeps the hit points the ZOC roll left it (owner, 2026-12-11).
-        self.try_defensive_bombard(unit_id, nx, ny);
-        if hp_after_zoc < hp_before_zoc
-            && let Some(mover) = self.units.iter_mut().find(|other| other.id == unit_id)
-            && mover.hp < hp_after_zoc
-        {
-            mover.hp = hp_after_zoc;
-            self.sync_army_damage(unit_id);
-        }
+        // Unit_move_to_adjacent_tile (0x5c7f08): a successful overrun
+        // spends at least one movement point, even on a road or rail.
+        let cost = if self.any_unit_at(nx, ny, |other| self.at_war(unit.owner, other.owner)) {
+            cost.max(campaign_move_fragments())
+        } else {
+            cost
+        };
+        self.resolve_zoc_attacks(unit_id, nx, ny);
         let carrier = unit
             .kind
-            .is_aircraft()
+            .is_air_domain()
             .then(|| self.boarding_target(&unit, nx, ny))
             .flatten();
         let _profile = profiler.scope("movement.execute.enter_tile");
@@ -945,18 +1015,6 @@ impl Simulation {
         cost: i32,
         facing: Option<u8>,
     ) -> bool {
-        self.enter_tile_with_conquest_action(unit_id, nx, ny, cost, facing, None)
-    }
-
-    pub(in crate::sim) fn enter_tile_with_conquest_action(
-        &mut self,
-        unit_id: UnitId,
-        nx: i32,
-        ny: i32,
-        cost: i32,
-        facing: Option<u8>,
-        conquest_action: Option<ActionId>,
-    ) -> bool {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("movement.execute.enter_tile.city_action");
         let Some(unit_index) = self.unit_index_by_id(unit_id) else {
@@ -965,23 +1023,17 @@ impl Simulation {
         let moving_unit = self.units[unit_index].clone();
         let old_position = (moving_unit.x, moving_unit.y);
         let owner = moving_unit.owner;
-        let entering_city = self
-            .cities
-            .iter()
-            .find(|city| (city.x, city.y) == (nx, ny) && self.at_war(city.owner, moving_unit.owner))
-            .map(|city| {
-                conquest_action.or_else(|| self.city_conquest_action_for_unit(&moving_unit, city))
-            });
-        if entering_city.is_some_and(|action| action.is_none()) {
+        let entering_city = self.cities.iter().find(|city| {
+            (city.x, city.y) == (nx, ny) && self.at_war(city.owner, moving_unit.owner)
+        });
+        if entering_city.is_some_and(|city| !self.can_take_city(&moving_unit, city)) {
             return false;
         }
+        let entering_city = entering_city.is_some();
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.unit_update");
         if self.moves_use_scoped_visibility(moving_unit.owner) {
             self.record_visibility_render_scope(&moving_unit, old_position, (nx, ny));
-        }
-        if moving_unit.transport.is_some() {
-            self.release_ai_ferry(unit_id);
         }
         let mut visual_mover = self.visual_events.enabled.then(|| moving_unit.clone());
         if let (Some(unit), Some(facing)) = (&mut visual_mover, facing) {
@@ -1029,32 +1081,18 @@ impl Simulation {
         }
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.capture");
-        if entering_city.is_some_and(|action| action.is_some()) {
+        self.overrun_tile(unit_id);
+        self.overrun_colony(moving_unit.kind, owner, nx, ny);
+        self.overrun_structure(moving_unit.kind, owner, nx, ny);
+        if entering_city {
             self.capture_city_if_needed(unit_id, nx, ny);
-        }
-        // Entering an undefended airfield or conquered city destroys any
-        // remaining hostile fixed-wing aircraft stationed on the ground there.
-        let overrun_aircraft: Vec<_> = self
-            .units
-            .iter()
-            .filter(|other| {
-                (other.x, other.y) == (nx, ny)
-                    && other.transport.is_none()
-                    && other.kind.is_fixed_wing_aircraft()
-                    && self.at_war(owner, other.owner)
-            })
-            .map(|other| other.id)
-            .collect();
-        if !overrun_aircraft.is_empty() {
-            let count = overrun_aircraft.len() as i32;
-            self.remove_units_with_cargo_because(overrun_aircraft, lifecycle::UnitRemoval::Combat);
-            self.nation_scores[owner].units_killed += count;
         }
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.diplomacy.relations");
         self.refresh_diplomatic_contact_at(owner, nx, ny);
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.village");
+        self.enter_camp(owner, nx, ny);
         self.enter_village(unit_id, nx, ny);
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.guard_follow");

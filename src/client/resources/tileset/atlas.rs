@@ -26,96 +26,114 @@ impl Sheet {
     }
 }
 
-#[derive(Clone, Copy)]
 struct Layout {
-    top: usize,
-    first: usize,
     columns: usize,
     height: usize,
+    // Page and origin of each native sprite, in native sheet order.
+    cells: Vec<(usize, usize, usize)>,
 }
 
 impl Layout {
-    fn position(self, index: usize) -> (usize, usize) {
-        let slot = self.first + index;
-        (
-            slot % COLUMNS * WIDTH,
-            self.top + slot / COLUMNS * self.height,
-        )
-    }
-
-    fn source(self, native: Rect) -> Rect {
+    fn source(&self, native: Rect) -> (usize, Rect) {
         let index = native.y as usize / self.height * self.columns + native.x as usize / WIDTH;
-        let (x, y) = self.position(index);
-        Rect::new(x as f32, y as f32, native.w, native.h)
+        let (page, x, y) = self.cells[index];
+        (page, Rect::new(x as f32, y as f32, native.w, native.h))
     }
 }
 
 pub(super) struct AtlasSheet {
-    pub(super) texture: Texture2D,
+    pages: std::rc::Rc<[Texture2D]>,
     layout: Layout,
 }
 
 impl AtlasSheet {
-    pub(super) fn source(&self, native: Rect) -> Rect {
-        self.layout.source(native)
+    pub(super) fn source(&self, native: Rect) -> (&Texture2D, Rect) {
+        let (page, rect) = self.layout.source(native);
+        (&self.pages[page], rect)
+    }
+
+    pub(super) fn height(&self) -> usize {
+        self.layout.cells.len() / self.layout.columns * self.layout.height
+    }
+
+    pub(super) fn width(&self) -> usize {
+        self.layout.columns * WIDTH
     }
 
     pub(super) fn draw(&self, center: Vec2, size: Vec2, native: Rect) {
-        draw_sprite(&self.texture, center, size, self.source(native));
+        let (texture, source) = self.source(native);
+        draw_sprite(texture, center, size, source);
     }
 }
 
 pub(super) fn upload(sheets: Vec<Option<Sheet>>) -> Vec<Option<AtlasSheet>> {
-    let (image, layouts) = pack(&sheets);
-    let texture = image.as_ref().map(nearest_texture);
+    let (images, layouts) = pack(&sheets);
+    let pages: std::rc::Rc<[_]> = images.iter().map(nearest_texture).collect();
     layouts
         .into_iter()
         .map(|entry| {
             entry.map(|layout| AtlasSheet {
-                texture: texture.as_ref().expect("populated atlas").clone(),
+                pages: pages.clone(),
                 layout,
             })
         })
         .collect()
 }
 
-fn pack(sheets: &[Option<Sheet>]) -> (Option<Image>, Vec<Option<Layout>>) {
-    let mut layouts = vec![None; sheets.len()];
-    let mut top = 0;
-    let heights: std::collections::BTreeSet<_> =
-        sheets.iter().flatten().map(|s| s.height).collect();
-    for height in heights {
-        let mut first = 0;
-        for (i, sheet) in sheets.iter().enumerate() {
-            let Some(sheet) = sheet else { continue };
-            if sheet.height != height {
-                continue;
+// Keep common sprites on the first page. Extended shoreline hills and the
+// seventeenth railroad row can overflow even a completely filled 2048² page.
+fn pack(sheets: &[Option<Sheet>]) -> (Vec<Image>, Vec<Option<Layout>>) {
+    let mut layouts: Vec<_> = sheets
+        .iter()
+        .map(|s| {
+            s.as_ref().map(|s| Layout {
+                columns: s.columns,
+                height: s.height,
+                cells: Vec::with_capacity(s.columns * s.rows),
+            })
+        })
+        .collect();
+    let mut heights = Vec::new();
+    let mut order: Vec<_> = sheets
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| s.as_ref().map(|s| (i, s)))
+        .collect();
+    order.sort_by_key(|(_, s)| (s.rows * s.columns > 64, s.height));
+    let mut x = 0;
+    let mut y = 0;
+    let mut row_height = 0;
+    for (i, sheet) in order {
+        let layout = layouts[i].as_mut().unwrap();
+        for _ in 0..sheet.columns * sheet.rows {
+            if x == COLUMNS || row_height != sheet.height {
+                x = 0;
+                y += row_height;
+                row_height = sheet.height;
             }
-            layouts[i] = Some(Layout {
-                top,
-                first,
-                columns: sheet.columns,
-                height,
-            });
-            first += sheet.columns * sheet.rows;
+            if heights.is_empty() || y + row_height > 2048 {
+                heights.push(0);
+                y = 0;
+            }
+            let page = heights.len() - 1;
+            heights[page] = y + row_height;
+            layout.cells.push((page, x * WIDTH, y));
+            x += 1;
         }
-        top += first.div_ceil(COLUMNS) * height;
     }
-    if top == 0 {
-        return (None, layouts);
-    }
-    assert!(top <= 2048, "native terrain atlas exceeds page height");
     let stride = COLUMNS * WIDTH;
-    let mut page = Image::gen_image_color(stride as u16, top as u16, BLANK);
-    let pixels = page.get_image_data_mut();
+    let mut pages: Vec<_> = heights
+        .into_iter()
+        .map(|h| Image::gen_image_color(stride as u16, h as u16, BLANK))
+        .collect();
     for (sheet, layout) in sheets.iter().zip(&layouts) {
         let (Some(sheet), Some(layout)) = (sheet, layout) else {
             continue;
         };
         let source = sheet.image.get_image_data();
         let pitch = sheet.image.width as usize;
-        for i in 0..sheet.rows * sheet.columns {
-            let (x, y) = layout.position(i);
+        for (i, &(page, x, y)) in layout.cells.iter().enumerate() {
+            let pixels = pages[page].get_image_data_mut();
             let sx = i % sheet.columns * WIDTH;
             let sy = i / sheet.columns * sheet.height;
             for row in 0..sheet.height {
@@ -125,7 +143,7 @@ fn pack(sheets: &[Option<Sheet>]) -> (Option<Image>, Vec<Option<Layout>>) {
             }
         }
     }
-    (Some(page), layouts)
+    (pages, layouts)
 }
 
 #[cfg(test)]
@@ -144,10 +162,10 @@ mod tests {
         Sheet::new(image, w, h, cell)
     }
 
-    fn check_cells(sheets: &[Option<Sheet>], expected_height: u16) {
-        let (page, layouts) = pack(sheets);
-        let page = page.unwrap();
-        assert_eq!((page.width, page.height), (2048, expected_height));
+    fn check_cells(sheets: &[Option<Sheet>], expected_pages: usize) {
+        let (pages, layouts) = pack(sheets);
+        assert_eq!(pages.len(), expected_pages);
+        assert!(pages.iter().all(|p| p.width == 2048 && p.height <= 2048));
         for (sheet, layout) in sheets.iter().zip(layouts) {
             assert_eq!(sheet.is_some(), layout.is_some());
             let Some(sheet) = sheet else { continue };
@@ -159,7 +177,8 @@ mod tests {
                         WIDTH as f32,
                         sheet.height as f32,
                     );
-                    let packed = layout.unwrap().source(native);
+                    let (i, packed) = layout.as_ref().unwrap().source(native);
+                    let page = &pages[i];
                     assert!(
                         packed.right() <= page.width as f32
                             && packed.bottom() <= page.height as f32
@@ -174,14 +193,17 @@ mod tests {
     }
 
     #[test]
-    fn every_land_cell_fits_one_page_and_preserves_rgba() {
+    fn extended_land_pages_preserve_rgba() {
         let mut sheets: Vec<_> = OVERLAYS
             .iter()
             .enumerate()
             .map(|(i, &(_, _, w, h, cell))| Some(marked_sheet(i as u8, w, h, cell)))
             .collect();
-        sheets.push(Some(marked_sheet(16, 384, 64, 64)));
-        check_cells(&sheets, 2016);
+        sheets.push(Some(marked_sheet(17, 384, 384, 64)));
+        sheets[2] = Some(marked_sheet(2, 2048, 1152, 72));
+        sheets[16] = Some(marked_sheet(16, 2048, 1152, 72));
+        sheets[3] = Some(marked_sheet(3, 512, 416, 104));
+        check_cells(&sheets, 3);
     }
 
     #[test]
@@ -191,7 +213,14 @@ mod tests {
                 Some(marked_sheet(0, 2048, 1024, 64)),
                 Some(marked_sheet(1, 2048, 1024, 64)),
             ],
-            2048,
+            1,
+        );
+        check_cells(
+            &[
+                Some(marked_sheet(0, 2048, 1024, 64)),
+                Some(marked_sheet(1, 2048, 1088, 64)),
+            ],
+            2,
         );
         check_cells(
             &[
@@ -202,8 +231,8 @@ mod tests {
                 Some(marked_sheet(4, 512, 256, 64)),
                 Some(marked_sheet(5, 512, 256, 64)),
             ],
-            192,
+            1,
         );
-        assert!(pack(&[None, None]).0.is_none());
+        assert!(pack(&[None, None]).0.is_empty());
     }
 }

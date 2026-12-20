@@ -1,4 +1,4 @@
-//! City-bar timing mirrors common/city.c's turns_to_build/turns_to_grow.
+//! City label placement relative to the selection sprite.
 use super::TILE_H;
 
 pub(in crate::client) fn label_top(center_y: f32, zoom: f32) -> f32 {

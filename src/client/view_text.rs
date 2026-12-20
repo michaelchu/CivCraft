@@ -101,13 +101,12 @@ fn feature_name(feature: TileFeature) -> &'static str {
         TileFeature::Road => "Road",
         TileFeature::Railroad => "Railroad",
         TileFeature::Irrigation => "Irrigation",
-        TileFeature::Farmland => "Farmland",
         TileFeature::Mine => "Mine",
-        TileFeature::OilWell => "Oil well",
-        TileFeature::OilPlatform => "Offshore platform",
         TileFeature::Pollution => "Pollution",
         TileFeature::Fallout => "Fallout",
         TileFeature::Craters => "Craters",
+        TileFeature::Ruins => "Ruins",
+        TileFeature::Hut => "Goody Hut",
     }
 }
 
@@ -115,7 +114,7 @@ fn feature_name(feature: TileFeature) -> &'static str {
 pub(super) fn tile_names(info: &TileInfoView) -> Vec<String> {
     let mut names = vec![info.terrain.name().to_owned()];
     names.extend(info.resource.map(|resource| resource.name().to_owned()));
-    names.extend(info.base.map(|base| format!("{base:?}")));
+    names.extend(info.base.map(|base| base.name().to_owned()));
     names.extend(
         info.features
             .iter()
@@ -160,23 +159,6 @@ mod tests {
             words,
             ["Furious", "Annoyed", "Cautious", "Polite", "Gracious"]
         );
-    }
-
-    #[test]
-    fn love_buckets_into_attitudes() {
-        for (love, expected) in [
-            (-501, Attitude::Furious),
-            (-500, Attitude::Annoyed),
-            (-101, Attitude::Annoyed),
-            (-100, Attitude::Cautious),
-            (0, Attitude::Cautious),
-            (100, Attitude::Cautious),
-            (101, Attitude::Polite),
-            (500, Attitude::Polite),
-            (501, Attitude::Gracious),
-        ] {
-            assert_eq!(Attitude::from_love(love), expected, "love {love}");
-        }
     }
 
     #[test]
@@ -312,13 +294,12 @@ mod tests {
             (TileFeature::Road, "Road"),
             (TileFeature::Railroad, "Railroad"),
             (TileFeature::Irrigation, "Irrigation"),
-            (TileFeature::Farmland, "Farmland"),
             (TileFeature::Mine, "Mine"),
-            (TileFeature::OilWell, "Oil well"),
-            (TileFeature::OilPlatform, "Offshore platform"),
             (TileFeature::Pollution, "Pollution"),
             (TileFeature::Fallout, "Fallout"),
             (TileFeature::Craters, "Craters"),
+            (TileFeature::Ruins, "Ruins"),
+            (TileFeature::Hut, "Goody Hut"),
         ];
         for (feature, name) in expected {
             assert_eq!(feature_name(feature), name);
@@ -338,6 +319,10 @@ mod tests {
             food: 0,
             shields: 0,
             gold: 0,
+            defense_bonus: 0,
+            movement_cost: 1,
+            owner_name: None,
+            city_name: None,
         }
     }
 
@@ -347,24 +332,30 @@ mod tests {
             tile_names(&tile(None, None, vec![])),
             vec![Terrain::Grassland.name().to_owned()]
         );
-        // Base uses its Debug spelling (current behavior).
         assert_eq!(
             tile_names(&tile(
                 Some(Resource::Coal),
                 Some(crate::sim::Base::Fortress),
-                vec![TileFeature::River, TileFeature::OilWell],
+                vec![TileFeature::River, TileFeature::Mine],
             )),
             vec![
                 Terrain::Grassland.name().to_owned(),
                 "Coal".to_owned(),
                 "Fortress".to_owned(),
                 "River".to_owned(),
-                "Oil well".to_owned(),
+                "Mine".to_owned(),
             ]
         );
         assert_eq!(
             tile_names(&tile(None, None, vec![TileFeature::Road])),
             vec![Terrain::Grassland.name().to_owned(), "Road".to_owned()]
+        );
+        assert_eq!(
+            tile_names(&tile(None, Some(crate::sim::Base::RadarTower), vec![])),
+            vec![
+                Terrain::Grassland.name().to_owned(),
+                "Radar Tower".to_owned()
+            ]
         );
     }
 

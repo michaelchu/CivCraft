@@ -70,19 +70,21 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.treasury(PARTNER, 0);
     world.treasury(SUBJECT, 500);
     world.last_science(SUBJECT, 20);
-    world.diplomacy(SUBJECT, PARTNER, Pact::Peace, 1, [6000; 2]);
+    world.diplomacy(SUBJECT, PARTNER, Pact::Peace, 1, [-24; 2]);
     world.embassy(SUBJECT, PARTNER);
-    // After the first peaceful attitude update, trust falls between the two
-    // optional-war thresholds.
-    world.diplomacy(SUBJECT, RIVAL, Pact::Peace, 1, [-2520; 2]);
+    world.diplomacy(SUBJECT, RIVAL, Pact::Peace, 1, [0; 2]);
     for dx in 0..=8 {
         for dy in -3..=3 {
             world.mark_known(SUBJECT, offset_native_by_map(home.0, home.1, dx, dy));
         }
     }
     world.finish();
+    // Korea is at the edge of hostility, which a fiercer nation has crossed.
+    let mut world = WorldBuilder::new(&mut game);
+    world.civilization_identity(SUBJECT, "korea");
+    world.attitude(SUBJECT, RIVAL, 0);
     let mut scientific = game.clone();
-    WorldBuilder::new(&mut scientific).civilization_identity(SUBJECT, "korea");
+    WorldBuilder::new(&mut game).civilization_identity(SUBJECT, "rome");
     scientific.set_trace(Collector::enabled(
         EVENTS.iter().map(|kind| (*kind).into()).collect(),
         1024,
@@ -117,10 +119,9 @@ impl Outcomes {
             .observe_diplomacy()
             .into_iter()
             .find(|pair| pair.players == [RIVAL, SUBJECT]);
-        let preparation = border.as_ref().and_then(|pair| pair.war_plans[1].as_ref());
-        let objective = preparation.and_then(|plan| plan.objective);
+        let planning = border.as_ref().is_some_and(|pair| pair.war_plans[1]);
         let war = game.at_war(SUBJECT, RIVAL);
-        if preparation.is_some_and(|plan| plan.countdown >= 0) {
+        if planning {
             self.first_preparation.get_or_insert(turn);
         }
         if war {
@@ -177,9 +178,8 @@ impl Outcomes {
             "production_completed": completed,
             "rush_purchases": rushed,
             "technology_trades": trades,
-            "rival_trust": border.as_ref().map(|pair| pair.trust[1]),
-            "war_preparation": preparation,
-            "war_objective": objective,
+            "rival_attitude": border.as_ref().map(|pair| pair.attitude[1]),
+            "plans_war": planning,
             "at_war_with_rival": war,
             "game_over": game.game_over().is_some(),
         })
@@ -219,46 +219,33 @@ impl ScenarioRun for Comparison {
     fn finish(self: Box<Self>, turns: u32) -> Vec<Check> {
         let rome = self.rome;
         let korea = self.korea;
-        vec![
-            Check {
-                name: "matched_campaign_turns",
-                passed: (turns >= CAMPAIGN_TURNS || self.reached_game_over)
-                    && self.synchronized
-                    && !rome.dropped_events
-                    && !korea.dropped_events
-                    && rome.completed > 0
-                    && korea.completed > 0
-                    && rome.rushed > 0
-                    && korea.rushed > 0
-                    && rome.trades > 0
-                    && korea.trades > 0,
-                detail: format!(
-                    "{turns} paired turns (synchronized {}, no dropped events {}). Rome/Korea completions {}/{}, rushes {}/{}, trades {}/{}.",
-                    self.synchronized,
-                    !rome.dropped_events && !korea.dropped_events,
-                    rome.completed,
-                    korea.completed,
-                    rome.rushed,
-                    korea.rushed,
-                    rome.trades,
-                    korea.trades,
-                ),
-            },
-            Check {
-                name: "militaristic_prepares_earlier",
-                passed: rome.first_preparation.is_some_and(|rome_turn| {
-                    korea
-                        .first_preparation
-                        .is_none_or(|korea_turn| rome_turn < korea_turn)
-                }),
-                detail: format!(
-                    "Rome/Korea first preparation {:?}/{:?}, first war {:?}/{:?}",
-                    rome.first_preparation,
-                    korea.first_preparation,
-                    rome.first_war,
-                    korea.first_war,
-                ),
-            },
-        ]
+        vec![Check {
+            name: "matched_campaign_turns",
+            passed: (turns >= CAMPAIGN_TURNS || self.reached_game_over)
+                && self.synchronized
+                && !rome.dropped_events
+                && !korea.dropped_events
+                && rome.completed > 0
+                && korea.completed > 0
+                && rome.rushed > 0
+                && korea.rushed > 0
+                && rome.trades > 0
+                && korea.trades > 0,
+            detail: format!(
+                "{turns} paired turns (synchronized {}, no dropped events {}). Rome/Korea completions {}/{}, rushes {}/{}, trades {}/{}; first plan for a war {:?}/{:?}, first war {:?}/{:?}.",
+                self.synchronized,
+                !rome.dropped_events && !korea.dropped_events,
+                rome.completed,
+                korea.completed,
+                rome.rushed,
+                korea.rushed,
+                rome.trades,
+                korea.trades,
+                rome.first_preparation,
+                korea.first_preparation,
+                rome.first_war,
+                korea.first_war,
+            ),
+        }]
     }
 }

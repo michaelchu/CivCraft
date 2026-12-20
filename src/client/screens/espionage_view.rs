@@ -223,9 +223,13 @@ pub(in crate::client) fn draw_espionage(
     let (met, target) = picked.met(&rivals);
 
     let from = picked.rivals_from.min(met.len().saturating_sub(RIVAL_ROWS));
-    for (row, rival) in met.iter().skip(from).take(RIVAL_ROWS).enumerate() {
+    for row in 0..RIVAL_ROWS {
         let y = 92.0 + 58.0 * row as f32;
         let hit = Rect::new(origin.x + 50.0, origin.y + y, 321.0, 48.0);
+        let Some(rival) = met.get(from + row) else {
+            sprite(&art.parts, Rect::new(2.0, 0.0, 321.0, 48.0), hit.point());
+            continue;
+        };
         let chosen = target.as_ref().is_some_and(|t| t.owner == rival.owner);
         let source_y = if chosen {
             56.0
@@ -265,9 +269,17 @@ pub(in crate::client) fn draw_espionage(
     write(art.word(1, "Select Mission Type"), 395.0, 98.0, 20.0, WHITE);
     for (spy, x, label) in [(false, 402.0, "Diplomatic"), (true, 527.0, "Spy")] {
         let hit = Rect::new(origin.x + x, origin.y + 108.0, 110.0, 23.0);
-        art.check(hit.point(), true, picked.spy == spy, hit.contains(mouse));
-        write(label, x + 30.0, 125.0, 16.0, WHITE);
-        actions.push((hit, UiAction::EspionageType(spy)));
+        let enabled = target.as_ref().is_some_and(|rival| {
+            MISSIONS
+                .into_iter()
+                .any(|mission| rival.mission_open(spy, mission))
+        });
+        art.check(hit.point(), enabled, picked.spy == spy, hit.contains(mouse));
+        let color = if enabled { WHITE } else { GREYED };
+        write(label, x + 30.0, 125.0, 16.0, color);
+        if enabled {
+            actions.push((hit, UiAction::EspionageType(spy)));
+        }
     }
     write(art.word(2, "Select Mission"), 395.0, 151.0, 20.0, WHITE);
     for (row, mission) in MISSIONS.into_iter().enumerate() {

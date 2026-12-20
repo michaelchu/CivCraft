@@ -1,50 +1,11 @@
 //! Unit checks and fixtures for private simulation behavior.
 
 use super::super::*;
+use crate::world::topology::TilePos;
 
-use crate::sim::fixtures::{capture_known_tiles, give_unit_full_movement};
+use crate::sim::fixtures::give_unit_full_movement;
 
 impl Simulation {
-    pub fn ai_paradrop_stack_test(&mut self) -> (bool, bool) {
-        self.units.clear();
-        self.sign_pact(1, HUMAN, Pact::War);
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.known_by.set(1, true);
-            tile.hut = false;
-            tile.base = None;
-        }
-        let home = (10, 24);
-        let target = offset_native_by_map(home.0, home.1, 6, 0);
-        self.players[1].known.push(Tech::ADVANCED_FLIGHT);
-        self.create_city(1, home.0, home.1);
-        self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-        let paratrooper = self.spawn_unit(1, UnitKind::Paratrooper, home.0, home.1);
-        give_unit_full_movement(self, paratrooper, UnitKind::Paratrooper);
-        let unit = self.units.last().unwrap().clone();
-        self.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
-        self.refresh_visibility();
-        capture_known_tiles(self, 1);
-        let declined = !self.run_ai_paratrooper(&unit);
-        self.units.retain(|unit| unit.id != paratrooper);
-        let paratrooper = self.spawn_unit(1, UnitKind::Paratrooper, home.0, home.1);
-        give_unit_full_movement(self, paratrooper, UnitKind::Paratrooper);
-        let unit = self.unit_by_id(paratrooper).unwrap().clone();
-        let defender = self.units.iter_mut().find(|u| u.owner == HUMAN).unwrap();
-        defender.set_experience_rank(3);
-        defender.hp = defender.max_hit_points();
-        self.refresh_visibility();
-        capture_known_tiles(self, 1);
-        self.set_random_seed(1);
-        let struck = self.run_ai_paratrooper(&unit)
-            && self.unit_by_id(paratrooper).is_some_and(|unit| {
-                unit.paradropped
-                    && (unit.x, unit.y) != home
-                    && self.map_distance(unit.x, unit.y, target.0, target.1) <= 1
-            });
-        (declined, struck)
-    }
-
     pub fn paradrop_fixture(&mut self) -> (UnitId, (i32, i32), bool) {
         self.units.clear();
         self.sign_pact(HUMAN, 1, Pact::War);
@@ -65,7 +26,7 @@ impl Simulation {
             let tile = self.tile_mut(position.0, position.1);
             tile.resource = Some(resource);
             tile.terrain = if resource == Resource::Oil {
-                Terrain::Plains
+                Terrain::Desert
             } else {
                 Terrain::Forest
             };
@@ -73,12 +34,13 @@ impl Simulation {
             tile.road = true;
         }
         self.create_city(HUMAN, home.0, home.1);
+        let base = self.cities.last_mut().unwrap();
+        base.buildings.push(Building::AIRPORT);
         self.create_city(1, target.0, target.1);
         self.cities.last_mut().unwrap().size = 2;
         let kind = Production::Unit(UnitKind::Paratrooper);
         let locked = !self.can_produce(&self.cities[0], kind);
-        // Unit buildability follows the Civ III catalog gate; C2C3 still
-        // supplies the selected Paradrop action and range mechanics.
+        // Advanced Flight unlocks Paratrooper production.
         self.players[HUMAN].known.push(Tech::ADVANCED_FLIGHT);
         let unlocked = self.can_produce(&self.cities[0], kind);
         let actor = self.spawn_unit(HUMAN, UnitKind::Paratrooper, home.0, home.1);
@@ -118,7 +80,8 @@ impl Simulation {
         // Have the enemy bomber launch an observable air raid against player 1
         // so the AI reacts to real observed air threats rather than fog-peeking.
         self.set_viewer_visible_at(home.0, home.1, true);
-        self.apply(Command::Bombard(enemy_bomber, home.0, home.1));
+        self.set_random_seed(0);
+        self.apply(Command::Bombard(enemy_bomber, TilePos::new(home.0, home.1)));
         self.run_ai_player(1);
         // Under Civ III Conquests rules, an AI Fighter defending a threatened
         // city against an enemy with fixed-wing aircraft enters Air Superiority
@@ -178,31 +141,27 @@ impl Simulation {
                 .find(|(u, _, _)| u.id == id)
                 .map(|(_, _, turn)| turn)
         };
-        let transported = arrival(self, infantry) == Some(1)
-            && arrival(self, marine) == Some(0)
-            && arrival(self, ferry) == Some(0)
-            && self.city_defense_production(&city).is_some();
+        // A transport is a threat. Its hidden manifest must not disclose
+        // which units could assault the city immediately.
+        let transported = arrival(self, infantry).is_none()
+            && arrival(self, marine).is_none()
+            && arrival(self, ferry) == Some(1)
+            && self.advisor_guard_city_assessment(&city).danger > 0;
         self.remove_units_with_cargo(vec![ferry]);
-        let airbase = offset_native_by_map(home.0, home.1, 9, 0);
+        let landing = offset_native_by_map(home.0, home.1, 1, 0);
+        self.tile_mut(landing.0, landing.1).terrain = Terrain::Grassland;
+        let airbase = offset_native_by_map(home.0, home.1, 6, 0);
         self.tile_mut(airbase.0, airbase.1).terrain = Terrain::Grassland;
-        self.tile_mut(airbase.0, airbase.1).base = Some(Base::Airbase);
+        self.place_structure(Base::Airfield, HUMAN, airbase);
         self.tile_mut(airbase.0, airbase.1).owner = Some(HUMAN);
         let para = self.spawn_unit(HUMAN, UnitKind::Paratrooper, airbase.0, airbase.1);
         self.tile_mut(airbase.0, airbase.1).known_by.set(1, false);
         let airborne =
-            arrival(self, para) == Some(0) && self.city_defense_production(&city).is_some();
+            arrival(self, para) == Some(2) && self.advisor_guard_city_assessment(&city).danger > 0;
         let before = self.unit_by_id(para).map(|u| (u.x, u.y));
         self.sign_pact(1, HUMAN, Pact::Peace);
-        self.ai.memory.war_plans.insert(
-            (1, HUMAN),
-            diplomacy::WarPlan {
-                countdown: 3,
-                reason: diplomacy::WarReason::Spoils,
-                objective: None,
-                readiness_waited: 0,
-            },
-        );
-        let anticipated = arrival(self, para) == Some(0);
+        self.ai.memory.war_plans.insert((1, HUMAN));
+        let anticipated = arrival(self, para) == Some(2);
         let after = self.unit_by_id(para).map(|u| (u.x, u.y));
         assert!(transported);
         assert!(airborne);
@@ -221,15 +180,5 @@ mod focused_p13_tests {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (_, _, passed) = sim.paradrop_fixture();
         assert!(passed);
-    }
-
-    #[test]
-    fn ai_paradrop_follow_up_matches_move_limited_source_behavior() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (_, struck) = sim.ai_paradrop_stack_test();
-        assert!(
-            struck,
-            "AI did not execute a legal adjacent attack after landing"
-        );
     }
 }

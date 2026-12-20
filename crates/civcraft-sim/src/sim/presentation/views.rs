@@ -54,6 +54,7 @@ pub enum PresentationEventView {
     },
     EnterHut {
         unit: RenderedUnitView,
+        gold: bool,
         duration: f64,
     },
     Combat(Box<CombatPresentationView>),
@@ -110,6 +111,7 @@ pub struct CombatPresentationView {
     pub battle_ended: bool,
     pub city: Option<RenderedCityView>,
     pub trajectory: Option<crate::sim::presentation::Trajectory>,
+    pub animated: bool,
     /// Client may replace these defaults with the resolved source clip timings.
     pub round_durations: Vec<f64>,
     pub result_duration: f64,
@@ -184,8 +186,12 @@ pub const COMBAT_CLIP_SECONDS: f64 = 0.5;
 pub const COMBAT_IMPACT_SECONDS: f64 = 0.100;
 
 impl Simulation {
+    pub(in crate::sim) fn has_visual_events(&self) -> bool {
+        !(self.visual_events.own_phase.is_empty() && self.visual_events.queue.is_empty())
+    }
+
     pub fn take_presentation_event_views(&mut self) -> VecDeque<PresentationEventView> {
-        std::mem::take(&mut self.visual_events.queue)
+        self.take_visual_events()
             .into_iter()
             .map(|event| self.presentation_event_view(event))
             .collect()
@@ -236,7 +242,8 @@ impl Simulation {
                 unit: self.rendered_unit_override_view(&unit),
                 duration,
             },
-            VisualEvent::EnterHut { unit } => PresentationEventView::EnterHut {
+            VisualEvent::EnterHut { unit, gold } => PresentationEventView::EnterHut {
+                gold,
                 unit: self.rendered_unit_override_view(&unit),
                 duration,
             },
@@ -244,7 +251,7 @@ impl Simulation {
                 let mut attacker = self.rendered_unit_override_view(&combat.attacker);
                 let mut defender = self.rendered_unit_override_view(&combat.defender);
                 // Intentional Civ III-style presentation: face combatants
-                // toward each other. Freeciv keeps their stored facings.
+                // toward each other while preserving their stored facings.
                 // FLC rows use SW, S, SE, E, NE, N, NW, W order. Combatants
                 // should face one another regardless of their last move.
                 if let Some(direction) =
@@ -270,6 +277,7 @@ impl Simulation {
                         .map(|city| self.rendered_city_override_view(city)),
                     trajectory: combat.trajectory,
                     battle_ended: combat.battle_ended,
+                    animated: true,
                     round_durations,
                     result_duration: COMBAT_CLIP_SECONDS,
                     impact_duration: if combat.trajectory.is_some() {

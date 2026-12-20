@@ -24,21 +24,30 @@ pub struct CityManagerView {
     /// 0 to 4: American, European, Roman, Mideast, Asian.
     pub culture_group: usize,
     pub size: i32,
+    pub founded_year: i32,
+    pub wasted_shields: i32,
+    pub corrupted_commerce: i32,
     pub culture: i64,
     pub culture_per_turn: i64,
     pub next_border_threshold: Option<i64>,
     pub food: i32,
+    /// The shield box and what it gains a turn; `progress_on` adds the Civil
+    /// Engineers.
     pub shields: i32,
+    pub shield_net: i32,
+    pub engineer_shields: i32,
+    pub engineer_output: i32,
+    pub production: Production,
     pub production_name: String,
     pub production_cost: i32,
-    pub bought_production: bool,
     pub governor: CityGovernor,
     /// The governor's orders.
     pub sheet: super::super::GovernorSheet,
     pub worklist: Vec<CityWorklistItemView>,
     pub food_net: i32,
-    pub shield_net: i32,
     pub disorder: bool,
+    /// Food the citizens eat: in disorder, all the city makes.
+    pub food_eaten: i32,
     pub growth_box: i32,
     pub growth_limited: bool,
     pub rush_cost: Option<i32>,
@@ -51,6 +60,20 @@ pub struct CityManagerView {
     pub buildings: Vec<BuildingProductionView>,
     pub units: Vec<UnitProductionView>,
     pub map_tiles: Vec<CityMapTileView>,
+}
+
+impl CityManagerView {
+    /// The shields that count towards `production` now, and those added a turn.
+    pub fn progress_on(&self, production: Production) -> (i32, i32) {
+        if production.takes_engineers() {
+            (
+                self.shields + self.engineer_shields,
+                self.shield_net + self.engineer_output,
+            )
+        } else {
+            (self.shields, self.shield_net)
+        }
+    }
 }
 
 pub struct CityWorklistItemView {
@@ -71,6 +94,7 @@ pub struct BuildingProductionView {
     pub can_change: bool,
     pub can_queue: bool,
     pub sale_price: Option<i32>,
+    pub sale_shields: i32,
 }
 
 pub struct UnitProductionView {
@@ -101,7 +125,10 @@ pub struct CityMapTileView {
 
 impl Simulation {
     pub fn city_has_resource_view(&self, city_id: CityId, resource: Resource) -> bool {
-        self.city_has_connected_resource(city_id, resource)
+        self.city(city_id).is_some_and(|city| {
+            self.resource_visible_to(city.owner, resource)
+                && self.resource_connected_to_city(city, resource)
+        })
     }
 
     /// The city's Civ III pollution points (buildings plus population), one
@@ -114,7 +141,7 @@ impl Simulation {
     pub fn city_manager_view(&self, city_id: CityId) -> Option<CityManagerView> {
         let city = self.city(city_id)?;
         let forecast = self.city_forecast(city);
-        let support = &forecast.support;
+        let (wasted_shields, corrupted_commerce) = self.city_waste_and_corruption(city);
         let governor = self
             .governors
             .cities
@@ -149,6 +176,7 @@ impl Simulation {
                     can_queue: city.worklist.len() < WORKLIST_LIMIT
                         && self.can_produce(city, production),
                     sale_price: Self::building_sale_price(city, building),
+                    sale_shields: self.recycling_shields(city, building),
                     blocker,
                 }
             })
@@ -202,7 +230,6 @@ impl Simulation {
                                 (x, y),
                                 tile,
                                 is_city,
-                                self.base_city_celebrating(city),
                                 None,
                                 self.players[city.owner].government,
                             )
@@ -253,6 +280,9 @@ impl Simulation {
                 .unwrap_or(1)
                 .clamp(0, 4) as usize,
             size: city.size,
+            founded_year: self.year_at_turn(city.founded_turn),
+            wasted_shields,
+            corrupted_commerce,
             culture: self.city_culture_score(city),
             culture_per_turn: self.city_culture_per_turn(city),
             next_border_threshold: crate::sim::culture::next_city_culture_border_threshold(
@@ -260,15 +290,22 @@ impl Simulation {
             ),
             food: city.food,
             shields: city.shields,
+            shield_net: forecast.shield_surplus(),
+            engineer_shields: city.engineer_shields,
+            engineer_output: city.engineer_output(),
+            production: city.production,
             production_name: city.production.name().to_owned(),
             production_cost: self.production_cost(city.owner, city.production),
-            bought_production: city.bought_production,
             sheet: self.governor_sheet(city.id),
             governor,
             worklist,
-            food_net: forecast.food_surplus(city.size, support.food),
-            shield_net: forecast.shield_surplus(),
+            food_net: forecast.food_surplus(city),
             disorder: forecast.disorder,
+            food_eaten: if forecast.disorder {
+                forecast.food
+            } else {
+                city.food_eaten()
+            },
             growth_box: self.city_growth_box(city),
             growth_limited: city.size >= self.city_size_limit(city),
             rush_cost: self.rush_cost(city),

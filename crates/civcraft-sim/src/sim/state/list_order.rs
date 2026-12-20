@@ -436,31 +436,6 @@ impl Simulation {
         self.list_order.valid_cargo(&self.units)
     }
 
-    pub(in crate::sim) fn city_transfer_unit_ids(
-        &self,
-        city_id: CityId,
-        previous_owner: usize,
-    ) -> Vec<UnitId> {
-        let Some(city) = self.city_by_id(city_id) else {
-            return Vec::new();
-        };
-        // citytools.c:transfer_city_units handles the central tile first.
-        // transfer_city reverses the supported list into old_city_units,
-        // so the remaining supported units follow oldest home assignment first.
-        let mut ids: Vec<_> = self
-            .tile_units_ordered(city.x, city.y)
-            .filter(|unit| unit.owner == previous_owner)
-            .map(|unit| unit.id)
-            .collect();
-        let mut supported: Vec<_> = self
-            .player_units_ordered(previous_owner)
-            .filter(|unit| unit.home_city == Some(city_id) && !ids.contains(&unit.id))
-            .collect();
-        supported.sort_by_key(|unit| unit.home_order);
-        ids.extend(supported.into_iter().map(|unit| unit.id));
-        ids
-    }
-
     pub(in crate::sim) fn player_units_ordered(&self, owner: usize) -> impl Iterator<Item = &Unit> {
         if let Some(membership) = &self.list_order.membership {
             return membership

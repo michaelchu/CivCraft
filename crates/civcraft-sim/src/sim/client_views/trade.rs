@@ -103,12 +103,10 @@ impl Simulation {
             imports.extend_from_slice(&deal.resources[1 - ours]);
         }
 
-        let components = self.connected_trade_city_components();
-        let capital = self.capital_of(owner).map(|city| city.id);
-        let hub = capital.and_then(|id| components.get(&id));
+        let capital = self.capital_of(owner);
         let (mut trading_cities, mut unconnected_cities) = (Vec::new(), Vec::new());
         for city in self.cities_owned_by(owner) {
-            if Some(city.id) == capital || hub.is_some() && components.get(&city.id) == hub {
+            if capital.is_some_and(|capital| self.trade_network_joins(capital, city)) {
                 trading_cities.push(city.name.clone());
             } else {
                 let mut stranded: Vec<_> = self
@@ -134,8 +132,9 @@ impl Simulation {
             let Some(pact) = self.contacted_pact(owner, other) else {
                 continue;
             };
+            let embargoed = self.diplomacy.embargoed(owner, other);
             let connected = self.capitals_connected(owner, other);
-            if !connected && pact != Pact::War && unreached.is_none() {
+            if !embargoed && !connected && pact != Pact::War && unreached.is_none() {
                 unreached = Some(self.nation(other).noun);
             }
             let offers = self
@@ -151,7 +150,7 @@ impl Simulation {
                 .collect();
             partners.push(TradePartner {
                 name: self.players[other].name.clone(),
-                open: connected && pact != Pact::War,
+                open: !embargoed && connected && pact != Pact::War,
                 offers,
             });
         }
@@ -262,7 +261,7 @@ mod tests {
     fn running_deals_fill_imports_and_exports() {
         let mut game = game();
         game.add_deal(crate::sim::diplomacy::deals::Deal {
-            id: 0,
+            id: crate::sim::DealId::default(),
             parties: (HUMAN, 1),
             gold_per_turn: [0, 0],
             resources: [vec![Resource::Wine], vec![Resource::Silk]],

@@ -1,8 +1,8 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::*;
-use crate::sim::action_rules::SimulationRequirementContext;
-use crate::sim::{Command, HUMAN, Pact, Terrain, UnitKind};
+
+use crate::sim::{Building, CityId, Command, HUMAN, Pact, Specialist, Terrain, UnitKind};
 
 #[test]
 fn rulers_are_addressed_by_their_governments_titles_in_their_gender() {
@@ -22,10 +22,8 @@ fn rulers_are_addressed_by_their_governments_titles_in_their_gender() {
 }
 
 #[test]
-fn default_government_uses_selected_ruleset_unit_upkeep() {
+fn default_despotism_covers_three_warriors_in_a_town() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    // nations.ruleset31; nation.c:init_government_of_nation; includes
-    // nonplayable Barbarian/Pirate nations without an explicit override.
     assert!(
         game.players
             .iter()
@@ -42,40 +40,17 @@ fn default_government_uses_selected_ruleset_unit_upkeep() {
         unit.home_city = Some(home);
         unit.home_order = id.get();
     }
-    let support = game.city_unit_upkeep(&game.cities[0]);
-    assert_eq!(support.shields, 0);
-    assert_eq!(support.food, 0);
-    assert_eq!(support.gold, 0); // Native Despotism supports four units per town.
+    assert_eq!(game.national_unit_gold(1), 0);
 }
 
+/// Barbarian camps have no capital, so Civ III takes nothing from them.
 #[test]
-fn barbarians_keep_the_current_government_output_waste_rules() {
+fn barbarian_cities_lose_nothing_to_corruption() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
-    game.players[BARBARIANS].government = Government::DESPOTISM;
-    game.players[BARBARIANS].known.clear();
     game.create_city(BARBARIANS, 12, 24);
-    let mut city = game.cities[0].clone();
-    assert!(!city.has_building(Building::PALACE));
-    // Under Conquests, a city without a Palace in Despotism (dist factor 1.5)
-    // suffers 0.5 * 1.5 = 75% distance corruption/waste on shields and trade.
+    assert!(!game.cities[0].has_building(Building::PALACE));
     assert_eq!(
-        game.government_output_waste(&city, 100, 100, None),
-        (25, 25)
-    );
-    assert_eq!(
-        game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-        (25, 25)
-    );
-    game.players[BARBARIANS]
-        .known
-        .extend([Tech::ECONOMICS, Tech::THE_CORPORATION]);
-    assert_eq!(
-        game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-        (25, 25)
-    );
-    city.buildings.push(Building::PALACE);
-    assert_eq!(
-        game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
+        game.city_output_after_waste(&game.cities[0], 100, 100, Government::DESPOTISM),
         (100, 100)
     );
 }
@@ -100,114 +75,14 @@ fn selected_ruleset_governments_have_no_fundamentalism_tithe_effect() {
 }
 
 #[test]
-fn cached_government_scores_follow_reference_cadence_but_unlocks_apply_immediately() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai_government_cache_test();
-}
-
-#[test]
-fn settlement_reads_last_assessment_until_government_advisor_refreshes() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let owner = 1;
-    game.turn = 12;
-    let mut scores = vec![0.0; Government::count()];
-    scores[Government::DEMOCRACY.index()] = 1.0;
-    game.ai.memory.government_cache.insert(
-        owner,
-        GovernmentAdvisorCache {
-            evaluated_turn: 7,
-            next_evaluation: 12,
-            scores,
-        },
-    );
-
-    game.trace.enable_profiling();
-    game.trace
-        .begin_turn_profile(game.turn, game.cities.len(), game.units.len());
-    assert_eq!(game.ai_goal_government(owner), Government::DEMOCRACY);
-    game.trace.finish_turn_profile();
-    let profiles = game.trace.drain_profiles();
-    assert!(
-        !profiles[0]
-            .operations
-            .contains_key("government.goal_preview_evaluations")
-    );
-    assert_eq!(game.ai.memory.government_cache[&owner].evaluated_turn, 7);
-    game.refresh_government_advisor(owner);
-    assert_eq!(game.ai.memory.government_cache[&owner].evaluated_turn, 12);
-}
-
-#[test]
-fn government_cache_interval_uses_city_count_with_five_and_twenty_turn_bounds() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.turn = 0;
-    game.flatten_terrain(Terrain::Grassland);
-    for index in 0..21 {
-        game.create_city(1, 2 + (index % 6) * 5, 4 + (index / 6) * 12);
-    }
-    game.refresh_government_advisor(1);
-    assert_eq!(game.ai.memory.government_cache[&1].next_evaluation, 20);
-    game.cities.truncate(6);
-    game.turn = 19;
-    game.refresh_government_advisor(1);
-    assert_eq!(game.ai.memory.government_cache[&1].next_evaluation, 20);
-    game.turn = 20;
-    game.refresh_government_advisor(1);
-    assert_eq!(game.ai.memory.government_cache[&1].next_evaluation, 26);
-    game.cities.truncate(5);
-    game.turn = 26;
-    game.refresh_government_advisor(1);
-    assert_eq!(game.ai.memory.government_cache[&1].next_evaluation, 31);
-}
-
-/// Mirrors the civ2civ3 ruleset behavior.
-#[test]
-fn government_player_bonus_uses_ruleset_fanatics_and_partisans_effects() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[1].known.clear();
-    assert_eq!(game.government_player_bonus(1, Government::COMMUNISM), 0);
-    assert_eq!(game.government_player_bonus(1, Government::DEMOCRACY), 0);
-    game.players[1]
-        .known
-        .extend([Tech::COMMUNISM, Tech::GUNPOWDER]);
-    game.players[HUMAN].known.push(Tech::NATIONALISM);
-    assert_eq!(game.government_player_bonus(1, Government::COMMUNISM), 3);
-    assert_eq!(game.government_player_bonus(1, Government::DEMOCRACY), 3);
-    assert_eq!(
-        game.government_player_bonus(BARBARIANS, Government::COMMUNISM),
-        0
-    );
-}
-
-#[test]
-fn government_source_effects_include_negative_requirements_and_veteran_class_counts() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.create_city(1, 10, 24);
-    game.players[1].government = Government::COMMUNISM;
-    let city = game.cities[0].clone();
-    let base = game.advisor_city_output_exact(&city, None);
-    // Source: Veteran_Build(3) minus excluded free-military effects(3+4).
-    assert_eq!(game.government_advisor_city_value(&city) - base, -4.0);
-    game.spawn_unit(1, UnitKind::Warrior, 10, 24);
-    assert_eq!(
-        game.government_advisor_city_value(&city) - game.advisor_city_output_exact(&city, None),
-        -3.0
-    );
-}
-
-#[test]
-fn revolution_respects_unlocks_anarchy_and_rate_caps() {
+fn revolution_respects_unlocks_and_freezes_rates_during_anarchy() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].government = Government::DESPOTISM;
     assert!(!game.apply(Command::Government(Government::MONARCHY)));
     game.players[HUMAN].known.push(Tech::MONARCHY);
     assert!(game.apply(Command::Government(Government::MONARCHY)));
     let finish = game.players[HUMAN].revolution_turn.unwrap();
-    assert!((3..=9).contains(&(finish - game.turn)));
+    assert!((2..=9).contains(&(finish - game.turn)));
     assert_eq!(
         game.players[HUMAN].government,
         Government::during_revolution()
@@ -238,8 +113,6 @@ fn an_ai_government_change_is_committed_when_the_anarchy_ends() {
     game.turn = finish;
     game.finish_revolutions();
     assert_eq!(game.players[1].government, Government::MONARCHY);
-    // Default Freeciv AI has no H_RATES handicap, and no government caps a
-    // rate, so its rates carry over unchanged.
     assert_eq!(game.players[1].rates, [20, 80, 0]);
 }
 
@@ -257,8 +130,6 @@ fn a_new_government_keeps_the_rates_because_none_caps_them() {
     assert_eq!(game.players[HUMAN].rates, [20, 80, 0]);
 }
 
-/// The rate cap follows control (Freeciv `is_human`), the announcement
-/// follows the viewer: an AI-controlled viewer seat still hears of it.
 #[test]
 fn an_ai_controlled_viewer_still_hears_of_its_new_government() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -276,24 +147,6 @@ fn an_ai_controlled_viewer_still_hears_of_its_new_government() {
         game.events()
             .iter()
             .any(|event| event == "Despotism is now your government.")
-    );
-}
-
-#[test]
-fn a_rate_cap_would_preserve_luxury_then_maximize_science() {
-    // No ruleset government caps a rate now, but the adjustment still serves
-    // a ruleset that sets one.
-    assert_eq!(
-        super::rates_after_government_change([20, 80, 0], 60),
-        [60, 40, 0]
-    );
-    assert_eq!(
-        super::rates_after_government_change([0, 80, 20], 60),
-        [60, 20, 20]
-    );
-    assert_eq!(
-        super::rates_after_government_change([30, 60, 10], 60),
-        [30, 60, 10]
     );
 }
 
@@ -335,33 +188,43 @@ fn religious_civilization_has_flat_two_turn_anarchy() {
 }
 
 #[test]
-fn non_religious_civilization_anarchy_scales_between_three_and_nine_turns() {
-    for seed in 1..=20 {
-        let mut small = Simulation::flat_world(Terrain::Grassland);
-        small.set_random_seed(seed);
-        small.players[HUMAN].civilization_id = Some("rome".to_owned());
-        small.players[HUMAN].known.push(Tech::MONARCHY);
-        assert!(small.apply(Command::Government(Government::MONARCHY)));
-        let small_turns = small.players[HUMAN].revolution_turn.unwrap() - small.turn;
-        assert!(
-            (3..=6).contains(&small_turns),
-            "expected 3..=6 turns for small non-Religious empire, got {small_turns}"
-        );
-
-        let mut large = Simulation::flat_world(Terrain::Grassland);
-        large.set_random_seed(seed);
-        large.players[HUMAN].civilization_id = Some("rome".to_owned());
-        large.players[HUMAN].known.push(Tech::MONARCHY);
-        for i in 0..12 {
-            large.create_city(HUMAN, 4 + i * 2, 10);
-        }
-        assert!(large.apply(Command::Government(Government::MONARCHY)));
-        let large_turns = large.players[HUMAN].revolution_turn.unwrap() - large.turn;
-        assert!(
-            (6..=9).contains(&large_turns),
-            "expected 6..=9 turns for 12-city non-Religious empire, got {large_turns}"
-        );
+fn anarchy_scales_by_optimal_cities_and_caps_each_roll() {
+    // Standard, Regent, no bonuses: optimal = 20 * 90 / 100 = 18.
+    for (cities, base) in [(4, 2), (5, 2), (6, 3), (12, 4), (18, 5), (40, 5)] {
+        let duration = AnarchyDuration::rolled(cities, 18, None);
+        assert_eq!(duration.turns(0), base);
+        assert_eq!(duration.turns(4), base + 4);
+        assert_eq!(duration.mean(), base + 2);
     }
+    assert_eq!(AnarchyDuration::rolled(0, 18, Some(3)).mean(), 3);
+    assert_eq!(AnarchyDuration::rolled(12, 18, Some(1)).mean(), 0);
+}
+
+#[test]
+fn anarchy_uses_two_draws_and_forecasting_consumes_neither() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.players[HUMAN].civilization_id = Some("rome".into());
+    let mut reference = game.clone();
+    for _ in 0..20 {
+        assert_eq!(game.expected_anarchy_turns(HUMAN), 4);
+        let expected = 2 + reference.rand_below(3) + reference.rand_below(3);
+        assert_eq!(game.anarchy_length(HUMAN), expected);
+    }
+}
+
+#[test]
+fn sid_computer_adopts_immediately_unless_religious() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 20);
+    game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Sid;
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    game.players[1].civilization_id = Some("rome".into());
+    game.players[1].known.push(Tech::MONARCHY);
+    assert_eq!(game.expected_anarchy_turns(1), 0);
+    assert!(game.change_government(1, Government::MONARCHY));
+    assert_eq!(game.players[1].government, Government::MONARCHY);
+    game.players[1].civilization_id = Some("india".into());
+    assert_eq!(game.expected_anarchy_turns(1), 2);
 }
 
 #[test]
@@ -373,7 +236,7 @@ fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     game.players[1].government = Government::DESPOTISM;
     game.players[1].known.push(Tech::MONARCHY);
 
-    game.choose_ai_government(1);
+    game.reconsider_ai_government(1);
     assert_eq!(game.players[1].government, Government::during_revolution());
     assert_eq!(game.players[1].revolution_turn.unwrap() - game.turn, 2);
 
@@ -383,49 +246,61 @@ fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     game.players[2].government = Government::DESPOTISM;
     game.players[2].known.push(Tech::MONARCHY);
 
-    game.choose_ai_government(2);
+    game.reconsider_ai_government(2);
     assert_eq!(game.players[2].government, Government::during_revolution());
     let ai2_turns = game.players[2].revolution_turn.unwrap() - game.turn;
-    assert!((3..=9).contains(&ai2_turns));
+    assert!((2..=9).contains(&ai2_turns));
 }
 
 #[test]
-fn revolution_recomputes_trade_output_without_changing_saved_rates() {
+fn anarchy_loses_all_commerce_and_leaves_the_rates_as_they_are() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 24);
+    game.cities[0].size = 3;
+    if !game.cities[0].has_building(Building::PALACE) {
+        game.cities[0].buildings.push(Building::PALACE);
+    }
+    game.reconcile_city_workers();
     game.players[HUMAN].rates = [60, 40, 0];
     game.players[HUMAN].known.push(Tech::MONARCHY);
+    assert!(game.city_forecast(&game.cities[0]).trade > 0);
     assert!(game.change_government(HUMAN, Government::MONARCHY));
     assert_eq!(
         game.players[HUMAN].government,
         Government::during_revolution()
     );
-    let city = game.cities[0].clone();
-
-    let actual = game.city_trade(&city, 10);
-    let expected = game.split_city_trade(&city, 10, [0, 0, 100]);
-
-    assert_eq!(actual, expected);
-    assert_eq!(game.players[HUMAN].rates, [60, 40, 0]);
-    assert_eq!(actual[0], 0, "Anarchy produces no science from trade");
-    assert_eq!(actual[1], 0, "Anarchy produces no gold from trade");
+    let forecast = game.city_forecast(&game.cities[0]);
+    assert_eq!(forecast.trade, 0);
     assert_eq!(
-        actual[2], 5,
-        "C2C3's -50% Anarchy luxury output bonus applies after trade allocation"
+        (forecast.science, forecast.gold, forecast.luxury),
+        (0, 0, 0)
     );
+    assert_eq!(game.players[HUMAN].rates, [60, 40, 0]);
+
+    // Tax Collectors and Entertainers go on working, Scientists do not.
+    let mut city = game.cities[0].clone();
+    for specialist in [
+        Specialist::Scientist,
+        Specialist::Taxman,
+        Specialist::Entertainer,
+    ] {
+        *city.specialist_mut(specialist) += 1;
+    }
+    let idle = game.city_trade(&game.cities[0], 0);
+    assert_eq!(game.city_trade(&city, 0), [0, idle[1] + 2, idle[2] + 1]);
 }
 
 #[test]
 fn republic_revolution_threshold_triggers_on_the_third_disorder_turn() {
     let (mut game, city_id) = republic_disorder_scenario();
     for consecutive_turn in 1..=2 {
-        game.update_city_disorder_revolution(city_id);
+        game.resolve_city_disorder(city_id);
         assert_eq!(game.cities[0].anarchy, consecutive_turn);
         assert_eq!(game.players[HUMAN].government, Government::REPUBLIC);
         assert_eq!(game.players[HUMAN].revolution_turn, None);
     }
 
-    game.update_city_disorder_revolution(city_id);
+    game.resolve_city_disorder(city_id);
 
     assert_eq!(game.cities[0].anarchy, 3);
     assert_eq!(
@@ -440,16 +315,16 @@ fn republic_revolution_threshold_triggers_on_the_third_disorder_turn() {
 fn republic_content_turn_resets_disorder_revolution_counter() {
     let (mut game, city_id) = republic_disorder_scenario();
     for _ in 0..2 {
-        game.update_city_disorder_revolution(city_id);
+        game.resolve_city_disorder(city_id);
     }
     assert_eq!(game.cities[0].anarchy, 2);
 
-    // Three Elvis specialists (1 luxury each) provide enough luxury to make
+    // Three entertainers (1 luxury each) provide enough luxury to make
     // one of the two remaining working citizens happy, producing a non-disorder
     // city turn.
     game.cities[0].specialists = [0, 0, 3];
     assert!(!game.city_forecast(&game.cities[0]).disorder);
-    game.update_city_disorder_revolution(city_id);
+    game.resolve_city_disorder(city_id);
 
     assert_eq!(game.cities[0].anarchy, 0);
     assert_eq!(game.players[HUMAN].government, Government::REPUBLIC);
@@ -486,38 +361,7 @@ fn mobilization_requires_nationalism_and_peace_treaty_returns_to_normalcy() {
 }
 
 #[test]
-fn retained_government_base_values_match_the_effects_used_by_gameplay() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let kinds = [
-        EffectKind::MaxRates,
-        EffectKind::EmpireSizeBase,
-        EffectKind::CivilWarChance,
-    ];
-    for government in Government::targets()
-        .iter()
-        .copied()
-        .chain([Government::ANARCHY])
-    {
-        game.players[HUMAN].government = government;
-        let context = SimulationRequirementContext::for_player_at(&game, HUMAN, None);
-        assert_eq!(
-            kinds.map(|kind| context.effect(kind)),
-            [
-                government.max_rate(),
-                government.empire_size(),
-                government.civil_war_chance()
-            ]
-            .map(i64::from),
-            "{government:?}"
-        );
-    }
-    assert_eq!(Government::FASCISM.max_rate(), 100);
-    assert_eq!(Government::FASCISM.empire_size(), 20);
-    assert_eq!(Government::FASCISM.civil_war_chance(), 60);
-    assert_eq!(Government::FEUDALISM.max_rate(), 100);
-    assert_eq!(Government::FEUDALISM.empire_size(), 14);
-    assert_eq!(Government::FEUDALISM.civil_war_chance(), 20);
-    // Civ III has no government rate caps: every government may fund a rate in full.
+fn all_governments_allow_the_full_budget() {
     for government in Government::targets()
         .iter()
         .copied()
@@ -525,9 +369,6 @@ fn retained_government_base_values_match_the_effects_used_by_gameplay() {
     {
         assert_eq!(government.max_rate(), 100, "{government:?}");
     }
-    assert_eq!(Government::COMMUNISM.max_rate(), 100);
-    assert_eq!(Government::REPUBLIC.max_rate(), 100);
-    assert_eq!(Government::DEMOCRACY.max_rate(), 100);
 }
 
 #[test]
@@ -557,7 +398,7 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
     };
     let tile_yield =
         |sim: &Simulation, xy: (i32, i32), tile: &crate::sim::Tile, gov: Government| {
-            sim.ruleset_city_tile_yields(&city, xy, tile, false, false, None, gov)
+            sim.ruleset_city_tile_yields(&city, xy, tile, false, None, gov)
         };
 
     // Despotism & Anarchy: -1 penalty on 3+ yields even if Pyramids or Steam Power exist.
@@ -593,10 +434,9 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
     for _ in 0..5 {
         game.spawn_unit(HUMAN, UnitKind::Warrior, cx, cy);
     }
-    let martial_law_limit = |gov: Government| {
-        let context = SimulationRequirementContext::for_city_at(&game, &city, Some((cx, cy)))
-            .with_government(gov);
-        context.effect(EffectKind::MartialLawMax)
+    let mut martial_law_limit = |gov: Government| {
+        game.players[HUMAN].government = gov;
+        game.city_police(city.id).len()
     };
     assert_eq!(martial_law_limit(Government::ANARCHY), 0);
     assert_eq!(martial_law_limit(Government::DESPOTISM), 2);
@@ -623,6 +463,8 @@ fn set_rates_accepts_any_valid_split_up_to_the_full_hundred_percent() {
     assert!(game.apply(Command::SetRates([30, 60, 10])));
     // Each of these must leave the rates unchanged.
     for bad in [
+        [i32::MAX; 3],
+        [i32::MIN; 3],
         [30, 50, 10],
         [35, 55, 10],
         [-10, 60, 50],
@@ -680,41 +522,85 @@ fn a_revolution_picks_its_government_after_the_anarchy() {
 }
 
 #[test]
-fn a_computer_player_fixes_its_target_at_the_start_of_the_anarchy() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(1, 10, 20);
-    game.players[1].control = crate::sim::ControlMode::Ai;
-    game.players[1].government = Government::DESPOTISM;
-    game.players[1].known.push(Tech::MONARCHY);
-
-    game.choose_ai_government(1);
-    assert_eq!(game.players[1].government, Government::during_revolution());
-    let target = game.players[1]
-        .revolution_target
-        .expect("target fixed at start");
-    assert_ne!(target, Government::during_revolution());
-    let finish = game.players[1].revolution_turn.unwrap();
-    assert!(finish > game.turn);
-
-    // Nothing re-chooses while the anarchy runs.
-    game.choose_ai_government(1);
-    assert_eq!(game.players[1].revolution_target, Some(target));
-
-    game.turn = finish;
-    game.finish_revolutions();
-    assert_eq!(game.players[1].government, target);
-}
-
-#[test]
 fn a_revolt_forced_by_disorder_leaves_the_choice_for_afterwards() {
     let (mut game, city_id) = republic_disorder_scenario();
     let owner = game.cities[0].owner;
     for _ in 0..3 {
-        game.update_city_disorder_revolution(city_id);
+        game.resolve_city_disorder(city_id);
     }
     assert_eq!(
         game.players[owner].government,
         Government::during_revolution()
     );
     assert_eq!(game.players[owner].revolution_target, None);
+}
+
+#[test]
+fn fascism_resettles_each_owned_city_once_on_adoption() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    for (i, size) in [1, 6, 7, 12, 13, 15].into_iter().enumerate() {
+        game.create_city(if i == 5 { 1 } else { HUMAN }, 4 + 4 * i as i32, 20);
+        game.cities[i].size = size;
+    }
+    game.players[HUMAN].government = Government::ANARCHY;
+    game.players[HUMAN].revolution_target = Some(Government::FASCISM);
+    game.players[HUMAN].revolution_turn = Some(game.turn);
+    game.finish_revolutions();
+    game.finish_revolutions();
+    assert_eq!(
+        game.cities.iter().map(|c| c.size).collect::<Vec<_>>(),
+        [1, 5, 5, 10, 10, 15]
+    );
+}
+
+#[test]
+fn prolonged_disorder_uses_the_current_government_even_without_its_advance() {
+    for government in [
+        Government::REPUBLIC,
+        Government::DEMOCRACY,
+        Government::MONARCHY,
+        Government::DESPOTISM,
+    ] {
+        let (mut game, id) = republic_disorder_scenario();
+        game.players[HUMAN].government = government;
+        game.players[HUMAN].known.clear();
+        for turn in 1..=3 {
+            game.resolve_city_disorder(id);
+            assert_eq!(game.cities[0].anarchy, turn);
+            let falls =
+                turn == 3 && matches!(government, Government::REPUBLIC | Government::DEMOCRACY);
+            assert_eq!(
+                game.players[HUMAN].government,
+                if falls {
+                    Government::during_revolution()
+                } else {
+                    government
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn disorder_is_consecutive_per_city_and_does_not_extend_anarchy() {
+    let (mut game, first) = republic_disorder_scenario();
+    game.create_city(HUMAN, 20, 24);
+    // Founding another city can reassign citizens in both cities.
+    for city in &mut game.cities {
+        city.size = 5;
+        city.specialists = [0; 3];
+    }
+    for city in &game.cities {
+        assert!(game.city_forecast(city).disorder);
+    }
+    let second = game.cities[1].id;
+    for id in [first, second, first, second] {
+        game.resolve_city_disorder(id);
+    }
+    assert_eq!(game.players[HUMAN].government, Government::REPUBLIC);
+    game.resolve_city_disorder(first);
+    let finish = game.players[HUMAN].revolution_turn.unwrap();
+    game.turn += 1;
+    game.resolve_city_disorder(second);
+    assert_eq!(game.players[HUMAN].revolution_turn, Some(finish));
 }

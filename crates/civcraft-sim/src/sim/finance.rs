@@ -7,5 +7,4 @@
 
 pub(in crate::sim) mod economy;
 pub(in crate::sim) mod output_effects;
-pub(in crate::sim) mod trade_routes;
 pub(in crate::sim) mod treasury_news;

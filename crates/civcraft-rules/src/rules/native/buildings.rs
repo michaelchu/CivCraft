@@ -48,6 +48,12 @@ pub struct NativeBuildingRule {
     /// improvement's upkeep.
     #[serde(default)]
     pub trade_installation: bool,
+    /// BIQ BLDG flag `touristAttraction` (Civilopedia `GCON_Tourist_Attraction`).
+    #[serde(default)]
+    pub tourist_attraction: bool,
+    /// BIQ BLDG `gainOnContinent`: the id of the improvement this wonder gives
+    /// its owner's cities on its landmass.
+    pub gain_on_continent: Option<String>,
     #[serde(default)]
     pub requirements: Vec<NativeBuildingRequirement>,
     #[serde(default)]
@@ -70,15 +76,21 @@ pub enum NativeRequirementKind {
     Tech,
     Improvement,
     River,
-    Lake,
+    /// What stands in for an Aqueduct: see `world::has_fresh_water`.
+    FreshWater,
     Sea,
     Water,
     MinSize,
-    OwnerCityCount,
+    /// Half the map size's optimal number of cities (the Forbidden Palace).
+    OwnerHalfOptimalCities,
+    /// The government named by `target`.
+    Government,
     OwnerArmyCount,
     OwnerBuildingCount,
     Resource,
-    OwnerEliteUnit,
+    /// BIQ BLDG flag `goodsMustBeInCityRadius`.
+    ResourceInCityRadius,
+    OwnerArmyVictory,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,6 +128,11 @@ pub fn parse_buildings(
     // native requirement records directly rather than BuildingData.
     for rule in &mut catalog.rules {
         let rule_id = rule.id.clone();
+        if let Some(gained) = &rule.gain_on_continent
+            && !building_ids.contains_key(gained)
+        {
+            return Err(format!("unknown gain_on_continent target in {rule_id}"));
+        }
         for requirement in rule.requirements.iter_mut().chain(&mut rule.obsolete) {
             resolve_requirement(&rule_id, requirement, technologies, &building_ids)?;
         }
@@ -141,18 +158,28 @@ fn resolve_requirement(
                 .and_then(|id| building_ids.get(id).copied())
                 .ok_or_else(|| format!("unknown building target in {rule_id}"))?,
         ),
-        NativeRequirementKind::Resource => Some(
+        NativeRequirementKind::Government => Some(
+            target
+                .and_then(|id| {
+                    super::governments()
+                        .governments
+                        .iter()
+                        .position(|government| government.government == id)
+                })
+                .ok_or_else(|| format!("unknown government target in {rule_id}"))?,
+        ),
+        NativeRequirementKind::Resource | NativeRequirementKind::ResourceInCityRadius => Some(
             target
                 .and_then(|id| RESOURCE_TARGETS.iter().position(|name| *name == id))
                 .ok_or_else(|| format!("unknown resource target in {rule_id}"))?,
         ),
         NativeRequirementKind::River
-        | NativeRequirementKind::Lake
+        | NativeRequirementKind::FreshWater
         | NativeRequirementKind::Sea
         | NativeRequirementKind::Water
         | NativeRequirementKind::MinSize
-        | NativeRequirementKind::OwnerCityCount
-        | NativeRequirementKind::OwnerEliteUnit
+        | NativeRequirementKind::OwnerHalfOptimalCities
+        | NativeRequirementKind::OwnerArmyVictory
         | NativeRequirementKind::OwnerArmyCount => {
             if target.is_some() {
                 return Err(format!("unexpected named target in {rule_id}"));

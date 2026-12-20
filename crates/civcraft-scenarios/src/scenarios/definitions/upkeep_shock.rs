@@ -140,7 +140,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     // weariness to erode order during the 25-turn war.
     world.government_state(OWNER, Government::COMMUNISM);
     world.economy(OWNER, 50, [50, 50, 0]);
-    world.diplomacy(OWNER, HUMAN, Pact::War, 1, [-10_000; 2]);
+    world.diplomacy(OWNER, HUMAN, Pact::War, 1, [40; 2]);
     world.mark_known(OWNER, enemy);
     world.finish();
     (

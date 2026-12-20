@@ -57,7 +57,6 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "resource-shadows",
     "civ3-city-sprites",
     "civ3-water-depths",
-    "religion",
     "borders-fog-cities",
     "ai-city-garrisons",
     "combat-animation-frames",
@@ -162,6 +161,8 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "iron-exhausted-news",
     "ransack-news",
     "no-diplomacy-news",
+    "change-production",
+    "lost-cities",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -219,6 +220,7 @@ pub(crate) mod scenes {
     pub(crate) const TERRAIN_BLENDING: usize = scene("terrain-blending");
     pub(crate) const MAP_LAYERS: usize = scene("map-layers");
     pub(crate) const REMEMBERED_MAP: usize = scene("remembered-map");
+    pub(crate) const LOST_CITIES: usize = scene("lost-cities");
     pub(crate) const GOTO_PREVIEW: usize = scene("goto-preview");
     pub(crate) const NORTH_POLE: usize = scene("north-pole");
     pub(crate) const SOUTH_POLE: usize = scene("south-pole");
@@ -234,7 +236,6 @@ pub(crate) mod scenes {
     pub(crate) const RESOURCE_SHADOWS: usize = scene("resource-shadows");
     pub(crate) const CIV3_CITY_SPRITES: usize = scene("civ3-city-sprites");
     pub(crate) const CIV3_WATER_DEPTHS: usize = scene("civ3-water-depths");
-    pub(crate) const RELIGION: usize = scene("religion");
     pub(crate) const BORDERS_FOG_CITIES: usize = scene("borders-fog-cities");
     pub(crate) const AI_CITY_GARRISONS: usize = scene("ai-city-garrisons");
     pub(crate) const COMBAT_ANIMATION_FRAMES: usize = scene("combat-animation-frames");
@@ -310,6 +311,7 @@ pub(crate) mod scenes {
     pub(crate) const SELL_CONFIRM: usize = scene("sell-confirm");
     pub(crate) const SWITCH_CONFIRM: usize = scene("switch-confirm");
     pub(crate) const ABANDON_CONFIRM: usize = scene("abandon-confirm");
+    pub(crate) const CHANGE_PRODUCTION: usize = scene("change-production");
     pub(crate) const TERRAFORM_CONFIRM: usize = scene("terraform-confirm");
     pub(crate) const REPLACE_MINE_CONFIRM: usize = scene("replace-mine-confirm");
     pub(crate) const GOVERNOR_CONFIRM: usize = scene("governor-confirm");
@@ -512,7 +514,7 @@ impl Game {
                     .map_or((0, 0), |view| (view.x, view.y));
                 let upgrading = scene == scenes::UPGRADE_CONFIRM;
                 let unit = if upgrading {
-                    self.sim.review_fixture().warrior(x, y)
+                    self.sim.review_fixture().upgradeable_warrior()
                 } else {
                     self.sim.review_fixture().worker(x, y)
                 };
@@ -567,6 +569,23 @@ impl Game {
                 self.screens.overlay = Overlay::Menu;
                 self.shell.menu_page = crate::client::MenuPage::Confirm(request);
             }
+            scenes::CHANGE_PRODUCTION => {
+                let tile = self
+                    .sim
+                    .city_manager_view(city)
+                    .map_or((0, 0), |view| (view.x, view.y));
+                self.focus_camera_on(tile.0, tile.1);
+                self.play.stack_menu = Some(crate::client::StackMenu {
+                    position: crate::client::vec2(560.0, 300.0),
+                    tile,
+                    terrain_info: false,
+                    units: Vec::new(),
+                    city_id: Some(city),
+                    scroll_offset: 0,
+                    builds: Some(0),
+                    left_builds: None,
+                });
+            }
             scenes::ABANDON_CONFIRM => {
                 let other = self.sim.review_fixture().second_city();
                 if let Some(view) = self.sim.city_manager_view(other) {
@@ -609,11 +628,6 @@ impl Game {
             scenes::CITY_SHARED_TILES => {
                 self.sim.review_fixture().shared_city_tiles(city);
                 self.play.selection.city = Some(city);
-            }
-            scenes::RELIGION => {
-                self.sim.review_fixture().religion(city);
-                self.screens.overlay = Overlay::Religion;
-                self.screens.religion.choice = 0;
             }
             scenes::GOVERNMENT => self.screens.overlay = Overlay::Government,
             scenes::DIPLOMACY => self.screens.overlay = Overlay::Diplomacy,
@@ -854,13 +868,14 @@ impl Game {
                 self.screens.overlay = Overlay::Spaceship;
             }
             scenes::WORKER_ACTIONS => {
-                self.play.selection.unit = self
+                let worker = self
                     .sim
                     .review_state()
                     .units()
                     .iter()
                     .find(|u| u.owner == HUMAN && u.kind == UnitKind::Worker)
                     .map(|u| u.unit_id());
+                self.set_unit_selection(worker.into_iter().collect(), worker);
             }
             scenes::TOUCHING_BORDERS => {
                 self.sim.review_fixture().touching_borders();
@@ -1082,7 +1097,8 @@ impl Game {
                 return;
             }
             scenes::WRAP_SEAM => {
-                self.play.selection.unit = Some(self.sim.review_fixture().wrap_seam());
+                let id = self.sim.review_fixture().wrap_seam();
+                self.set_unit_selection(vec![id], Some(id));
                 self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(12, 0);
                 return;
@@ -1093,9 +1109,15 @@ impl Game {
                 self.focus_camera_on(focus.0, focus.1);
                 return;
             }
+            scenes::LOST_CITIES => {
+                self.sim.review_fixture().lost_cities();
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
+                self.focus_camera_on(20, 24);
+                return;
+            }
             scenes::GOTO_PREVIEW => {
                 let (id, target) = self.sim.review_fixture().route_setup();
-                self.play.selection.unit = Some(id);
+                self.set_unit_selection(vec![id], Some(id));
                 self.play.targeting = TargetingMode::Goto;
                 self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(20, 24);
@@ -1105,7 +1127,7 @@ impl Game {
             }
             scenes::FOG_TRANSITIONS => {
                 let unit = self.sim.review_fixture().fog();
-                self.play.selection.unit = Some(unit);
+                self.set_unit_selection(vec![unit], Some(unit));
                 self.play.map_camera.zoom = if Self::viewport_rect().w < 760.0 {
                     0.55
                 } else {
@@ -1162,7 +1184,7 @@ impl Game {
                     .sim
                     .review_fixture()
                     .animation_setup(scene != scenes::UNIT_MOVEMENT);
-                self.play.selection.unit = Some(unit);
+                self.set_unit_selection(vec![unit], Some(unit));
                 self.presentation.playback.review_progress =
                     Some(if scene == scenes::CITY_COMBAT_EXPLOSION {
                         0.999
@@ -1184,13 +1206,14 @@ impl Game {
             scenes::CITY_GARRISON_IDLE | scenes::CITY_GARRISON_SELECTED => {
                 self.play.map_camera.zoom = 1.5;
                 if scene == scenes::CITY_GARRISON_SELECTED {
-                    self.play.selection.unit = self
+                    let worker = self
                         .sim
                         .review_state()
                         .units()
                         .iter()
                         .find(|u| u.owner == HUMAN && u.kind == UnitKind::Worker)
                         .map(|u| u.unit_id());
+                    self.set_unit_selection(worker.into_iter().collect(), worker);
                 }
             }
             scenes::RIVERS_GENERATED => {

@@ -1,0 +1,32 @@
+Usage: civcraft [OPTIONS]
+
+Game
+  --help                    Print this help and exit
+  --load PATH               Resume a saved campaign
+  --autosave true|false     Save after each turn (default false)
+  --fullscreen              Start in fullscreen (Control-Command-F toggles on macOS)
+  --window-size WIDTHxHEIGHT
+                            Use a 16:9 window (minimum and default 1376x774)
+  --tileset NAME            Choose terrain artwork (default civ3)
+                            civ3, conquests, civcraft, snoopy-standard,
+                            snoopy-greener (alias snoopy), snoopy-extended
+  --map-generator NAME      Choose map generator (default genesis)
+                            genesis, civ3
+
+Diagnostics (automated runs stay windowed)
+  --desktop-profile PATH    Write timing data to a new JSONL file
+  --screenshot PATH         Save a PNG and exit
+  --smoke-test              Run an automated game and exit
+  --smoke-turns N           Positive turn count for --smoke-test (default 3)
+
+UI review (requires a build with the ui-review feature)
+  --ui-review DIR           Capture review scenes in DIR
+  --ui-watch                Open one scene interactively (requires --ui-scene)
+  --ui-scene NAME           Select a scene for --ui-review or --ui-watch
+  --ui-baseline DIR         Compare --ui-review captures with a baseline
+  --ui-min-similarity N     Set the --ui-review threshold from 0 to 1 (default 0.99)
+
+Choose only one of --screenshot, --smoke-test, --ui-review and --ui-watch.
+
+Example
+  civcraft --fullscreen --tileset snoopy-greener

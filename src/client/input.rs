@@ -7,7 +7,240 @@ use super::{
     is_mouse_button_pressed, is_mouse_button_released, map_view, mouse_position, mouse_wheel,
     native_to_map, preferences_screen, screen_height, screen_width, ui_pointer, vec2,
 };
-use crate::sim::UnitId;
+use crate::sim::{Base, UnitActionView, UnitId};
+
+/// Modifier requirement for a keyboard binding.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeyMod {
+    Plain,
+    Shift,
+    Ctrl,
+    CtrlShift,
+}
+
+impl KeyMod {
+    const fn matches(self, ctrl: bool, shift: bool) -> bool {
+        match self {
+            Self::Plain => !ctrl && !shift,
+            Self::Shift => !ctrl && shift,
+            Self::Ctrl => ctrl && !shift,
+            Self::CtrlShift => ctrl && shift,
+        }
+    }
+}
+
+struct UnitViewBinding {
+    mods: KeyMod,
+    key: KeyCode,
+    action: fn(&UnitActionView) -> Option<UiAction>,
+}
+
+fn base_work(view: &UnitActionView, wanted: fn(Base) -> bool) -> Option<UiAction> {
+    view.base_work
+        .iter()
+        .copied()
+        .find(|&base| wanted(base))
+        .map(|base| UiAction::TerrainWork(WorkKind::BuildBase(base)))
+}
+
+const UNIT_VIEW_BINDINGS: &[UnitViewBinding] = &[
+    UnitViewBinding {
+        mods: KeyMod::Ctrl,
+        key: KeyCode::F,
+        action: |v| base_work(v, Base::has_fortress),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Ctrl,
+        key: KeyCode::T,
+        action: |v| base_work(v, |b| b == Base::RadarTower),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Ctrl,
+        key: KeyCode::O,
+        action: |v| base_work(v, |b| b == Base::Outpost),
+    },
+    UnitViewBinding {
+        mods: KeyMod::CtrlShift,
+        key: KeyCode::A,
+        action: |v| base_work(v, |b| b == Base::Airfield),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Ctrl,
+        key: KeyCode::H,
+        action: |v| {
+            v.cities
+                .iter()
+                .find(|city| city.can_complete_production)
+                .map(|city| UiAction::CompleteProduction(city.id))
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Ctrl,
+        key: KeyCode::R,
+        action: |v| v.can_connect.then_some(UiAction::BeginConnect),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Ctrl,
+        key: KeyCode::B,
+        action: |v| (v.colony_action == Some(true)).then_some(UiAction::Colony),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Shift,
+        key: KeyCode::C,
+        action: |v| {
+            (v.work_left == 0)
+                .then(|| {
+                    v.clean_targets
+                        .first()
+                        .copied()
+                        .map(|target| UiAction::TerrainWork(WorkKind::Clean(target)))
+                        .or_else(|| {
+                            v.terrain_work
+                                .contains(&WorkKind::Cultivate)
+                                .then_some(UiAction::TerrainWork(WorkKind::Cultivate))
+                        })
+                })
+                .flatten()
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::U,
+        action: |v| {
+            v.upgrade
+                .and_then(|(target, price, ok)| ok.then_some(UiAction::UpgradeUnit(target, price)))
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::B,
+        action: |v| {
+            if v.bombard {
+                Some(UiAction::BeginBombard)
+            } else if v.form_army {
+                Some(UiAction::FormArmy)
+            } else if v.colony_action == Some(true) {
+                Some(UiAction::Colony)
+            } else if v.found_city == Some(true) {
+                Some(UiAction::FoundCity)
+            } else {
+                None
+            }
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Shift,
+        key: KeyCode::R,
+        action: |v| {
+            if v.rebase {
+                Some(UiAction::BeginRebase)
+            } else if v.road_action == Some(true) {
+                Some(UiAction::Road)
+            } else {
+                None
+            }
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::R,
+        action: |v| {
+            if v.recon {
+                Some(UiAction::BeginRecon)
+            } else if v.road_action == Some(true) {
+                Some(UiAction::Road)
+            } else {
+                None
+            }
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::I,
+        action: |v| (v.irrigation_action == Some(true)).then_some(UiAction::Irrigate),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::N,
+        action: |v| {
+            (v.work_left == 0 && v.terrain_work.contains(&WorkKind::Plant))
+                .then_some(UiAction::TerrainWork(WorkKind::Plant))
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::M,
+        action: |v| (v.mine_action == Some(true)).then_some(UiAction::Mine),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::F,
+        action: |v| v.fortify.then_some(UiAction::Fortify),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::L,
+        action: |v| v.transport_action.map(|_| UiAction::BoardOrDeboard),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::P,
+        action: |v| {
+            (v.work_left == 0)
+                .then(|| {
+                    v.pillage_targets
+                        .first()
+                        .copied()
+                        .map(|target| UiAction::TerrainWork(WorkKind::Pillage(target)))
+                })
+                .flatten()
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::A,
+        action: |v| {
+            if v.paradrop {
+                Some(UiAction::BeginParadrop)
+            } else if v.automate && !v.automate_explores {
+                Some(UiAction::Automate)
+            } else {
+                None
+            }
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::E,
+        action: |v| (v.automate && v.automate_explores).then_some(UiAction::Automate),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::S,
+        action: |v| v.air_superiority.then_some(UiAction::AirSuperiority),
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::T,
+        action: |v| {
+            let mut city_targets = v.cities.iter().filter(|city| city.can_airlift);
+            match (
+                city_targets.next(),
+                city_targets.next(),
+                v.airlift_airfields.as_slice(),
+            ) {
+                (Some(city), None, []) => Some(UiAction::Airlift(city.id)),
+                (None, None, [((x, y), _)]) => Some(UiAction::AirliftToAirfield(*x, *y)),
+                _ => None,
+            }
+        },
+    },
+    UnitViewBinding {
+        mods: KeyMod::Plain,
+        key: KeyCode::D,
+        action: |v| v.can_disband.then_some(UiAction::Disband(None)),
+    },
+];
 
 /// Mouse-drag and press state carried between frames on the map.
 #[derive(Default)]
@@ -88,9 +321,26 @@ impl PointerState {
     }
 }
 
+/// Civ III ends the turn on Shift+Enter at any time, and on Enter or Space
+/// when no unit or city is awaiting input.
+fn end_turn_hotkey(enter: bool, space: bool, shift: bool, control: bool, turn_ready: bool) -> bool {
+    if control {
+        return false;
+    }
+    (enter && (shift || turn_ready)) || (space && !shift && turn_ready)
+}
+
 impl Game {
     pub(crate) fn handle_keyboard(&mut self) {
         if self.turn_busy() {
+            return;
+        }
+        if self.controls_locked() {
+            if is_key_pressed(KeyCode::Escape) {
+                self.skip_events();
+            } else if is_key_pressed(KeyCode::Space) {
+                self.skip_event();
+            }
             return;
         }
         if self.handle_screen_keys() {
@@ -106,7 +356,9 @@ impl Game {
         if !shift_down {
             self.play.pointer.pan_repeat_at = None;
         }
-        if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key()) {
+        if let (Some(id), Some(direction)) =
+            (self.play.selection.active_unit(), Self::direction_key())
+        {
             self.move_selected(Command::MoveByDirection(id, direction), id);
         }
     }
@@ -167,21 +419,31 @@ impl Game {
         .any(is_key_down);
         let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         if command {
-            let action = if is_key_pressed(KeyCode::S) {
-                Some(UiAction::SaveGame)
-            } else if is_key_pressed(KeyCode::L) {
-                Some(UiAction::LoadGame)
-            } else if is_key_pressed(KeyCode::P) {
-                Some(UiAction::MenuPage(MenuPage::Preferences))
-            } else if shift && is_key_pressed(KeyCode::Q) {
-                Some(UiAction::MenuPage(MenuPage::Confirm(AppRequest::NewGame)))
-            } else if is_key_pressed(KeyCode::Q) {
-                Some(UiAction::MenuPage(MenuPage::Confirm(AppRequest::Retire)))
-            } else {
-                None
-            };
-            if let Some(action) = action {
-                self.perform_action(action);
+            const COMMAND_KEYS: [(bool, KeyCode, UiAction); 6] = [
+                (false, KeyCode::S, UiAction::SaveGame),
+                (false, KeyCode::L, UiAction::LoadGame),
+                (false, KeyCode::P, UiAction::MenuPage(MenuPage::Preferences)),
+                (
+                    false,
+                    KeyCode::M,
+                    UiAction::MenuPage(MenuPage::Confirm(AppRequest::MainMenu)),
+                ),
+                (
+                    true,
+                    KeyCode::Q,
+                    UiAction::MenuPage(MenuPage::Confirm(AppRequest::NewGame)),
+                ),
+                (
+                    false,
+                    KeyCode::Q,
+                    UiAction::MenuPage(MenuPage::Confirm(AppRequest::Retire)),
+                ),
+            ];
+            if let Some((_, _, action)) = COMMAND_KEYS
+                .iter()
+                .find(|(req_shift, key, _)| *req_shift == shift && is_key_pressed(*key))
+            {
+                self.perform_action(action.clone());
                 return true;
             }
         }
@@ -192,85 +454,72 @@ impl Game {
                 .is_some_and(|view| view.spaceship_status.is_some())
         {
             self.perform_action(UiAction::ToggleSpaceship);
-        }
-        if is_key_pressed(KeyCode::F9) {
-            self.perform_action(UiAction::LoadGame);
             return true;
         }
         if self.screens.overlay == Overlay::Menu {
             self.handle_menu_keys();
             return true;
         }
-        if shift && is_key_pressed(KeyCode::G) {
-            self.perform_action(UiAction::ToggleGovernment);
-            return true;
-        }
-        if shift && is_key_pressed(KeyCode::E) {
-            if self.sim.has_espionage_rivals() {
-                self.perform_action(UiAction::ToggleEspionage);
+        if !command && shift {
+            const SHIFT_SCREEN_KEYS: [(KeyCode, UiAction); 2] = [
+                (KeyCode::D, UiAction::ToggleDiplomacy),
+                (KeyCode::G, UiAction::ToggleGovernment),
+            ];
+            if let Some((_, action)) = SHIFT_SCREEN_KEYS
+                .iter()
+                .find(|(key, _)| is_key_pressed(*key))
+            {
+                self.perform_action(action.clone());
+                return true;
             }
-            return true;
+            if is_key_pressed(KeyCode::E) {
+                if self.sim.has_espionage_rivals() {
+                    self.perform_action(UiAction::ToggleEspionage);
+                }
+                return true;
+            }
         }
         // The map stays lit behind these, but its keys must not reach it.
-        if self.screens.overlay == Overlay::EraSplash {
-            self.era_splash_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::WonderSplash {
-            self.wonder_splash_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::EndGame {
-            self.end_game_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::Celebration {
-            self.celebration_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::AdvisorPrompt {
-            let step =
-                i32::from(is_key_pressed(KeyCode::Down)) - i32::from(is_key_pressed(KeyCode::Up));
-            self.prompt_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-                step,
-                mouse_wheel().1,
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::Confirm {
-            let step =
-                i32::from(is_key_pressed(KeyCode::Down)) - i32::from(is_key_pressed(KeyCode::Up));
-            self.confirm_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-                step,
-            );
-            return true;
-        }
-        if self.screens.overlay == Overlay::CityNotice {
-            self.city_notice_keys(
-                is_key_pressed(KeyCode::Enter),
-                is_key_pressed(KeyCode::Escape),
-            );
-            return true;
+        let (enter, escape) = (
+            is_key_pressed(KeyCode::Enter),
+            is_key_pressed(KeyCode::Escape),
+        );
+        let step =
+            i32::from(is_key_pressed(KeyCode::Down)) - i32::from(is_key_pressed(KeyCode::Up));
+        match self.screens.overlay {
+            Overlay::EraSplash => {
+                self.era_splash_keys(enter, escape);
+                return true;
+            }
+            Overlay::WonderSplash => {
+                self.wonder_splash_keys(enter, escape);
+                return true;
+            }
+            Overlay::EndGame => {
+                self.end_game_keys(enter, escape);
+                return true;
+            }
+            Overlay::Celebration => {
+                self.celebration_keys(enter, escape);
+                return true;
+            }
+            Overlay::AdvisorPrompt => {
+                self.prompt_keys(enter, escape, step, mouse_wheel().1);
+                return true;
+            }
+            Overlay::Confirm => {
+                self.confirm_keys(enter, escape, step);
+                return true;
+            }
+            Overlay::CityNotice => {
+                self.city_notice_keys(enter, escape);
+                return true;
+            }
+            _ => {}
         }
         if self.screens.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
-                if self.screens.diplomacy.amount.take().is_some() {
+                if self.screens.diplomacy.amount.take().is_some() || self.answering_demand() {
                     return true;
                 }
                 self.screens.overlay = Overlay::None;
@@ -305,6 +554,53 @@ impl Game {
     /// Camera, order and terrain-work hotkeys. Returns true when the press
     /// ended the frame's input (end turn).
     fn handle_unit_hotkeys(&mut self, shift_down: bool) -> bool {
+        let control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+        let turn_ready =
+            self.play.selection.active_unit().is_none() && self.play.selection.city.is_none();
+        if end_turn_hotkey(
+            is_key_pressed(KeyCode::Enter),
+            is_key_pressed(KeyCode::Space),
+            shift_down,
+            control,
+            turn_ready,
+        ) {
+            self.perform_action(UiAction::EndTurn);
+            return true;
+        }
+        if shift_down
+            && !control
+            && is_key_pressed(KeyCode::U)
+            && let Some(unit) = self.play.selection.active_unit()
+        {
+            self.ask_to_upgrade_all(unit);
+            return true;
+        }
+
+        if let Some(view) = self.active_unit_view()
+            && let Some(action) = UNIT_VIEW_BINDINGS.iter().find_map(|binding| {
+                (binding.mods.matches(control, shift_down) && is_key_pressed(binding.key))
+                    .then(|| (binding.action)(&view))
+                    .flatten()
+            })
+        {
+            self.perform_action(action);
+            return false;
+        }
+        if control {
+            return false;
+        }
+
+        const UNIT_ACTIONS: [(KeyCode, UiAction); 5] = [
+            (KeyCode::Tab, UiAction::Wait),
+            (KeyCode::J, UiAction::SelectStack(false)),
+            (KeyCode::Y, UiAction::Sentry),
+            (KeyCode::Space, UiAction::Skip),
+            (KeyCode::W, UiAction::Wait),
+        ];
+        if let Some((_, action)) = UNIT_ACTIONS.iter().find(|(key, _)| is_key_pressed(*key)) {
+            self.perform_action(action.clone());
+        }
+
         if is_key_pressed(KeyCode::Z) {
             self.play.map_camera.zoom = if (self.play.map_camera.zoom - ZOOMED_OUT).abs() < 0.01 {
                 ZOOMED_IN
@@ -322,91 +618,25 @@ impl Game {
                 self.play.targeting = TargetingMode::None;
             }
         }
-        if is_key_pressed(KeyCode::Tab) {
-            self.select_next_unit();
+        if !shift_down && is_key_pressed(KeyCode::C) {
+            self.perform_action(UiAction::CycleUnit(0));
         }
-        if is_key_pressed(KeyCode::Enter) && shift_down {
-            self.perform_action(UiAction::EndTurn);
-            return true;
+        if is_key_pressed(KeyCode::H)
+            && let Some(capital) = self
+                .sim
+                .rendered_city_views()
+                .into_iter()
+                .find(|city| city.owner == HUMAN && city.capital)
+        {
+            self.focus_camera_on(capital.x, capital.y);
+            self.normalize_camera();
         }
-        if is_key_pressed(KeyCode::L) {
-            self.perform_action(UiAction::BoardOrDeboard);
-        }
-        if is_key_pressed(KeyCode::B) {
-            let view = self
-                .play
-                .selection
-                .unit
-                .and_then(|id| self.sim.unit_action_view(id));
-            let bombard = view.as_ref().is_some_and(|view| view.bombard);
-            // A Worker has no cities to found: B is its colony.
-            let colony = view
-                .as_ref()
-                .is_some_and(|view| view.colony_action.is_some());
-            self.perform_action(if bombard {
-                UiAction::BeginBombard
-            } else if colony {
-                UiAction::Colony
-            } else {
-                UiAction::FoundCity
-            });
-        }
-        if is_key_pressed(KeyCode::R) {
-            let view = self
-                .play
-                .selection
-                .unit
-                .and_then(|id| self.sim.unit_action_view(id));
-            if shift_down && view.as_ref().is_some_and(|v| v.recon) {
-                self.perform_action(UiAction::BeginRecon);
-            } else if view.as_ref().is_some_and(|v| v.rebase) {
-                self.perform_action(UiAction::BeginRebase);
-            } else {
-                self.perform_action(UiAction::Road);
-            }
-        }
-        if is_key_pressed(KeyCode::I) {
-            self.perform_action(UiAction::Irrigate);
-        }
-        if is_key_pressed(KeyCode::H) {
-            self.perform_action(UiAction::HomeCity);
-        }
-        for (key, kind) in [
-            (KeyCode::V, WorkKind::Cultivate),
-            (KeyCode::P, WorkKind::Plant),
-        ] {
-            if is_key_pressed(key) {
-                self.perform_action(UiAction::TerrainWork(kind));
-            }
-        }
-        if is_key_pressed(KeyCode::M) {
-            self.perform_action(UiAction::Mine);
-        }
-        if is_key_pressed(KeyCode::F) {
-            self.perform_action(UiAction::Fortify);
-        }
-        if is_key_pressed(KeyCode::A) {
-            self.perform_action(UiAction::Automate);
-        }
-        // On the city screen, G calls the governor.
         if is_key_pressed(KeyCode::G) {
             self.perform_action(if self.play.selection.city.is_some() {
                 UiAction::CityGovernorPage
             } else {
                 UiAction::BeginGoto
             });
-        }
-        if is_key_pressed(KeyCode::Y) {
-            self.perform_action(UiAction::Sentry);
-        }
-        if is_key_pressed(KeyCode::Space) {
-            self.perform_action(UiAction::Skip);
-        }
-        if is_key_pressed(KeyCode::W) {
-            self.perform_action(UiAction::Wait);
-        }
-        if is_key_pressed(KeyCode::X) {
-            self.perform_action(UiAction::Automate);
         }
 
         false
@@ -449,8 +679,8 @@ impl Game {
             (4, [KeyCode::Down, KeyCode::Key2, KeyCode::Kp2]),
             (6, [KeyCode::Left, KeyCode::Key4, KeyCode::Kp4]),
             (2, [KeyCode::Right, KeyCode::Key6, KeyCode::Kp6]),
-            (7, [KeyCode::Q, KeyCode::Key7, KeyCode::Kp7]),
-            (3, [KeyCode::C, KeyCode::Key3, KeyCode::Kp3]),
+            (7, [KeyCode::Key7, KeyCode::Kp7, KeyCode::Key7]),
+            (3, [KeyCode::Key3, KeyCode::Kp3, KeyCode::Key3]),
             (1, [KeyCode::Key9, KeyCode::Kp9, KeyCode::Key9]),
             (5, [KeyCode::Key1, KeyCode::Kp1, KeyCode::Key1]),
         ];
@@ -475,6 +705,7 @@ impl Game {
     pub(super) fn focus_camera_on(&mut self, native_x: i32, native_y: i32) {
         let (map_x, map_y) = native_to_map(native_x, native_y);
         self.play.map_camera.position = vec2(map_x as f32, map_y as f32);
+        self.play.map_camera.glide = None;
     }
 
     pub(super) fn camera_overview_position(&self) -> Vec2 {
@@ -531,11 +762,21 @@ impl Game {
     }
 
     pub(crate) fn handle_mouse(&mut self, buttons: &[(Rect, UiAction)]) {
+        self.hear_pointer(ui_pointer(), buttons);
         if self.turn_busy() {
             if is_mouse_button_pressed(MouseButton::Left) {
                 let pointer = ui_pointer();
                 if let Some(action) = Self::ui_action_at(pointer, buttons) {
-                    self.perform_action(action);
+                    self.click(action, true);
+                }
+            }
+            return;
+        }
+        if self.controls_locked() {
+            if is_mouse_button_pressed(MouseButton::Left) {
+                match Self::ui_action_at(ui_pointer(), buttons) {
+                    Some(action) if action.stays_usable() => self.click(action, true),
+                    _ => self.skip_event(),
                 }
             }
             return;
@@ -557,7 +798,7 @@ impl Game {
                 UiAction::Preference(preferences_screen::Change::SetVolume(..))
             )
         {
-            self.perform_action(action);
+            self.click(action, is_mouse_button_pressed(MouseButton::Left));
             return;
         }
 
@@ -567,6 +808,8 @@ impl Game {
             self.handle_overlay_mouse(mouse, buttons);
             return;
         }
+
+        self.hover_build_menu(mouse, buttons);
 
         if self.play.stack_menu.is_some() && is_mouse_button_pressed(MouseButton::Left) {
             self.click_stack_menu(mouse, buttons);
@@ -588,7 +831,7 @@ impl Game {
             if is_mouse_button_pressed(MouseButton::Left)
                 && let Some(action) = Self::ui_action_at(mouse, buttons)
             {
-                self.perform_action(action);
+                self.click(action, true);
             }
             return;
         }
@@ -610,8 +853,11 @@ impl Game {
         }
     }
 
-    /// The mouse wheel scrolls an open stack menu.
+    /// The mouse wheel scrolls an open stack menu, or the submenu under it.
     fn scroll_stack_menu(&mut self) {
+        if self.scroll_build_menu() {
+            return;
+        }
         if let Some(menu) = &mut self.play.stack_menu {
             let (_, wheel) = mouse_wheel();
             if wheel < 0.0 {
@@ -641,9 +887,9 @@ impl Game {
             && let Some(UiAction::ForeignClick(owner)) = Self::ui_action_at(mouse, buttons)
         {
             if pressed {
-                self.perform_action(UiAction::PickForeignLeader(owner));
+                self.click(UiAction::PickForeignLeader(owner), true);
             } else if is_mouse_button_pressed(MouseButton::Right) {
-                self.perform_action(UiAction::SwapForeignSeat(owner));
+                self.click(UiAction::SwapForeignSeat(owner), true);
             }
             return;
         }
@@ -651,7 +897,7 @@ impl Game {
             && let Some(action) = Self::ui_action_at(mouse, buttons)
             && (pressed || action.follows_held_pointer())
         {
-            self.perform_action(action);
+            self.click(action, pressed);
         }
     }
 
@@ -664,10 +910,12 @@ impl Game {
                 | UiAction::SelectSameUnitType(_)
                 | UiAction::ShowCityInfo(_)
                 | UiAction::AbandonCity(_)
+                | UiAction::OpenBuildMenu
+                | UiAction::ChangeProduction(..)
                 | UiAction::ShowTerrainInfo
                 | UiAction::WakeUnit(_)
                 | UiAction::FortifyUnits(_)),
-            ) => self.perform_action(action),
+            ) => self.click(action, true),
             _ => self.play.stack_menu = None,
         }
     }
@@ -700,8 +948,7 @@ impl Game {
         let units = if city_id.is_some() {
             self.garrison_unit_ids_at(x, y)
         } else {
-            let units = self.sim.human_units_at_view(x, y);
-            units.into_iter().map(|unit| unit.id).collect()
+            self.sim.visible_unit_ids_at_view(x, y)
         };
         // An unexplored empty tile has nothing to offer.
         if units.is_empty() && self.sim.tile_info_view(x, y).is_none() {
@@ -714,6 +961,8 @@ impl Game {
             units,
             city_id,
             scroll_offset: 0,
+            builds: None,
+            left_builds: None,
         });
         true
     }
@@ -732,12 +981,12 @@ impl Game {
         if self.over_open_map(mouse, buttons)
             && let Some((x, y)) = self.screen_to_world(mouse)
         {
-            if !self.play.selection.units.contains(&unit_id) {
+            if !self.play.selection.units().contains(&unit_id) {
                 self.set_unit_selection(vec![unit_id], Some(unit_id));
             }
             if self.move_selected_to(x, y, unit_id)
                 // Spending its last move may already have moved the focus on.
-                && self.play.selection.unit == Some(unit_id)
+                && self.play.selection.active_unit() == Some(unit_id)
             {
                 self.select_next_unit();
             }
@@ -778,7 +1027,7 @@ impl Game {
     /// A left press on a button, the minimap or the map (in its targeting mode).
     fn handle_map_left_click(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) {
         if let Some(action) = Self::ui_action_at(mouse, buttons) {
-            self.perform_action(action);
+            self.click(action, true);
             return;
         }
         if self.play.selection.city.is_some() {
@@ -786,6 +1035,7 @@ impl Game {
         }
         if self.minimap_rect().contains(mouse) {
             self.play.pointer.minimap_drag = true;
+            self.play_sound(super::GameSound::MiniMap);
             self.focus_minimap_at(mouse);
             return;
         }
@@ -812,7 +1062,7 @@ impl Game {
                 let stack = self.sim.human_units_at_view(x, y);
                 let unit_id = stack
                     .iter()
-                    .find(|unit| Some(unit.id) == self.play.selection.unit)
+                    .find(|unit| Some(unit.id) == self.play.selection.active_unit())
                     .or_else(|| {
                         (self.sim.human_city_at_view(x, y).is_none())
                             .then(|| stack.first())
@@ -834,10 +1084,10 @@ impl Game {
             TargetingMode::Rebase => self.perform_action(UiAction::RebaseTo(x, y)),
             TargetingMode::Recon => self.perform_action(UiAction::ReconTo(x, y)),
             TargetingMode::Goto => {
-                if let Some(id) = self.play.selection.unit
+                if let Some(id) = self.play.selection.active_unit()
                     && self.move_selected_to(x, y, id)
                     // Spending its last move may already have moved the focus on.
-                    && self.play.selection.unit == Some(id)
+                    && self.play.selection.active_unit() == Some(id)
                 {
                     self.select_next_unit();
                 }
@@ -847,8 +1097,8 @@ impl Game {
     }
 
     fn move_selected_to(&mut self, x: i32, y: i32, active_id: UnitId) -> bool {
-        let command = if self.play.selection.units.len() > 1 {
-            Command::GoToGroup(self.play.selection.units.clone(), x, y)
+        let command = if self.play.selection.units().len() > 1 {
+            Command::GoToGroup(self.play.selection.units().to_vec(), x, y)
         } else {
             Command::GoTo(active_id, x, y)
         };
@@ -859,11 +1109,11 @@ impl Game {
         let clicked_selected_unit = self
             .play
             .selection
-            .unit
+            .active_unit()
             .and_then(|unit_id| self.sim.unit_position_view(unit_id))
             == Some((x, y));
-        if !clicked_selected_unit && let Some(unit_id) = self.play.selection.unit.take() {
-            self.play.selection.waiting.insert(unit_id);
+        if !clicked_selected_unit {
+            self.play.selection.wait_active();
         }
 
         let city_id = self.sim.human_city_at_view(x, y);
@@ -878,7 +1128,7 @@ impl Game {
         };
         let current = stack
             .iter()
-            .position(|id| Some(*id) == self.play.selection.unit);
+            .position(|id| Some(*id) == self.play.selection.active_unit());
         let next = current
             .and_then(|index| stack.get(index + 1))
             .or_else(|| stack.first());
@@ -894,8 +1144,7 @@ impl Game {
             self.show_city_info(city_id);
             return;
         }
-        if let Some(unit_id) = self.play.selection.unit.take() {
-            self.play.selection.waiting.insert(unit_id);
+        if self.play.selection.wait_active() {
             self.set_unit_selection(Vec::new(), None);
         }
     }
@@ -945,5 +1194,64 @@ mod tests {
         assert_eq!(at, None);
         // A key held again without a fresh press does not pan on its own.
         assert!(!pan_due(&mut at, 2.0, false, true));
+    }
+
+    #[test]
+    fn unit_hotkeys_ignore_actions_the_unit_cannot_perform() {
+        let sim = crate::sim::ClientSimulation::from_simulation(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let settler = sim
+            .selectable_unit_ids_view()
+            .find(|&id| sim.unit_kind_view(id) == Some(crate::sim::UnitKind::Settler))
+            .unwrap();
+        let view = sim.unit_action_view(settler).unwrap();
+        for (ctrl, shift, key) in [
+            (false, false, super::KeyCode::R),
+            (false, true, super::KeyCode::R),
+            (false, false, super::KeyCode::I),
+            (false, false, super::KeyCode::M),
+            (false, false, super::KeyCode::N),
+            (false, false, super::KeyCode::L),
+            (false, false, super::KeyCode::P),
+            (false, true, super::KeyCode::C),
+            (true, false, super::KeyCode::R),
+            (true, false, super::KeyCode::B),
+        ] {
+            let matched = super::UNIT_VIEW_BINDINGS.iter().find_map(|binding| {
+                (binding.mods.matches(ctrl, shift) && binding.key == key)
+                    .then(|| (binding.action)(&view))
+                    .flatten()
+            });
+            assert!(matched.is_none(), "unexpected action for {key:?}");
+        }
+
+        let worker = sim
+            .selectable_unit_ids_view()
+            .find(|&id| sim.unit_kind_view(id) == Some(crate::sim::UnitKind::Worker))
+            .unwrap();
+        let worker_view = sim.unit_action_view(worker).unwrap();
+        let b_action = super::UNIT_VIEW_BINDINGS.iter().find_map(|binding| {
+            (binding.mods.matches(false, false) && binding.key == super::KeyCode::B)
+                .then(|| (binding.action)(&worker_view))
+                .flatten()
+        });
+        assert!(b_action.is_none());
+    }
+
+    #[test]
+    fn end_turn_hotkey_matches_civ3_rules() {
+        // Shift+Enter ends the turn even when a unit is still active.
+        assert!(super::end_turn_hotkey(true, false, true, false, false));
+        assert!(super::end_turn_hotkey(true, false, true, false, true));
+        // Unmodified Enter or Space ends the turn only when no unit/city is waiting.
+        assert!(!super::end_turn_hotkey(true, false, false, false, false));
+        assert!(!super::end_turn_hotkey(false, true, false, false, false));
+        assert!(super::end_turn_hotkey(true, false, false, false, true));
+        assert!(super::end_turn_hotkey(false, true, false, false, true));
+        // Control or Shift+Space does not end the turn.
+        assert!(!super::end_turn_hotkey(true, false, true, true, true));
+        assert!(!super::end_turn_hotkey(true, false, false, true, true));
+        assert!(!super::end_turn_hotkey(false, true, true, false, true));
     }
 }

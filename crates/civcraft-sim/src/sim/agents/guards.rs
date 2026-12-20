@@ -1,13 +1,10 @@
 //! Implements guards behavior within the sim subsystem.
 
-use super::advisors;
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::normal_paths::GotoTask;
-use crate::sim::{
-    BARBARIANS, Base, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, combat_win_chance,
-    search_queue,
-};
+use crate::sim::{BARBARIANS, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, search_queue};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) enum GuardTarget {
@@ -24,75 +21,93 @@ pub(in crate::sim) enum GuardState {
 }
 
 impl Simulation {
+    /// Whether `owner` is an agent seat. An agent plans its own escorts, so
+    /// the classic guard registry keeps no record of its units.
+    pub(in crate::sim) fn keeps_no_classic_unit_records(&self, owner: usize) -> bool {
+        self.is_agent(owner)
+    }
+
+    /// Whether this unit escorts another. Conquests stores an escort's charge
+    /// on the unit; our only counterpart is the classic AI's guard assignment,
+    /// so other seats have no escorts.
+    pub(in crate::sim) fn escorts_a_unit(&self, unit: UnitId) -> bool {
+        matches!(
+            self.ai.memory.guard_targets.get(&unit),
+            Some(GuardTarget::Unit(_))
+        )
+    }
+
     pub(in crate::sim) fn ai_guard_state(&self, charge: UnitId) -> GuardState {
-        self.ai
+        if let Some((&guard, _)) = self
+            .ai
             .memory
-            .unit_guards
-            .get(&charge)
-            .copied()
-            .unwrap_or_default()
+            .guard_targets
+            .iter()
+            .find(|(_, target)| **target == GuardTarget::Unit(charge))
+        {
+            GuardState::Assigned(guard)
+        } else if self.ai.memory.guard_requests.contains(&charge) {
+            GuardState::Wanted
+        } else {
+            GuardState::None
+        }
+    }
+
+    fn accepts_guard_request(&self, id: UnitId) -> bool {
+        self.unit_by_id(id).is_some_and(|u| {
+            !self.keeps_no_classic_unit_records(u.owner) && self.charge_of(u).is_none()
+        }) && !self.has_assigned_escort(id)
     }
 
     pub(in crate::sim) fn clear_ai_guard(&mut self, charge: UnitId) {
-        if let GuardState::Assigned(guard) = self.ai_guard_state(charge)
-            && self.ai.memory.guard_targets.get(&guard) == Some(&GuardTarget::Unit(charge))
-        {
-            self.ai.memory.guard_targets.remove(&guard);
-        }
-        self.ai.memory.unit_guards.remove(&charge);
+        self.ai.memory.guard_requests.remove(&charge);
+        self.ai
+            .memory
+            .guard_targets
+            .retain(|_, target| *target != GuardTarget::Unit(charge));
     }
 
     pub(in crate::sim) fn clear_ai_charge(&mut self, guard: UnitId) {
-        if let Some(GuardTarget::Unit(charge)) = self.ai.memory.guard_targets.remove(&guard)
-            && self.ai_guard_state(charge) == GuardState::Assigned(guard)
-        {
-            self.ai.memory.unit_guards.remove(&charge);
-        }
+        self.ai.memory.guard_targets.remove(&guard);
     }
 
     pub(in crate::sim) fn request_ai_guard(&mut self, charge: UnitId) {
-        self.clear_ai_guard(charge);
-        if self
-            .unit_by_id(charge)
-            .is_some_and(|u| !self.keeps_no_classic_unit_records(u.owner))
-        {
-            self.ai
-                .memory
-                .unit_guards
-                .insert(charge, GuardState::Wanted);
+        // Repeating a request must not dismiss an escort still on its way.
+        if self.accepts_guard_request(charge) {
+            self.ai.memory.guard_requests.insert(charge);
         }
     }
 
-    pub(in crate::sim) fn assign_ai_guard(&mut self, guard: UnitId, target: GuardTarget) -> bool {
+    fn valid_guard_target(&self, guard: UnitId, target: GuardTarget) -> bool {
         let Some(actor) = self.unit_by_id(guard) else {
             return false;
         };
-        if self.keeps_no_classic_unit_records(actor.owner) {
-            return false;
-        }
-        let valid = match target {
-            GuardTarget::Unit(id) => {
-                id != guard
-                    && self
-                        .units
-                        .iter()
-                        .any(|u| u.id == id && u.owner == actor.owner)
+        !self.keeps_no_classic_unit_records(actor.owner)
+            && match target {
+                GuardTarget::Unit(id) => {
+                    id != guard && self.unit_by_id(id).is_some_and(|u| u.owner == actor.owner)
+                }
+                GuardTarget::City(id) => {
+                    self.city_by_id(id).is_some_and(|c| c.owner == actor.owner)
+                }
             }
-            GuardTarget::City(id) => self
-                .cities
-                .iter()
-                .any(|c| c.id == id && c.owner == actor.owner),
-        };
-        if !valid {
+    }
+
+    pub(in crate::sim) fn assign_ai_guard(&mut self, guard: UnitId, target: GuardTarget) -> bool {
+        if !self.valid_guard_target(guard, target) {
             return false;
         }
-        self.clear_ai_charge(guard);
-        if let GuardTarget::Unit(charge) = target {
-            self.clear_ai_guard(charge);
-            self.ai
-                .memory
-                .unit_guards
-                .insert(charge, GuardState::Assigned(guard));
+        if let GuardTarget::Unit(id) = target {
+            // Dedicated escort roles can form groups. A destination request
+            // has one follower, so a replacement takes over the old post.
+            if self
+                .unit_by_id(id)
+                .is_some_and(|u| self.charge_of(u).is_none())
+            {
+                self.clear_ai_guard(id);
+            } else {
+                self.ai.memory.guard_requests.remove(&id);
+            }
         }
         self.ai.memory.guard_targets.insert(guard, target);
         true
@@ -103,146 +118,74 @@ impl Simulation {
         self.clear_ai_charge(id);
     }
 
+    fn valid_assignment(
+        &self,
+        guard: UnitId,
+        target: GuardTarget,
+        singles: &mut BTreeSet<UnitId>,
+    ) -> bool {
+        self.valid_guard_target(guard, target)
+            && match target {
+                GuardTarget::Unit(id) => {
+                    self.unit_by_id(id)
+                        .is_some_and(|u| self.charge_of(u).is_some())
+                        || singles.insert(id)
+                }
+                GuardTarget::City(_) => true,
+            }
+    }
+
     pub(in crate::sim) fn validate_ai_guards(&self) -> bool {
+        let mut singles = BTreeSet::new();
         self.ai
             .memory
             .guard_targets
             .iter()
-            .all(|(&guard, &target)| {
-                let Some(actor) = self.unit_by_id(guard) else {
-                    return false;
-                };
-                match target {
-                    GuardTarget::Unit(id) => {
-                        id != guard
-                            && self
-                                .units
-                                .iter()
-                                .any(|u| u.id == id && u.owner == actor.owner)
-                            && self.ai_guard_state(id) == GuardState::Assigned(guard)
-                    }
-                    GuardTarget::City(id) => self
-                        .cities
-                        .iter()
-                        .any(|c| c.id == id && c.owner == actor.owner),
-                }
-            })
-            && self.ai.memory.unit_guards.iter().all(|(&charge, &state)| {
-                self.units.iter().any(|u| u.id == charge)
-                    && match state {
-                        GuardState::Assigned(id) => {
-                            self.ai.memory.guard_targets.get(&id)
-                                == Some(&GuardTarget::Unit(charge))
-                        }
-                        _ => true,
-                    }
-            })
+            .all(|(&guard, &target)| self.valid_assignment(guard, target, &mut singles))
+            && self
+                .ai
+                .memory
+                .guard_requests
+                .iter()
+                .all(|&id| self.accepts_guard_request(id))
     }
 
     pub(in crate::sim) fn refresh_ai_guards(&mut self) {
-        let invalid: Vec<_> = self
-            .ai
-            .memory
-            .guard_targets
-            .iter()
-            .filter_map(|(&guard, &target)| {
-                let owner = self.unit_by_id(guard).map(|u| u.owner);
-                let valid = owner.is_some_and(|owner| match target {
-                    GuardTarget::Unit(id) => {
-                        id != guard
-                            && self.unit_by_id(id).is_some_and(|u| u.owner == owner)
-                            && self.ai_guard_state(id) == GuardState::Assigned(guard)
-                    }
-                    GuardTarget::City(id) => self.city_by_id(id).is_some_and(|c| c.owner == owner),
-                });
-                (!valid).then_some(guard)
-            })
-            .collect();
-        for guard in invalid {
-            self.clear_ai_charge(guard);
-        }
-        self.ai.memory.unit_guards.retain(|&charge, state| {
-            self.units.iter().any(|u| u.id == charge)
-                && match *state {
-                    GuardState::None => false,
-                    GuardState::Wanted => true,
-                    GuardState::Assigned(guard) => {
-                        self.ai.memory.guard_targets.get(&guard) == Some(&GuardTarget::Unit(charge))
-                    }
-                }
-        });
+        let mut singles = BTreeSet::new();
+        let mut assignments = std::mem::take(&mut self.ai.memory.guard_targets);
+        assignments.retain(|&guard, target| self.valid_assignment(guard, *target, &mut singles));
+        self.ai.memory.guard_targets = assignments;
+        let mut requests = std::mem::take(&mut self.ai.memory.guard_requests);
+        requests.retain(|&id| self.accepts_guard_request(id));
+        self.ai.memory.guard_requests = requests;
     }
 
     pub(in crate::sim) fn guard_basic_defense(unit: &Unit) -> i32 {
-        crate::sim::unit_rating(
-            unit.veteran_defense_power(),
-            unit.hp,
-            unit.kind.stats().firepower,
-        )
-    }
-
-    fn guard_attack_rating(unit: &Unit) -> i32 {
-        crate::sim::unit_rating(
-            unit.veteran_attack_power(),
-            unit.hp,
-            unit.kind.stats().firepower,
-        )
+        crate::sim::unit_rating(unit.veteran_defense_power(), unit.hp)
     }
 
     pub(in crate::sim) fn guard_defender_role(kind: UnitKind) -> bool {
-        crate::sim::action_rules::unit_has_role(kind, "DefendGood")
+        kind.has_ai_strategy(crate::sim::unit_catalog::UnitAiStrategy::Defense)
     }
 
-    fn guard_native_sets(kind: UnitKind) -> (u32, u8) {
-        use crate::sim::movement_rules::MovementRules;
-        use crate::world::Terrain;
-
-        const EXTRAS: [&str; 5] = ["Road", "Railroad", "Airbase", "Maglev", "River"];
-        let rules = MovementRules::campaign();
-        let class = rules
-            .unit_class_for_kind(kind)
-            .expect("campaign unit class for guard nativity");
-        let mut terrain_mask = 0_u32;
-        for (bit, &terrain) in Terrain::ALL.iter().enumerate() {
-            if terrain == Terrain::Volcano {
-                continue;
-            }
-            if rules
-                .terrain_is_native_to_class(terrain, class)
-                .unwrap_or(false)
-            {
-                terrain_mask |= 1_u32 << bit;
-            }
-        }
-        let mut extra_mask = 0_u8;
-        for (bit, &extra) in EXTRAS.iter().enumerate() {
-            if rules
-                .extra_is_native_to_class(extra, class)
-                .unwrap_or(false)
-            {
-                extra_mask |= 1_u8 << bit;
-            }
-        }
-        (terrain_mask, extra_mask)
-    }
-
+    /// An escort must be able to follow the charge off roads. Air
+    /// missions cannot accompany surface movement.
     pub(in crate::sim) fn guard_can_follow(guard: UnitKind, charge: UnitKind) -> bool {
-        if guard.fuel_capacity() > 0
-            && (charge.fuel_capacity() == 0 || charge.fuel_capacity() > guard.fuel_capacity())
-        {
-            return false;
-        }
-        let (terrain, extra) = Self::guard_native_sets(guard);
-        let (other_terrain, other_extra) = Self::guard_native_sets(charge);
-        other_terrain & !terrain == 0 && other_extra & !extra == 0
+        use crate::rules::unit_capabilities::Capability;
+        let wheeled = |kind: UnitKind| kind.conquests_rule().has_capability(Capability::Wheeled);
+        guard.conquests_rule().unit_type == charge.conquests_rule().unit_type
+            && !guard.is_air_domain()
+            && (!wheeled(guard) || wheeled(charge))
     }
 
-    /// dai_gothere_bodyguard: requests are based on the final destination,
-    /// including a city's potential freshly trained counter-defender.
+    /// Check an observed opponent against the charge at its planned destination.
     pub(in crate::sim) fn ai_guard_for_destination(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(actor) = self.unit_by_id(id).cloned() else {
             return false;
         };
+        if self.charge_of(&actor).is_some() {
+            return false;
+        }
         if actor.owner == BARBARIANS {
             self.clear_ai_guard(id);
             return false;
@@ -254,30 +197,19 @@ impl Simulation {
         if existing.is_some_and(|u| (u.x, u.y) == (actor.x, actor.y)) {
             return true;
         }
-        let mut danger = self
-            .units
-            .iter()
-            .filter(|u| (u.x, u.y) == (x, y) && self.ai_potentially_hostile(actor.owner, u.owner))
-            .map(Self::guard_attack_rating)
-            .sum::<i32>();
-        if let Some(city) = self
-            .cities
-            .iter()
-            .find(|c| (c.x, c.y) == (x, y) && self.ai_potentially_hostile(actor.owner, c.owner))
-            && let Some(defender) = self.defender_versus(city, &actor)
-        {
-            danger += Self::guard_attack_rating(&defender);
-        }
-        danger *= crate::sim::combat_rules::AI_POWER_DIVIDER;
-        danger /= actor.kind.stats().moves.max(1);
-        if actor.kind.stats().ignores_terrain {
-            danger = (f64::from(danger) / 1.5) as i32;
-        }
-        let defense = actor.veteran_defense_power() * actor.hp;
-        // A zero-attack destination is safe even for a zero-defense civilian
-        // (for example, a Settler). Equality is meaningful only after some
-        // hostile force contributes danger.
-        if danger > 0 && danger >= defense {
+        let mut projected = actor.clone();
+        (projected.x, projected.y) = (x, y);
+        let exposed = self.tile_units_ordered(x, y).into_iter().any(|enemy| {
+            self.ai_potentially_hostile(actor.owner, enemy.owner)
+                && self.spots(actor.owner, enemy)
+                && self.pf_physical_attack(enemy, actor.kind, x, y)
+                && (actor.kind.stats().defense <= 0
+                    || self
+                        .fight(enemy, &projected, x, y)
+                        .reckoned_win(self.expects_defensive_hit(enemy, &projected))
+                        >= 512)
+        });
+        if exposed {
             self.request_ai_guard(id);
             true
         } else {
@@ -287,7 +219,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn ai_guard_allows_step(&self, actor: &Unit, _target: (i32, i32)) -> bool {
-        if !self.is_classic(actor.owner) {
+        if !self.is_classic(actor.owner) || self.charge_of(actor).is_some() {
             return true;
         }
         match self.ai_guard_state(actor.id) {
@@ -307,7 +239,10 @@ impl Simulation {
         let Some(actor) = self.unit_by_id(charge).cloned() else {
             return;
         };
-        if !self.is_classic(actor.owner) || (actor.x, actor.y) == old_position {
+        if !self.is_classic(actor.owner)
+            || (actor.x, actor.y) == old_position
+            || self.charge_of(&actor).is_some()
+        {
             return;
         }
         let GuardState::Assigned(id) = self.ai_guard_state(charge) else {
@@ -379,7 +314,7 @@ impl Simulation {
         }
     }
 
-    fn guard_reachable_sites(&self, guard: &Unit, limit: i32) -> Vec<(i32, i32, i32)> {
+    pub(super) fn guard_reachable_sites(&self, guard: &Unit, limit: i32) -> Vec<(i32, i32, i32)> {
         let _profile = self.trace.profiler().scope("ai.guard.reachable_sites");
         self.trace.count_operation("guard_route.searches", 1);
         let allowance = self.unit_move_rate(guard).max(1);
@@ -387,16 +322,10 @@ impl Simulation {
         let mut costs = vec![i32::MAX; tile_count];
         let start = self.map_wrap.index(guard.x, guard.y);
         costs[start] = 0;
-        let mut queue = search_queue::IndexedExplorerQueue::new(tile_count);
-        queue.put(0, start);
+        let mut queue = search_queue::ExplorerQueue::default();
+        queue.insert(0, start);
         let profile = self.step_movement_profile(guard.kind);
         let (allied_mask, _, _) = self.pact_masks(guard.owner);
-        let ignores_zoc = Self::unit_ignores_zoc(guard.kind);
-        let mut enemy_zoc = if ignores_zoc {
-            Vec::new()
-        } else {
-            vec![None; tile_count]
-        };
         let mut sites = Vec::new();
         let mut actor = guard.clone();
         while let Some((cost, index)) = queue.pop() {
@@ -411,9 +340,6 @@ impl Simulation {
             sites.push((spent, actor.x, actor.y));
             let remaining =
                 crate::sim::movement::remaining_moves_after(spent, guard.moves_left, allowance);
-            let from_no_zoc = ignores_zoc
-                || self.city_at_cached(actor.x, actor.y).is_some()
-                || Self::terrain_has_no_zoc(self.tiles[index].terrain);
             for (x, y) in self.map_wrap.eight_way_neighbors(actor.x, actor.y) {
                 let next = self.map_wrap.index(x, y);
                 if costs[next] <= spent {
@@ -436,23 +362,6 @@ impl Simulation {
                 {
                     continue;
                 }
-                if !from_no_zoc
-                    && dest_city.is_none()
-                    && !Self::terrain_has_no_zoc(self.tiles[next].terrain)
-                    && !self.any_unit_at(x, y, |_| true)
-                {
-                    let from_controlled = *enemy_zoc[index].get_or_insert_with(|| {
-                        self.enemy_zoc_controls_tile(guard.owner, actor.x, actor.y, None)
-                    });
-                    if from_controlled {
-                        let to_controlled = *enemy_zoc[next].get_or_insert_with(|| {
-                            self.enemy_zoc_controls_tile(guard.owner, x, y, None)
-                        });
-                        if to_controlled {
-                            continue;
-                        }
-                    }
-                }
                 let new_entry = costs[next] == i32::MAX;
                 self.trace.count_operation(
                     if new_entry {
@@ -469,7 +378,7 @@ impl Simulation {
                     );
                 }
                 costs[next] = candidate;
-                queue.put(i64::from(candidate), next);
+                queue.insert(i64::from(candidate), next);
             }
         }
         self.trace
@@ -479,188 +388,74 @@ impl Simulation {
 
     pub(in crate::sim) fn look_for_ai_charge(&self, guard: &Unit) -> Option<(GuardTarget, f32)> {
         let _profile = self.trace.profiler().scope("ai.guard.charge_selection");
-        let toughness = Self::guard_basic_defense(guard).pow(2);
-        if toughness == 0 {
+        let strength = Self::guard_basic_defense(guard);
+        if strength <= 0 || !Self::can_escort(guard) || guard.transport.is_some() {
             return None;
         }
-        let allowance = self.unit_move_rate(guard).max(1);
-        let limit = 3 * allowance;
-        let reachable = self.guard_reachable_sites(guard, limit);
+        let speed = self.unit_move_rate(guard).max(1);
         let mut best = None;
-        let mut best_def = -1;
-        let mut best_city = None;
-        for (cost, x, y) in reachable {
-            if !self
-                .list_order
-                .unit_ids_at(x, y)
-                .is_some_and(|ids| ids.is_empty())
-            {
-                for buddy in self.tile_units_ordered(x, y) {
-                    if buddy.owner != guard.owner
-                        || self.ai_guard_state(buddy.id) != GuardState::Wanted
-                        || !Self::guard_can_follow(guard.kind, buddy.kind)
-                        || self.unit_move_rate(buddy) > allowance
-                        || buddy.kind.stats().defense >= guard.kind.stats().defense
-                        || (buddy.kind.stats().attack > 0
-                            && buddy.kind.transport_capacity() == 0
-                            && buddy.kind.stats().attack <= guard.kind.stats().attack)
-                    {
-                        continue;
-                    }
-                    let mut desire = toughness - Self::guard_basic_defense(buddy).pow(2);
-                    if desire <= 0 {
-                        continue;
-                    }
-                    if buddy.kind.transport_capacity() == 0 {
-                        desire >>= cost / (2 * allowance);
-                    }
-                    if desire > best_def {
-                        best = Some(GuardTarget::Unit(buddy.id));
-                        best_def = desire;
-                    }
-                }
-            }
-            if !guard.kind.is_naval()
-                && let Some(city) = self
-                    .city_at_cached(x, y)
-                    .filter(|city| city.owner == guard.owner)
-            {
-                let data = self.advisor_guard_city_assessment(city);
-                if data.urgency <= 0 {
-                    continue;
-                }
-                if let Some(previous) = best_city {
-                    let previous: advisors::GuardCityAssessment = previous;
-                    if previous.grave > 0
-                        || previous.urgency > data.urgency
-                        || (previous.danger > data.danger && data.grave == 0)
-                    {
-                        continue;
-                    }
-                }
-                let desire = (data.danger - data.defense).max(0) >> (cost / (2 * allowance));
-                if desire > best_def && desire > 0 {
-                    best = Some(GuardTarget::City(city.id));
-                    best_def = desire;
-                    best_city = Some(data);
-                }
-            }
-        }
-        best.map(|target| (target, (best_def * 100 / toughness) as f32))
-    }
-
-    pub(in crate::sim) fn ai_military_rampage(
-        &mut self,
-        id: UnitId,
-        adjacent_threshold: i32,
-        movement_threshold: i32,
-    ) -> bool {
-        let Some(initial) = self.unit_by_id(id) else {
-            return false;
-        };
-        // daiunit.c: "This teaches the AI about the dangers inherent in
-        // occupychance." A won adjacent attack moves the attacker onto the
-        // emptied tile that often, so it must clear the movement threshold
-        // in proportion; at 100 a city defender no longer sallies out.
-        let occupychance = crate::sim::combat_rules::selected().occupychance;
-        let adjacent_threshold =
-            adjacent_threshold + (movement_threshold - adjacent_threshold) * occupychance / 100;
-        let mut attempts = initial.moves_left + 1;
-        while attempts > 0 {
-            attempts -= 1;
-            let Some(actor) = self.unit_by_id(id).cloned() else {
-                return false;
-            };
-            if actor.moves_left <= 0 || actor.kind.stats().attack <= 0 {
-                return true;
-            }
-            let (_, war_mask, _) = self.pact_masks(actor.owner);
-            let mut best = None;
-            let mut best_want = 0;
-            let enemies: Vec<_> = self
-                .units
-                .iter()
-                .filter(|enemy| {
-                    ((enemy.owner < 64 && ((war_mask >> enemy.owner) & 1) != 0)
-                        || (enemy.owner >= 64 && self.at_war(actor.owner, enemy.owner)))
-                        && (actor.x, actor.y) != (enemy.x, enemy.y)
-                })
-                .collect();
-            if enemies.is_empty() {
-                return true;
-            }
-            let goals: Vec<_> = enemies
-                .iter()
-                .map(|enemy| self.map_wrap.index(enemy.x, enemy.y))
-                .collect();
-            let (_, previous, expanded) =
-                self.search_route_graph_map(&actor, &goals, actor.moves_left, None, true);
-            let previous = previous.expect("rampage search requests paths");
-            self.trace.count_operation("rampage.searches", 1);
-            self.trace
-                .count_operation("rampage.tiles_expanded", expanded);
-            for (enemy, goal) in enemies.into_iter().zip(goals) {
-                let target = (enemy.x, enemy.y);
-                if previous[goal].is_none()
-                    || self.best_defender_id(&actor, target.0, target.1) != Some(enemy.id)
-                    || !self.ground_attack_is_my_turn(&actor, enemy)
+        let mut priority = 0;
+        // Extend the Settler search horizon to ordinary requests. Break
+        // equal arrival times by stable unit ID, independent of map order.
+        let remaining = guard.moves_left.max(0);
+        for (cost, x, y) in self.guard_reachable_sites(guard, remaining + 3 * speed) {
+            use crate::sim::movement::MoveFragments;
+            let delay = MoveFragments::new(cost)
+                .travel_turns(MoveFragments::new(remaining), MoveFragments::new(speed))
+                as i32;
+            for charge in self.tile_units_ordered(x, y) {
+                if charge.owner != guard.owner
+                    || charge.id == guard.id
+                    || !self.ai.memory.guard_requests.contains(&charge.id)
+                    || !Self::guard_can_follow(guard.kind, charge.kind)
+                    || self.unit_move_rate(charge) > speed
+                    || charge.kind.stats().defense >= guard.kind.stats().defense
+                    || (charge.kind.stats().attack > 0
+                        && charge.kind.transport_capacity() == 0
+                        && charge.kind.stats().attack <= guard.kind.stats().attack)
                 {
                     continue;
                 }
-                let vulnerable = self.city_at_cached(target.0, target.1).is_none()
-                    && !matches!(
-                        self.tile(target.0, target.1).base,
-                        Some(Base::Fort | Base::Fortress)
-                    );
-                let mut benefit = if vulnerable {
-                    self.tile_units_ordered(target.0, target.1)
-                        .filter(|u| self.at_war(actor.owner, u.owner))
-                        .map(|u| u.kind.stats().cost)
-                        .sum()
-                } else {
-                    enemy.kind.stats().cost
-                };
-                if !vulnerable && self.tile_units_ordered(target.0, target.1).count() > 1 {
-                    benefit = benefit * actor.hp / actor.max_hit_points();
+                if self.escorts_beside(charge).count() as i32 >= self.escorts_needed(charge) {
+                    continue;
                 }
-                let chance = combat_win_chance(
-                    Self::attack_power(&actor),
-                    actor.hp,
-                    self.defense_power_against(enemy, target.0, target.1, actor.kind),
-                    enemy.hp,
-                );
-                let loss = actor.kind.stats().cost;
-                let desire = ((f64::from(benefit + loss) * chance - f64::from(loss)) * 17.0) as i32;
-                let threshold = if self
-                    .map_wrap
-                    .step_distance(actor.x, actor.y, target.0, target.1)
-                    == 1
-                {
-                    adjacent_threshold
+                let value = if (guard.x, guard.y) == (x, y) {
+                    100
                 } else {
-                    movement_threshold
+                    100 / (delay + 1)
                 };
-                if desire > threshold && desire > best_want {
-                    best = Some(goal);
-                    best_want = desire;
+                if value > priority
+                    || (value == priority
+                        && matches!(best,Some(GuardTarget::Unit(id)) if charge.id<id))
+                {
+                    best = Some(GuardTarget::Unit(charge.id));
+                    priority = value;
                 }
             }
-            let start = self.map_wrap.index(actor.x, actor.y);
-            let Some(path) = best
-                .and_then(|goal| crate::sim::pathfinding::reconstruct_path(&previous, start, goal))
-            else {
-                return true;
+            if guard.kind.is_naval() {
+                continue;
+            }
+            let Some(city) = self.city_at_cached(x, y).filter(|c| c.owner == guard.owner) else {
+                continue;
             };
-            self.follow_grid_path(id, path);
-            if self.unit_by_id(id).is_none() {
-                return false;
+            let need = self.advisor_guard_city_assessment(city);
+            if need.urgency <= 0 || need.defense >= need.danger {
+                continue;
+            }
+            let deficit =
+                (100 * i64::from(need.danger - need.defense) / i64::from(need.danger)) as i32;
+            let value = (deficit + need.urgency.min(10) * 10) / delay
+                + if need.grave > 0 { 300 } else { 0 };
+            if value > priority {
+                best = Some(GuardTarget::City(city.id));
+                priority = value;
             }
         }
-        self.unit_by_id(id).is_some()
+        best.map(|target| (target, priority as f32))
     }
 
-    /// The native manager retains an escort only while its charge still
-    /// needs it. Fuelled escorts move only in their charge's movement hook.
+    /// Once assigned, a guard holds its rendezvous instead of leaving
+    /// the charge to chase an unrelated enemy stack.
     pub(in crate::sim) fn run_ai_guard(&mut self, id: UnitId) -> bool {
         let Some(actor) = self.unit_by_id(id).cloned() else {
             return false;
@@ -691,7 +486,6 @@ impl Simulation {
             }
         }
         if !self.ai.memory.guard_targets.contains_key(&id)
-            && actor.hp * 4 >= actor.max_hit_points()
             && Self::guard_defender_role(actor.kind)
             && let Some((target, _)) = self.look_for_ai_charge(&actor)
         {
@@ -708,7 +502,7 @@ impl Simulation {
         let Some(target) = self.ai.memory.guard_targets.get(&id).copied() else {
             return false;
         };
-        if actor.kind.fuel_capacity() > 0 {
+        if actor.kind.is_air_type() {
             return true;
         }
         let Some(destination) = self.ai_guard_rendezvous(&actor, target) else {
@@ -720,8 +514,7 @@ impl Simulation {
                 self.ai_guard_for_destination(id, destination.0, destination.1);
                 self.set_goto_order(id, destination);
                 let result = self.ai_goto_unit_checked(id, destination, GotoTask::Escort, true);
-                // dai_gothere also returns false for a living guard which
-                // has not reached the rendezvous or an adjacent tile yet.
+                // A guard still en route keeps its assignment.
                 if !result.alive
                     || self.unit_by_id(id).is_none_or(|u| {
                         self.map_wrap
@@ -736,49 +529,6 @@ impl Simulation {
                 self.cancel_goto_order(id);
                 return false;
             }
-        }
-        // Freeciv bodyguards attack worthwhile adjacent threats but move only
-        // to a free city. Keep those thresholds distinct from paratrooper
-        // rampage, which attacks any worthwhile target after landing.
-        self.ai_military_rampage(id, 68, 99999);
-        true
-    }
-
-    /// daiferry.c:aiferry_gobyboat gathers the boss's guard, waits if it
-    /// exhausted movement trying to catch up, and loads it before sailing.
-    pub(in crate::sim) fn ai_guard_prepare_ferry(&mut self, boss: UnitId, boat: UnitId) -> bool {
-        let GuardState::Assigned(id) = self.ai_guard_state(boss) else {
-            return true;
-        };
-        let Some(passenger) = self.unit_by_id(boss).cloned() else {
-            return true;
-        };
-        let Some(guard) = self.unit_by_id(id).cloned() else {
-            self.request_ai_guard(boss);
-            return true;
-        };
-        if (guard.x, guard.y) != (passenger.x, passenger.y) {
-            if !self
-                .ai_goto_unit(id, (passenger.x, passenger.y), GotoTask::Escort)
-                .alive
-            {
-                self.request_ai_guard(boss);
-                return true;
-            }
-            let Some(current) = self.unit_by_id(id).cloned() else {
-                self.request_ai_guard(boss);
-                return true;
-            };
-            if current.moves_left <= 0 {
-                return false;
-            }
-            // Literal source ditches a guard which still has movement after
-            // the separate-location goto branch, then asks for a replacement.
-            self.request_ai_guard(boss);
-            return true;
-        }
-        if guard.transport != Some(boat) {
-            self.board_specific_ship(id, boat);
         }
         true
     }

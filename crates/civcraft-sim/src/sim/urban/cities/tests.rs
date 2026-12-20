@@ -1,13 +1,9 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::production::Growth;
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::{CityId, UnitId};
-use crate::sim::{
-    Command, MapWrap, PLAYER_COUNT, Pact, Production, Terrain, WorkKind, city_radius_order_key,
-    guards, offset_native_by_map,
-};
+use crate::sim::{Command, PLAYER_COUNT, Pact, Production, Terrain, guards, offset_native_by_map};
 
 #[test]
 fn lost_worker_assignment_is_replaced_using_production_yields() {
@@ -41,67 +37,11 @@ fn lost_worker_assignment_is_replaced_using_production_yields() {
     assert_eq!(game.city_by_id(id).unwrap().worked_tiles, [forest]);
 }
 
-fn kill_citizen_unit_kind() -> UnitKind {
-    UnitKind::all()
-        .find(|&kind| {
-            crate::sim::movement_rules::MovementRules::campaign()
-                .unit_class_movement_data_for_kind(kind)
-                .expect("campaign unit class is mapped")
-                .kills_citizens
-        })
-        .expect("C2C3 has a KillCitizen unit class")
-}
-
 #[test]
-fn combat_population_loss_uses_killcitizen_and_selected_protection_effects() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
+fn bombardment_can_reduce_a_city_to_one_citizen() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 20, 24);
     game.cities[0].size = 3;
-    game.cities[0].buildings.push(Building::CITY_WALLS);
-    let attacker_id = game.spawn_unit(HUMAN, kill_citizen_unit_kind(), 19, 24);
-    let attacker = game.unit_by_id(attacker_id).unwrap().clone();
-
-    game.apply_combat_population_loss(&attacker, 20, 24);
-    assert_eq!(game.cities[0].size, 3, "City Walls protect the population");
-
-    game.cities[0]
-        .buildings
-        .retain(|&building| building != Building::CITY_WALLS);
-    game.cities[0].buildings.push(Building::GREAT_WALL);
-    game.apply_combat_population_loss(&attacker, 20, 24);
-    assert_eq!(game.cities[0].size, 3, "Great Wall protects the population");
-
-    game.cities[0]
-        .buildings
-        .retain(|&building| building != Building::GREAT_WALL);
-    game.apply_combat_population_loss(&attacker, 20, 24);
-    assert_eq!(game.cities[0].size, 2);
-
-    game.cities[0].size = 1;
-    game.apply_combat_population_loss(&attacker, 20, 24);
-    assert_eq!(game.cities[0].size, 1, "C2C3 protects size-one cities");
-}
-
-#[test]
-fn melee_population_loss_respects_class_flags_and_cannot_destroy_a_city() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.create_city(1, 20, 24);
-    game.cities[0].size = 3;
-    let warrior_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 19, 24);
-    let warrior = game.unit_by_id(warrior_id).unwrap().clone();
-    assert!(
-        !crate::sim::movement_rules::MovementRules::campaign()
-            .unit_class_movement_data_for_kind(warrior.kind)
-            .unwrap()
-            .kills_citizens
-    );
-    game.apply_combat_population_loss(&warrior, 20, 24);
-    assert_eq!(game.cities[0].size, 3, "Land has no KillCitizen flag");
-
     assert!(game.reduce_city_population_from_bombard(game.cities[0].id, HUMAN));
     assert_eq!(game.cities[0].size, 2);
 
@@ -114,7 +54,7 @@ fn melee_population_loss_respects_class_flags_and_cannot_destroy_a_city() {
 }
 
 #[test]
-fn conquest_destroys_size_one_city_without_loot_or_transfer() {
+fn conquest_destroys_a_size_one_city_and_still_takes_its_gold() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -130,12 +70,13 @@ fn conquest_destroys_size_one_city_without_loot_or_transfer() {
     game.capture_city_if_needed(attacker, 20, 24);
 
     assert!(game.city_index_by_id(city_id).is_none());
-    assert_eq!(game.players[1].gold, 500);
-    assert_eq!(game.players[HUMAN].gold, 50);
+    // Half of one city's share of 500 gold.
+    assert_eq!(game.players[1].gold, 375);
+    assert_eq!(game.players[HUMAN].gold, 175);
 }
 
 #[test]
-fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
+fn conquest_transfers_the_city_its_gold_and_its_lasting_buildings() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -169,14 +110,15 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     }
     game.set_random_seed(42);
     let mut expected_random = game.clone();
-    let loot = expected_random.rand_below(11) + 200 * 4 / 200;
-    let razechance = crate::sim::combat_rules::selected().razechance;
-    let city_walls_razed = expected_random.rand_below(100) < razechance;
-    // Library and Temple produce culture, so conquest destroys them without a
-    // roll (owner decision 2026-12-11); only City Walls takes the 10% chance.
+    // A third of 200 gold, halved for a town.
+    let loot = 33;
+    let city_walls_razed = expected_random.rand_below(4) == 0;
+    // Library and Temple produce culture, so they are lost without a roll;
+    // only City Walls takes the one in four chance.
     assert!(Building::LIBRARY.data().culture_per_turn > 0);
     assert!(Building::TEMPLE.data().culture_per_turn > 0);
     let saved_palace_city = old_owner_cities[expected_random.rand_below(2) as usize];
+    expected_random.rand_below(4); // The citizen lost.
     for _ in 0..3 {
         expected_random.rand_below(100); // Each citizen may resist.
     }
@@ -189,8 +131,8 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     let captured = &game.cities[captured_index];
     assert_eq!(captured.owner, HUMAN);
     assert_eq!(captured.size, 3);
-    assert_eq!(captured.food, 7, "conquest preserves stored food");
-    assert_eq!(captured.shields, 0, "C2C3 razing clears shield stock");
+    assert_eq!(captured.food, 0, "a captured city loses its stored food");
+    assert_eq!(captured.shields, 0, "a captured city loses its shields");
     assert_eq!(game.players[HUMAN].gold, loot);
     assert_eq!(game.players[1].gold, 200 - loot);
     assert_eq!(game.players[HUMAN].gold + game.players[1].gold, 200);
@@ -207,8 +149,6 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
             .unwrap()
             .has_building(Building::PALACE)
     );
-    assert_eq!(crate::sim::combat_rules::selected().razechance, 10);
-    assert!(crate::sim::combat_rules::selected().savepalace);
     assert_eq!(game.random_snapshot(), expected_random.random_snapshot());
 }
 
@@ -242,23 +182,26 @@ fn conquest_grants_no_technology() {
     assert!(game.has_tech(1, tech));
 }
 
+#[test]
+fn conquest_from_a_volcano_uses_the_same_footing_as_mountains() {
+    let (mut game, _, attacker, (x, y)) = conquest_fixture();
+    let (sx, sy) = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
+    let unit = game.units.iter_mut().find(|u| u.id == attacker).unwrap();
+    (unit.x, unit.y) = (sx, sy);
+    let unit = unit.clone();
+    game.tile_mut(sx, sy).terrain = Terrain::Mountains;
+    let expected = game.can_take_city(&unit, &game.cities[0]);
+    assert!(expected);
+    game.tile_mut(sx, sy).terrain = Terrain::Volcano;
+    assert_eq!(game.can_take_city(&unit, &game.cities[0]), expected);
+}
+
 fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     let center = (20, 24);
-    let mut bounce_area = game
-        .map_wrap
-        .square_radius_in_source_order(center.0, center.1, 2)
-        .into_iter()
-        .collect::<std::collections::BTreeSet<_>>();
-    bounce_area.extend(
-        game.map_wrap
-            .tiles_within_steps(center.0, center.1, 2)
-            .into_iter()
-            .map(|(x, y, _)| (x, y)),
-    );
-    for (x, y) in bounce_area {
+    for (x, y, _) in game.map_wrap.tiles_within_steps(center.0, center.1, 2) {
         let tile = game.tile_mut(x, y);
         tile.terrain = Terrain::Grassland;
         tile.base = None;
@@ -275,7 +218,7 @@ fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {
 }
 
 #[test]
-fn conquest_invokes_partisans_after_transfer_and_population_loss() {
+fn conquest_reduces_population_without_spawning_partisans() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
 
     let center = (20, 24);
@@ -285,9 +228,7 @@ fn conquest_invokes_partisans_after_transfer_and_population_loss() {
     game.cities[0]
         .buildings
         .retain(|&building| building != Building::PALACE);
-    // The city starts at 60% defeated-player nationality after transfer
-    // (3/5), below C2C3's 75% threshold. The population-loss draw must remove
-    // a citizen of nation 2 to make the surviving city eligible (3/4).
+    // Start with three former residents and two citizens of nation 2.
     game.cities[0].foreign_citizens = vec![(2, 2)];
     assert_eq!(game.cities[0].domestic_citizens(), 3);
     assert_eq!(game.cities[0].foreign_citizens, [(2, 2)]);
@@ -300,8 +241,7 @@ fn conquest_invokes_partisans_after_transfer_and_population_loss() {
     game.players[1]
         .known
         .extend([Tech::COMMUNISM, Tech::GUNPOWDER]);
-    // C2C3 Guerilla Warfare is adapted to Civ III Nationalism in the selected
-    // technology crosswalk, while the Civ III research tree stays authoritative.
+    // Only the conqueror knows Nationalism.
     game.players[HUMAN]
         .known
         .extend([Tech::COMMUNISM, Tech::GUNPOWDER, Tech::NATIONALISM]);
@@ -360,9 +300,11 @@ fn native_leaders_do_not_inherit_foreign_unique_or_king_flags() {
 }
 
 #[test]
-fn conquest_bounces_every_third_party_unit_from_the_center_even_an_allys() {
+fn conquest_resettles_visitors_including_allies() {
     for allied in [false, true] {
         let (mut game, _, attacker, center) = conquest_fixture();
+        game.create_city(1, 2, 2);
+        game.create_city(2, 6, 2);
         if allied {
             game.sign_pact(HUMAN, 2, Pact::Peace);
             game.ally_for_test(HUMAN, 2);
@@ -378,189 +320,146 @@ fn conquest_bounces_every_third_party_unit_from_the_center_even_an_allys() {
 }
 
 #[test]
-fn conquest_transfer_bounces_units_from_other_nonallied_cities() {
-    let (mut game, _, attacker, _) = conquest_fixture();
-    let foreign_city = (10, 24);
-    let mut bounce_area = game
-        .map_wrap
-        .square_radius_in_source_order(foreign_city.0, foreign_city.1, 2)
-        .into_iter()
-        .collect::<std::collections::BTreeSet<_>>();
-    bounce_area.extend(
-        game.map_wrap
-            .tiles_within_steps(foreign_city.0, foreign_city.1, 2)
-            .into_iter()
-            .map(|(x, y, _)| (x, y)),
-    );
-    for (x, y) in bounce_area {
-        let tile = game.tile_mut(x, y);
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
+fn conquest_leaves_unrelated_stacks_and_their_cargo_in_place() {
+    let (mut game, _, attacker, center) = conquest_fixture();
+    game.create_city(1, 2, 2);
+    game.create_city(2, 10, 24);
+    let ship = game.spawn_unit(HUMAN, UnitKind::Transport, 10, 24);
+    let passenger = game.spawn_unit(1, UnitKind::Warrior, 10, 24);
+    let index = game.unit_index_by_id(passenger).unwrap();
+    game.set_transport(index, Some(ship));
+    let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 18, 24);
+    let guard = game.spawn_unit(1, UnitKind::Warrior, 18, 24);
+    game.capture_city_if_needed(attacker, center.0, center.1);
+    for (id, x) in [(ship, 10), (passenger, 10), (worker, 18), (guard, 18)] {
+        let u = game.unit_by_id(id).unwrap();
+        assert_eq!((u.x, u.y), (x, 24));
     }
-    game.create_city(2, foreign_city.0, foreign_city.1);
-    let illegal_city_unit =
-        game.spawn_unit(HUMAN, UnitKind::Worker, foreign_city.0, foreign_city.1);
+    assert_eq!(game.unit_by_id(passenger).unwrap().transport, Some(ship));
+}
 
-    game.capture_city_if_needed(attacker, 20, 24);
-
-    let relocated = game
-        .unit_by_id(illegal_city_unit)
-        .expect("an illegal city occupant with a safe tile keeps its ID");
-    assert_eq!(relocated.owner, HUMAN);
-    assert_ne!((relocated.x, relocated.y), foreign_city);
+#[test]
+fn city_handover_detaches_foreign_cargo_and_keeps_field_units() {
+    let (mut game, id, _, (x, y)) = conquest_fixture();
+    let ship = game.spawn_unit(1, UnitKind::Transport, x, y);
+    let passenger = game.spawn_unit(2, UnitKind::Warrior, x, y);
+    let index = game.unit_index_by_id(passenger).unwrap();
+    game.set_transport(index, Some(ship));
+    let field = game.spawn_unit(1, UnitKind::Warrior, 12, 24);
+    let index = game.unit_index_by_id(field).unwrap();
+    game.units[index].home_city = Some(id);
+    game.transfer_traded_city(0, HUMAN);
     assert!(
-        game.city_at(relocated.x, relocated.y)
-            .is_none_or(|city| { game.allied(HUMAN, city.owner) })
+        game.unit_by_id(ship).is_none(),
+        "seller has no remaining capital"
     );
+    let u = game.unit_by_id(passenger).unwrap();
+    assert_eq!(u.transport, None);
+    assert_ne!((u.x, u.y), (x, y));
+    let u = game.unit_by_id(field).unwrap();
+    assert_eq!((u.owner, u.home_city), (1, None));
 }
 
 #[test]
-fn conquest_transfer_unloads_unallied_cargo_before_bouncing_illegal_city_occupants() {
-    let (mut game, _, attacker, _) = conquest_fixture();
-    let foreign_city = (10, 24);
-    let mut bounce_area = game
-        .map_wrap
-        .square_radius_in_source_order(foreign_city.0, foreign_city.1, 2)
-        .into_iter()
-        .collect::<std::collections::BTreeSet<_>>();
-    bounce_area.extend(
-        game.map_wrap
-            .tiles_within_steps(foreign_city.0, foreign_city.1, 2)
-            .into_iter()
-            .map(|(x, y, _)| (x, y)),
-    );
-    for (x, y) in bounce_area {
-        let tile = game.tile_mut(x, y);
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.road = false;
-        tile.railroad = false;
-        tile.river = false;
+fn stranded_visiting_ship_releases_its_passenger_before_resettlement() {
+    let (mut game, city, _, center) = conquest_fixture();
+    game.flatten_terrain(Terrain::Grassland);
+    let ship = game.spawn_unit(2, UnitKind::Transport, center.0, center.1);
+    let passenger = game.spawn_unit(2, UnitKind::Warrior, center.0, center.1);
+    game.set_transport(game.unit_index_by_id(passenger).unwrap(), Some(ship));
+    game.transfer_conquered_city_units(city, 1, HUMAN, center);
+    assert!(game.unit_by_id(ship).is_none());
+    let saved = game.unit_by_id(passenger).unwrap();
+    assert_eq!(saved.transport, None);
+    assert_ne!((saved.x, saved.y), center);
+}
+
+#[test]
+fn visitor_can_leave_a_blocked_radius_without_a_random_draw() {
+    let (mut game, city, _, (x, y)) = conquest_fixture();
+    let id = game.spawn_unit(2, UnitKind::Worker, x, y);
+    for (a, b, d) in game.map_wrap.tiles_within_steps(x, y, 2) {
+        if d != 0 {
+            game.tile_mut(a, b).terrain = Terrain::Ocean;
+        }
     }
-    game.tile_mut(11, 24).terrain = Terrain::Coast;
-    game.create_city(2, foreign_city.0, foreign_city.1);
-    let carrier_id = game.spawn_unit(HUMAN, UnitKind::Transport, foreign_city.0, foreign_city.1);
-    let cargo_id = game.spawn_unit(1, UnitKind::Warrior, foreign_city.0, foreign_city.1);
-    let cargo_index = game.unit_index_by_id(cargo_id).unwrap();
-    game.units[cargo_index].transport = Some(carrier_id);
-    game.record_transport_change(cargo_id, Some(carrier_id));
-
-    game.capture_city_if_needed(attacker, 20, 24);
-
-    let carrier = game
-        .unit_by_id(carrier_id)
-        .expect("the illegal-city carrier has a survivable bounce destination");
-    let cargo = game
-        .unit_by_id(cargo_id)
-        .expect("unloaded cargo is separately bounced and keeps its identity");
-    assert_ne!((carrier.x, carrier.y), foreign_city);
-    assert_ne!((cargo.x, cargo.y), foreign_city);
-    assert_eq!(cargo.owner, 1);
-    assert_eq!(cargo.transport, None);
+    let before = game.random_snapshot();
+    game.transfer_conquered_city_units(city, 1, HUMAN, (x, y));
+    let visitor = game.unit_by_id(id).unwrap();
+    assert!(game.map_distance(x, y, visitor.x, visitor.y) > 2);
+    assert_eq!(visitor.owner, 2);
+    assert_eq!(game.random_snapshot(), before);
 }
 
 #[test]
-fn conquest_transfer_bounces_both_players_from_newly_hostile_mixed_stacks() {
-    let (mut game, _, attacker, _) = conquest_fixture();
-    let stack = (18, 24);
-    let giver_unit = game.spawn_unit(1, UnitKind::Warrior, stack.0, stack.1);
-    let taker_unit = game.spawn_unit(HUMAN, UnitKind::Worker, stack.0, stack.1);
-
-    game.capture_city_if_needed(attacker, 20, 24);
-
-    assert!(game.unit_by_id(giver_unit).is_some());
-    assert!(game.unit_by_id(taker_unit).is_some());
-    assert!(game.units.iter().all(|left| {
-        game.units.iter().all(|right| {
-            left.id == right.id
-                || (left.x, left.y) != (right.x, right.y)
-                || game.allied(left.owner, right.owner)
-        })
-    }));
-    assert_ne!(
-        game.unit_by_id(giver_unit).map(|unit| (unit.x, unit.y)),
-        Some(stack)
-    );
-    assert_ne!(
-        game.unit_by_id(taker_unit).map(|unit| (unit.x, unit.y)),
-        Some(stack)
-    );
+fn negotiated_garrison_returns_to_seller_but_involuntary_loss_destroys_it() {
+    for reason in [
+        lifecycle::TransferReason::Trade,
+        lifecycle::TransferReason::Conversion,
+        lifecycle::TransferReason::Propaganda,
+        lifecycle::TransferReason::Conquest,
+    ] {
+        let (mut game, _, _, center) = conquest_fixture();
+        game.create_city(1, 10, 24);
+        let city = game.cities[1].id;
+        let guard = game.spawn_unit(1, UnitKind::Warrior, 10, 24);
+        game.transfer_city_garrison(city, 1, HUMAN, (10, 24), reason);
+        let actual = game.unit_by_id(guard).map(|u| (u.owner, (u.x, u.y)));
+        assert_eq!(
+            actual,
+            matches!(reason, lifecycle::TransferReason::Trade).then_some((1, center))
+        );
+    }
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn conquest_city_transfer_bounce_uses_reference_order_and_preserves_unit_id() {
-    let (mut game, city_id, _attacker, center) = conquest_fixture();
-    let bounced_id = game.spawn_unit(2, UnitKind::Worker, center.0, center.1);
-    let bounced = game.unit_by_id(bounced_id).unwrap().clone();
+fn inland_capital_returns_ship_to_largest_unoccupied_neighboring_sea() {
+    let (mut game, _, _, home) = conquest_fixture();
+    game.flatten_terrain(Terrain::Grassland);
+    let center = (10, 24);
+    let at = |dir| game.map_wrap.eight_way_neighbor(10, 24, dir).unwrap();
+    let (ne, sw) = (at(1), at(5));
+    game.tile_mut(ne.0, ne.1).terrain = Terrain::Coast;
+    game.tile_mut(sw.0, sw.1).terrain = Terrain::Coast;
+    assert_eq!(game.sold_city_ship_destination(center, home, 1), Some(ne));
+    let next = game.map_wrap.eight_way_neighbor(sw.0, sw.1, 5).unwrap();
+    game.tile_mut(next.0, next.1).terrain = Terrain::Sea;
+    assert_eq!(game.sold_city_ship_destination(center, home, 1), Some(sw));
+    game.spawn_unit(2, UnitKind::Transport, sw.0, sw.1);
+    assert_eq!(game.sold_city_ship_destination(center, home, 1), Some(ne));
+}
 
-    let allied_destination =
-        |simulation: &Simulation, x, y| {
-            simulation.cities.iter().all(|city| {
-                (city.x, city.y) != (x, y) || simulation.allied(bounced.owner, city.owner)
-            }) && simulation.units.iter().all(|other| {
-                (other.x, other.y) != (x, y) || simulation.allied(bounced.owner, other.owner)
-            })
-        };
-    let ordered_destinations = game
+#[test]
+fn ship_and_cargo_return_to_sellers_capital_only_above_twenty_water_tiles() {
+    let (mut game, _, _, home) = conquest_fixture();
+    game.flatten_terrain(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    let water: Vec<_> = game
         .map_wrap
-        .square_radius_in_source_order(center.0, center.1, 2)
+        .tiles_within_steps(home.0, home.1, 3)
         .into_iter()
-        .filter(|&(x, y)| (x, y) != center)
-        .filter(|&(x, y)| game.unit_can_survive_at_tile(&bounced, x, y))
-        .filter(|&(x, y)| allied_destination(&game, x, y))
-        .collect::<Vec<_>>();
-    let old_order_destinations = game
-        .map_wrap
-        .tiles_within_steps(center.0, center.1, 2)
-        .into_iter()
-        .filter(|&(_, _, distance)| distance != 0)
-        .filter(|&(x, y, _)| game.movement_cost_for(&bounced, x, y).is_some())
-        .filter(|&(x, y, _)| allied_destination(&game, x, y))
+        .filter(|&(_, _, d)| d > 0)
         .map(|(x, y, _)| (x, y))
-        .collect::<Vec<_>>();
-    assert!(!ordered_destinations.is_empty());
-    assert!(!old_order_destinations.is_empty());
-
-    // Choose a stable seed that distinguishes Freeciv's survivability and
-    // square-iteration results from the former Civ III radius/movement-cost
-    // candidates, so this catches routing back through the old helper.
-    let (seed, expected_destination) = (1..=1024)
-        .find_map(|seed| {
-            let mut ordered_rng = game.clone();
-            ordered_rng.set_random_seed(seed);
-            let ordered_destination = ordered_destinations
-                [ordered_rng.rand_below(ordered_destinations.len() as i32) as usize];
-
-            let mut old_rng = game.clone();
-            old_rng.set_random_seed(seed);
-            let old_destination = old_order_destinations
-                [old_rng.rand_below(old_order_destinations.len() as i32) as usize];
-            (ordered_destination != old_destination).then_some((seed, ordered_destination))
-        })
-        .expect("some seed distinguishes Freeciv and Civ III bounce iteration order");
-
-    game.set_random_seed(seed);
-    let mut expected_rng = game.clone();
-    expected_rng.rand_below(ordered_destinations.len() as i32);
-    let expected_random = expected_rng.random_snapshot();
-
-    game.transfer_conquered_city_units(city_id, 1, HUMAN, center);
-
-    let bounced = game
-        .unit_by_id(bounced_id)
-        .expect("bouncing preserves the unit's identity");
-    assert_eq!((bounced.x, bounced.y), expected_destination);
-    assert_eq!(bounced.owner, 2);
-    assert_eq!(bounced.transport, None);
-    assert_eq!(game.random_snapshot(), expected_random);
+        .take(21)
+        .collect();
+    for &(x, y) in &water[..20] {
+        game.tile_mut(x, y).terrain = Terrain::Coast;
+    }
+    assert_eq!(game.sold_city_ship_destination((10, 24), home, 1), None);
+    game.tile_mut(water[20].0, water[20].1).terrain = Terrain::Coast;
+    let ship = game.spawn_unit(1, UnitKind::Transport, 10, 24);
+    let passenger = game.spawn_unit(1, UnitKind::Warrior, 10, 24);
+    game.set_transport(game.unit_index_by_id(passenger).unwrap(), Some(ship));
+    game.transfer_traded_city(1, HUMAN);
+    for id in [ship, passenger] {
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!((unit.owner, (unit.x, unit.y)), (1, home));
+    }
+    assert_eq!(game.unit_by_id(passenger).unwrap().transport, None);
 }
 
 #[test]
-fn conquest_rehomes_supported_units_in_old_cities_and_removes_other_outside_units() {
+fn conquest_rehomes_stationed_units_and_preserves_field_armies() {
     let (mut game, city_id, attacker, center) = conquest_fixture();
     let old_owner_city = (10, 24);
     game.create_city(1, old_owner_city.0, old_owner_city.1);
@@ -584,9 +483,10 @@ fn conquest_rehomes_supported_units_in_old_cities_and_removes_other_outside_unit
         .expect("unit in old city survives");
     assert_eq!(rehomed.owner, 1);
     assert_eq!(rehomed.home_city, Some(home_city_id));
-    assert!(
-        game.unit_by_id(outside).is_none(),
-        "kill_outside=0 removes supported units outside another city"
+    let field = game.unit_by_id(outside).unwrap();
+    assert_eq!(
+        (field.owner, field.home_city, field.x, field.y),
+        (1, None, 14, 24)
     );
 }
 
@@ -649,23 +549,40 @@ fn city_events_preserve_other_manual_workers_and_normal_build_completion_does_no
 }
 
 #[test]
-fn population_loss_removes_specialists_before_native_city_index_workers() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 12, 24);
+fn population_loss_uses_one_draw_for_both_nationality_and_job() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 0, 24);
     let city = &mut game.cities[0];
-    let mut tiles: Vec<_> = Simulation::city_radius(city)
-        .filter(|&(dx, dy, _, _)| (dx, dy) != (0, 0))
-        .collect();
-    tiles.sort_by_key(|&(dx, dy, _, _)| city_radius_order_key(dx, dy));
-    let first = (tiles[0].2, tiles[0].3);
-    let second = (tiles[1].2, tiles[1].3);
     city.size = 5;
+    city.foreign_citizens = vec![(1, 3)];
+    city.citizen_ages.clear();
     city.specialists = [1, 1, 1];
-    city.worked_tiles = vec![second, first];
-    city.size -= 4;
-    city.remove_citizen_assignments(4, MapWrap::X);
-    assert_eq!(city.specialists, [0; 3]);
-    assert_eq!(city.worked_tiles, vec![second]);
+    city.worked_tiles = vec![(game.map_wrap.width() - 1, 23), (1, 25)];
+    let mut covered = [false; 5];
+    for seed in 1..=100 {
+        let mut trial = game.clone();
+        trial.set_random_seed(seed);
+        let mut expected = trial.clone();
+        let slot = expected.rand_below(5) as usize;
+        covered[slot] = true;
+        let lost = trial.apply_population_loss(0, 1);
+        assert_eq!(trial.random_snapshot(), expected.random_snapshot());
+        assert_eq!(lost, if slot < 2 { HUMAN } else { 1 });
+        let city = &trial.cities[0];
+        assert_eq!(city.size, 4);
+        assert_eq!(city.worked_tiles.len(), if slot < 2 { 1 } else { 2 });
+        assert_eq!(city.total_specialists(), if slot < 2 { 3 } else { 2 });
+        if slot < 2 {
+            assert_eq!(city.worked_tiles[0], game.cities[0].worked_tiles[1 - slot]);
+        }
+        trial.apply_population_loss(0, 3);
+        let survivor = &trial.cities[0];
+        assert_eq!(
+            survivor.worked_tiles.len() as i32 + survivor.total_specialists(),
+            1
+        );
+    }
+    assert!(covered.into_iter().all(|v| v));
 }
 
 #[test]
@@ -682,55 +599,15 @@ fn founding_consumes_the_unit_and_releases_its_guard_and_task_state() {
     assert!(game.apply(Command::FoundCity(founder)));
     assert!(!game.goto_orders.has(founder));
     assert!(!game.ai.memory.worker_tasks.contains(&founder));
-    assert!(!game.ai.memory.unit_guards.contains_key(&founder));
+    assert!(!game.ai.memory.guard_requests.contains(&founder));
     assert!(!game.ai.memory.guard_targets.contains_key(&guard));
     assert!(game.validate_ai_guards());
 }
 
+/// Growth comes first in a city's turn, so the citizen it adds can leave with
+/// the Settler finished that turn.
 #[test]
-fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[HUMAN].government = Government::MONARCHY;
-    let (x, y) = (10, 20);
-    game.tile_mut(x, y).terrain = Terrain::Grassland;
-    game.create_city(HUMAN, x, y);
-    let (fx, fy) = offset_native_by_map(x, y, 1, 0);
-    let tile = game.tile_mut(fx, fy);
-    tile.terrain = Terrain::Desert;
-    tile.irrigation = true;
-    tile.river = false;
-    tile.resource = None;
-    game.players[HUMAN]
-        .known
-        .extend([Tech::ELECTRICITY, Tech::SANITATION, Tech::STEAM_POWER]);
-    let worker = game.spawn_unit(HUMAN, UnitKind::Worker, fx, fy);
-    assert!(!game.apply(Command::Work(worker, WorkKind::Farmland)));
-    game.tile_mut(fx, fy).river = true;
-    assert!(game.apply(Command::Work(worker, WorkKind::Farmland)));
-    for _ in 0..5 {
-        game.update_activities_and_restore();
-    }
-    assert!(game.tile(fx, fy).farmland);
-    game.cities[0].worked_tiles = vec![(fx, fy)];
-    let center_food = game.tile(x, y).yields().0 + game.tile(x, y).irrigation_food();
-    let farm_food = game.tile(fx, fy).yields().0;
-    // Civ III farmland adds half again its food on its own, with no building.
-    assert_eq!(
-        game.city_yields(&game.cities[0]).0,
-        center_food + farm_food + farm_food / 2
-    );
-
-    assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
-    for _ in 0..5 {
-        game.update_activities_and_restore();
-    }
-    assert!(game.tile(fx, fy).mine);
-    assert!(!game.tile(fx, fy).farmland);
-    assert!(!game.tile(fx, fy).irrigation);
-}
-
-#[test]
-fn production_uses_population_before_growth() {
+fn growth_comes_before_production() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
     let id = game.cities[0].id;
@@ -740,15 +617,7 @@ fn production_uses_population_before_growth() {
     game.cities[0].shields = target.cost();
     assert!(game.apply(Command::Produce(id, target)));
     game.process_cities();
-    assert_eq!(game.cities[0].size, 3);
-    assert!(
-        !game
-            .units
-            .iter()
-            .any(|unit| unit.kind == UnitKind::Settler && unit.home_city == Some(id))
-    );
-
-    game.process_cities();
+    assert_eq!((game.cities[0].size, game.cities[0].food), (1, 0));
     assert!(
         game.units
             .iter()
@@ -756,19 +625,20 @@ fn production_uses_population_before_growth() {
     );
 }
 
-/// Clears every river and lake from a city's neighborhood so size caps apply.
+/// Clears every river and water from a city's neighborhood so size caps apply.
 fn dry_city_site(game: &mut Simulation, x: i32, y: i32) {
     for (tx, ty) in std::iter::once((x, y)).chain(game.map_wrap.eight_way_neighbors(x, y)) {
         let tile = game.tile_mut(tx, ty);
         tile.river = false;
-        if tile.terrain == Terrain::Lake {
+        tile.river_edges = 0;
+        if tile.terrain.is_water() {
             tile.terrain = Terrain::Grassland;
         }
     }
 }
 
 #[test]
-fn completed_aqueduct_allows_growth_in_the_same_turn() {
+fn a_completed_aqueduct_allows_growth_from_the_next_turn() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
     dry_city_site(&mut game, 10, 20);
@@ -781,30 +651,40 @@ fn completed_aqueduct_allows_growth_in_the_same_turn() {
     game.cities[0].shields = target.cost();
     game.process_cities();
     assert!(game.cities[0].has_building(Building::AQUEDUCT));
+    assert_eq!(game.cities[0].size, 6);
+    game.process_cities();
     assert_eq!(game.cities[0].size, 7);
 }
 
-/// Civ III Conquests Civilopedia: Aqueduct beyond 6, Hospital or Shakespeare's
-/// Theater beyond 12, and a city beside a river or lake never needs an Aqueduct.
+/// Past 6 a city needs an Aqueduct or fresh water, and past 12 a Hospital or
+/// Shakespeare's Theater as well. Nothing but the byte limits it after that.
 #[test]
-fn civ3_city_size_caps_follow_aqueduct_hospital_and_fresh_water() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.cities.clear();
+fn city_size_needs_water_first_and_then_a_hospital() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 20);
-    dry_city_site(&mut game, 10, 20);
-    assert_eq!(game.city_size_limit(&game.cities[0]), 6);
-    game.cities[0].buildings.push(Building::AQUEDUCT);
-    assert_eq!(game.city_size_limit(&game.cities[0]), 12);
-    game.cities[0].buildings.push(Building::HOSPITAL);
-    assert_eq!(game.city_size_limit(&game.cities[0]), 16);
-    game.cities[0].buildings.clear();
-    game.cities[0]
-        .buildings
-        .push(Building::SHAKESPEARES_THEATER);
-    assert_eq!(game.city_size_limit(&game.cities[0]), 16);
-    game.cities[0].buildings.clear();
-    game.tile_mut(10, 20).river = true;
-    assert_eq!(game.city_size_limit(&game.cities[0]), 12);
+    let limit = |game: &mut Simulation, buildings: &[Building]| {
+        game.cities[0].buildings = buildings.to_vec();
+        game.city_size_limit(&game.cities[0])
+    };
+    const AQUEDUCT: Building = Building::AQUEDUCT;
+    for hospital in [Building::HOSPITAL, Building::SHAKESPEARES_THEATER] {
+        assert_eq!(limit(&mut game, &[]), 6);
+        assert_eq!(limit(&mut game, &[hospital]), 6);
+        assert_eq!(limit(&mut game, &[AQUEDUCT]), 12);
+        assert_eq!(limit(&mut game, &[AQUEDUCT, hospital]), 255);
+        let (x, y) = game.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
+        game.tile_mut(x, y).river = true;
+        assert_eq!(limit(&mut game, &[]), 6, "a river beside the city");
+        game.tile_mut(x, y).river = false;
+        // The generator stores a lake as Coast.
+        game.tile_mut(x, y).terrain = Terrain::Coast;
+        assert_eq!(limit(&mut game, &[]), 12, "a lake beside the city");
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(10, 20).river = true;
+        assert_eq!(limit(&mut game, &[]), 12);
+        assert_eq!(limit(&mut game, &[hospital]), 255);
+        game.tile_mut(10, 20).river = false;
+    }
 }
 
 /// The default build list asks for an Aqueduct once a town is at its size
@@ -1123,6 +1003,48 @@ fn scientific_leaders_finish_great_wonders_and_cannot_form_armies() {
 }
 
 #[test]
+fn either_leader_finishes_a_spaceship_part() {
+    for scientific in [false, true] {
+        let (mut game, city) = leader_test_game();
+        game.cities[0].buildings.push(Building::FACTORY);
+        game.tile_mut(20, 24).resource = Some(crate::sim::Resource::Aluminum);
+        game.cities[0].buildings.push(Building::APOLLO_PROGRAM);
+        let (part, _) = crate::sim::spaceship::SPACE_PART_PROJECTS
+            .into_iter()
+            .find(|&(part, _)| game.can_produce(&game.cities[0], Production::Building(part)))
+            .expect("a part this city can build");
+        let leader = spawn_leader(&mut game, scientific, 20, 24);
+        game.cities[0].production = Production::Building(part);
+        game.cities[0].shields = 0;
+        assert!(game.complete_production(leader, city));
+        assert!(game.unit_by_id(leader).is_none());
+    }
+}
+
+/// The audit's worked example: a size 12 city with 100 of a wonder's 400
+/// shields.
+#[test]
+fn a_scientific_leader_fills_a_wonders_stock_and_a_military_one_is_refused() {
+    let (game, _) = leader_test_game();
+    let wonder = Building::all()
+        .filter(|&building| game.can_produce(&game.cities[0], Production::Building(building)))
+        .find(|building| {
+            building.data().genus == crate::rules::Genus::GreatWonder && building.data().cost == 400
+        })
+        .expect("a wonder of 400 shields");
+    for (scientific, stock) in [(true, 400), (false, 100)] {
+        let (mut game, city) = leader_test_game();
+        game.cities[0].size = 12;
+        game.cities[0].production = Production::Building(wonder);
+        game.cities[0].shields = 100;
+        let leader = spawn_leader(&mut game, scientific, 20, 24);
+        assert_eq!(game.complete_production(leader, city), scientific);
+        assert_eq!((game.cities[0].size, game.cities[0].shields), (12, stock));
+        assert_eq!(game.unit_by_id(leader).is_some(), !scientific);
+    }
+}
+
+#[test]
 fn leader_completes_only_legal_buildings() {
     for (building, scientific) in [(Building::PYRAMIDS, true), (Building::TEMPLE, false)] {
         let (mut game, city) = leader_test_game();
@@ -1141,14 +1063,6 @@ fn leader_completes_only_legal_buildings() {
     let refused: Vec<(&str, Production)> = vec![
         ("Wealth", Production::Building(Building::COINAGE)),
         ("a unit", Production::Unit(UnitKind::Warrior)),
-        (
-            "a spaceship part",
-            Production::Building(
-                Building::all()
-                    .find(|b| b.data().genus == crate::rules::Genus::Special)
-                    .unwrap(),
-            ),
-        ),
     ];
     for (label, production) in refused {
         let (mut game, city) = leader_test_game();
@@ -1166,7 +1080,7 @@ fn leader_completes_only_legal_buildings() {
     game.cities[0].buildings.push(Building::TEMPLE);
     assert!(!game.complete_production(leader, city), "already built");
     game.cities[0].buildings.clear();
-    game.cities[0].bought_production = true;
+    game.cities[0].shields = Production::Building(Building::TEMPLE).cost();
     assert!(!game.complete_production(leader, city), "already completed");
 
     let (mut game, _) = leader_test_game();
@@ -1181,17 +1095,18 @@ fn leader_completes_only_legal_buildings() {
 }
 
 #[test]
-fn completed_production_cannot_be_redirected() {
+fn completed_production_cannot_go_into_a_wonder() {
     let (mut game, city) = leader_test_game();
     let leader = game.spawn_unit(HUMAN, UnitKind::Leader, 20, 24);
     game.cities[0].production = Production::Building(Building::TEMPLE);
     game.cities[0].shields = 0;
     let gold = game.players[HUMAN].gold;
     assert!(game.complete_production(leader, city));
-    assert!(
-        !game.can_change_production(&game.cities[0], Production::Building(Building::LIBRARY)),
-        "the stock cannot move to another item"
-    );
+    let can_switch = |game: &Simulation, building| {
+        game.can_change_production(&game.cities[0], Production::Building(building))
+    };
+    assert!(can_switch(&game, Building::LIBRARY));
+    assert!(!can_switch(&game, Building::PYRAMIDS));
     game.process_player_cities(HUMAN);
     assert!(game.players[HUMAN].gold <= gold + 50);
 }
@@ -1205,6 +1120,32 @@ fn completed_item_finishes_at_turn_end() {
     assert!(game.complete_production(leader, city));
     game.process_player_cities(HUMAN);
     assert!(game.cities[0].has_building(Building::TEMPLE));
+}
+
+#[test]
+fn propaganda_halves_resentment_once_and_trade_keeps_it() {
+    use lifecycle::TransferReason::{Conversion, Propaganda, Trade};
+    for (reason, expected) in [(Propaganda, (4, 0)), (Conversion, (4, 0)), (Trade, (9, 1))] {
+        let (mut game, _) = leader_test_game();
+        game.cities[0].draft_turns = 9;
+        game.cities[0].whip_turns = 1;
+        game.transfer_city_because(0, 1, reason);
+        let city = &game.cities[0];
+        assert_eq!((city.draft_turns, city.whip_turns), expected);
+    }
+}
+
+#[test]
+fn first_city_bonus_uses_the_best_buildable_fighters() {
+    let mut game = Simulation::empty_grassland_world();
+    // Use the standard Spearman line regardless of the generated civilization.
+    game.use_output_neutral_civilization(1);
+    game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Monarch;
+    game.players[1].known = vec![Tech::BRONZE_WORKING, Tech::WARRIOR_CODE];
+    game.create_city(1, 20, 24);
+    let count = |kind| game.units_owned_by(1).filter(|u| u.kind == kind).count();
+    assert_eq!(count(UnitKind::Spearman), 2);
+    assert_eq!(count(UnitKind::Archer), 1);
 }
 
 #[test]
@@ -1238,144 +1179,107 @@ fn leader_in_a_traded_city_is_lost_not_handed_over() {
     );
 }
 
+/// A human's box is 20, 40 or 60 at every difficulty; a computer player's has
+/// the difficulty's cost factor.
 #[test]
-fn civil_war_never_hands_a_leader_to_the_rebels() {
+fn the_food_box_follows_the_owner_and_the_difficulty() {
+    use crate::rules::game_rules::Difficulty;
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for (x, y) in [(10, 24), (20, 24), (30, 24)] {
-        game.create_city(1, x, y);
-        game.spawn_unit(1, UnitKind::Leader, x, y);
-    }
-    game.split_civil_war(1);
-    assert!(
-        game.units
-            .iter()
-            .all(|unit| unit.kind != UnitKind::Leader || unit.owner == 1),
-        "a rebel civilization must not own a Leader"
-    );
-}
-
-#[test]
-fn conquests_food_box_is_never_halved_by_a_granary() {
-    assert_eq!(Simulation::growth_box(1), 20);
-    assert_eq!(Simulation::growth_box(6), 20);
-    assert_eq!(Simulation::growth_box(7), 40);
-    assert_eq!(Simulation::growth_box(12), 40);
-    assert_eq!(Simulation::growth_box(13), 60);
-    assert_eq!(Simulation::growth_box(20), 60);
-
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 20);
-    game.cities[0].buildings.push(Building::GRANARY);
-    for size in [2, 6, 8, 14] {
-        game.cities[0].size = size;
-        assert!(game.city_has_granary(&game.cities[0]));
+    for (difficulty, boxes) in [
+        (Difficulty::Chieftain, [40, 80, 120]),
+        (Difficulty::Warlord, [24, 48, 72]),
+        (Difficulty::Regent, [20, 40, 60]),
+        (Difficulty::Monarch, [18, 36, 54]),
+        (Difficulty::Emperor, [16, 32, 48]),
+        (Difficulty::Demigod, [14, 28, 42]),
+        (Difficulty::Deity, [12, 24, 36]),
+        (Difficulty::Sid, [8, 16, 24]),
+    ] {
+        game.game_rules.difficulty = difficulty;
+        let of = |owner| [1, 6, 7, 12, 13, 200].map(|size| game.food_box(owner, size));
+        assert_eq!(of(HUMAN), [20, 20, 40, 40, 60, 60], "{difficulty:?}");
+        let [town, city, metropolis] = boxes;
         assert_eq!(
-            game.city_growth_box(&game.cities[0]),
-            Simulation::growth_box(size)
+            of(1),
+            [town, town, city, city, metropolis, metropolis],
+            "{difficulty:?}"
         );
     }
 }
 
-fn growing_city(size: i32, food: i32) -> City {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 20);
-    let mut city = game.cities[0].clone();
+/// A dry city of `size` with `buildings`, after one turn's growth.
+fn grown(owner: usize, size: i32, buildings: &[Building], food: i32, surplus: i32) -> City {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(owner, 10, 20);
+    let city = &mut game.cities[0];
     city.size = size;
     city.food = food;
+    city.buildings = buildings.to_vec();
+    let rules = game.growth_rules(&game.cities[0]);
+    let mut city = game.cities[0].clone();
+    city.resolve_growth(surplus, rules);
     city
 }
 
-/// A city without a Granary keeps only the overflow.
 #[test]
-fn without_a_granary_only_the_overflow_carries_over() {
-    let mut city = growing_city(6, 18);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 5, 16, false, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (7, 3));
-    assert!(!city.granary_filled);
-}
-
-/// Granary growth keeps half of the box of the size just left: 10 at 6 to 7,
-/// 20 at 12 to 13 (and 30 from 13+), on top of any overflow.
-#[test]
-fn a_granary_keeps_half_of_the_previous_box() {
-    let mut city = growing_city(6, 18);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 5, 16, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (7, 3 + 10));
-    assert!(city.granary_filled);
-
-    let mut city = growing_city(12, 38);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 2, 16, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (13, 20));
-
-    let mut city = growing_city(13, 59);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 1, 16, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (14, 30));
-}
-
-/// The Granary does nothing until the store has reached half the box once.
-#[test]
-fn an_unfilled_granary_keeps_nothing_until_the_half_line_is_reached() {
-    let mut city = growing_city(6, 0);
-    // Below the half-line: the box is not halved, so no growth either.
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 9, 16, true, false, false),
-        Growth::Unchanged
-    );
-    assert!(!city.granary_filled);
-    // Crossing the half-line on a turn marks the Granary filled and it stays.
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 1, 16, true, false, false),
-        Growth::Unchanged
-    );
-    assert!(city.granary_filled);
-    assert_eq!(city.food, 10);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, -4, 16, true, false, false),
-        Growth::Unchanged
-    );
-    assert!(city.granary_filled, "stays filled while the Granary stands");
-    // Losing the Granary clears it.
-    city.resolve_growth(MapWrap::X, 0, 16, false, false, false);
-    assert!(!city.granary_filled);
+fn growth_empties_the_box_and_a_granary_keeps_half() {
+    let after = |size, buildings: &[Building], food, surplus| {
+        let city = grown(HUMAN, size, buildings, food, surplus);
+        (city.size, city.food)
+    };
+    const AQUEDUCT: Building = Building::AQUEDUCT;
+    const GRANARY: Building = Building::GRANARY;
+    const HOSPITAL: Building = Building::HOSPITAL;
+    assert_eq!(after(6, &[AQUEDUCT], 18, 5), (7, 0));
+    assert_eq!(after(6, &[AQUEDUCT, GRANARY], 18, 5), (7, 10));
+    // A Granary needs no filling first.
+    assert_eq!(after(2, &[GRANARY], 0, 20), (3, 10));
+    assert_eq!(after(12, &[AQUEDUCT, HOSPITAL, GRANARY], 38, 2), (13, 20));
+    assert_eq!(after(16, &[AQUEDUCT, HOSPITAL], 58, 4), (17, 0));
+    assert_eq!(after(16, &[AQUEDUCT, HOSPITAL, GRANARY], 58, 4), (17, 30));
+    // Held back, the store stays at a full box.
+    assert_eq!(after(6, &[GRANARY], 18, 5), (6, 20));
+    assert_eq!(after(6, &[HOSPITAL], 18, 5), (6, 20));
+    assert_eq!(after(12, &[AQUEDUCT], 38, 9), (12, 40));
+    // Famine takes one citizen, however large the deficit.
+    assert_eq!(after(4, &[GRANARY], 12, -35), (3, 0));
 }
 
 #[test]
-fn starvation_resets_the_granary() {
-    let mut city = growing_city(4, 12);
-    city.granary_filled = true;
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, -15, 16, true, false, false),
-        Growth::Starved
-    );
-    assert_eq!((city.size, city.food), (3, 0));
-    assert!(!city.granary_filled);
-
-    let mut city = growing_city(4, 12);
-    city.granary_filled = true;
-    city.resolve_growth(MapWrap::X, -15, 16, true, true, false);
-    assert!(!city.granary_filled);
+fn a_deity_rival_grows_on_its_smaller_box() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Deity;
+    game.create_city(1, 10, 20);
+    let city = &mut game.cities[0];
+    city.size = 3;
+    city.food = 8;
+    city.buildings = vec![Building::GRANARY];
+    let rules = game.growth_rules(&game.cities[0]);
+    let mut city = game.cities[0].clone();
+    city.resolve_growth(5, rules);
+    assert_eq!((city.size, city.food), (4, 6));
 }
 
+/// Longevity, anywhere in the empire, brings a second citizen unless the first
+/// one brought the city to its limit.
 #[test]
-fn capture_resets_the_granary() {
-    let mut city = growing_city(4, 12);
-    city.granary_filled = true;
-    city.transfer_citizens(1);
-    assert!(!city.granary_filled);
+fn longevity_grows_a_city_by_two() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    game.create_city(HUMAN, 30, 20);
+    game.cities[1].buildings.push(Building::LONGEVITY);
+    game.completed_wonders.push(Building::LONGEVITY);
+    for (size, expected) in [(4, 6), (5, 6)] {
+        let mut city = game.cities[0].clone();
+        city.size = size;
+        city.food = 19;
+        let entertainers = city.entertainers();
+        let rules = game.growth_rules(&city);
+        assert_eq!(rules.size_after(size, 19, 1, 1), expected);
+        city.resolve_growth(1, rules);
+        assert_eq!((city.size, city.food), (expected, 0));
+        assert_eq!(city.entertainers() - entertainers, expected - size);
+    }
 }
 
 /// Pyramids act as a Granary through `city_has_granary`, so the continental
@@ -1386,25 +1290,98 @@ fn pyramids_granary_keeps_half_the_box() {
     game.create_city(HUMAN, 10, 20);
     game.create_city(HUMAN, 12, 20);
     game.cities[0].buildings.push(Building::PYRAMIDS);
-    let granary = game.city_has_granary(&game.cities[1]);
-    assert!(granary, "Pyramids grant a Granary on their continent");
+    assert!(
+        game.city_has_granary(&game.cities[1]),
+        "Pyramids grant a Granary on their continent"
+    );
+    let rules = game.growth_rules(&game.cities[1]);
     let mut city = game.cities[1].clone();
-    city.size = 6;
+    city.size = 5;
     city.food = 19;
-    city.resolve_growth(MapWrap::X, 1, 16, granary, false, false);
-    assert_eq!((city.size, city.food), (7, 10));
+    city.resolve_growth(1, rules);
+    assert_eq!((city.size, city.food), (6, 10));
 }
 
-/// A city whose store jumps from empty to a full box in one turn crosses the
-/// half-line on that turn, so the Granary already keeps its half.
+/// Size 7 with 30 food pays a Settler: 10 with a Granary, 0 without. A loss
+/// within a size class leaves the store alone.
 #[test]
-fn filling_the_box_in_one_turn_also_fills_the_granary() {
-    let mut city = growing_city(6, 0);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 20, 16, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (7, 10));
+fn a_smaller_size_class_keeps_at_most_half_its_box() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    let after = |game: &mut Simulation, from, to, food| {
+        game.cities[0].size = to;
+        game.cities[0].food = food;
+        game.food_after_shrinking(&game.cities[0], from)
+    };
+    assert_eq!(after(&mut game, 7, 5, 30), 0);
+    assert_eq!(after(&mut game, 9, 7, 30), 30);
+    game.cities[0].buildings.push(Building::GRANARY);
+    assert_eq!(after(&mut game, 7, 5, 30), 10);
+    assert_eq!(after(&mut game, 7, 5, 4), 4);
+    assert_eq!(after(&mut game, 13, 12, 50), 20);
+    assert_eq!(after(&mut game, 9, 7, 30), 30);
+
+    let id = game.cities[0].id;
+    game.cities[0].size = 8;
+    game.cities[0].food = 30;
+    game.reduce_city_by(id, 3);
+    assert_eq!((game.cities[0].size, game.cities[0].food), (5, 10));
+}
+
+#[test]
+fn disorder_leaves_the_store_alone_and_resisters_do_not_eat() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    let city = &mut game.cities[0];
+    city.size = 8;
+    city.foreign_citizens = vec![(1, 3)];
+    let mut forecast = game.city_forecast(&game.cities[0]);
+    forecast.food = 14;
+    for (resisters, disorder, surplus) in [(0, false, -2), (3, false, 4), (3, true, 0)] {
+        game.cities[0].resisters = vec![(1, resisters)];
+        forecast.disorder = disorder;
+        assert_eq!(forecast.food_surplus(&game.cities[0]), surplus);
+    }
+}
+
+/// A size 30 city goes through full turns, a save and load, and its screens.
+#[test]
+fn a_size_thirty_city_plays_saves_and_shows() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    game.create_city(1, 30, 20);
+    for index in 0..2 {
+        let city = &mut game.cities[index];
+        city.size = 30;
+        city.specialists = [0, 0, 30];
+        city.food = 59;
+        city.buildings
+            .extend([Building::AQUEDUCT, Building::HOSPITAL]);
+        let id = city.id;
+        game.arrange_city_event_workers(id);
+    }
+    let placed = |city: &City| city.worked_tiles.len() as i32 + city.total_specialists();
+    for city in &game.cities {
+        assert_eq!(placed(city), 30);
+        assert!(city.worked_tiles.len() <= 20);
+    }
+    for _ in 0..3 {
+        game.end_turn();
+        for city in &game.cities {
+            assert!(city.size > 20, "{}", city.size);
+            assert_eq!(placed(city), city.size);
+        }
+    }
+    let id = game.cities[0].id;
+    let view = game.city_manager_view(id).expect("the viewer's own city");
+    assert_eq!(view.size, game.cities[0].size);
+    assert_eq!((view.growth_box, view.growth_limited), (60, false));
+    let path = std::env::temp_dir().join(format!("civcraft-size-30-{}", std::process::id()));
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(loaded.cities[0].size, game.cities[0].size);
+    assert_eq!(loaded.cities[0].worked_tiles, game.cities[0].worked_tiles);
 }
 
 #[test]
@@ -1500,12 +1477,180 @@ fn city_commands_work_for_a_seat_off_screen() {
     assert!(game.apply_for(1, Command::ChooseFreeAdvance(free)));
     assert!(game.has_tech(1, free));
     assert_eq!(game.players[1].pending_free_advance, None);
+}
 
-    game.players[1].known.push(Tech::MYSTICISM);
-    assert!(game.apply_for(1, Command::FoundReligion(id, 1)));
+/// ECO-50: a city tile has a road nobody built, and a railroad while its
+/// owner knows Steam Power, whether the city is founded, taken or handed over.
+#[test]
+fn a_city_tile_has_a_road_and_with_steam_power_a_railroad() {
+    let mut game = Simulation::empty_grassland_world();
+    let ways = |game: &Simulation, (x, y): (i32, i32)| {
+        let tile = game.tile(x, y);
+        (tile.road, tile.railroad)
+    };
+    let (ours, theirs) = ((10, 20), (20, 20));
+    game.create_city(HUMAN, ours.0, ours.1);
+    let rival = game.create_city(1, theirs.0, theirs.1);
+    assert_eq!(ways(&game, ours), (true, false));
+
+    game.discover(HUMAN, Tech::STEAM_POWER);
+    assert_eq!(ways(&game, ours), (true, true));
+    assert_eq!(ways(&game, theirs), (true, false));
+    game.create_city(HUMAN, 30, 20);
+    assert_eq!(ways(&game, (30, 20)), (true, true));
+
+    let index = game.city_index_by_id(rival).unwrap();
+    game.cities[index].size = 4;
+    let mut traded = game.clone();
+    traded.transfer_traded_city(index, HUMAN);
+    assert_eq!(ways(&traded, theirs), (true, true));
+
+    game.sign_pact(HUMAN, 1, Pact::War);
+    let taker = game.spawn_unit(HUMAN, UnitKind::Warrior, theirs.0, theirs.1);
+    game.capture_city_if_needed(taker, theirs.0, theirs.1);
+    assert_eq!(ways(&game, theirs), (true, true));
+    // A captor without Steam Power is left with the road.
+    let city = game.city_index_by_id(rival).unwrap();
+    game.transfer_traded_city(city, 1);
+    assert_eq!(ways(&game, theirs), (true, false));
+}
+
+/// The worked example of the audit: three cities in a line, with roads only
+/// between them.
+#[test]
+fn trade_and_movement_pass_through_a_city() {
+    let mut game = Simulation::empty_grassland_world();
+    let line: Vec<_> = (0..9).map(|step| game.east_by((10, 20), step)).collect();
+    for at in [line[0], line[4], line[8]] {
+        game.create_city(HUMAN, at.0, at.1);
+    }
+    for (step, &(x, y)) in line.iter().enumerate() {
+        if step % 4 != 0 {
+            game.tile_mut(x, y).road = true;
+        }
+    }
+    let wine = game
+        .map_wrap
+        .eight_way_neighbor(line[0].0, line[0].1, 6)
+        .unwrap();
+    let tile = game.tile_mut(wine.0, wine.1);
+    tile.terrain = Terrain::Hills;
+    tile.resource = Some(crate::sim::Resource::Wine);
+    tile.owner = Some(HUMAN);
+    tile.road = true;
+    let far = game.city_at(line[8].0, line[8].1).unwrap().clone();
     assert!(
-        game.religion_catalog()
+        game.connected_resources(&far)
+            .contains(&crate::sim::Resource::Wine)
+    );
+
+    let unit = game.spawn_unit(HUMAN, UnitKind::Warrior, line[3].0, line[3].1);
+    game.refresh_visibility();
+    for _ in 0..2 {
+        assert!(game.apply(Command::MoveByDirection(unit, 2)));
+    }
+    let unit = game.unit_by_id(unit).unwrap();
+    assert_eq!((unit.x, unit.y), line[5]);
+    assert_eq!(unit.moves_left, crate::sim::MOVE_FRAGMENTS / 3);
+}
+
+#[test]
+fn founding_selects_a_legal_cheap_unit_and_respects_defenders() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.cities.clear();
+    game.units.clear();
+    game.players[HUMAN].civilization_id = Some(
+        crate::rules::native::civilizations()
+            .civilizations
             .iter()
-            .any(|faith| faith.founder == 1)
+            .find(|c| c.noun == "Sumerians")
+            .unwrap()
+            .id
+            .clone(),
+    );
+    game.players[HUMAN].known = vec![Tech::BRONZE_WORKING];
+    game.tile_mut(10, 20).terrain = Terrain::Plains;
+    game.create_city(HUMAN, 10, 20);
+    assert_eq!(
+        game.cities[0].production,
+        Production::Unit(UnitKind::EnkiduWarrior)
+    );
+    game.players[HUMAN].civilization_id = Some(
+        crate::rules::native::civilizations()
+            .civilizations
+            .iter()
+            .find(|c| c.noun == "Romans")
+            .unwrap()
+            .id
+            .clone(),
+    );
+    assert_eq!(
+        game.cheap_garrison_unit(&game.cities[0]),
+        Some(UnitKind::Warrior)
+    );
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+    game.cities[0].food = 1;
+    assert_eq!(game.cheap_garrison_unit(&game.cities[0]), None);
+    game.cities[0].food = 0;
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+    assert_eq!(game.cheap_garrison_unit(&game.cities[0]), None);
+}
+
+/// `0x5d0e39`, `0x5c2320`; Civilopedia `PRTO_Worker`.
+#[test]
+fn workers_and_settlers_inside_a_city_join_it_up_to_its_size_limit() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.flatten_terrain(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    let city = game.cities.last().unwrap().id;
+    let size = |game: &Simulation| game.city_by_id(city).unwrap().size;
+    let join = |unit_id| Command::JoinCity {
+        unit_id,
+        city_id: city,
+    };
+    let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
+    let outside = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 22);
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+    assert!(game.apply(join(worker)));
+    assert_eq!(size(&game), 2);
+    assert!(!game.apply(join(outside)), "beside the city");
+    assert!(!game.apply(join(warrior)));
+
+    // At size 5 without an Aqueduct a Settler adds one citizen, not two.
+    let index = game.city_index_by_id(city).unwrap();
+    game.cities[index]
+        .buildings
+        .retain(|&b| b != Building::AQUEDUCT);
+    game.cities[index].size = 5;
+    let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 10, 20);
+    let late = game.spawn_unit(HUMAN, UnitKind::Settler, 10, 20);
+    let at = game.cities[index].clone();
+    assert!(game.city_forecast(&at).food_surplus(&at) >= 0);
+    assert!(game.apply(join(settler)));
+    assert_eq!(size(&game), 6);
+    assert!(!game.apply(join(late)), "full");
+}
+
+#[test]
+fn a_virtual_city_does_not_invent_road_trade_on_a_bare_river() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    // Exclude Seafaring coastal commerce from the river calculation.
+    game.use_output_neutral_civilization(1);
+    game.create_city(1, 4, 12);
+    let mut city = game.cities[0].clone();
+    city.x = 10;
+    city.y = 24;
+    city.buildings.clear();
+    game.players[1].government = Government::REPUBLIC;
+    let tile = game.tile_mut(city.x, city.y);
+    tile.terrain = Terrain::Plains;
+    tile.resource = None;
+    tile.road = false;
+    tile.railroad = false;
+    tile.river = true;
+    assert_eq!(
+        game.city_tile_yields(&city, city.x, city.y, true, None).2,
+        2
     );
 }

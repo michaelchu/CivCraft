@@ -21,11 +21,11 @@ pub enum HurryRefusal {
     Resistance,
     /// `HURRY_CIVIL_DISORDER`.
     Disorder,
-    /// `HURRY_CANNOT`: a Great Wonder or Capitalization.
+    /// `HURRY_CANNOT`: the Palace, a wonder, Wealth or a spaceship part.
     Cannot,
     /// `HURRY_NOT_NECESSARY`: the box is already full.
     NotNecessary,
-    /// `HURRY_NOT_ENOUGH_PEOPLE`: the city would be left empty.
+    /// `HURRY_NOT_ENOUGH_PEOPLE`: more than half the city's citizens.
     NotEnoughPeople,
     /// `HURRY_NOT_ENOUGH_GOLD`: the gold it would cost.
     NotEnoughGold(i32),
@@ -38,6 +38,25 @@ fn hurry_method(government: Government) -> HurryMethod {
         .governments
         .get(government.index())
         .map_or(HurryMethod::None, |record| record.hurry_method)
+}
+
+impl City {
+    /// Forced labor of `citizens` lengthens the city's one resentment timer.
+    pub(in crate::sim) fn resent_whip(&mut self, citizens: i32) {
+        self.whip_turns += LABOR_RULES.turn_penalty_for_whip * citizens;
+    }
+
+    /// Citizens unhappy over forced labor now: one for every 20 turns left
+    /// on the timer, or part of them.
+    pub(in crate::sim) fn whip_unhappy(&self) -> i32 {
+        Self::resentful_citizens(self.whip_turns, LABOR_RULES.turn_penalty_for_whip)
+    }
+}
+
+/// Hurrying costs double while nothing is stored for the order; the Civil
+/// Engineers' store counts as stored.
+fn empty_box_factor(city: &City) -> i32 {
+    if city.build_progress() <= 0 { 2 } else { 1 }
 }
 
 /// The resource a building `Resource` requirement index names; the order is
@@ -59,93 +78,59 @@ pub(in crate::sim) fn requirement_resource(id: usize) -> Option<Resource> {
 }
 
 impl Simulation {
-    /// Runs `evaluate` with `building` added to the city at `city_index` (and
-    /// to the completed wonders, for a great wonder), then takes it out again.
-    /// The advisor values an option this way instead of cloning the world; no
-    /// completion callback or random draw runs.
-    pub(in crate::sim) fn with_hypothetical_building<R>(
-        &mut self,
-        city_index: usize,
-        building: Building,
-        evaluate: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        self.cities[city_index].buildings.push(building);
-        if building.data().genus == Genus::GreatWonder {
-            self.completed_wonders.push(building);
-        }
-        let result = evaluate(self);
-        self.cities[city_index].buildings.pop();
-        if building.data().genus == Genus::GreatWonder {
-            self.completed_wonders.pop();
-        }
-        result
-    }
-
     pub(crate) fn great_wonder_available(&self, building: Building) -> bool {
         building.data().genus == Genus::GreatWonder && !self.completed_wonders.contains(&building)
     }
 
     pub(crate) fn can_change_production(&self, city: &City, target: Production) -> bool {
-        (!city.bought_production || city.shields <= 0) && self.can_produce(city, target)
+        // A hurried city cannot turn its stock to a wonder, the Palace or a
+        // spaceship part until it has finished something (`0x4c7818`).
+        let locked = city.bought_production
+            && city.shields > 1
+            && target != city.production
+            && matches!(target, Production::Building(building)
+                if !matches!(building.data().genus, Genus::Improvement | Genus::Convert));
+        !locked && self.can_produce(city, target)
     }
 
-    fn rush_missing_shields(&self, city: &City) -> Option<i32> {
-        if city.resisting() > 0
-            || city.founded_turn == self.turn
-            || city.bought_production
-            || !self.can_produce(city, city.production)
+    /// The shields `city` still lacks for its order, or why the order cannot
+    /// be hurried at any price, checked in the original's order. Hurrying
+    /// something the city cannot build is refused without a Civ III line.
+    fn hurry_shields(&self, city: &City) -> Result<i32, Option<HurryRefusal>> {
+        if !self.can_produce(city, city.production) {
+            return Err(None);
+        }
+        if self.city_forecast(city).disorder {
+            return Err(Some(HurryRefusal::Disorder));
+        }
+        if city.resisting() > 0 {
+            return Err(Some(HurryRefusal::Resistance));
+        }
+        // The Palace, every wonder, Wealth and the spaceship parts.
+        if matches!(city.production, Production::Building(building)
+            if building.data().genus != Genus::Improvement)
         {
-            return None;
+            return Err(Some(HurryRefusal::Cannot));
         }
-        let missing = self.production_cost(city.owner, city.production) - city.shields;
-        if missing <= 0 {
-            return None;
-        }
-        match city.production {
-            Production::Unit(_) => {
-                if self.city_forecast(city).disorder {
-                    return None;
-                }
-            }
-            Production::Building(building) => match building.data().genus {
-                Genus::Convert | Genus::GreatWonder => return None,
-                _ => {}
-            },
-        }
-        Some(missing)
-    }
-
-    /// Why `city` cannot hurry its build, when Civ III has a line for it.
-    /// Hurrying the turn a city is founded, twice in a turn or something the
-    /// city cannot build is refused without one.
-    pub fn hurry_refusal(&self, city: &City) -> Option<HurryRefusal> {
         let government = self.players[city.owner].government;
         if hurry_method(government) == HurryMethod::None {
-            return Some(if government == Government::during_revolution() {
+            return Err(Some(if government == Government::during_revolution() {
                 HurryRefusal::Revolt
             } else {
                 HurryRefusal::Government
-            });
+            }));
         }
-        if city.founded_turn == self.turn
-            || city.bought_production
-            || !self.can_produce(city, city.production)
-        {
-            return None;
+        let missing = self.production_cost(city.owner, city.production) - city.build_progress();
+        if missing <= 0 {
+            return Err(Some(HurryRefusal::NotNecessary));
         }
-        if city.resisting() > 0 {
-            return Some(HurryRefusal::Resistance);
-        }
-        if let Production::Building(building) = city.production
-            && matches!(building.data().genus, Genus::Convert | Genus::GreatWonder)
-        {
-            return Some(HurryRefusal::Cannot);
-        }
-        if self.production_cost(city.owner, city.production) <= city.shields {
-            return Some(HurryRefusal::NotNecessary);
-        }
-        if matches!(city.production, Production::Unit(_)) && self.city_forecast(city).disorder {
-            return Some(HurryRefusal::Disorder);
+        Ok(missing)
+    }
+
+    /// Why `city` cannot hurry its build, when Civ III has a line for it.
+    pub fn hurry_refusal(&self, city: &City) -> Option<HurryRefusal> {
+        if let Err(refusal) = self.hurry_shields(city) {
+            return refusal;
         }
         if let Some(cost) = self.rush_cost(city) {
             return (cost > self.players[city.owner].gold)
@@ -158,15 +143,15 @@ impl Simulation {
 
     /// Gold hurrying, for governments with `conquests.biq` GOVT `hurrying` =
     /// 2 (Paid Labor: Monarchy, Republic and Democracy). Each missing shield
-    /// costs RULE `shieldCostInGold`; the doubling for an empty production box
-    /// is the AGENTS.md recorded exception "Gold rush at zero shields".
+    /// costs RULE `shieldCostInGold`, twice that with nothing stored, and a
+    /// computer seat pays its share of it (`hurry_price`).
     pub fn rush_cost(&self, city: &City) -> Option<i32> {
         if hurry_method(self.players[city.owner].government) != HurryMethod::Gold {
             return None;
         }
-        let missing = self.rush_missing_shields(city)?;
-        let cost = LABOR_RULES.shield_cost_in_gold * missing;
-        Some(cost * if city.shields == 0 { 2 } else { 1 })
+        let missing = self.hurry_shields(city).ok()?;
+        let cost = LABOR_RULES.shield_cost_in_gold * missing * empty_box_factor(city);
+        Some(self.hurry_price(city, cost))
     }
 
     /// Forced-labor (population) hurrying, for governments with
@@ -174,36 +159,44 @@ impl Simulation {
     /// Communism, Fascism and Feudalism; Conquests Civilopedia
     /// `GCON_Hurry_Production`, Civilopedia.txt line 1536). Anarchy has
     /// `hurrying` = 0 and cannot hurry. Each citizen is worth RULE
-    /// `citizenValueInShields`.
+    /// `citizenValueInShields`, rounded up, then doubled with nothing stored;
+    /// a city gives at most half its citizens, rounded down.
     pub fn pop_rush_cost(&self, city: &City) -> Option<i32> {
         if hurry_method(self.players[city.owner].government) != HurryMethod::Population {
             return None;
         }
-        let missing = self.rush_missing_shields(city)?;
+        let missing = self.hurry_shields(city).ok()?;
         let per_citizen = LABOR_RULES.citizen_value_in_shields;
-        let citizens = (missing + per_citizen - 1) / per_citizen;
-        if city.size - citizens < 1 {
-            return None;
-        }
-        Some(citizens)
+        let citizens = (missing + per_citizen - 1) / per_citizen * empty_box_factor(city);
+        let citizens = self.hurry_price(city, citizens).max(1);
+        (citizens <= city.size / 2).then_some(citizens)
     }
 
     pub(in crate::sim) fn rush_production(&mut self, owner: usize, id: CityId) -> bool {
+        self.try_rush_production(owner, id).is_ok()
+    }
+
+    /// As with hurry_shields, a silent refusal has no Civ III reason.
+    pub(in crate::sim) fn try_rush_production(
+        &mut self,
+        owner: usize,
+        id: CityId,
+    ) -> Result<(), Option<HurryRefusal>> {
         let Some(index) = self
             .cities
             .iter()
             .position(|city| city.id == id && city.owner == owner)
         else {
-            return false;
+            return Err(None);
         };
         if let Some(cost) = self.rush_cost(&self.cities[index]) {
             if cost > self.players[owner].gold {
-                return false;
+                return Err(Some(HurryRefusal::NotEnoughGold(cost)));
             }
             self.players[owner].gold -= cost;
             let needed = self.production_cost(owner, self.cities[index].production);
             let city = &mut self.cities[index];
-            city.shields = needed;
+            city.fill_production(needed);
             city.bought_production = true;
             self.trace.emit(
                 self.turn,
@@ -222,22 +215,19 @@ impl Simulation {
             if self.is_viewer(owner) {
                 self.add_event(message);
             }
-            return true;
+            return Ok(());
         }
         let Some(citizens) = self.pop_rush_cost(&self.cities[index]) else {
-            return false;
+            return Err(self.hurry_refusal(&self.cities[index]));
         };
-        let turn = self.turn;
         for _ in 0..citizens {
-            self.reduce_city_population(index);
+            let nation = self.reduce_city_population_of(index, None);
+            self.diplomacy.remember_dead_of(nation, owner);
         }
         let needed = self.production_cost(owner, self.cities[index].production);
         let city = &mut self.cities[index];
-        city.pop_rushes
-            .retain(|&known| turn - known < LABOR_RULES.turn_penalty_for_whip);
-        city.pop_rushes
-            .extend(std::iter::repeat_n(turn, citizens as usize));
-        city.shields = needed;
+        city.resent_whip(citizens);
+        city.fill_production(needed);
         city.bought_production = true;
         self.trace.emit(
             self.turn,
@@ -257,7 +247,52 @@ impl Simulation {
         if self.is_viewer(owner) {
             self.add_event(message);
         }
-        true
+        Ok(())
+    }
+
+    // Conquests 0x4bc030 and 0x576010: outside shields are accepted only
+    // for units and ordinary improvements. The engineers' store is separate.
+    pub(in crate::sim) fn outside_shield_room(&self, city: &City) -> Option<i32> {
+        if matches!(city.production, Production::Building(b) if b.data().genus != Genus::Improvement)
+        {
+            return None;
+        }
+        Some(
+            self.production_cost(city.owner, city.production)
+                .saturating_sub(city.shields)
+                .max(0),
+        )
+    }
+
+    /// Forests (0x463f1a) and disbanding (0x5caee4) mark the order even
+    /// when the production box has no more room.
+    pub(in crate::sim) fn add_salvaged_shields(&mut self, index: usize, amount: i32) -> i32 {
+        let Some(room) = self.outside_shield_room(&self.cities[index]) else {
+            return 0;
+        };
+        if amount <= 0 {
+            return 0;
+        }
+        let added = room.min(amount);
+        self.cities[index].bought_production = true;
+        self.cities[index].shields += added;
+        added
+    }
+
+    // Civilopedia TECH_Recycling. Both sale paths (0x4b43ba, 0x4c8ca6)
+    // credit the production box without setting the hurry flag.
+    pub(in crate::sim) fn recycling_shields(&self, city: &City, building: Building) -> i32 {
+        if !self.has_tech(city.owner, Tech::RECYCLING) {
+            return 0;
+        }
+        self.outside_shield_room(city)
+            .unwrap_or(0)
+            .min(self.production_cost(city.owner, Production::Building(building)) / 4)
+    }
+
+    pub(in crate::sim) fn recycle_building(&mut self, index: usize, building: Building) {
+        let added = self.recycling_shields(&self.cities[index], building);
+        self.cities[index].shields += added;
     }
 
     pub(crate) fn building_sale_price(city: &City, building: Building) -> Option<i32> {
@@ -273,13 +308,13 @@ impl Simulation {
         id: CityId,
         building: Building,
     ) -> bool {
-        let Some(city) = self
-            .cities
-            .iter_mut()
-            .find(|city| city.id == id && city.owner == owner)
+        let Some(index) = self
+            .city_index_by_id(id)
+            .filter(|&i| self.cities[i].owner == owner)
         else {
             return false;
         };
+        let city = &mut self.cities[index];
         let Some(price) = Self::building_sale_price(city, building) else {
             return false;
         };
@@ -293,6 +328,7 @@ impl Simulation {
             city.name,
             building.data().name
         );
+        self.recycle_building(index, building);
         if self.is_viewer(owner) {
             self.add_event(message);
         }
@@ -301,9 +337,7 @@ impl Simulation {
 
     pub fn can_produce(&self, city: &City, target: Production) -> bool {
         match target {
-            Production::Unit(kind) => {
-                self.unit_buildable(city, kind) && self.production_successor(city, kind).is_none()
-            }
+            Production::Unit(kind) => self.unit_buildable(city, kind),
             Production::Building(building) => self.building_blocker(city, building).is_none(),
         }
     }
@@ -312,28 +346,14 @@ impl Simulation {
         self.buildable_unit_successor(city, kind)
     }
 
-    // Native obsolescence walks the entire chain using player requirements,
-    // independently of whether this particular city can launch the successor.
-    pub(in crate::sim) fn available_unit_successor(
-        &self,
-        owner: usize,
-        kind: UnitKind,
-    ) -> Option<UnitKind> {
-        let mut next = kind.obsolete_by();
-        let mut best = None;
-        while let Some(candidate) = next {
-            if self.unit_available(owner, candidate) {
-                best = Some(candidate);
-            }
-            next = candidate.obsolete_by();
-        }
-        best
-    }
-
     /// Obsolescence for city production: a unit is only obsoleted in `city`
     /// if a successor in its upgrade chain is both unlocked for the player
     /// and has its required strategic resources connected to `city`.
-    fn buildable_unit_successor(&self, city: &City, kind: UnitKind) -> Option<UnitKind> {
+    pub(in crate::sim) fn buildable_unit_successor(
+        &self,
+        city: &City,
+        kind: UnitKind,
+    ) -> Option<UnitKind> {
         self.buildable_unit_successor_with(city, kind, &mut |resource| {
             self.resource_connected_to_city(city, resource)
         })
@@ -349,10 +369,7 @@ impl Simulation {
         let mut best = None;
         while let Some(candidate) = next {
             if self.unit_available(city.owner, candidate)
-                && candidate
-                    .required_resources()
-                    .iter()
-                    .all(|&resource| connected(resource))
+                && Self::unit_resources_available(candidate, connected)
             {
                 best = Some(candidate);
             }
@@ -362,12 +379,25 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn unit_buildable(&self, city: &City, kind: UnitKind) -> bool {
+        self.unit_buildable_with(city, kind, &mut |resource| {
+            self.resource_connected_to_city(city, resource)
+        })
+    }
+
+    fn unit_buildable_with(
+        &self,
+        city: &City,
+        kind: UnitKind,
+        connected: &mut impl FnMut(Resource) -> bool,
+    ) -> bool {
         self.unit_available(city.owner, kind)
-            && self.unit_resources_available(city, kind)
-            && self.buildable_unit_successor(city, kind).is_none()
+            && Self::unit_resources_available(kind, connected)
+            && self
+                .buildable_unit_successor_with(city, kind, connected)
+                .is_none()
             && (kind.unit_class().buildable_in_any_city()
                 || kind.is_aircraft()
-                || self.naval_city_access(city, kind))
+                || self.is_port(city))
             && self.army_city_access(city, kind)
     }
 
@@ -401,24 +431,15 @@ impl Simulation {
         };
         kinds
             .into_iter()
-            .filter(|&kind| {
-                self.unit_available(city.owner, kind)
-                    && kind.required_resources().iter().all(|&r| has(r))
-                    && self
-                        .buildable_unit_successor_with(city, kind, &mut has)
-                        .is_none()
-                    && (kind.unit_class().buildable_in_any_city()
-                        || kind.is_aircraft()
-                        || self.naval_city_access(city, kind))
-                    && self.army_city_access(city, kind)
-            })
+            .filter(|&kind| self.unit_buildable_with(city, kind, &mut has))
             .collect()
     }
 
-    fn unit_resources_available(&self, city: &City, kind: UnitKind) -> bool {
-        kind.required_resources()
-            .iter()
-            .all(|&resource| self.resource_connected_to_city(city, resource))
+    fn unit_resources_available(
+        kind: UnitKind,
+        connected: &mut impl FnMut(Resource) -> bool,
+    ) -> bool {
+        kind.required_resources().into_iter().all(connected)
     }
 
     pub(in crate::sim) fn resource_connected_to_city(
@@ -431,7 +452,7 @@ impl Simulation {
             return true;
         }
         // The early-exit search below knows nothing of imports.
-        if self.ai.advisor_cache.active()
+        if self.ai.advisor_cache.memos_active()
             || self
                 .diplomacy
                 .imported_resources(city.owner)
@@ -477,7 +498,7 @@ impl Simulation {
     /// Every resource on the city's trade network. While advisors run, the
     /// network is flooded once per city and pass instead of once per question.
     pub(in crate::sim) fn connected_resources(&self, city: &City) -> std::sync::Arc<[Resource]> {
-        if !self.ai.advisor_cache.active() {
+        if !self.ai.advisor_cache.memos_active() {
             return self.city_connected_resources(city).into();
         }
         let memos = self.ai.advisor_cache.memos();
@@ -530,7 +551,7 @@ impl Simulation {
     pub(in crate::sim) fn city_resource_flood(
         &self,
         city: &City,
-    ) -> (Vec<(Resource, i32)>, Vec<bool>) {
+    ) -> (Vec<(Resource, i32)>, std::sync::Arc<[bool]>) {
         let mut found: Vec<(Resource, i32)> = Vec::new();
         let reached = self.walk_resource_network(city, |x, y, tile, hub| {
             if ((x, y) == (city.x, city.y) || self.trade_tile_counts(city.owner, x, y, tile, hub))
@@ -546,98 +567,26 @@ impl Simulation {
         (found, reached)
     }
 
-    /// Breadth-first walk of a city's trade network: roads on tiles its owner
-    /// holds or nobody owns, jumping between the owner's Harbors on water its
-    /// techs let them use (see `harbor_network`) and between its Airports. `visit` gets each reached tile, whether one of the owner's
-    /// cities stands on it, and may stop the walk early. Returns the tiles
-    /// reached so far, indexed by `map_wrap.index`.
-    fn walk_resource_network(
-        &self,
-        city: &City,
-        mut visit: impl FnMut(i32, i32, &crate::sim::Tile, bool) -> std::ops::ControlFlow<()>,
-    ) -> Vec<bool> {
-        let mut reached = vec![false; self.tiles.len()];
-        let mut queue = std::collections::VecDeque::new();
-        reached[self.map_wrap.index(city.x, city.y)] = true;
-        queue.push_back((city.x, city.y));
-
-        // Harbor links depend on which water bodies the owner may cross.
-        // Label it on the first Harbor reached; expand each body once.
-        let mut harbor_water: Option<Vec<Option<u32>>> = None;
-        let mut expanded_water: Vec<u32> = Vec::new();
-        let mut air_network_expanded = false;
-        while let Some((x, y)) = queue.pop_front() {
-            // City tiles are unique, so the indexed lookup (O(1) while an
-            // advisor or planning index is active) matches the old scan.
-            let hub = self
-                .city_at_cached(x, y)
-                .filter(|candidate| candidate.owner == city.owner);
-            if visit(x, y, self.tile(x, y), hub.is_some()).is_break() {
-                break;
-            }
-            if let Some(hub) = hub {
-                if hub.has_building(Building::HARBOR) {
-                    let labels = harbor_water.get_or_insert_with(|| {
-                        self.harbor_water_labels(self.harbor_water_tier(city.owner))
-                    });
-                    for body in self.harbor_water_labels_beside(labels, hub.x, hub.y) {
-                        if expanded_water.contains(&body) {
-                            continue;
-                        }
-                        expanded_water.push(body);
-                        for peer in self.cities.iter().filter(|peer| {
-                            peer.owner == city.owner
-                                && peer.has_building(Building::HARBOR)
-                                && self
-                                    .harbor_water_labels_beside(labels, peer.x, peer.y)
-                                    .contains(&body)
-                        }) {
-                            let idx = self.map_wrap.index(peer.x, peer.y);
-                            if !reached[idx] {
-                                reached[idx] = true;
-                                queue.push_back((peer.x, peer.y));
-                            }
-                        }
-                    }
-                }
-                if !air_network_expanded && hub.has_building(Building::AIRPORT) {
-                    air_network_expanded = true;
-                    for peer in self.cities.iter().filter(|peer| {
-                        peer.owner == city.owner && peer.has_building(Building::AIRPORT)
-                    }) {
-                        let idx = self.map_wrap.index(peer.x, peer.y);
-                        if !reached[idx] {
-                            reached[idx] = true;
-                            queue.push_back((peer.x, peer.y));
-                        }
-                    }
-                }
-            }
-            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
-                let index = self.map_wrap.index(nx, ny);
-                let next = self.tile(nx, ny);
-                if next.owner.is_none_or(|owner| owner == city.owner)
-                    && next.road
-                    && !reached[index]
-                {
-                    reached[index] = true;
-                    queue.push_back((nx, ny));
-                }
-            }
-        }
-        reached
-    }
-
-    // common/city.c:can_city_build_unit_later deliberately ignores the
-    // candidate's current technology/government requirements, but not an
-    // already available successor or the city's native terrain access.
-    pub(in crate::sim) fn unit_buildable_later(&self, city: &City, kind: UnitKind) -> bool {
-        !kind.has_no_build()
-            && self.available_unit_successor(city.owner, kind).is_none()
-            && (kind.unit_class().buildable_in_any_city()
-                || kind.is_aircraft()
-                || self.naval_city_access(city, kind))
-            && (kind != UnitKind::Army || city.has_building(Building::MILITARY_ACADEMY))
+    /// Whether its owner's trade network joins `city`, which may be a
+    /// hypothetical one, to the capital. A city needs no road of its own: one
+    /// beside it is enough, as when the walk starts there.
+    pub(in crate::sim) fn trade_network_joins(&self, capital: &City, city: &City) -> bool {
+        let walk = || {
+            self.walk_resource_network(capital, |_, _, _, _| std::ops::ControlFlow::Continue(()))
+        };
+        let reached = if self.ai.advisor_cache.active() {
+            let memos = self.ai.advisor_cache.memos();
+            memos.trade_network(capital.id).unwrap_or_else(|| {
+                let reached = walk();
+                memos.remember_trade_network(capital.id, reached.clone());
+                reached
+            })
+        } else {
+            walk()
+        };
+        std::iter::once((city.x, city.y))
+            .chain(self.map_wrap.eight_way_neighbors(city.x, city.y))
+            .any(|(x, y)| reached[self.map_wrap.index(x, y)])
     }
 
     pub(in crate::sim) fn building_requirement_met(
@@ -660,18 +609,16 @@ impl Simulation {
             }
             Requirement::Improvement(id) => city.buildings.contains(&Building(id)),
             Requirement::River => nearby().any(|tile| tile.river),
-            Requirement::Lake => nearby().any(|tile| tile.terrain == Terrain::Lake),
+            Requirement::FreshWater => self.has_fresh_water(city.x, city.y),
             Requirement::Sea => nearby()
                 .any(|tile| matches!(tile.terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean)),
             Requirement::Water => nearby().any(|tile| tile.terrain.is_water()),
             Requirement::MinSize(size) => city.size >= size,
-            Requirement::OwnerCityCount(count) => {
-                self.cities
-                    .iter()
-                    .filter(|other| other.owner == city.owner)
-                    .count()
-                    >= count
+            // 0x576b99: half the map size's optimal number, rounded down.
+            Requirement::OwnerHalfOptimalCities => {
+                self.cities_owned_by(city.owner).count() as i32 >= self.half_optimal_cities()
             }
+            Requirement::Government(index) => self.players[city.owner].government.0 == index,
             Requirement::OwnerBuildingCount(id, count) => {
                 self.cities
                     .iter()
@@ -686,11 +633,19 @@ impl Simulation {
                     .count()
                     >= count
             }
-            Requirement::OwnerEliteUnit => self.owner_has_elite_unit(city.owner),
+            Requirement::OwnerArmyVictory => self.players[city.owner].leadership.won_with_army,
             // Civ III: a resource requirement is met by a resource connected to
             // the city, the same test units use, not only by one in its radius.
             Requirement::Resource(id) => requirement_resource(id)
                 .is_some_and(|resource| self.resource_connected_to_city(city, resource)),
+            Requirement::ResourceInCityRadius(id) => {
+                requirement_resource(id).is_some_and(|resource| {
+                    self.resource_visible_to(city.owner, resource)
+                        && self
+                            .map_city_radius(city)
+                            .any(|(_, _, x, y)| self.tile(x, y).active_resource() == Some(resource))
+                })
+            }
         };
         matches == present
     }
@@ -701,13 +656,22 @@ impl Simulation {
         building: Building,
         granted: Option<Tech>,
     ) -> bool {
-        if let Some(obsolete) =
-            crate::sim::action_rules::selected_building_is_obsolete(self, city, building, granted)
+        // Selected BLDG entries expire when the owner learns the
+        // obsoleting advance. Forecasts may grant it one turn early.
+        if crate::rules::native::building_rule(building.0).is_some_and(|r| r.selected_obsolescence)
         {
-            return obsolete;
+            return building
+                .data()
+                .obsolete
+                .iter()
+                .find_map(|&(condition, present)| match condition {
+                    Requirement::Tech(index) if present => Tech::from_index(index),
+                    _ => None,
+                })
+                .is_some_and(|advance| {
+                    granted == Some(advance) || self.has_tech(city.owner, advance)
+                });
         }
-        // A Civ III building with no native source binding retains the stable
-        // catalog fallback until its explicit TOML mapping is added.
         building
             .data()
             .obsolete
@@ -740,6 +704,9 @@ impl Simulation {
         if city.buildings.contains(&building) {
             return Some("Built".into());
         }
+        if self.players[city.owner].mobilized && !built_in_wartime(building) {
+            return Some("Mobilized for war".into());
+        }
         if data.genus == Genus::GreatWonder && self.completed_wonders.contains(&building) {
             return Some("Wonder already completed".into());
         }
@@ -752,7 +719,7 @@ impl Simulation {
             return Some("Small Wonder already completed by this civilization".into());
         }
         if let Some((part, limit)) = spaceship_part(building) {
-            if !self.space_race.apollo_completed() {
+            if !self.has_apollo(city.owner) {
                 return Some("Needs the Apollo Program".into());
             }
             if city.owner == BARBARIANS || self.space_race.ship(city.owner).built[part] >= limit {
@@ -787,7 +754,7 @@ impl Simulation {
     ) {
         match building.data().genus {
             Genus::Convert => {
-                self.players[owner].gold += shields;
+                self.players[owner].gold += self.wealth_gold(owner, shields);
                 return;
             }
             Genus::Special => {
@@ -801,9 +768,6 @@ impl Simulation {
                 for city in self.cities.iter_mut().filter(|city| city.owner == owner) {
                     city.buildings.retain(|&built| built != building);
                     city.forget_culture_building(building);
-                }
-                if building == Building::APOLLO_PROGRAM {
-                    self.space_race.complete_apollo();
                 }
             }
             Genus::Improvement => {}
@@ -819,15 +783,10 @@ impl Simulation {
         if building == Building::GREAT_LIBRARY {
             self.apply_great_library(owner);
         }
-        if building == Building::STATUE_OF_ZEUS {
-            self.zeus_completed_turn = Some(self.turn);
-        }
-        if building == Building::KNIGHTS_TEMPLAR {
-            self.templar_completed_turn = Some(self.turn);
-        }
+        self.wonder_gifts.start(building, self.turn);
         if building == Building::THEORY_OF_EVOLUTION {
-            self.grant_cheapest_advance(owner);
-            self.grant_cheapest_advance(owner);
+            self.grant_current_advance(owner);
+            self.grant_current_advance(owner);
         }
         if building.data().genus == Genus::GreatWonder {
             self.wonder_completed(city_id, owner, building);
@@ -841,16 +800,21 @@ fn requirement_name(requirement: Requirement) -> String {
         Requirement::Tech(id) => Tech(id).name().into(),
         Requirement::Improvement(id) => Building(id).data().name.into(),
         Requirement::River => "a nearby river".into(),
-        Requirement::Lake => "a nearby lake".into(),
+        Requirement::FreshWater => "fresh water".into(),
         Requirement::Sea => "a sea coast".into(),
         Requirement::Water => "nearby sea or lake".into(),
         Requirement::MinSize(size) => format!("city size {size}"),
-        Requirement::OwnerCityCount(count) => format!("{count} cities"),
+        Requirement::OwnerHalfOptimalCities => "more cities".into(),
+        Requirement::Government(index) => Government(index).name().into(),
         Requirement::OwnerArmyCount(count) => format!("{count} armies"),
-        Requirement::OwnerEliteUnit => "an elite unit".into(),
+        Requirement::OwnerArmyVictory => "a victorious Army".into(),
         Requirement::OwnerBuildingCount(id, count) => {
             format!("{count} {} buildings", Building(id).data().name)
         }
+        Requirement::ResourceInCityRadius(id) => format!(
+            "{} in the city radius",
+            requirement_resource(id).map_or("resource", |resource| resource.name())
+        ),
         Requirement::Resource(id) => format!(
             "{} connected to the city",
             requirement_resource(id).map_or_else(
@@ -860,6 +824,37 @@ fn requirement_name(requirement: Requirement) -> String {
         ),
     }
 }
+
+/// Whether a mobilized nation may build it (`0x576bd6`): what conquests.biq
+/// BLDG marks `militaryInstallation`, Wealth, the United Nations and the
+/// spaceship parts.
+fn built_in_wartime(building: Building) -> bool {
+    MILITARY_INSTALLATIONS.contains(&building)
+        || matches!(building, Building::COINAGE | Building::UNITED_NATIONS)
+        || spaceship_part(building).is_some()
+}
+
+const MILITARY_INSTALLATIONS: [Building; 19] = [
+    Building::BARRACKS,
+    Building::CITY_WALLS,
+    Building::SAM_BATTERY,
+    Building::COASTAL_DEFENSE,
+    Building::HARBOR,
+    Building::AIRPORT,
+    Building::CIVIL_DEFENSE,
+    Building::GREAT_WALL,
+    Building::SUN_TZUS_WAR_ACADEMY,
+    Building::LEONARDOS_WORKSHOP,
+    Building::MANHATTAN_PROJECT,
+    Building::STATUE_OF_ZEUS,
+    Building::KNIGHTS_TEMPLAR,
+    Building::INTERNET,
+    Building::MILITARY_ACADEMY,
+    Building::PENTAGON,
+    Building::SDI_DEFENSE,
+    Building::INTELLIGENCE_AGENCY,
+    Building::BATTLEFIELD_MEDICINE,
+];
 
 pub(in crate::sim) fn spaceship_part(building: Building) -> Option<(usize, usize)> {
     spaceship::SPACE_PART_PROJECTS
@@ -906,9 +901,8 @@ mod tests {
         game.process_cities();
         assert_eq!(game.units.len(), units);
         assert!(game.cities[0].buildings.contains(&library));
-        // Library adds 50% science; the starting Despotism capital adds
-        // 75% gold through its Palace (6*1.5=9 and 4*1.75=7).
-        assert_eq!(game.city_trade(&game.cities[0], 10), [9, 7, 0]);
+        // Library raises science. The Palace leaves tax revenue unchanged.
+        assert_eq!(game.city_trade(&game.cities[0], 10), [9, 4, 0]);
         assert_eq!(game.building_upkeep(&game.cities[0]), library.data().upkeep);
         assert!(!game.can_produce(&game.cities[0], target));
         assert!(game.apply(Command::Produce(id, university)));
@@ -993,12 +987,47 @@ mod tests {
     }
 
     #[test]
+    fn batch_unit_choices_match_individual_production_checks() {
+        let check = |game: &Simulation| {
+            let city = &game.cities[0];
+            let expected: Vec<_> = UnitKind::all()
+                .filter(|&kind| game.can_produce(city, Production::Unit(kind)))
+                .collect();
+            assert_eq!(game.buildable_units(city, UnitKind::all()), expected);
+        };
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.cities[0].buildings.push(Building::MILITARY_ACADEMY);
+        check(&game); // Army cap closed.
+        for x in [4, 12, 28] {
+            game.create_city(HUMAN, x, 36);
+        }
+        game.tile_mut(11, 20).terrain = Terrain::Coast;
+        for name in ["Map Making", "Iron Working", "Feudalism"] {
+            game.discover(HUMAN, Tech::all().find(|tech| tech.name() == name).unwrap());
+        }
+        check(&game);
+        // Imported iron can unlock a successor and obsolete its predecessor.
+        game.add_deal(crate::sim::diplomacy::deals::Deal {
+            parties: (HUMAN, 1),
+            resources: [Vec::new(), vec![Resource::Iron]],
+            started: game.turn,
+            ..Default::default()
+        });
+        assert!(game.resource_connected_to_city(&game.cities[0], Resource::Iron));
+        check(&game);
+    }
+
+    #[test]
     fn added_unit_resource_requirements_need_owned_road_connected_resources() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         let city = game.cities[0].clone();
-        assert!(!game.unit_resources_available(&city, UnitKind::Privateer));
+        assert!(!Simulation::unit_resources_available(
+            UnitKind::Privateer,
+            &mut |resource| game.resource_connected_to_city(&city, resource)
+        ));
         let (iron_x, iron_y) = game.map_wrap.offset(city.x, city.y, 1, 0).unwrap();
         let iron = game.tile_mut(iron_x, iron_y);
         iron.terrain = Terrain::Hills;
@@ -1011,7 +1040,10 @@ mod tests {
         salt.resource = Some(Resource::Saltpeter);
         salt.owner = Some(HUMAN);
         salt.road = true;
-        assert!(game.unit_resources_available(&city, UnitKind::Privateer));
+        assert!(Simulation::unit_resources_available(
+            UnitKind::Privateer,
+            &mut |resource| game.resource_connected_to_city(&city, resource)
+        ));
     }
 
     /// Mirrors Civ III behavior.
@@ -1120,13 +1152,13 @@ mod transaction_tests {
             assert_eq!(game.players[HUMAN].gold, 17);
             assert!(
                 !game.apply(Command::RushProduction(id)),
-                "cannot rush twice"
+                "nothing is left to pay for"
             );
         }
     }
 
     #[test]
-    fn rush_fills_shield_stock_at_reference_prices_and_locks_the_target() {
+    fn rush_fills_shield_stock_at_reference_prices() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         for (_, _, x, y) in Simulation::city_radius_at(24, 15) {
             let tile = game.tile_mut(x, y);
@@ -1139,8 +1171,7 @@ mod transaction_tests {
         game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 24, 15);
         let id = game.cities[0].id;
-        assert!(!game.apply(Command::RushProduction(id)));
-        game.turn += 1;
+        // The turn it is founded, too.
         assert_eq!(game.rush_cost(&game.cities[0]), Some(80));
         game.players[HUMAN].gold = 79;
         assert!(!game.apply(Command::RushProduction(id)));
@@ -1157,11 +1188,81 @@ mod transaction_tests {
         assert!(game.apply(Command::RushProduction(id)));
         assert_eq!(game.players[HUMAN].gold, 0);
         assert!(!game.cities[0].has_building(Building::GRANARY));
-        assert!(!game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
         assert!(!game.apply(Command::RushProduction(id)));
         game.process_cities();
         assert!(game.cities[0].has_building(Building::GRANARY));
         assert!(game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
+    }
+
+    /// The audit's worked example, with a dearer unit for its improvement so
+    /// that our own penalty for changing category stays out of it.
+    #[test]
+    fn a_new_city_may_hurry_and_hurry_again_what_it_switches_to() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.players[HUMAN].government = Government::REPUBLIC;
+        game.players[HUMAN].known = vec![Tech::WARRIOR_CODE];
+        game.create_city(HUMAN, 24, 15);
+        game.players[HUMAN].gold = 1_000;
+        let id = game.cities[0].id;
+        game.cities[0].production = Production::Unit(UnitKind::Warrior);
+        assert!(game.apply(Command::RushProduction(id)));
+        assert_eq!(game.players[HUMAN].gold, 1_000 - 80);
+        let dearer = UnitKind::all()
+            .find(|&kind| {
+                let target = Production::Unit(kind);
+                kind.stats().pop_cost == 0
+                    && game.production_cost(HUMAN, target) >= 20
+                    && game.can_produce(&game.cities[0], target)
+            })
+            .expect("a dearer unit");
+        assert!(game.apply(Command::Produce(id, Production::Unit(dearer))));
+        assert_eq!(game.cities[0].shields, 10, "what was paid for stays");
+        let rest = game.production_cost(HUMAN, Production::Unit(dearer)) - 10;
+        assert!(game.apply(Command::RushProduction(id)));
+        assert_eq!(game.players[HUMAN].gold, 1_000 - 80 - 4 * rest);
+        assert!(!game.apply(Command::RushProduction(id)));
+        assert_eq!(
+            game.hurry_refusal(&game.cities[0]),
+            Some(HurryRefusal::NotNecessary)
+        );
+    }
+
+    /// A hurried city's stock cannot go into a wonder, the Palace or a
+    /// spaceship part until something is finished.
+    #[test]
+    fn a_hurried_city_cannot_switch_to_a_wonder() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.players[HUMAN].government = Government::REPUBLIC;
+        game.players[HUMAN].known = Tech::all().collect();
+        game.players[HUMAN].gold = 1_000;
+        game.create_city(HUMAN, 24, 15);
+        game.create_city(HUMAN, 30, 15);
+        let id = game.cities[1].id;
+        let small_wonder = Building::all()
+            .find(|&building| {
+                building.data().genus == Genus::SmallWonder
+                    && game.can_produce(&game.cities[1], Production::Building(building))
+            })
+            .expect("a Small Wonder");
+        let wonders = [Building::PYRAMIDS, small_wonder].map(Production::Building);
+        let open = |game: &Simulation| {
+            wonders.map(|wonder| game.can_change_production(&game.cities[1], wonder))
+        };
+        game.cities[1].production = Production::Building(Building::BARRACKS);
+        assert_eq!(open(&game), [true, true]);
+        assert!(game.apply(Command::RushProduction(id)));
+        assert_eq!(open(&game), [false, false]);
+        for other in [Building::TEMPLE, Building::COINAGE] {
+            assert!(game.can_change_production(&game.cities[1], Production::Building(other)));
+        }
+        // With next to nothing in stock there is nothing to protect.
+        let mut spent = game.clone();
+        spent.cities[1].shields = 1;
+        assert_eq!(open(&spent), [true, true]);
+        game.process_cities();
+        assert_eq!(game.cities[1].shields, 0, "the Barracks are finished");
+        game.cities[1].shields = 50;
+        assert_eq!(open(&game), [true, true]);
     }
 
     /// Each refused hurry names Civ III's reason (`script.txt` `HURRY_*`).
@@ -1174,9 +1275,6 @@ mod transaction_tests {
         game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 24, 15);
         let refusal = |game: &Simulation| game.hurry_refusal(&game.cities[0]);
-        // The turn a city is founded has no line of its own.
-        assert_eq!(refusal(&game), None);
-        game.turn += 1;
         game.players[HUMAN].gold = 0;
         let cost = game.rush_cost(&game.cities[0]).unwrap();
         assert_eq!(refusal(&game), Some(HurryRefusal::NotEnoughGold(cost)));
@@ -1193,6 +1291,25 @@ mod transaction_tests {
         game.players[HUMAN].government = Government::DESPOTISM;
         // A size-1 city has no citizen to give.
         assert_eq!(refusal(&game), Some(HurryRefusal::NotEnoughPeople));
+    }
+
+    #[test]
+    fn recycling_returns_a_quarter_of_the_owners_cost_without_marking_the_order() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 10, 20);
+        let building = Building::BARRACKS;
+        let id = game.cities[0].id;
+        game.cities[0].buildings.push(building);
+        game.cities[0].production = Production::Unit(UnitKind::Settler);
+        assert_eq!(game.recycling_shields(&game.cities[0], building), 0);
+        game.players[HUMAN].known.push(Tech::RECYCLING);
+        let refund = game.production_cost(HUMAN, Production::Building(building)) / 4;
+        assert!(refund > 0);
+        assert!(game.sell_building(HUMAN, id, building));
+        assert_eq!(game.cities[0].shields, refund);
+        assert!(!game.cities[0].bought_production);
+        game.cities[0].shields = game.production_cost(HUMAN, game.cities[0].production) - 1;
+        assert_eq!(game.recycling_shields(&game.cities[0], building), 1);
     }
 
     #[test]
@@ -1268,6 +1385,7 @@ mod transaction_tests {
                 game.tiles[index].terrain = Terrain::Ocean;
                 game.tiles[index].road = false;
             }
+            game.tiles[index].known_by.set(HUMAN, true);
         }
 
         // Separate landmasses with no port or airport cannot share Oil.
@@ -1306,17 +1424,23 @@ mod transaction_tests {
             game.building_blocker(&game.cities[0], dock).as_deref(),
             None
         );
-        let effects = &crate::rules::engine_rules::RulesetData::campaign_default().effects;
-        assert!(
-            effects
-                .iter()
-                .any(|e| e.rule_name == "civil_defense" && e.value == 50)
-        );
-        assert!(
-            effects
-                .iter()
-                .any(|e| e.rule_name == "commercial_dock" && e.value == 1)
-        );
+        assert_eq!(crate::rules::native::settlement_defense(3, false, true), 50);
+        let mut water = game.tile(11, 20).clone();
+        water.terrain = Terrain::Coast;
+        let commerce = |game: &Simulation| {
+            game.ruleset_city_tile_yields(
+                &game.cities[0],
+                (11, 20),
+                &water,
+                false,
+                None,
+                crate::sim::Government::MONARCHY,
+            )
+            .2
+        };
+        let before = commerce(&game);
+        game.cities[0].buildings.push(dock);
+        assert_eq!(commerce(&game), before + 1);
     }
 
     #[test]
@@ -1330,7 +1454,7 @@ mod transaction_tests {
             game.building_blocker(&game.cities[0], casing).as_deref(),
             Some("Needs the Apollo Program")
         );
-        game.space_race.complete_apollo();
+        game.cities[0].buildings.push(Building::APOLLO_PROGRAM);
         assert!(
             game.building_blocker(&game.cities[0], casing)
                 .is_some_and(|reason| reason.contains("connected to the city"))
@@ -1344,7 +1468,7 @@ mod transaction_tests {
     }
 
     #[test]
-    fn conquests_rush_cost_and_great_wonder_ban() {
+    fn conquests_rush_cost_and_what_can_never_be_hurried() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 10, 20);
@@ -1366,10 +1490,183 @@ mod transaction_tests {
             Some((Building::GRANARY.data().cost - 10) * 4)
         );
 
-        // Great Wonders cannot be gold-rushed.
-        game.cities[0].production = Production::Building(Building::PYRAMIDS);
+        // The worked example: 60 shields cost 480 gold from nothing and 200
+        // with 10 stored, the Civil Engineers' store included.
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        assert_eq!(Building::GRANARY.data().cost, 60);
+        game.cities[0].shields = 0;
+        assert_eq!(game.rush_cost(&game.cities[0]), Some(480));
+        game.cities[0].engineer_shields = 10;
+        assert_eq!(game.rush_cost(&game.cities[0]), Some(200));
+        game.cities[0].engineer_shields = 0;
+
+        // No wonder, Palace, spaceship part or Wealth can be hurried.
+        game.cities[0].buildings.push(Building::APOLLO_PROGRAM);
         game.cities[0].shields = 10;
-        assert_eq!(game.rush_cost(&game.cities[0]), None);
+        game.cities[0].buildings.retain(|&b| b != Building::PALACE);
+        for never in Building::all().filter(|b| b.data().genus != Genus::Improvement) {
+            game.cities[0].production = Production::Building(never);
+            assert_eq!(game.rush_cost(&game.cities[0]), None, "{never:?}");
+            let refusal = game.hurry_refusal(&game.cities[0]);
+            assert!(
+                matches!(refusal, None | Some(HurryRefusal::Cannot)),
+                "{never:?}"
+            );
+        }
+        for named in [Building::PYRAMIDS, Building::COINAGE] {
+            game.cities[0].production = Production::Building(named);
+            assert_eq!(
+                game.hurry_refusal(&game.cities[0]),
+                Some(HurryRefusal::Cannot)
+            );
+        }
+    }
+
+    /// Disorder and resisters stop every order, improvements included.
+    /// conquests.biq BLDG `militaryInstallation`, Wealth, the United Nations
+    /// and spaceship parts, and nothing else.
+    #[test]
+    fn a_mobilized_nation_builds_nothing_for_peacetime() {
+        #[derive(serde::Deserialize)]
+        struct Record {
+            name: String,
+            flags: Vec<String>,
+        }
+        let records: Vec<Record> = serde_json::from_str(include_str!(
+            "../../../../../tests/fixtures/civ3_building_records.json"
+        ))
+        .unwrap();
+        let military = |record: &Record| record.flags.iter().any(|f| f == "militaryInstallation");
+        assert_eq!(
+            records.iter().filter(|record| military(record)).count(),
+            MILITARY_INSTALLATIONS.len()
+        );
+        for building in Building::all() {
+            if let Some(record) = records.iter().find(|r| r.name == building.data().name) {
+                let listed = MILITARY_INSTALLATIONS.contains(&building);
+                assert_eq!(listed, military(record), "{}", record.name);
+            }
+        }
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        game.players[HUMAN].known = Tech::all().collect();
+        let can = |game: &Simulation, building| {
+            game.can_produce(&game.cities[0], Production::Building(building))
+        };
+        assert!(can(&game, Building::TEMPLE) && can(&game, Building::BARRACKS));
+        game.players[HUMAN].mobilized = true;
+        assert!(!can(&game, Building::TEMPLE));
+        assert!(can(&game, Building::BARRACKS) && can(&game, Building::COINAGE));
+        assert!(game.can_produce(&game.cities[0], Production::Unit(UnitKind::Worker)));
+    }
+
+    #[test]
+    fn disorder_and_resisters_block_every_hurry() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.players[HUMAN].government = Government::MONARCHY;
+        game.create_city(HUMAN, 10, 20);
+        game.turn += 1;
+        game.players[HUMAN].known = Tech::all().collect();
+        game.players[HUMAN].gold = 10_000;
+        let orders = [
+            Production::Building(Building::GRANARY),
+            Production::Unit(UnitKind::Worker),
+        ];
+        for order in orders {
+            game.cities[0].production = order;
+            assert!(game.rush_cost(&game.cities[0]).is_some());
+        }
+        game.cities[0].size = 4;
+        game.cities[0].whip_turns = 80;
+        assert!(game.city_forecast(&game.cities[0]).disorder);
+        for order in orders {
+            game.cities[0].production = order;
+            assert_eq!(game.rush_cost(&game.cities[0]), None);
+            assert_eq!(
+                game.hurry_refusal(&game.cities[0]),
+                Some(HurryRefusal::Disorder)
+            );
+        }
+        game.cities[0].whip_turns = 0;
+        game.cities[0].size = 1;
+        game.cities[0].foreign_citizens = vec![(1, 1)];
+        game.cities[0].resisters = vec![(1, 1)];
+        for order in orders {
+            game.cities[0].production = order;
+            assert_eq!(game.rush_cost(&game.cities[0]), None);
+        }
+    }
+
+    /// The worked example: 60 missing shields are 6 citizens from nothing,
+    /// so a size 12 city, and 50 are 3, so size 6.
+    #[test]
+    fn forced_labor_takes_at_most_half_the_city() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.players[HUMAN].government = Government::DESPOTISM;
+        game.create_city(HUMAN, 10, 20);
+        game.turn += 1;
+        game.players[HUMAN].known = Tech::all().collect();
+        // Calm whatever its size, so only the price decides.
+        game.players[HUMAN].rates = [0, 0, 100];
+        game.cities[0].buildings.extend([
+            Building::TEMPLE,
+            Building::CATHEDRAL,
+            Building::COLOSSEUM,
+            Building::MARKETPLACE,
+        ]);
+        game.cities[0].specialists = [0, 0, 12];
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        for (stored, size, citizens) in [
+            (0, 11, None),
+            (0, 12, Some(6)),
+            (10, 5, None),
+            (10, 6, Some(3)),
+            (10, 7, Some(3)),
+            (50, 2, Some(1)),
+            (50, 1, None),
+        ] {
+            game.cities[0].shields = stored;
+            game.cities[0].size = size;
+            game.cities[0].worked_tiles.clear();
+            game.cities[0].specialists = [0, 0, size];
+            assert!(!game.city_forecast(&game.cities[0]).disorder, "size {size}");
+            assert_eq!(
+                game.pop_rush_cost(&game.cities[0]),
+                citizens,
+                "{stored} stored, size {size}"
+            );
+        }
+    }
+
+    /// One timer: each citizen adds 20 turns, and one citizen is unhappy for
+    /// every 20 turns left on it.
+    #[test]
+    fn forced_labor_resentment_runs_on_one_timer() {
+        let faces = |rushes: &[(i32, i32)], turns: i32| {
+            let mut game = Simulation::new(crate::test_support::seeded_map());
+            game.create_city(HUMAN, 10, 20);
+            let city = &mut game.cities[0];
+            let mut runs: Vec<(i32, i32)> = Vec::new();
+            for turn in 0..turns {
+                for &(_, citizens) in rushes.iter().filter(|&&(at, _)| at == turn) {
+                    city.resent_whip(citizens);
+                }
+                let unhappy = city.whip_unhappy();
+                match runs.last_mut() {
+                    Some((last, length)) if *last == unhappy => *length += 1,
+                    _ => runs.push((unhappy, 1)),
+                }
+                city.whip_turns = (city.whip_turns - 1).max(0);
+            }
+            runs
+        };
+        assert_eq!(faces(&[(0, 1)], 25), [(1, 20), (0, 5)]);
+        assert_eq!(faces(&[(0, 2)], 45), [(2, 20), (1, 20), (0, 5)]);
+        assert_eq!(faces(&[(0, 3)], 65), [(3, 20), (2, 20), (1, 20), (0, 5)]);
+        assert_eq!(
+            faces(&[(0, 1), (10, 1)], 45),
+            [(1, 10), (2, 10), (1, 20), (0, 5)]
+        );
     }
 
     #[test]
@@ -1379,6 +1676,9 @@ mod transaction_tests {
         game.turn += 1;
         game.players[HUMAN].known = Tech::all().collect();
         game.players[HUMAN].gold = 10_000;
+        // Enough luxury to keep the city calm: disorder blocks every hurry.
+        game.players[HUMAN].rates = [0, 0, 100];
+        game.cities[0].buildings.push(Building::TEMPLE);
         let id = game.cities[0].id;
 
         // Gold-rushing is allowed under Monarchy, Republic and Democracy
@@ -1416,13 +1716,13 @@ mod transaction_tests {
             game.players[HUMAN].government = gov;
             game.cities[0].production = Production::Building(Building::GRANARY);
             game.cities[0].shields = shields_for_two_pop;
-            game.cities[0].size = 3;
+            game.cities[0].size = 4;
             game.cities[0].bought_production = false;
             assert_eq!(game.rush_cost(&game.cities[0]), None);
             assert_eq!(game.pop_rush_cost(&game.cities[0]), Some(2));
 
-            // Cannot reduce city below size 1.
-            game.cities[0].size = 2;
+            // A city gives at most half its citizens, rounded down.
+            game.cities[0].size = 3;
             assert_eq!(game.pop_rush_cost(&game.cities[0]), None);
 
             // Cannot rush Great Wonders.
@@ -1445,18 +1745,152 @@ mod transaction_tests {
         game.cities[0].shields = shields_for_two_pop;
         game.cities[0].size = 4;
         game.cities[0].bought_production = false;
-        game.cities[0].pop_rushes.clear();
-        let rush_turn = game.turn;
         assert!(game.apply(Command::RushProduction(id)));
         assert_eq!(game.cities[0].size, 2);
         assert_eq!(game.cities[0].shields, Building::GRANARY.data().cost);
         assert!(game.cities[0].bought_production);
         assert_eq!(game.players[HUMAN].gold, 10_000);
+        assert_eq!(game.cities[0].whip_turns, 40);
         assert_eq!(game.temporarily_unhappy(&game.cities[0]), 2);
+        game.process_cities();
+        assert_eq!(game.cities[0].whip_turns, 39);
+    }
+}
 
-        game.turn = rush_turn + 19;
-        assert_eq!(game.temporarily_unhappy(&game.cities[0]), 2);
-        game.turn = rush_turn + 20;
-        assert_eq!(game.temporarily_unhappy(&game.cities[0]), 0);
+/// The wonder rules of docs/civ3-rules-audit/wonders.md.
+#[cfg(test)]
+mod civ3_wonders {
+    use super::*;
+    use crate::sim::{Government, HUMAN, Tech, Terrain};
+
+    fn world() -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 10, 10);
+        game
+    }
+
+    fn allows(game: &Simulation, building: Building) -> bool {
+        building
+            .data()
+            .requirements
+            .iter()
+            .filter(|(requirement, _)| !matches!(requirement, Requirement::Tech(_)))
+            .all(|&(requirement, present)| {
+                game.building_requirement_met(&game.cities[0], requirement, present, None)
+            })
+    }
+
+    #[test]
+    fn a_wonder_draws_commerce_by_its_age() {
+        let mut game = world();
+        let trade = |game: &Simulation| game.tourist_commerce(&game.cities[0]);
+        game.year = 1300;
+        let built = |game: &mut Simulation, building, year| {
+            game.cities[0].buildings.push(building);
+            game.cities[0].record_culture_building(building, HUMAN, year);
+        };
+        built(&mut game, Building::TEMPLE, -3000);
+        assert_eq!(trade(&game), 0);
+        built(&mut game, Building::PYRAMIDS, 300);
+        for (first_age, commerce) in [
+            (1000, 2),
+            (1501, 4),
+            (1751, 6),
+            (1876, 8),
+            (2001, 10),
+            (2251, 12),
+            (2501, 14),
+        ] {
+            game.year = 300 + first_age - 1;
+            assert_eq!(trade(&game), commerce - 2, "before age {first_age}");
+            game.year += 1;
+            assert_eq!(trade(&game), commerce, "at age {first_age}");
+        }
+        game.year = 1301;
+        assert_eq!(trade(&game), 2);
+        built(&mut game, Building::ORACLE, -500);
+        assert_eq!(trade(&game), 8, "six more for 1801 years");
+        game.cities[0].buildings.push(Building::PALACE);
+        let (_, _, kept) =
+            game.finalize_city_outputs(&game.cities[0], (0, 0, 10), Government::DESPOTISM, None);
+        assert_eq!(
+            kept,
+            game.city_output_after_waste(&game.cities[0], 0, 18, Government::DESPOTISM)
+                .1,
+            "corruption takes its share"
+        );
+        game.cities[0].buildings.retain(|b| *b != Building::ORACLE);
+        assert_eq!(trade(&game), 2);
+    }
+
+    #[test]
+    fn seti_doubles_science_and_the_iron_works_shields() {
+        let mut game = world();
+        let percent = |game: &Simulation, output| {
+            game.city_output_bonus_percent(&game.cities[0], output, Government::DESPOTISM, None)
+        };
+        game.cities[0].buildings = vec![Building::SETI_PROGRAM, Building::LIBRARY];
+        assert_eq!(percent(&game, "Science"), 250);
+        game.cities[0].buildings = vec![Building::IRON_WORKS, Building::FACTORY];
+        assert_eq!(percent(&game, "Shield"), 250, "12 shields make 30");
+    }
+
+    #[test]
+    fn the_iron_works_needs_both_goods_in_the_city_radius() {
+        let mut game = world();
+        for (x, resource) in [(11, Resource::Iron), (14, Resource::Coal)] {
+            for tile in 10..=x {
+                game.tile_mut(tile, 10).road = true;
+                game.tile_mut(tile, 10).owner = Some(HUMAN);
+            }
+            game.tile_mut(x, 10).terrain = Terrain::Hills;
+            game.tile_mut(x, 10).resource = Some(resource);
+            game.players[HUMAN].known.extend(resource.visibility_tech());
+        }
+        assert!(game.city_has_connected_resource(game.cities[0].id, Resource::Coal));
+        assert!(!allows(&game, Building::IRON_WORKS), "Coal is too far away");
+        game.tile_mut(10, 11).terrain = Terrain::Hills;
+        game.tile_mut(10, 11).resource = Some(Resource::Coal);
+        assert!(allows(&game, Building::IRON_WORKS));
+    }
+
+    #[test]
+    fn small_wonders_need_their_empire() {
+        let mut game = world();
+        let needed = game.half_optimal_cities();
+        for n in 1..needed {
+            assert!(!allows(&game, Building::FORBIDDEN_PALACE), "{n} cities");
+            game.create_city(HUMAN, 10 + 4 * (n % 6), 10 + 4 * (n / 6));
+        }
+        assert!(allows(&game, Building::FORBIDDEN_PALACE));
+
+        assert!(!allows(&game, Building::SECRET_POLICE_HQ));
+        game.players[HUMAN].government = Government::COMMUNISM;
+        assert!(allows(&game, Building::SECRET_POLICE_HQ));
+
+        for city in &mut game.cities[..4] {
+            city.buildings.push(Building::SAM_BATTERY);
+        }
+        assert!(!allows(&game, Building::SDI_DEFENSE), "four are not five");
+        game.cities[4].buildings.push(Building::SAM_BATTERY);
+        assert!(allows(&game, Building::SDI_DEFENSE));
+    }
+
+    #[test]
+    fn the_theory_of_evolution_finishes_the_research_in_hand() {
+        let mut game = world();
+        let open: Vec<Tech> = Tech::all()
+            .filter(|&tech| tech != Tech::FUTURE && game.tech_available(HUMAN, tech))
+            .collect();
+        let dearest = *open
+            .iter()
+            .max_by_key(|&&tech| game.target_cost(HUMAN, tech))
+            .unwrap();
+        game.players[HUMAN].researching = dearest;
+        let before = game.players[HUMAN].known.len();
+        game.grant_current_advance(HUMAN);
+        assert!(game.has_tech(HUMAN, dearest));
+        game.grant_current_advance(HUMAN);
+        assert_eq!(game.players[HUMAN].known.len(), before + 2);
     }
 }

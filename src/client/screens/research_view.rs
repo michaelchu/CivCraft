@@ -30,41 +30,31 @@ pub(in crate::client) const RANK_TAGS: [&str; 6] = [
     "SCIENCEADVICERANK_STRONG_FUNDING",
 ];
 
-/// Ahead or behind by more than this share of the rivals' average, in
-/// percent, makes us strong or weak.
-const RANK_MARGIN_PERCENT: usize = 10;
-/// The science rate, in percent, at and above which funding counts as
-/// generous; below it the advisor asks for more.
-const GENEROUS_SCIENCE_PERCENT: i32 = 50;
-
-/// Owner decision 2026-12-10; no Civ III source defines it. We are weak or
-/// strong when the advances we know fall more than `RANK_MARGIN_PERCENT`
-/// below or above the average of the living rivals we have met. With no
-/// rival met there is nothing to compare.
+/// Civ III's Science Advisor rank (`0x42c28f..0x42c315`): compares the number
+/// of met rivals strictly ahead of us (`ahead_count`) against those behind or
+/// equal (`behind_or_equal_count`). With no rival met there is nothing to compare.
 pub(in crate::client) fn science_rank(known: usize, rivals: &[usize]) -> Option<ScienceRank> {
     if rivals.is_empty() {
         return None;
     }
-    let ours = known * rivals.len() * 100;
-    let theirs: usize = rivals.iter().sum();
-    Some(if ours < theirs * (100 - RANK_MARGIN_PERCENT) {
-        ScienceRank::Weak
-    } else if ours > theirs * (100 + RANK_MARGIN_PERCENT) {
+    let ahead_count = rivals.iter().filter(|&&their| their > known).count();
+    let behind_or_equal_count = rivals.len() - ahead_count;
+    Some(if ahead_count == 0 {
         ScienceRank::Strong
+    } else if ahead_count > behind_or_equal_count {
+        ScienceRank::Weak
     } else {
         ScienceRank::Average
     })
 }
 
-/// The verdict's `script.txt` tag. Behind or level, a science rate under
-/// `GENEROUS_SCIENCE_PERCENT` draws the plea for funds; ahead, a rate at or
-/// over it is praised as generous funding.
+/// The verdict's `script.txt` tag (`0x42c0e7..0x42c16f`). Funding advice is
+/// gated on `< 70%` when weak, `< 30%` when average, and `>= 70%` when strong.
 pub(in crate::client) fn rank_tag(rank: ScienceRank, science_percent: i32) -> &'static str {
-    let generous = science_percent >= GENEROUS_SCIENCE_PERCENT;
     let (index, funding) = match rank {
-        ScienceRank::Weak => (0, !generous),
-        ScienceRank::Average => (2, !generous),
-        ScienceRank::Strong => (4, generous),
+        ScienceRank::Weak => (0, science_percent < 70),
+        ScienceRank::Average => (2, science_percent < 30),
+        ScienceRank::Strong => (4, science_percent >= 70),
     };
     RANK_TAGS[index + usize::from(funding)]
 }
@@ -99,7 +89,7 @@ impl Game {
         if is_mouse_button_pressed(MouseButton::Left) {
             let (x, y) = mouse_position();
             if let Some((_, action)) = buttons.iter().find(|(r, _)| r.contains(vec2(x, y))) {
-                self.perform_action(action.clone());
+                self.click(action.clone(), true);
             }
         }
     }
@@ -125,6 +115,7 @@ impl Game {
         draw_texture(&art.screens[age], origin.x, origin.y, WHITE);
 
         let rate = self.sim.research_rate_view(HUMAN);
+        let queue = research_queue(&self.sim, goal);
         for card in &self.screens.research_tree.cards {
             let tech = card.tech;
             if self.screens.research_tree.age(tech) != age {
@@ -163,25 +154,33 @@ impl Game {
                 draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, thickness, color);
             }
             let width = rect.w - 14.0;
-            let timed = (!technology.known && technology.available).then(|| {
-                let banked = if tech == current { progress.points } else { 0 };
-                let turns = turns_label(technology.target_cost - banked, rate);
-                format!("{} ({turns})", tech.name())
-            });
-            let name = timed
-                .filter(|label| measure_cached(label, 13).width <= width)
-                .unwrap_or_else(|| tech.name().to_owned());
-            let mut size: u16 = 13;
-            while size > 11 && measure_cached(&name, size).width > width {
+            let prefix = queue
+                .iter()
+                .position(|&queued| queued == tech)
+                .map(|index| format!("{}. ", index + 1))
+                .unwrap_or_default();
+            let suffix = if !technology.known && technology.available {
+                let turns = turns_label(self.sim.research_turns_left(HUMAN, tech, rate));
+                format!(" ({turns})")
+            } else {
+                String::new()
+            };
+            let full = format!("{prefix}{}{suffix}", tech.name());
+            let mut size: u16 = 12;
+            while size > 10 && measure_cached(&full, size).width > width {
                 size -= 1;
             }
+            let label = fit_card_label(&prefix, tech.name(), &suffix, width, |text| {
+                measure_cached(text, size).width
+            });
+            let card_hovered = rect.contains(mouse);
             text_in(
-                &name,
+                &label,
                 rect.x + 8.0,
-                rect.y + 16.0,
+                rect.y + 19.0,
                 f32::from(size),
                 width,
-                INK,
+                card_text_color(state, card_hovered),
             );
             for (index, icon) in icons.iter().enumerate() {
                 draw_texture_ex(
@@ -196,13 +195,16 @@ impl Game {
                 );
             }
             if tech.optional_for_era() {
+                if let Some(shadow) = &art.optional_shadow {
+                    draw_texture(shadow, rect.right() - 18.0, rect.y - 16.0, WHITE);
+                }
                 sprite(
                     &art.optional,
                     Rect::new(1.0, 1.0, 26.0, 26.0),
                     vec2(rect.right() - 12.0, rect.y - 10.0),
                 );
             }
-            if rect.contains(mouse) {
+            if card_hovered {
                 hovered = Some((tech, technology.target_cost));
             }
             actions.push((rect, UiAction::ResearchGoal(tech)));
@@ -233,7 +235,7 @@ impl Game {
             research = if current == Tech::FUTURE && goal == Tech::UNSET {
                 "We have learned all we can name.".to_owned()
             } else {
-                let turns = turns_label(progress.target_cost - progress.points, rate);
+                let turns = turns_label(self.sim.research_turns_left(HUMAN, current, rate));
                 format!("We are researching {} ({turns}).", current.name())
             };
             goal_line = (goal != Tech::UNSET && goal != current)
@@ -358,14 +360,92 @@ fn unlocked_buildings(tech: Tech) -> impl Iterator<Item = &'static str> {
 }
 
 /// Whole turns to collect `bulbs` at `rate`, or dashes with no income.
-fn turns_label(bulbs: i32, rate: i32) -> String {
-    if rate <= 0 {
-        return "-- turns".to_owned();
+fn turns_label(turns: Option<i32>) -> String {
+    match turns {
+        None => "-- turns".to_owned(),
+        Some(1) => "1 turn".to_owned(),
+        Some(turns) => format!("{turns} turns"),
     }
-    match (bulbs.max(1) + rate - 1) / rate {
-        1 => "1 turn".to_owned(),
-        turns => format!("{turns} turns"),
+}
+
+/// Ordered unknown technologies along the path to `goal` (1-based queue order).
+fn research_queue(sim: &ClientSimulation, goal: Tech) -> Vec<Tech> {
+    if goal == Tech::UNSET || (!goal.is_researchable_advance() && goal != Tech::FUTURE) {
+        return Vec::new();
     }
+    fn visit(
+        sim: &ClientSimulation,
+        tech: Tech,
+        queue: &mut Vec<Tech>,
+        visited: &mut std::collections::HashSet<usize>,
+    ) {
+        if !visited.insert(tech.0)
+            || sim
+                .technology_research_view(HUMAN, tech)
+                .is_none_or(|view| view.known)
+        {
+            return;
+        }
+        for required in Tech::all()
+            .filter(|advance| advance.era() < tech.era() && advance.is_required_for_era())
+        {
+            visit(sim, required, queue, visited);
+        }
+        for &req in tech.prerequisites() {
+            visit(sim, req, queue, visited);
+        }
+        queue.push(tech);
+    }
+    let mut queue = Vec::new();
+    let mut visited = std::collections::HashSet::new();
+    if goal == Tech::FUTURE {
+        for advance in Tech::all().filter(|advance| advance.is_researchable_advance()) {
+            visit(sim, advance, &mut queue, &mut visited);
+        }
+    }
+    visit(sim, goal, &mut queue, &mut visited);
+    queue
+}
+
+/// Card label text color by state (known, researching, available, unavailable) and hover.
+fn card_text_color(state: usize, hovered: bool) -> Color {
+    if hovered {
+        Color::new(0.72, 0.18, 0.08, 1.0)
+    } else {
+        match state {
+            0 => Color::new(0.12, 0.35, 0.12, 1.0),
+            1 => Color::new(0.05, 0.25, 0.55, 1.0),
+            2 => INK,
+            _ => Color::new(0.45, 0.4, 0.33, 1.0),
+        }
+    }
+}
+
+/// Fits `<prefix><name><suffix>` within `max_width`, truncating `<name>` with `"..."`
+/// rather than dropping `<suffix>`.
+fn fit_card_label(
+    prefix: &str,
+    name: &str,
+    suffix: &str,
+    max_width: f32,
+    measure: impl Fn(&str) -> f32,
+) -> String {
+    let full = format!("{prefix}{name}{suffix}");
+    if measure(&full) <= max_width {
+        return full;
+    }
+    let mut end = name.len();
+    while end > 0 {
+        while end > 0 && !name.is_char_boundary(end) {
+            end -= 1;
+        }
+        let candidate = format!("{prefix}{}...{suffix}", &name[..end]);
+        if measure(&candidate) <= max_width {
+            return candidate;
+        }
+        end = end.saturating_sub(1);
+    }
+    format!("{prefix}...{suffix}")
 }
 
 /// Left, top, width and height of each size's art within its cell, per era.
@@ -437,13 +517,6 @@ fn research_unlock_detail(tech: Tech) -> String {
     } else {
         format!("Unlocks: {}", unlocks.join(", "))
     };
-    let faiths = ClientSimulation::religion_research_unlocks(tech);
-    if !faiths.is_empty() {
-        if !detail.is_empty() {
-            detail.push_str(" · ");
-        }
-        detail.push_str(&format!("Founding: {}", faiths.join(", ")));
-    }
     if let Some(age) = art {
         if !detail.is_empty() {
             detail.push_str(" · ");
@@ -464,24 +537,24 @@ mod tests {
     use crate::rules::TechEra;
 
     #[test]
-    fn our_rank_is_judged_against_the_rivals_average_with_a_tenth_to_spare() {
+    fn our_rank_is_judged_by_rivals_strictly_ahead_vs_behind_or_equal() {
         assert_eq!(science_rank(10, &[]), None);
-        // Rivals average 20: under 18 is weak, over 22 strong.
+        assert_eq!(science_rank(20, &[20, 19]), Some(ScienceRank::Strong));
+        assert_eq!(science_rank(20, &[21, 20]), Some(ScienceRank::Average));
+        assert_eq!(science_rank(20, &[21, 19, 18]), Some(ScienceRank::Average));
         assert_eq!(science_rank(17, &[20, 20]), Some(ScienceRank::Weak));
-        assert_eq!(science_rank(18, &[20, 20]), Some(ScienceRank::Average));
-        assert_eq!(science_rank(22, &[16, 24]), Some(ScienceRank::Average));
-        assert_eq!(science_rank(23, &[16, 24]), Some(ScienceRank::Strong));
+        assert_eq!(science_rank(18, &[20, 20, 17]), Some(ScienceRank::Weak));
     }
 
     #[test]
-    fn funding_lines_ask_for_more_when_low_and_praise_it_when_generous() {
+    fn funding_lines_gate_on_thirty_and_seventy_percent() {
         use ScienceRank::{Average, Strong, Weak};
-        assert_eq!(rank_tag(Weak, 40), "SCIENCEADVICERANK_WEAK_FUNDING");
-        assert_eq!(rank_tag(Weak, 50), "SCIENCEADVICERANK_WEAK");
-        assert_eq!(rank_tag(Average, 30), "SCIENCEADVICERANK_AVERAGE_FUNDING");
-        assert_eq!(rank_tag(Average, 70), "SCIENCEADVICERANK_AVERAGE");
-        assert_eq!(rank_tag(Strong, 50), "SCIENCEADVICERANK_STRONG_FUNDING");
-        assert_eq!(rank_tag(Strong, 40), "SCIENCEADVICERANK_STRONG");
+        assert_eq!(rank_tag(Weak, 60), "SCIENCEADVICERANK_WEAK_FUNDING");
+        assert_eq!(rank_tag(Weak, 70), "SCIENCEADVICERANK_WEAK");
+        assert_eq!(rank_tag(Average, 20), "SCIENCEADVICERANK_AVERAGE_FUNDING");
+        assert_eq!(rank_tag(Average, 30), "SCIENCEADVICERANK_AVERAGE");
+        assert_eq!(rank_tag(Strong, 60), "SCIENCEADVICERANK_STRONG");
+        assert_eq!(rank_tag(Strong, 70), "SCIENCEADVICERANK_STRONG_FUNDING");
     }
 
     #[test]

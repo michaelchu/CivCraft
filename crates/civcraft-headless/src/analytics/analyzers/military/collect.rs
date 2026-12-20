@@ -1,8 +1,8 @@
 //! Collection: folds trace events and snapshots into [`Military`] state.
 
+use super::Military;
 use super::findings::{self, TurnFacts};
 use super::groups::WarEpisode;
-use super::{Military, OBJECTIVE_STALL_THRESHOLD};
 use crate::analytics::AnalysisOutput;
 use crate::sim::{
     Pact,
@@ -32,7 +32,6 @@ impl Military {
         let city_attack = p["city_id"].is_number();
         let city_captured = p["city_captured"].as_bool().unwrap_or(false);
         let defender_was_damaged = p["defender_was_damaged"].as_bool().unwrap_or(false);
-        let missile_expended = p["missile_expended"].as_bool().unwrap_or(false);
         let powerless = p["powerless_combat"].as_bool().unwrap_or(false);
         let leader_eligible = p["leader_eligible"].as_bool().unwrap_or(false);
         let leader_reason = p["leader_ineligible_reason"].as_str();
@@ -58,9 +57,6 @@ impl Military {
             }
             if city_captured {
                 a.combat.city_captures += 1;
-            }
-            if missile_expended {
-                a.air.cruise_missiles_expended += 1;
             }
             if attacker_is_army {
                 a.armies.attacks += 1;
@@ -281,9 +277,6 @@ impl Military {
         let target_owner = p["target_owner"].as_u64().map(|v| v as usize);
 
         self.air_missions_total += 1;
-        if mission == "missile_launch" {
-            self.missile_launches_total += 1;
-        }
         {
             let n = self.nation(owner);
             *n.air
@@ -305,10 +298,6 @@ impl Military {
                     }
                     n.activity.last_combat_action_turn = Some(event.turn);
                 }
-                "missile_launch" => {
-                    n.air.cruise_missile_launches += 1;
-                    n.activity.last_combat_action_turn = Some(event.turn);
-                }
                 "air_strike" | "bombard" => {
                     n.activity.last_combat_action_turn = Some(event.turn);
                 }
@@ -321,10 +310,7 @@ impl Military {
         {
             war.air_strikes += 1;
         }
-        if matches!(
-            mission,
-            "interception" | "paradrop" | "missile_launch" | "air_strike"
-        ) {
+        if matches!(mission, "interception" | "paradrop" | "air_strike") {
             Self::push_recent(
                 &mut self.recent_strikes,
                 json!({
@@ -388,24 +374,12 @@ impl Military {
         let Some(owner) = p["owner"].as_u64().map(|v| v as usize) else {
             return;
         };
-        let changed = p["changed"].as_bool().unwrap_or(false);
-        let n = self.nation(owner);
-        if changed && let Some(role) = p["selected_role"].as_str() {
-            *n.production
+        if let Some(role) = p["selected_role"].as_str() {
+            *self
+                .nation(owner)
+                .production
                 .selected_by_role
                 .entry(role.to_owned())
-                .or_default() += 1;
-        }
-        if changed
-            && let Some(stage) = p["military_stage"].as_str()
-            && p["suppressed_reason"].is_null()
-        {
-            *n.production.stage_wins.entry(stage.to_owned()).or_default() += 1;
-        }
-        if let Some(reason) = p["suppressed_reason"].as_str() {
-            *n.production
-                .suppressed_by_reason
-                .entry(reason.to_owned())
                 .or_default() += 1;
         }
     }
@@ -419,13 +393,10 @@ impl Military {
         let on_war_footing = p["on_war_footing"].as_bool().unwrap_or(false);
         let elite_land_units = p["elite_land_units"].as_u64().unwrap_or(0) as usize;
         let idle_wartime = p["idle_wartime_military"].as_u64().unwrap_or(0);
-        let assault_dispatched = p["assault_transports_dispatched"].as_u64().unwrap_or(0);
 
         let mut total_military = 0_usize;
         let mut army_underutilized_this_turn = false;
         let mut has_army = false;
-        let mut objective_stalled = false;
-        let mut objective_evidence = Value::Null;
 
         {
             let n = self.nation(owner);
@@ -437,7 +408,6 @@ impl Military {
             }
             n.force.peak_elite_land_units = n.force.peak_elite_land_units.max(elite_land_units);
             n.production.idle_wartime_unit_turns += idle_wartime;
-            n.coordinated.assault_transports_dispatched += assault_dispatched;
 
             if let Some(roles) = p["unlocked_roles"].as_array() {
                 for role in roles.iter().filter_map(Value::as_str) {
@@ -510,38 +480,6 @@ impl Military {
                 n.activity.army_underutilized_streak = 0;
             }
 
-            if let Some(obj) = p["coordinated_objective"].as_object() {
-                n.coordinated.objective_turns += 1;
-                let ready = obj
-                    .get("force_ready")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                let at_war_with_target = obj
-                    .get("at_war_with_target")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                if ready || at_war_with_target {
-                    if ready {
-                        n.coordinated.objective_ready_turns += 1;
-                    }
-                    n.coordinated.objective_stalled_streak = 0;
-                } else {
-                    n.coordinated.objective_stalled_streak += 1;
-                    n.coordinated.objective_max_stalled_streak = n
-                        .coordinated
-                        .objective_max_stalled_streak
-                        .max(n.coordinated.objective_stalled_streak);
-                    objective_stalled =
-                        n.coordinated.objective_stalled_streak >= OBJECTIVE_STALL_THRESHOLD;
-                    objective_evidence = json!({
-                        "stalled_streak": n.coordinated.objective_stalled_streak,
-                        "objective": obj,
-                    });
-                }
-            } else {
-                n.coordinated.objective_stalled_streak = 0;
-            }
-
             let had_action_this_turn = n.activity.last_combat_action_turn == Some(event.turn);
             if at_war
                 && total_military >= 4
@@ -558,8 +496,6 @@ impl Military {
             owner,
             idle_wartime,
             total_military,
-            objective_stalled,
-            objective_evidence,
         };
         findings::emit(&self.nations[&owner], &facts, &p["armies"], out);
     }

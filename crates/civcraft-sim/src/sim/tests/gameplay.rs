@@ -23,16 +23,9 @@ mod turn_tests;
 mod unit_action_tests;
 mod unit_catalog_tests;
 mod wonder_tests;
-mod world_events_tests;
 #[cfg(test)]
 mod ai_integration_tests {
     use super::*;
-
-    #[test]
-    fn nested_transport_rescue_matches_selected_helicopter_cargo_rules() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert_eq!(game.nested_cargo_rescue_test(), (true, true, true));
-    }
 
     #[test]
     fn despotism_upkeep_test_charges_gold_in_isolated_state() {
@@ -69,7 +62,7 @@ mod ai_integration_tests {
     }
 
     #[test]
-    fn native_seeds_preserve_sam_and_disaster_scenario_preconditions() {
+    fn native_seeds_preserve_sam_scenario_preconditions() {
         let fresh = || Simulation::new(crate::test_support::seeded_map());
         let mut defense = Vec::new();
         for protected in [false, true] {
@@ -90,20 +83,9 @@ mod ai_integration_tests {
             defense[1], defense[0],
             "SAM Battery must not change defense against aircraft"
         );
-        for nuclear in [false, true] {
-            let mut game = fresh();
-            let settler = game
-                .units
-                .iter()
-                .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
-                .unwrap()
-                .clone();
-            game.create_city(HUMAN, settler.x, settler.y);
-            game.run_disaster_test(nuclear);
-        }
     }
     #[test]
-    fn combat_population_protection_and_native_worker_rearrangement() {
+    fn bombardment_population_loss_rearranges_workers() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.combat_population_test();
     }
@@ -125,19 +107,10 @@ mod ai_integration_tests {
         assert_eq!(game.ai_expansion_test(), (true, true, true));
     }
     #[test]
-    fn uprising_test_targets_the_active_map_topology() {
-        for (sea, advanced) in [(false, false), (true, false), (true, true)] {
-            let mut game = Simulation::new(crate::test_support::seeded_map());
-            game.uprising_test(sea, advanced);
-        }
-    }
-
-    #[test]
     fn native_random_stream_is_seeded_per_world_and_matches_the_oracle() {
         Simulation::new(crate::test_support::seeded_map()).native_random_stream_test();
     }
 
-    /// Mirrors the civ2civ3 ruleset and Civ III behavior.
     #[test]
     fn selected_ruleset_obsolete_wonder_requirements_use_the_native_research_tree() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -151,7 +124,6 @@ mod ai_integration_tests {
         assert_eq!(game.obsolete_wonders_test(), (true, true, true));
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
     fn nuclear_ai_role_scenario_matches_the_selected_ruleset_record() {
         let game = Simulation::new(crate::test_support::seeded_map());
@@ -168,28 +140,6 @@ mod ai_integration_tests {
             .id;
         assert!(game.apply(Command::FoundCity(id)));
         game.theatre_output_test();
-    }
-
-    #[test]
-    fn government_scenario_checks_research_revolution_choice_and_completion() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (research, locked, chose, completed) = game.ai_government_test();
-        assert!(research, "government research goal");
-        assert!(
-            locked,
-            "Monarchy stays locked until its technology is known"
-        );
-        assert!(chose, "government chosen");
-        assert!(completed, "revolution completes and keeps Monarchy");
-    }
-
-    #[test]
-    fn ferry_research_scenario_checks_inland_coastal_and_completed_research() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (inland, coastal, researched) = game.ferry_research_test();
-        assert!(inland, "inland city must not demand ferry research");
-        assert!(coastal, "coastal city must demand ferry research");
-        assert!(researched, "ferry technology research completes");
     }
 
     #[test]
@@ -227,6 +177,8 @@ mod ai_integration_tests {
     #[test]
     fn fighter_scenario_checks_no_interception_range_limit_and_refuelling() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
+        // Keep scenario rolls independent of map generation and start assignment.
+        game.set_random_seed(1);
         let (no_interception, range_limit, refuelled) = game.ai_fighter_test();
         assert!(no_interception, "no unsupported interception");
         assert!(

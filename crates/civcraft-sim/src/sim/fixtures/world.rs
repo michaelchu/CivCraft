@@ -145,6 +145,8 @@ impl WorldBuilder<'_> {
         // garrisons away, so staged campaigns play without barbarians; a
         // scenario that wants them turns them back on with `barbarians`.
         game.game_rules.barbarians = crate::rules::game_rules::Barbarians::None;
+        // Nor do staged cities go over to a neighbour on their own.
+        game.game_rules.cultural_conversions = false;
         game
     }
 
@@ -274,6 +276,7 @@ impl WorldBuilder<'_> {
 
     pub fn clear_outcome(&mut self) {
         self.game.game_over = None;
+        self.game.game_result = None;
     }
 
     pub fn refresh_visibility(&mut self) {

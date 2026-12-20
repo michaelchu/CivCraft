@@ -8,7 +8,7 @@
 //! binary ones.
 
 use crate::rules::Tech;
-use crate::rules::engine_rules::{EffectKind, RulesetData};
+
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -135,24 +135,13 @@ impl Government {
         crate::rules::native::governments().governments.get(self.0)
     }
 
-    pub fn max_rate(self) -> i32 {
-        self.base_effect(EffectKind::MaxRates)
+    /// Every government allows the full budget in any one category.
+    pub const fn max_rate(self) -> i32 {
+        100
     }
 
-    pub(in crate::sim) fn empire_size(self) -> i32 {
-        self.base_effect(EffectKind::EmpireSizeBase)
-    }
-
-    pub(in crate::sim) fn civil_war_chance(self) -> i32 {
-        self.base_effect(EffectKind::CivilWarChance)
-    }
-
-    fn base_effect(self, kind: EffectKind) -> i32 {
-        let name = self
-            .rule_name()
-            .expect("campaign government has a ruleset identity");
-        i32::try_from(RulesetData::campaign_default().government_base_effect(name, kind))
-            .expect("government base effect fits i32")
+    pub(in crate::sim) fn has_tile_penalty(self) -> bool {
+        matches!(self, Self::ANARCHY | Self::DESPOTISM)
     }
 
     pub(crate) fn has_flag(self, flag: &str) -> bool {

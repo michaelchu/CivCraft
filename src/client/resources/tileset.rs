@@ -22,22 +22,34 @@ mod cities;
 mod effects;
 mod fog_atlas;
 mod ground;
+pub(in crate::client) use ground::{Junction, PolarCap};
+
+/// SplitMix64 finalizer. Mix the full tile index, seed and layer separately
+/// from gameplay RNG so nearby junctions do not alternate in lockstep.
+pub(in crate::client) fn art_variant(seed: u64, index: usize, layer: u64, count: usize) -> usize {
+    let mut z = seed ^ (index as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ layer;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    ((z ^ (z >> 31)) % count as u64) as usize
+}
 mod improvements;
 mod markers;
+mod overlay_variants;
 mod overlays;
 mod pcx;
+pub(in crate::client) use overlay_variants::{OverlayChoice, edge_linked, overlay_choice};
 mod sprite;
 mod territory;
 mod theme;
 mod unit_sources;
 mod units;
+mod vegetation;
 
 pub(in crate::client) use cities::city_picture;
 pub(crate) use fog_atlas::load_source_fog_atlas;
-pub(in crate::client) use ground::Junction;
-pub(in crate::client) use improvements::{DigArt, FieldArt, TerrainBuilding, dig_art, field_art};
+pub(in crate::client) use improvements::{FULL_CROSSINGS, TerrainBuilding};
 pub(in crate::client) use markers::{CityIcon, CityMarker};
-pub(in crate::client) use overlays::{TerrainOverlayContext, overlay_cell, river_cell};
+pub(in crate::client) use overlays::{RiverArt, TerrainOverlayContext, river_art};
 pub(in crate::client) use pcx::decode_pcx;
 #[cfg(test)]
 pub(in crate::client) use pcx::is_team_entry;
@@ -47,7 +59,6 @@ use super::asset_error::AssetResult;
 use crate::client::media::MediaResolver;
 #[cfg(all(test, feature = "desktop-audio"))]
 use crate::client::media::resolve_case_insensitive_path;
-use crate::client::unit_animation_pacing::UnitAnimationPacing;
 use cities::{CityArt, load_city_art};
 use effects::{EffectArt, load_effect_art};
 use ground::BaseTerrain;
@@ -84,6 +95,8 @@ fn locate_default_art(media: &MediaResolver) -> AssetResult<PathBuf> {
     media.resolve("Art")
 }
 
+const CIVCRAFT_ART: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/tilesets/civcraft");
+
 pub(crate) enum Tileset {
     Art(PathBuf),
 }
@@ -91,6 +104,13 @@ pub(crate) enum Tileset {
 impl Tileset {
     pub(in crate::client) fn select(name: &str, media: &MediaResolver) -> AssetResult<Self> {
         match name {
+            "civcraft" => {
+                let root = PathBuf::from(CIVCRAFT_ART);
+                if !root.join("tileset.conf").is_file() {
+                    return Err(format!("Missing CivCraft tileset in {}", root.display()).into());
+                }
+                Ok(Self::Art(root))
+            }
             "civ3" | "conquests" => locate_default_art(media).map(Self::Art),
             "snoopy" | "snoopy-standard" | "snoopy-greener" | "snoopy-extended" => {
                 let folder = match name {
@@ -103,13 +123,14 @@ impl Tileset {
                     .map(Self::Art)
             }
             _ => Err(format!(
-                "Unknown tileset '{name}'. Available: civ3, conquests, snoopy-standard, snoopy-greener, snoopy-extended"
+                "Unknown tileset '{name}'. Available: civ3, conquests, civcraft, snoopy-standard, snoopy-greener, snoopy-extended"
             ).into()),
         }
     }
 
     pub(crate) fn name(&self) -> &'static str {
         match self {
+            Self::Art(path) if path == Path::new(CIVCRAFT_ART) => "civcraft",
             Self::Art(_) => "original-civ3-art",
         }
     }
@@ -128,8 +149,11 @@ pub(in crate::client) struct ArtTileset {
 }
 
 impl ArtTileset {
+    pub(in crate::client) fn has_biome_hills(&self) -> bool {
+        self.ground.biome_hills
+    }
+
     pub(in crate::client) fn load(path: &Path, media: &MediaResolver) -> AssetResult<Self> {
-        let animation_pacing = UnitAnimationPacing::load()?;
         let theme = Theme::read_with_media(path, media)?;
         let unit_team_palettes = load_unit_team_palettes(&theme)?;
         let ground = BaseTerrain::load(&theme)?;
@@ -138,7 +162,7 @@ impl ArtTileset {
         let improvements = load_improvement_art(&theme, media)?;
         let markers = load_marker_art(&theme, media)?;
         let cities = load_city_art(&theme, path)?;
-        let units = UnitSprites::load(&theme, animation_pacing, unit_team_palettes)?;
+        let units = UnitSprites::load(&theme, unit_team_palettes)?;
         let effects = load_effect_art(&theme, units.team_palettes())?;
         Ok(Self {
             ground,

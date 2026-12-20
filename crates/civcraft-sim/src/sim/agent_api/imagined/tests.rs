@@ -148,7 +148,7 @@ fn games_differing_only_in_hidden_state_imagine_identically() {
     hidden.tiles[index].resource = Some(crate::sim::Resource::Coal);
     remember(&mut hidden, REMEMBERED, Some(crate::sim::Resource::Uranium));
     // What a rival keeps to itself in its relation with the seat, a pact
-    // between two rivals, and who founded a faith where.
+    // between two rivals.
     let pair = crate::sim::diplomacy::DiplomacyState::relation_key(SEAT, RIVAL);
     hidden
         .diplomacy
@@ -156,29 +156,7 @@ fn games_differing_only_in_hidden_state_imagine_identically() {
         .get_mut(&pair)
         .unwrap()
         .fill_private_for_test(1);
-    hidden.set_scenario_diplomacy(RIVAL, MET, crate::sim::Pact::Peace, 1, [5, 5]);
-    let faith = crate::sim::religion::rules().faiths[0].id;
-    let founded = |founder: usize, city: u32| crate::sim::religion::Religion {
-        id: faith,
-        name: "faith".to_owned(),
-        emblem: 0,
-        founder,
-        holy_city: CityId::new(city),
-    };
-    hidden.add_deal(crate::sim::diplomacy::deals::Deal {
-        parties: (RIVAL, MET),
-        gold_per_turn: [3, 0],
-        started: 1,
-        ..Default::default()
-    });
-    hidden
-        .diplomacy
-        .vassalage
-        .agreements
-        .insert(RIVAL, vassal_of(MET));
-    let mut plain = plain;
-    plain.religion.religions.push(founded(RIVAL, 900));
-    hidden.religion.religions.push(founded(MET, 901));
+    hidden.set_scenario_diplomacy(RIVAL, MET, crate::sim::Pact::Peace, 1, [-1, -1]);
     hidden.refresh_visibility();
     assert_eq!(
         everything(&SeatView::new(&plain, SEAT)),
@@ -515,7 +493,6 @@ fn no_assumption_panics() {
         seed: u64::MAX,
         advances_known_elsewhere: vec![Tech(usize::MAX), Tech::UNSET, Tech::FUTURE],
         wonders_built_elsewhere: vec![Building(9999), Building::GRANARY],
-        religions_founded_elsewhere: vec![0, u32::MAX],
     }];
     for terrain in Terrain::ALL {
         odd.push(Assumptions {
@@ -777,4 +754,128 @@ fn an_agent_imagining_in_answers_plays_the_same_after_a_load() {
     }
     let _ = std::fs::remove_file(&path);
     assert!(entries > 16, "it answered prompts as well as taking turns");
+}
+
+/// Review finding 4: the fogged world with the rival's warrior, a veteran
+/// fortified, standing in a walled rival city in the seat's sight, and a
+/// Temple and Granary there that no map shows.
+fn walled_rival_in_sight(hidden: bool) -> (Simulation, UnitId, UnitId, CityId) {
+    let mut sim = fogged_world();
+    let near = sim.east_by(HOME, 2);
+    let city = sim.create_city(RIVAL, near.0, near.1);
+    let index = sim.city_index_by_id(city).unwrap();
+    sim.cities[index].buildings.push(Building::CITY_WALLS);
+    if hidden {
+        sim.cities[index].buildings.push(Building::TEMPLE);
+        sim.cities[index].buildings.push(Building::GRANARY);
+    }
+    let theirs = sim
+        .units
+        .iter()
+        .find(|unit| unit.owner == RIVAL)
+        .map(|unit| unit.id)
+        .unwrap();
+    let rival = sim.unit_index_by_id(theirs).unwrap();
+    sim.units[rival].set_experience_rank(2);
+    sim.units[rival].state = crate::sim::UnitState::Fortified;
+    let ours = sim
+        .units
+        .iter()
+        .find(|unit| unit.owner == SEAT && unit.kind == UnitKind::Warrior)
+        .map(|unit| unit.id)
+        .unwrap();
+    sim.refresh_visibility();
+    (sim, ours, theirs, city)
+}
+
+#[test]
+fn a_visible_walled_city_keeps_its_walls_when_imagined() {
+    let (sim, _, _, city) = walled_rival_in_sight(false);
+    let seen = SeatView::new(&sim, SEAT)
+        .known_cities()
+        .into_iter()
+        .find(|known| known.id == city)
+        .unwrap();
+    assert!(seen.in_sight && seen.walls);
+    let mut game = imagine(&sim, 3);
+    let imagined = |game: &ImaginedGame| {
+        game.view()
+            .known_cities()
+            .into_iter()
+            .find(|known| known.id == city)
+            .unwrap()
+    };
+    assert!(imagined(&game).walls, "walls right after imagining");
+    // The Palace a first city gets shows on the map too.
+    let real = sim.city_by_id(city).unwrap();
+    let copy = game.sim.city_by_id(city).unwrap();
+    assert_eq!(
+        real.has_building(Building::PALACE),
+        copy.has_building(Building::PALACE)
+    );
+    for _ in 0..3 {
+        assert!(game.advance_turn());
+    }
+    assert!(imagined(&game).walls, "the walls stand while it plays on");
+}
+
+#[test]
+fn combat_forecasts_match_in_the_imagined_game_before_any_move() {
+    let (sim, ours, theirs, _) = walled_rival_in_sight(true);
+    let real = SeatView::new(&sim, SEAT);
+    let attack = real.combat_odds(ours, theirs).expect("both known");
+    let defend = real.combat_odds(theirs, ours).expect("both known");
+    let game = imagine(&sim, 1);
+    let view = game.view();
+    assert_eq!(view.combat_odds(ours, theirs), Some(attack));
+    assert_eq!(view.combat_odds(theirs, ours), Some(defend));
+    // The rank and fortification were carried over, not taken as new.
+    let copy = game.sim.unit_by_id(theirs).unwrap();
+    assert_eq!(copy.veteran, sim.unit_by_id(theirs).unwrap().veteran);
+    assert_eq!(copy.state, crate::sim::UnitState::Fortified);
+}
+
+#[test]
+fn buildings_no_map_shows_stay_hidden_from_the_imagined_game() {
+    let (plain, ..) = walled_rival_in_sight(false);
+    let (hidden, _, _, city) = walled_rival_in_sight(true);
+    let whole = |game: &ImaginedGame| game.sim.encode_campaign().unwrap();
+    let (first, second) = (imagine(&plain, 1), imagine(&hidden, 1));
+    assert_eq!(whole(&first), whole(&second));
+    let copy = second.sim.city_by_id(city).unwrap();
+    assert!(!copy.has_building(Building::TEMPLE) && !copy.has_building(Building::GRANARY));
+}
+
+#[test]
+fn a_remembered_city_keeps_the_walls_last_seen() {
+    // Seen without walls, then walled out of sight: the imagined city has
+    // none. Seen walled, then out of sight: it keeps them.
+    for walled_when_seen in [false, true] {
+        let mut sim = fogged_world();
+        let far = sim.east_by(HOME, 8);
+        let city = sim.create_city(RIVAL, far.0, far.1);
+        let index = sim.city_index_by_id(city).unwrap();
+        if walled_when_seen {
+            sim.cities[index].buildings.push(Building::CITY_WALLS);
+        }
+        // A scout of the seat's sees it, and leaves.
+        let scout = sim.spawn_unit(SEAT, UnitKind::Scout, far.0 - 1, far.1);
+        sim.refresh_visibility();
+        let scout = sim.unit_index_by_id(scout).unwrap();
+        sim.units.remove(scout);
+        sim.refresh_visibility();
+        if !walled_when_seen {
+            sim.cities[index].buildings.push(Building::CITY_WALLS);
+        }
+        let seen = SeatView::new(&sim, SEAT)
+            .known_cities()
+            .into_iter()
+            .find(|known| known.id == city)
+            .expect("remembered");
+        assert!(!seen.in_sight);
+        assert_eq!(seen.walls, walled_when_seen);
+        let game = imagine(&sim, 1);
+        let copy = game.sim.city_by_id(city).unwrap();
+        assert_eq!(copy.has_building(Building::CITY_WALLS), walled_when_seen);
+    }
 }

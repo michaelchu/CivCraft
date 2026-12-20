@@ -2,9 +2,10 @@
 //! screen: the commands act through `apply_for`.
 
 use crate::sim::{
-    AgentId, Command, ControlMode, HUMAN, Pact, Simulation, Tech, UnitId, UnitKind, UnitState,
-    WorkKind,
+    AgentId, Command, ControlMode, HUMAN, Pact, Resource, Simulation, Tech, Terrain, UnitId,
+    UnitKind, UnitState, WorkKind,
 };
+use crate::world::topology::TilePos;
 
 /// The agent seat; the viewer stays `HUMAN`.
 const SEAT: usize = 1;
@@ -64,7 +65,10 @@ fn unit_commands_work_for_a_seat_off_screen() {
     // The agent aims at what it sees now.
     game.refresh_visibility();
     let moves = game.unit_by_id(catapult).unwrap().moves_left;
-    assert!(game.apply_for(SEAT, Command::Bombard(catapult, target.0, target.1)));
+    assert!(game.apply_for(
+        SEAT,
+        Command::Bombard(catapult, TilePos::new(target.0, target.1))
+    ));
     assert!(game.unit_by_id(catapult).unwrap().moves_left < moves);
 
     let spare = game.spawn_unit(SEAT, UnitKind::Warrior, 22, 28);
@@ -81,6 +85,14 @@ fn unit_commands_work_for_a_seat_off_screen() {
         .known
         .extend([Tech::IRON_WORKING, Tech::INVENTION]);
     game.players[SEAT].gold = 200;
+    game.cities
+        .iter_mut()
+        .find(|c| c.owner == SEAT && (c.x, c.y) == (10, 20))
+        .unwrap()
+        .buildings
+        .push(crate::sim::Building::BARRACKS);
+    let tile = game.tile_mut(10, 20);
+    (tile.terrain, tile.resource) = (Terrain::Hills, Some(Resource::Iron));
     let veteran = game.spawn_unit(SEAT, UnitKind::Warrior, 10, 20);
     let (target, price) = game
         .paid_upgrade(game.unit_by_id(veteran).unwrap())
@@ -111,7 +123,7 @@ fn an_agent_goto_continues_on_later_turns() {
             .find(|unit| unit.id == traveller)
             .unwrap()
             .moves_left = full;
-        game.continue_player_gotos();
+        game.continue_orders_of(&[HUMAN, SEAT]);
     }
     assert_eq!(at(&game, traveller), goal);
     assert!(!game.goto_orders.has(traveller));
@@ -129,7 +141,7 @@ fn go_to_stacks_of_two_seats_do_not_share_moves() {
     let theirs = game.spawn_unit(SEAT, UnitKind::Warrior, start.0, start.1);
     game.set_goto_order(ours, goal);
     game.set_goto_order(theirs, goal);
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN, SEAT]);
     assert_eq!(at(&game, ours), start);
     assert_eq!(at(&game, theirs), game.east_by(start, 1));
 }
@@ -209,43 +221,32 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
     let pair = |(first, _): &(usize, usize)| *first == seat;
     [
         (
-            "purchase_reserve",
-            memory.purchase_reserve.contains_key(&seat),
-        ),
-        ("free_bulbs", memory.free_bulbs.contains_key(&seat)),
-        ("tech_wants", memory.tech_wants.contains_key(&seat)),
-        (
             "government_cache",
             memory.government_cache.contains_key(&seat),
         ),
-        ("war_plans", memory.war_plans.keys().any(pair)),
-        ("space_warnings", memory.space_warnings.keys().any(pair)),
+        ("war_plans", memory.war_plans.iter().any(pair)),
         ("air_raid_turn", memory.air_raid_turn.keys().any(pair)),
         (
-            "relationship_memory",
-            memory.relationship_memory.keys().any(pair),
-        ),
-        (
             "diplomatic_memory",
-            memory.diplomatic_memory.keys().any(pair),
+            // First contact and treaties note the strongest pact of every pair;
+            // the rest is the classic AI's own.
+            memory
+                .diplomatic_memory
+                .iter()
+                .any(|(key, held)| pair(key) && held.asked_clause_after != 0),
         ),
-        ("diplomatic_intel", memory.diplomatic_intel.keys().any(pair)),
         ("ground_targets", memory.ground_targets.keys().any(owned)),
         (
             "settlement_targets",
             memory.settlement_targets.keys().any(owned),
         ),
         ("guard_targets", memory.guard_targets.keys().any(owned)),
-        ("unit_guards", memory.unit_guards.keys().any(owned)),
+        ("guard_requests", memory.guard_requests.iter().any(owned)),
         ("worker_tasks", memory.worker_tasks.iter().any(owned)),
+        ("raiders", memory.raiders.iter().any(owned)),
         (
-            "ferries",
-            memory.ferries.boats.values().any(|boat| boat.owner == seat)
-                || memory
-                    .ferries
-                    .passengers
-                    .values()
-                    .any(|rider| rider.owner == seat),
+            "second_role_ships",
+            memory.second_role_ships.iter().any(owned),
         ),
     ]
     .into_iter()
@@ -284,7 +285,10 @@ fn an_agent_cannot_bombard_a_remembered_tile_out_of_sight() {
         game.refresh_visibility();
         assert!(!game.seat_sees_at(SEAT, target.0, target.1));
         assert!(
-            !game.apply_for(SEAT, Command::Bombard(gun, target.0, target.1)),
+            !game.apply_for(
+                SEAT,
+                Command::Bombard(gun, TilePos::new(target.0, target.1))
+            ),
             "enemy there: {enemy_there}"
         );
         assert!(!game.apply_for(SEAT, Command::AutoBombard(gun, target.0, target.1)));
@@ -295,7 +299,10 @@ fn an_agent_cannot_bombard_a_remembered_tile_out_of_sight() {
         game.refresh_visibility();
         assert!(game.seat_sees_at(SEAT, target.0, target.1));
         let _ = scout;
-        assert!(game.apply_for(SEAT, Command::Bombard(gun, target.0, target.1)));
+        assert!(game.apply_for(
+            SEAT,
+            Command::Bombard(gun, TilePos::new(target.0, target.1))
+        ));
     }
 }
 

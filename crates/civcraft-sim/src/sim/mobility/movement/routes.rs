@@ -1,13 +1,13 @@
 //! Route construction and traversal helpers for the parent subsystem.
 
 use super::super::pathfinding::reconstruct_path;
-use super::{BinaryHeap, EIGHT_WAY_DIRS, Reverse, Simulation, Unit};
-use crate::sim::Pact;
+use super::{BinaryHeap, EIGHT_WAY_DIRS, MoveFragments, Reverse, Simulation, Unit};
 #[cfg(test)]
 use crate::sim::UnitId;
+use crate::world::topology::TilePos;
 
 type RouteSearchResult = (
-    Vec<(i32, usize)>,
+    Vec<(MoveFragments, usize)>,
     Option<Vec<Option<(usize, (i32, i32))>>>,
     u64,
 );
@@ -22,8 +22,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn path_for_unit(&self, unit: &Unit, tx: i32, ty: i32) -> Vec<(i32, i32)> {
-        self.search_route(unit, tx, ty, None, i32::MAX)
-            .map_or_else(Vec::new, |(path, _)| path)
+        self.plan_route(unit, tx, ty, None)
     }
 
     /// Plans a route over the live map (`observer` None) or over what
@@ -35,20 +34,8 @@ impl Simulation {
         ty: i32,
         observer: Option<usize>,
     ) -> Vec<(i32, i32)> {
-        self.search_grid_route(unit, tx, ty, observer, i32::MAX)
+        self.search_route_graph(unit, TilePos::new(tx, ty), observer, None)
             .map_or_else(Vec::new, |(path, _)| path)
-    }
-
-    /// Searches Civ III's eight-direction grid.
-    pub(in crate::sim) fn search_grid_route(
-        &self,
-        unit: &Unit,
-        tx: i32,
-        ty: i32,
-        observer: Option<usize>,
-        limit: i32,
-    ) -> Option<(Vec<(i32, i32)>, i32)> {
-        self.search_route_graph(unit, tx, ty, observer, limit)
     }
 
     /// Return route costs to several destinations from one shared search.
@@ -59,16 +46,7 @@ impl Simulation {
         &self,
         unit: &Unit,
         destinations: &[(i32, i32)],
-    ) -> Vec<Option<i32>> {
-        self.route_costs_to_many_within(unit, destinations, i32::MAX)
-    }
-
-    pub(in crate::sim) fn route_costs_to_many_within(
-        &self,
-        unit: &Unit,
-        destinations: &[(i32, i32)],
-        limit: i32,
-    ) -> Vec<Option<i32>> {
+    ) -> Vec<Option<MoveFragments>> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("movement.route_costs_to_many");
         self.trace
@@ -84,44 +62,32 @@ impl Simulation {
             .count_operation("movement.route_search_graph_calls", 1);
         self.trace
             .count_operation("movement.route_search_graph_multi_calls", 1);
-        let (best, _, expanded) = self.search_route_graph_map(unit, &goals, limit, None, false);
+        let (best, _, expanded) = self.search_route_graph_map(unit, &goals, None, None, false);
         self.trace
             .count_operation("movement.route_search_graph_expansions", expanded);
         self.trace
             .count_operation("movement.route_search_graph_multi_expansions", expanded);
         goals
             .into_iter()
-            .map(|goal| (best[goal].0 != i32::MAX).then_some(best[goal].0))
+            .map(|goal| (best[goal].0.get() != i32::MAX).then_some(best[goal].0))
             .collect()
     }
 
-    pub(in crate::sim) fn search_route(
+    pub(in crate::sim) fn search_route_graph(
         &self,
         unit: &Unit,
-        tx: i32,
-        ty: i32,
+        destination: TilePos,
         observer: Option<usize>,
-        limit: i32,
-    ) -> Option<(Vec<(i32, i32)>, i32)> {
-        self.search_grid_route(unit, tx, ty, observer, limit)
-    }
-
-    fn search_route_graph(
-        &self,
-        unit: &Unit,
-        tx: i32,
-        ty: i32,
-        observer: Option<usize>,
-        limit: i32,
-    ) -> Option<(Vec<(i32, i32)>, i32)> {
+        limit: Option<MoveFragments>,
+    ) -> Option<(Vec<(i32, i32)>, MoveFragments)> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("movement.route_search_graph");
         self.trace
             .count_operation("movement.route_search_graph_calls", 1);
         let start = self.map_wrap.index(unit.x, unit.y);
-        let goal = self.map_wrap.index(tx, ty);
+        let goal = self.map_wrap.index(destination.x, destination.y);
         if start == goal {
-            return Some((Vec::new(), 0));
+            return Some((Vec::new(), MoveFragments::new(0)));
         }
         let (best, previous, expanded) =
             self.search_route_graph_map(unit, &[goal], limit, observer, true);
@@ -137,7 +103,7 @@ impl Simulation {
         &self,
         unit: &Unit,
         goals: &[usize],
-        limit: i32,
+        limit: Option<MoveFragments>,
         observer: Option<usize>,
         capture_path: bool,
     ) -> RouteSearchResult {
@@ -150,21 +116,21 @@ impl Simulation {
         let mut goal_tiles_settled = vec![false; self.tiles.len()];
         let mut terminal_only = vec![false; self.tiles.len()];
         let mut settled_goal_count = 0;
-        let single_goal = (goals.len() == 1).then(|| self.map_wrap.position(goals[0]));
-        let heuristic = |x: i32, y: i32| -> i32 {
-            // Every move spends at least 1 fragment (`cost.min(remaining) >= 1`),
-            // so Chebyshev map distance is always a strict lower bound on remaining cost.
-            single_goal.map_or(0, |(gx, gy)| self.map_distance(x, y, gx, gy))
+        let heuristic = |_x: i32, _y: i32| -> i32 {
+            // Railroad-to-railroad steps cost 0 fragments, so map distance is
+            // not an admissible lower bound when a budget limit is set.
+            0
         };
-        let mut queue = BinaryHeap::from([Reverse((0_i32, 0_usize, 0_u64, start))]);
-        let mut best = vec![(i32::MAX, usize::MAX); self.tiles.len()];
+        let mut queue = BinaryHeap::from([Reverse((MoveFragments::new(0), 0_usize, 0_u64, start))]);
+        let mut best = vec![(MoveFragments::new(i32::MAX), usize::MAX); self.tiles.len()];
         let mut previous = capture_path.then(|| vec![None; self.tiles.len()]);
         let mut sequence = 0_u64;
         let mut step_unit = unit.clone();
-        let allowance = self.unit_move_rate(unit).max(1);
+        let allowance = self.movement_allowance(unit).max(MoveFragments::new(1));
+        let first = MoveFragments::new(unit.moves_left);
         let profile = self.step_movement_profile(unit.kind);
         let (_, war_mask, _) = self.pact_masks(unit.owner);
-        best[start] = (0, 0);
+        best[start] = (MoveFragments::new(0), 0);
         let mut expanded = 0_u64;
         while let Some(Reverse((spent, steps, _, current))) = queue.pop() {
             if best[current] != (spent, steps) {
@@ -183,7 +149,9 @@ impl Simulation {
             }
             let (cx, cy) = self.map_wrap.position(current);
             (step_unit.x, step_unit.y) = (cx, cy);
-            let remaining = super::remaining_moves_after(spent, unit.moves_left, allowance);
+            let remaining = first.remaining_after(spent, allowance);
+            // Barricades can consume this node's remaining moves.
+            step_unit.moves_left = remaining.get();
             for (dx, dy) in EIGHT_WAY_DIRS {
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(cx, cy, dx, dy) else {
                     continue;
@@ -210,37 +178,34 @@ impl Simulation {
                 let Some(cost) = cost else {
                     continue;
                 };
-                let candidate = (spent + cost.min(remaining), steps + 1);
-                if candidate.0 > limit || candidate >= best[ni] {
+                let step = MoveFragments::new(cost).min(remaining);
+                let candidate = (spent + step, steps + 1);
+                if candidate >= best[ni] {
                     continue;
                 }
-                let h = heuristic(nx, ny);
-                if candidate.0.saturating_add(h) > limit {
+                if limit.is_some_and(|budget| {
+                    candidate.0.get().saturating_add(heuristic(nx, ny)) > budget.get()
+                }) {
                     continue;
                 }
                 let enemy_block;
                 if let Some(seat) = observer {
-                    let mut blocked = !unit.kind.is_civilian()
-                        && self
-                            .displayed_tile_owner_for(seat, nx, ny)
-                            .is_some_and(|owner| self.pact(unit.owner, owner) == Pact::Peace);
+                    let mut blocked = false;
                     let mut has_war_rival = false;
-                    if !blocked {
-                        for owner in self
-                            .tile_units_ordered(nx, ny)
-                            .filter(|other| self.unit_visible_to_seat(seat, other))
-                            .map(|other| other.owner)
-                            .chain(remembered.and_then(|tile| tile.city_owner))
+                    for owner in self
+                        .tile_units_ordered(nx, ny)
+                        .filter(|other| self.unit_visible_to_seat(seat, other))
+                        .map(|other| other.owner)
+                        .chain(remembered.and_then(|tile| tile.city_owner))
+                    {
+                        let at_war = self.at_war(unit.owner, owner);
+                        if !self.diplomacy.military_access(unit.owner, owner)
+                            && (!goal_tiles[ni] || !unit.kind.is_military() || !at_war)
                         {
-                            let at_war = self.at_war(unit.owner, owner);
-                            if !self.diplomacy.military_access(unit.owner, owner)
-                                && (!goal_tiles[ni] || !unit.kind.is_military() || !at_war)
-                            {
-                                blocked = true;
-                                break;
-                            }
-                            has_war_rival |= at_war;
+                            blocked = true;
+                            break;
                         }
+                        has_war_rival |= at_war;
                     }
                     if blocked {
                         continue;

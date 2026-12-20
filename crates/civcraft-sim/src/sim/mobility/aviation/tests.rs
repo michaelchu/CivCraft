@@ -1,17 +1,15 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::bombard::{
-    BOMBARD_BLOCKED_BY, CityBombardTarget, city_bombard_fortification, city_object_bombard_defense,
-    terrain_bombard_defense,
-};
 use super::*;
-use crate::rules::engine_rules::ActionId;
+
 use crate::sim::HUMAN;
+use crate::sim::military::fight::ODDS_SCALE;
 use crate::sim::{
-    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain, diplomacy,
+    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain,
     offset_native_by_map,
 };
 use crate::sim::{CityId, UnitId};
+use crate::world::topology::TilePos;
 
 fn remember_all_tiles_for_human(game: &mut Simulation) {
     let visible = vec![vec![true; game.tiles.len()]; game.players.len()];
@@ -40,24 +38,12 @@ fn nuclear_submarines_use_the_selected_submarine_transport_role() {
         UnitKind::NuclearSubmarine.required_tech().unwrap().name(),
         "Fission"
     );
-    // The Civ III catalog remains available as source data. Runtime transport
-    // behavior uses the selected C2C3 Submarine role for the retained
-    // Nuclear Submarine identity.
     assert_eq!(UnitKind::Submarine.transport_capacity(), 0);
     assert!(!UnitKind::Submarine.can_carry(UnitKind::CruiseMissile));
     assert_eq!(UnitKind::NuclearSubmarine.transport_capacity(), 1);
     assert!(!UnitKind::NuclearSubmarine.can_carry(UnitKind::Fighter));
     assert!(!UnitKind::NuclearSubmarine.can_carry(UnitKind::Warrior));
     assert!(UnitKind::NuclearSubmarine.can_carry(UnitKind::TacticalNuke));
-    assert_eq!(
-        game.ruleset_transport_capacity(UnitKind::NuclearSubmarine)
-            .unwrap(),
-        1
-    );
-    assert!(
-        game.ruleset_transport_pair_allowed(UnitKind::NuclearSubmarine, UnitKind::TacticalNuke)
-            .unwrap()
-    );
     assert!(game.board_or_deboard(missile));
     let missile = game.unit_by_id(missile).unwrap();
     assert_eq!(missile.transport, Some(submarine));
@@ -80,18 +66,20 @@ fn native_submarines_cannot_load_cruise_missiles_for_a_hunt() {
 /// Mirrors Civ III behavior.
 #[test]
 fn ai_artillery_bombards_a_visible_enemy_stack_at_native_range() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
+    // The AI defends an invaded landmass. A water gap separates the
+    // invader from the city on some generated maps.
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     let (sx, sy) = (10, 20);
     let (tx, ty) = game.map_wrap.offset(sx, sy, 2, 0).unwrap();
-    for (x, y) in [(sx, sy), (tx, ty), (6, 20), (2, 2), (3, 2)] {
+    assert_eq!(game.landmass(sx, sy), game.landmass(tx, ty));
+    for (x, y) in [(sx, sy), (tx, ty), (2, 2), (3, 2)] {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         game.tile_mut(x, y).base = None;
         game.tile_mut(x, y).hut = false;
     }
-    game.create_city(1, 6, 20);
+    game.create_city(1, sx, sy);
     game.create_city(HUMAN, 2, 2);
+    game.tile_mut(tx, ty).owner = Some(1);
     game.sign_pact(1, HUMAN, Pact::War);
     let artillery = game.spawn_unit(1, UnitKind::Artillery, sx, sy);
     let spotter = game.spawn_unit(1, UnitKind::Warrior, tx - 1, ty);
@@ -105,207 +93,21 @@ fn ai_artillery_bombards_a_visible_enemy_stack_at_native_range() {
     assert!(game.unit_visible_to(1, game.unit_by_id(target).unwrap()));
     assert!(game.can_bombard_tile(game.unit_by_id(artillery).unwrap(), tx, ty));
 
-    game.random.native = None;
-    game.random.legacy = 0;
     let hp_before = game.unit_by_id(target).unwrap().hp;
-    game.run_ai_player(1);
+    game = (0..50)
+        .map(|seed| {
+            let mut probe = game.clone();
+            probe.set_random_seed(seed);
+            probe.run_ai_player(1);
+            probe
+        })
+        .find(|probe| probe.unit_by_id(target).unwrap().hp < hp_before)
+        .expect("one volley in fifty should hit");
 
     assert!(game.unit_by_id(target).unwrap().hp < hp_before);
     let artillery = game.unit_by_id(artillery).unwrap();
     assert_eq!((artillery.x, artillery.y), (sx, sy));
     assert_eq!(artillery.moves_left, 0);
-    let artillery = artillery.clone();
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == target)
-        .unwrap()
-        .hp = 1;
-    assert_eq!(game.ai_bombard_tile_value(&artillery, tx, ty), 0.0);
-}
-
-#[test]
-fn ai_bombard_scoring_prefers_a_high_value_target_over_a_cheap_casualty() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (sx, sy) = (10, 20);
-    let (cheap_x, cheap_y) = game.map_wrap.offset(sx, sy, 1, 0).unwrap();
-    let (valuable_x, valuable_y) = game.map_wrap.offset(sx, sy, 2, 0).unwrap();
-    for (x, y) in [
-        (sx, sy),
-        (cheap_x, cheap_y),
-        (valuable_x, valuable_y),
-        (2, 2),
-    ] {
-        game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.tile_mut(x, y).base = None;
-        game.tile_mut(x, y).hut = false;
-    }
-    game.create_city(1, sx, sy);
-    game.create_city(HUMAN, 2, 2);
-    game.sign_pact(1, HUMAN, Pact::War);
-    let artillery = game.spawn_unit(1, UnitKind::Artillery, sx, sy);
-    game.spawn_unit(HUMAN, UnitKind::Worker, cheap_x, cheap_y);
-    game.spawn_unit(HUMAN, UnitKind::MechInfantry, valuable_x, valuable_y);
-    game.refresh_visibility();
-    let artillery = game.unit_by_id(artillery).unwrap();
-
-    assert!(
-        game.ai_bombard_tile_value(artillery, valuable_x, valuable_y)
-            > game.ai_bombard_tile_value(artillery, cheap_x, cheap_y)
-    );
-}
-
-#[test]
-fn ai_bombard_scoring_discounts_a_walled_town_by_the_chance_to_breach_the_walls() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (sx, sy) = (10, 20);
-    let (tx, ty) = game.map_wrap.offset(sx, sy, 2, 0).unwrap();
-    for (x, y) in [(sx, sy), (tx, ty)] {
-        game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.tile_mut(x, y).river = false;
-        game.tile_mut(x, y).base = None;
-        game.tile_mut(x, y).hut = false;
-    }
-    game.create_city(1, sx, sy);
-    game.create_city(HUMAN, tx, ty);
-    game.cities[1].size = 4;
-    game.cities[1].buildings.push(Building::TEMPLE);
-    game.sign_pact(1, HUMAN, Pact::War);
-    let artillery = game.spawn_unit(1, UnitKind::Artillery, sx, sy);
-    game.spawn_unit(HUMAN, UnitKind::Spearman, tx, ty);
-    game.refresh_visibility();
-    let artillery = game.unit_by_id(artillery).unwrap().clone();
-    let open = game.ai_bombard_tile_value(&artillery, tx, ty);
-    assert!(open > 0.0);
-
-    // Walls in a town take every non-naval shot until they fall (AGENTS.md
-    // "Bombardment defence"), so the rest of the city is worth only the
-    // chance that this volley breaches them: one hit in `rate` shots with
-    // B / (B + D) against the Walls' bombard defence.
-    game.cities[1].buildings.push(Building::CITY_WALLS);
-    let walled = game.ai_bombard_tile_value(&artillery, tx, ty);
-    let (attack, rate) = game.ai_bombard_attack_and_rate(&artillery, tx, ty);
-    let (_, defense) = city_bombard_fortification(&game.cities[1], artillery.kind).unwrap();
-    let breach = 1.0 - (f64::from(defense) / f64::from(attack + defense)).powi(rate);
-    assert!(breach > 0.0 && breach < 1.0);
-    // Compare with an unwalled town holding the same number of ordinary
-    // building targets.
-    game.cities[1].buildings.pop();
-    game.cities[1].buildings.push(Building::BARRACKS);
-    let unwalled_same_buildings = game.ai_bombard_tile_value(&artillery, tx, ty);
-    assert!(walled < unwalled_same_buildings);
-    assert!((walled - unwalled_same_buildings * breach).abs() < 1e-9);
-}
-
-#[test]
-fn naval_ai_skips_unproductive_shore_fire_and_supports_a_nearby_advance() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.known_by.fill(true);
-    }
-    let sea = (10, 20);
-    let (x, y) = game.map_wrap.eight_way_neighbor(sea.0, sea.1, 2).unwrap();
-    game.tile_mut(sea.0, sea.1).terrain = Terrain::Coast;
-    game.create_city(HUMAN, x, y);
-    game.sign_pact(1, HUMAN, Pact::War);
-    let ship = game.spawn_unit(1, UnitKind::Destroyer, sea.0, sea.1);
-    let defender = game.spawn_unit(HUMAN, UnitKind::Rifleman, x, y);
-    game.units.iter_mut().find(|u| u.id == defender).unwrap().hp = 1;
-    game.refresh_visibility();
-    let ship = game.unit_by_id(ship).unwrap().clone();
-    assert!(game.can_bombard_tile(&ship, x, y));
-    assert!(!ship.kind.has_lethal_bombard_against(UnitKind::Rifleman));
-    assert!(!game.run_ai_bombard(&ship));
-    assert_eq!(
-        game.unit_by_id(ship.id).unwrap().moves_left,
-        ship.moves_left
-    );
-
-    let (lx, ly) = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
-    game.spawn_unit(1, UnitKind::Swordsman, lx, ly);
-    game.refresh_visibility();
-    assert_eq!(game.ai_bombard_tile_value(&ship, x, y), 0.0);
-    // A concealed garrison cannot be valued from its private HP. A
-    // supportable city with visible economic targets is still worth a shot.
-    game.cities[0].size = 9;
-    game.cities[0].buildings.extend([
-        Building::GRANARY,
-        Building::BARRACKS,
-        Building::TEMPLE,
-        Building::LIBRARY,
-    ]);
-    assert!(game.run_ai_bombard(&ship));
-}
-
-#[test]
-fn ai_artillery_moves_toward_a_firing_position_when_no_shot_is_in_range() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let source = (10, 20);
-    let target = game.map_wrap.offset(source.0, source.1, 6, 0).unwrap();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.hut = false;
-        tile.known_by.set(1, true);
-    }
-    game.create_city(1, source.0, source.1);
-    game.create_city(HUMAN, target.0, target.1);
-    game.sign_pact(1, HUMAN, Pact::War);
-    let artillery = game.spawn_unit(1, UnitKind::Artillery, source.0, source.1);
-    let source_distance = game
-        .map_wrap
-        .step_distance(source.0, source.1, target.0, target.1);
-    assert!(source_distance > UnitKind::Artillery.bombard_range());
-
-    game.run_ai_player(1);
-
-    let artillery = game.unit_by_id(artillery).unwrap();
-    let moved_distance = game
-        .map_wrap
-        .step_distance(artillery.x, artillery.y, target.0, target.1);
-    assert!(moved_distance < source_distance);
-    assert!(moved_distance > 0);
-}
-
-#[test]
-fn ai_artillery_moves_to_the_only_known_firing_position_one_step_away() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let start = (10, 20);
-    let firing = (11, 20);
-    let target = (13, 20);
-    for (x, y) in [start, firing, target] {
-        let tile = game.tile_mut(x, y);
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.hut = false;
-        tile.owner = None;
-    }
-    game.sign_pact(1, HUMAN, Pact::War);
-    game.create_city(HUMAN, target.0, target.1);
-    game.cities.last_mut().unwrap().size = 4;
-    let id = game.spawn_unit(1, UnitKind::Artillery, start.0, start.1);
-    for tile in &mut game.tiles {
-        tile.known_by.set(1, false);
-    }
-    for (x, y) in [start, firing, target] {
-        game.tile_mut(x, y).known_by.set(1, true);
-    }
-
-    let gun = game.unit_by_id(id).unwrap().clone();
-    assert!(!game.can_bombard_tile(&gun, target.0, target.1));
-    assert!(game.run_ai_bombard_approach(&gun));
-    let gun = game.unit_by_id(id).unwrap();
-    assert_eq!((gun.x, gun.y), firing);
 }
 
 #[test]
@@ -329,8 +131,7 @@ fn ai_bombard_does_not_use_remembered_visibility_to_find_hidden_units() {
     assert!(!game.unit_visible_to(1, game.unit_by_id(target).unwrap()));
 
     assert!(!game.can_bombard_tile(game.unit_by_id(artillery).unwrap(), tx, ty));
-    let artillery_unit = game.unit_by_id(artillery).unwrap().clone();
-    assert!(!game.run_ai_bombard(&artillery_unit));
+    game.run_ai_player(1);
     assert_eq!(
         game.unit_by_id(target).unwrap().hp,
         UnitKind::Submarine.stats().hp
@@ -357,7 +158,7 @@ fn ai_aircraft_cannot_start_a_bombard_mission_away_from_a_refuel_site() {
     assert!(!game.refuel_site(plane.owner, plane.kind, plane.x, plane.y));
 
     let hp_before = target_unit.hp;
-    assert!(!game.run_ai_bombard(&plane));
+    game.run_ai_player(1);
     assert_eq!(game.unit_by_id(target).unwrap().hp, hp_before);
     assert!(game.unit_by_id(fighter).unwrap().moves_left > 0);
 }
@@ -387,8 +188,18 @@ fn bombard_does_not_damage_a_hidden_or_unreachable_unit_in_a_visible_stack() {
     assert!(!game.combat_target_reachable(UnitKind::Artillery, UnitKind::Fighter, tx, ty));
     assert!(game.can_bombard_tile(game.unit_by_id(artillery).unwrap(), tx, ty));
 
+    let gun = game.unit_by_id(artillery).unwrap();
+    let target = game.bombard_unit_target(gun, tx, ty, None).unwrap();
+    assert_eq!(target.id, visible);
+    let shots = game.bombard_unit_shots(gun, target, tx, ty, None);
     game.random.native = None;
-    game.random.legacy = 0;
+    game.random.legacy = (0..1000)
+        .find(|&seed| {
+            let mut probe = game.clone();
+            probe.random.legacy = seed;
+            probe.rand_below(ODDS_SCALE) >= shots.miss
+        })
+        .unwrap();
     assert_eq!(
         game.try_ranged_bombard(artillery, tx, ty),
         MoveResult::Fought
@@ -408,8 +219,50 @@ fn airlift_uses_airport_capacity_and_resets_next_turn() {
     let (first, second, destination) = game.airlift_fixture();
     assert!(game.apply(Command::Airlift(first, destination)));
     assert!(!game.apply(Command::Airlift(second, destination)));
+    let arrival = game.city_by_id(destination).unwrap();
+    assert!(!arrival.airlift_used, "only the departure is spent");
     assert!(game.apply(Command::EndTurn));
     assert!(game.apply(Command::Airlift(second, destination)));
+}
+
+#[test]
+fn an_airfield_sends_one_airlift_a_turn_and_receives_any_number() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+    }
+    game.create_city(HUMAN, 10, 20);
+    let (first, second, city) = game.airlift_fixture();
+    let field = (12, 20);
+    let tile = game.tile_mut(field.0, field.1);
+    tile.terrain = Terrain::Grassland;
+    tile.base = Some(Base::Airfield);
+    let to_field = |id| Command::AirliftToAirfield(id, field.0, field.1);
+    assert!(!game.apply(to_field(first)), "nobody's Airfield");
+    game.structures.insert(field, 1);
+    assert!(!game.apply(to_field(first)), "another nation's Airfield");
+    game.structures.insert(field, HUMAN);
+
+    assert!(game.apply(to_field(first)));
+    let landed = game.unit_by_id(first).unwrap();
+    assert_eq!(((landed.x, landed.y), landed.moves_left), (field, 0));
+    assert!(game.apply(Command::EndTurn));
+    assert!(game.apply(to_field(second)), "it receives again");
+    assert!(game.apply(Command::EndTurn));
+
+    assert!(!game.apply(to_field(first)), "it is there already");
+    assert!(game.apply(Command::Airlift(first, city)));
+    assert!(!game.apply(Command::Airlift(second, city)), "one a turn");
+    let path = crate::sim::save::tests::temporary_save("airfield");
+    game.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(
+        !loaded.apply(Command::Airlift(second, city)),
+        "after a load"
+    );
+    assert!(game.apply(Command::EndTurn));
+    assert!(game.apply(Command::Airlift(second, city)));
 }
 
 #[test]
@@ -425,6 +278,9 @@ fn airlift_uses_selected_action_and_airlift_effect() {
         .unwrap()
         .clone();
     assert!(game.can_airlift(&unit, &destination));
+    let mut no_airport = destination.clone();
+    no_airport.buildings.clear();
+    assert!(!game.can_airlift(&unit, &no_airport), "both ends need one");
 
     {
         let source = game
@@ -456,7 +312,7 @@ fn airlift_uses_selected_action_and_airlift_effect() {
 }
 
 #[test]
-fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
+fn paradrop_requires_unspent_movement_a_launch_site_and_range() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -467,6 +323,7 @@ fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
     }
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
+    game.cities[0].buildings.push(Building::AIRPORT);
     game.set_viewer_view_everywhere(true, false);
     remember_all_tiles_for_human(&mut game);
     let in_range = offset_native_by_map(
@@ -483,11 +340,12 @@ fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
     );
 
     let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, source.0, source.1);
+    let full = game.unit_move_rate(game.unit_by_id(troop).unwrap());
     game.units
         .iter_mut()
         .find(|unit| unit.id == troop)
         .unwrap()
-        .moves_left = 6;
+        .moves_left = full;
     game.units
         .iter_mut()
         .find(|unit| unit.id == troop)
@@ -503,10 +361,11 @@ fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
         in_range
     );
     assert!(game.unit_by_id(troop).unwrap().paradropped);
+    assert_eq!(game.unit_by_id(troop).unwrap().moves_left, 0);
     {
         let unit = game.units.iter_mut().find(|unit| unit.id == troop).unwrap();
         (unit.x, unit.y) = source;
-        unit.moves_left = 6;
+        unit.moves_left = full;
         unit.moved = false;
     }
     assert!(!game.can_begin_paradrop(game.unit_by_id(troop).unwrap()));
@@ -520,23 +379,48 @@ fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
         .iter_mut()
         .find(|unit| unit.id == second_troop)
         .unwrap()
-        .moves_left = 6;
+        .moves_left = full;
     assert!(!game.paradrop(second_troop, out_of_range.0, out_of_range.1));
     game.units
         .iter_mut()
         .find(|unit| unit.id == second_troop)
         .unwrap()
-        .moves_left = 5;
+        .moves_left = full - 1;
     assert!(!game.can_begin_paradrop(game.unit_by_id(second_troop).unwrap()));
 
-    let unsupported_identity =
-        game.spawn_unit(HUMAN, UnitKind::ModernParatrooper, source.0, source.1);
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == unsupported_identity)
-        .unwrap()
-        .moves_left = 6;
-    assert!(game.can_begin_paradrop(game.unit_by_id(unsupported_identity).unwrap()));
+    game.units.last_mut().unwrap().moves_left = full;
+    let ready = game.unit_by_id(second_troop).unwrap().clone();
+    assert!(game.can_begin_paradrop(&ready));
+    game.cities[0].buildings.clear();
+    assert!(
+        !game.can_begin_paradrop(&ready),
+        "the city needs an Airport"
+    );
+    game.cities[0].buildings.push(Building::AIRPORT);
+
+    let modern = game.spawn_unit(HUMAN, UnitKind::ModernParatrooper, source.0, source.1);
+
+    assert!(game.can_begin_paradrop(game.unit_by_id(modern).unwrap()));
+}
+
+#[test]
+fn airfield_launch_checks_native_capability_and_unspent_movement() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    let id = game.spawn_unit(HUMAN, UnitKind::Paratrooper, 10, 20);
+    let mut troop = game.unit_by_id(id).unwrap().clone();
+    assert!(!game.can_begin_paradrop(&troop));
+    game.tile_mut(10, 20).base = Some(Base::Airfield);
+    game.structures.insert((10, 20), HUMAN);
+    troop.moves_left = game.unit_move_rate(&troop);
+    assert!(game.can_begin_paradrop(&troop));
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    game.tile_mut(10, 20).owner = Some(1);
+    assert!(!game.can_begin_paradrop(&troop));
+    game.tile_mut(10, 20).owner = Some(HUMAN);
+    troop.moves_left -= 1;
+    assert!(!game.can_begin_paradrop(&troop));
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+    assert!(!game.can_begin_paradrop(game.unit_by_id(warrior).unwrap()));
 }
 
 #[test]
@@ -552,8 +436,10 @@ fn blind_paradrop_uses_remembered_land_then_resolves_actual_water_death() {
     game.set_viewer_view_everywhere(true, false);
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
+    game.cities[0].buildings.push(Building::AIRPORT);
     remember_all_tiles_for_human(&mut game);
     let landing = offset_native_by_map(source.0, source.1, 5, 0);
+    game.spawn_unit(1, UnitKind::Settler, 2, 2);
     let hidden_occupier = game.map_wrap.offset(landing.0, landing.1, 1, 0).unwrap();
     let hidden_enemy = game.spawn_unit(1, UnitKind::Warrior, hidden_occupier.0, hidden_occupier.1);
     let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, source.0, source.1);
@@ -593,7 +479,42 @@ fn blind_paradrop_uses_remembered_land_then_resolves_actual_water_death() {
 }
 
 #[test]
-fn paradrop_action_enablers_use_remembered_target_ownership() {
+fn a_person_may_drop_where_nobody_has_been_but_not_on_water_he_knows() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.known_by.set(HUMAN, true);
+        tile.hut = false;
+    }
+    let source = (10, 20);
+    game.create_city(HUMAN, source.0, source.1);
+    game.cities[0].buildings.push(Building::AIRPORT);
+    remember_all_tiles_for_human(&mut game);
+    let drop = |game: &mut Simulation, (x, y): (i32, i32)| {
+        let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, source.0, source.1);
+        let dropped = game.paradrop(troop, x, y);
+        (dropped, game.unit_by_id(troop).map(|unit| (unit.x, unit.y)))
+    };
+    let land = offset_native_by_map(source.0, source.1, 5, 0);
+    let lake = offset_native_by_map(source.0, source.1, 4, 0);
+    game.tile_mut(lake.0, lake.1).terrain = Terrain::Lake;
+    remember_all_tiles_for_human(&mut game);
+    assert_eq!(drop(&mut game, lake), (false, Some(source)));
+    game.observed_map = Default::default();
+    for (x, y) in [land, lake] {
+        game.tile_mut(x, y).known_by.set(HUMAN, false);
+    }
+    assert!(game.known_tile_for(HUMAN, land.0, land.1).is_none());
+    assert_eq!(drop(&mut game, land), (true, Some(land)));
+    if game.known_tile_for(HUMAN, lake.0, lake.1).is_none() {
+        assert_eq!(drop(&mut game, lake), (true, None));
+    }
+}
+
+#[test]
+fn paradrop_does_not_leak_unseen_ownership() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -605,6 +526,7 @@ fn paradrop_action_enablers_use_remembered_target_ownership() {
     game.set_viewer_view_everywhere(true, false);
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
+    game.cities[0].buildings.push(Building::AIRPORT);
     remember_all_tiles_for_human(&mut game);
     let landing = offset_native_by_map(source.0, source.1, 5, 0);
     let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, source.0, source.1);
@@ -615,8 +537,7 @@ fn paradrop_action_enablers_use_remembered_target_ownership() {
         .moves_left = 6;
 
     // The actual tile is newly claimed by another peaceful player, but the
-    // player's remembered tile remains unclaimed. Enabler evaluation must use
-    // that remembered owner instead of reading the live owner.
+    // player's remembered tile remains unclaimed. The claim alone cannot block a drop.
     game.tile_mut(landing.0, landing.1).owner = Some(1);
     assert!(game.paradrop(troop, landing.0, landing.1));
     assert_eq!(
@@ -647,7 +568,7 @@ fn captured_paratrooper_keeps_used_this_turn_state() {
 }
 
 #[test]
-fn cruise_missile_uses_missile_class_city_defense_and_sdi_bonus() {
+fn a_cruise_missile_meets_no_defense_from_sam_battery_or_sdi() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (bomber, defender) = game.sam_battery_fixture(true);
     let attacker = game
@@ -665,19 +586,16 @@ fn cruise_missile_uses_missile_class_city_defense_and_sdi_bonus() {
         .clone();
     let defense =
         |game: &Simulation| game.defense_power_against(&target, target.x, target.y, attacker.kind);
-    // The imported Mech Infantry has 12 defense. C2C3 maps Cruise Missile to
-    // the Aerial Missile class (and the SAM Battery gives no DefendBonus at
-    // all). Only Conquests Grassland's +10% applies (no
-    // city-center fortification stage in Civ III): 12 * 15 * 110% = 198.
-    // SDI also adds its selected +100% Missile-class Defend_Bonus, bringing
-    // the result to 396; its Nuke_Proof effect is a separate nuclear-action rule.
-    assert_eq!(defense(&game), 198);
+    // The imported Mech Infantry has 18 defense. Neither the SAM Battery nor
+    // the SDI Defense, which stops nuclear weapons alone, adds to it: only
+    // Conquests Grassland's 10 applies, 18 * 110 = 1980.
+    assert_eq!(defense(&game), 1980);
     game.cities
         .last_mut()
         .unwrap()
         .buildings
         .push(Building::SDI_DEFENSE);
-    assert_eq!(defense(&game), 396);
+    assert_eq!(defense(&game), 1980);
     assert_eq!(attacker.kind.fuel_capacity(), 1);
 }
 
@@ -688,9 +606,9 @@ fn aegis_cruisers_defend_against_air_attackers_and_sail_without_cargo() {
     let cruiser = game.unit_by_id(id).unwrap();
     let (x, y) = (cruiser.x, cruiser.y);
     let defense = |attacker| game.defense_power_against(cruiser, x, y, attacker);
-    assert_eq!(defense(UnitKind::Caravel), 100);
-    assert_eq!(defense(UnitKind::Fighter), 100);
-    assert_eq!(defense(UnitKind::Helicopter), 100);
+    assert_eq!(defense(UnitKind::Caravel), 1100);
+    assert_eq!(defense(UnitKind::Fighter), 1100);
+    assert_eq!(defense(UnitKind::Helicopter), 1100);
     assert_eq!(cruiser.kind.transport_capacity(), 0);
     assert_eq!(cruiser.kind.required_tech(), Some(Tech::ROBOTICS));
     assert!(!UnitKind::Transport.can_carry(cruiser.kind));
@@ -747,7 +665,7 @@ fn native_anti_aircraft_units_can_shoot_down_fixed_wing_bombers() {
 }
 
 #[test]
-fn city_defenses_use_the_attacking_units_class_with_imported_defender_stats() {
+fn city_walls_defend_against_every_attacker() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (_, defender_id) = game.sam_battery_fixture(true);
     let defender = game
@@ -766,21 +684,21 @@ fn city_defenses_use_the_attacking_units_class_with_imported_defender_stats() {
     let defense = |game: &Simulation, attacker| {
         game.defense_power_against(&defender, defender.x, defender.y, attacker)
     };
-    // Mech Infantry's imported defense is 12, scaled by Civ III's combat
-    // power factor of 15, plus Conquests Grassland's +10% (198). C2C3
-    // evaluates these defense effects against the
-    // attacking unit class: the SAM Battery adds nothing (its only effect is
-    // the anti-air shot, AGENTS.md aircraft exception), Coastal Defense 50% against ships
-    // (BIQ Coastal Fortress navalDefenceBonus). Ground attackers face the
-    // town's City Walls (+50%); the Great Wall's walls on the same continent
-    // do not stack with them. Civ III has no city-center fortification stage.
-    assert_eq!(defense(&game, UnitKind::Bomber), 198);
-    assert_eq!(defense(&game, UnitKind::Helicopter), 198);
-    assert_eq!(defense(&game, UnitKind::Caravel), 297);
-    assert_eq!(defense(&game, UnitKind::Musketman), 297);
-    // Cruise Missiles belong to the Aerial Missile class, not Ground, Air,
-    // Helicopter, Sea, or Trireme, so no building bonus applies here.
-    assert_eq!(defense(&game, UnitKind::CruiseMissile), 198);
+    // Mech Infantry's imported defense is 18, with Conquests Grassland's 10
+    // (1980). The SAM Battery adds nothing (its only effect is the anti-air
+    // shot, AGENTS.md aircraft exception), nor does Coastal Defense. Every
+    // attacker faces the town's City Walls (50 more); the Great Wall's
+    // walls on the same continent do not stack with them. Civ III has no
+    // city-center fortification stage.
+    for attacker in [
+        UnitKind::Bomber,
+        UnitKind::Helicopter,
+        UnitKind::Caravel,
+        UnitKind::Musketman,
+        UnitKind::CruiseMissile,
+    ] {
+        assert_eq!(defense(&game, attacker), 2880, "{attacker:?}");
+    }
 }
 
 #[test]
@@ -807,27 +725,30 @@ fn helicopter_transport_uses_selected_ruleset_cargo_and_city_access() {
 
 /// Mirrors Civ III behavior.
 #[test]
-fn native_lethal_bombard_hits_each_reachable_target_and_removes_killed_units() {
+fn a_lethal_bombardment_kills_the_one_unit_it_hits() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    let (bomber, targets) = game.bombard_fixture();
+    let (bomber, [worker, spearman]) = game.bombard_fixture();
     let (tx, ty) = {
-        let target = game.unit_by_id(targets[0]).unwrap();
+        let target = game.unit_by_id(spearman).unwrap();
         (target.x, target.y)
     };
     game.tile_mut(tx, ty).owner = Some(1);
-    game.set_viewer_visible_at(tx, ty, true);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    for target in targets {
-        game.units
-            .iter_mut()
-            .find(|unit| unit.id == target)
-            .unwrap()
-            .hp = 2;
+    for unit in game.units.iter_mut().filter(|unit| unit.owner == 1) {
+        unit.hp = 1;
     }
     game.random.native = None;
-    game.random.legacy = 0;
-    assert!(game.apply(Command::Bombard(bomber, tx, ty)));
-    assert!(targets.iter().all(|&id| game.unit_by_id(id).is_none()));
+    game.random.legacy = (0..100)
+        .find(|&seed| {
+            let mut probe = game.clone();
+            probe.random.legacy = seed;
+            probe.apply(Command::Bombard(bomber, TilePos::new(tx, ty)))
+                && probe.unit_by_id(spearman).is_none()
+        })
+        .expect("a Bomber should kill a Spearman on its last hit point");
+    assert!(game.apply(Command::Bombard(bomber, TilePos::new(tx, ty))));
+    assert!(game.unit_by_id(spearman).is_none());
+    // A Worker has no defense and cannot be bombarded, then or after.
+    assert_eq!(game.unit_by_id(worker).unwrap().hp, 1);
     let aircraft = game.unit_by_id(bomber).unwrap();
     assert_eq!(
         (aircraft.x, aircraft.y, aircraft.hp, aircraft.moves_left),
@@ -860,24 +781,51 @@ fn seed_for_successful_terrain_bombard(
     x: i32,
     y: i32,
 ) -> u64 {
-    let actor = game.unit_by_id(artillery).unwrap();
-    let attack = game.attack_power_against_with_base_for_action(
-        actor,
-        x,
-        y,
-        actor.kind.bombard_strength(),
-        ActionId::Bombard,
-    );
-    let rate = game.unit_by_id(artillery).unwrap().kind.bombard_rate();
-    let defense = terrain_bombard_defense(game, x, y);
+    let kind = game.unit_by_id(artillery).unwrap().kind;
+    let shots = game.bombard_building_shots(kind, x, y, None);
     (0..1000)
         .find(|seed| {
             let mut probe = game.clone();
             probe.random.legacy = *seed;
-            let first_hits = probe.rand_below(attack + defense) < attack;
-            first_hits && (1..rate).all(|_| probe.rand_below(attack + defense) >= attack)
+            probe.rand_below(ODDS_SCALE) >= shots.miss
         })
         .expect("a deterministic seed should produce one terrain hit")
+}
+
+#[test]
+fn lethal_hwacha_kill_can_create_a_leader_at_the_firing_tile() {
+    let (mut game, _, (x, y)) = empty_terrain_bombard_setup();
+    let gun = game.spawn_unit(HUMAN, UnitKind::Hwacha, 10, 20);
+    game.units.last_mut().unwrap().set_experience_rank(3);
+    let victim = game.spawn_unit(1, UnitKind::Spearman, x, y);
+    game.units.last_mut().unwrap().hp = 1;
+    game.random.native = None;
+    for seed in 0..512 {
+        let mut probe = game.clone();
+        probe.random.legacy = seed;
+        if probe.apply(Command::Bombard(gun, TilePos::new(x, y)))
+            && probe.unit_by_id(gun).unwrap().created_leader
+        {
+            assert!(probe.unit_by_id(victim).is_none());
+            // Replay that winning roll as a Veteran due for promotion.
+            let veteran = game.units.iter_mut().find(|u| u.id == gun).unwrap();
+            veteran.set_experience_rank(2);
+            veteran.promotion_due = true;
+            game.random.legacy = seed;
+            assert!(game.apply(Command::Bombard(gun, TilePos::new(x, y))));
+            let promoted = game.unit_by_id(gun).unwrap();
+            assert!(game.unit_is_elite(promoted));
+            assert!(!promoted.created_leader);
+            let leader = probe
+                .units
+                .iter()
+                .find(|u| u.kind == UnitKind::Leader)
+                .unwrap();
+            assert_eq!((leader.owner, leader.x, leader.y), (HUMAN, 10, 20));
+            return;
+        }
+    }
+    panic!("no Leader from an eligible lethal bombardment");
 }
 
 #[test]
@@ -888,9 +836,10 @@ fn bombard_destroys_road_and_mine_on_an_empty_terrain_tile() {
     game.random.native = None;
     game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, x, y);
 
-    assert!(game.apply(Command::Bombard(artillery, x, y)));
+    assert!(game.apply(Command::Bombard(artillery, TilePos::new(x, y))));
     assert!(!game.tile(x, y).road);
     assert!(!game.tile(x, y).mine);
+    assert!(game.tile(x, y).craters);
 }
 
 #[test]
@@ -902,8 +851,9 @@ fn bombard_destroys_railroad_before_other_terrain_improvements() {
     game.random.native = None;
     game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, x, y);
 
-    assert!(game.apply(Command::Bombard(artillery, x, y)));
+    assert!(game.apply(Command::Bombard(artillery, TilePos::new(x, y))));
     assert!(!game.tile(x, y).railroad);
+    assert!(!game.tile(x, y).craters);
     assert!(game.tile(x, y).road);
     assert!(game.tile(x, y).mine);
 }
@@ -916,8 +866,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
         tile.railroad = true;
         tile.road = true;
         tile.mine = true;
-        tile.farmland = true;
-        tile.base = Some(Base::Fortress);
+        tile.base = Some(crate::sim::Base::Fortress);
     }
     game.random.native = None;
     let seed = (0..10_000)
@@ -929,9 +878,17 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
                 && probe.tile(x, y).road
                 && probe.tile(x, y).mine
                 && {
+                    probe.restore_player_units(HUMAN);
                     probe.progress_player_unit_activities(HUMAN);
-                    probe.continue_player_gotos();
-                    !probe.tile(x, y).road && !probe.tile(x, y).mine
+                    probe.continue_orders_of(&[HUMAN]);
+                    !probe.tile(x, y).road
+                        && !probe.tile(x, y).mine
+                        && probe.tile(x, y).base.is_some()
+                        && {
+                            probe.update_activities_and_restore();
+                            probe.continue_orders_of(&[HUMAN]);
+                            probe.tile(x, y).base.is_none()
+                        }
                 }
         })
         .expect("a deterministic seed should produce the required shot sequence");
@@ -946,47 +903,22 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
     assert!(game.tile(x, y).road);
     assert!(game.tile(x, y).mine);
 
+    game.restore_player_units(HUMAN);
     game.progress_player_unit_activities(HUMAN);
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN]);
     assert_eq!(game.unit_by_id(artillery).unwrap().moves_left, 0);
     assert!(!game.tile(x, y).road);
     assert!(!game.tile(x, y).mine);
-    assert_eq!(game.tile(x, y).base, Some(Base::Fort));
+    assert!(game.tile(x, y).base.is_some());
     assert!(game.unit_by_id(artillery).unwrap().order.is_some());
     let mut canceled = game.clone();
     assert!(canceled.apply(Command::CancelOrder(artillery)));
     assert_eq!(canceled.unit_by_id(artillery).unwrap().order, None);
 
     game.update_activities_and_restore();
-    game.continue_player_gotos();
-    assert_eq!(game.tile(x, y).base, None);
+    game.continue_orders_of(&[HUMAN]);
+    assert!(game.tile(x, y).base.is_none());
     assert_eq!(game.unit_by_id(artillery).unwrap().order, None);
-}
-
-#[test]
-fn ai_artillery_bombards_a_known_hostile_terrain_improvement() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (sx, sy) = (10, 20);
-    let (tx, ty) = game.map_wrap.offset(sx, sy, 2, 0).unwrap();
-    for (x, y) in [(sx, sy), (tx, ty)] {
-        game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.tile_mut(x, y).base = None;
-    }
-    game.tile_mut(tx, ty).owner = Some(HUMAN);
-    game.tile_mut(tx, ty).known_by.set(1, true);
-    game.tile_mut(tx, ty).road = true;
-    game.tile_mut(tx, ty).mine = true;
-    game.sign_pact(1, HUMAN, Pact::War);
-    let artillery = game.spawn_unit(1, UnitKind::Artillery, sx, sy);
-    game.random.native = None;
-    game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, tx, ty);
-
-    let actor = game.unit_by_id(artillery).unwrap().clone();
-    assert!(game.run_ai_bombard(&actor));
-    assert!(!game.tile(tx, ty).road);
-    assert!(!game.tile(tx, ty).mine);
 }
 
 /// AD-6: an AI-controlled slot 0 aims by what its nation knows, like every
@@ -1021,7 +953,10 @@ fn ai_controlled_slot_zero_bombards_a_known_tile_like_other_ais() {
     assert!(game.can_bombard_tile(&actor, tx, ty));
     game.random.native = None;
     game.random.legacy = seed_for_successful_terrain_bombard(&game, artillery, tx, ty);
-    assert!(game.run_ai_bombard(&actor));
+    assert_eq!(
+        game.try_ranged_bombard(artillery, tx, ty),
+        MoveResult::Fought
+    );
     assert!(!game.tile(tx, ty).road);
 }
 
@@ -1085,7 +1020,7 @@ fn city_bombard_can_destroy_an_improvement() {
 #[test]
 fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
     let (mut game, cannon, x, y) = city_bombard_setup();
-    game.tile_mut(10, 20).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, HUMAN, (10, 20));
     let bomber = game.unit_by_id(cannon).unwrap().clone();
     let bomber_id = bomber.id;
     let bomber = game
@@ -1137,16 +1072,18 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
         .find(|seed| {
             let mut probe = game.clone();
             probe.random.legacy = *seed;
+            probe.restore_player_units(HUMAN);
             probe.progress_player_unit_activities(HUMAN);
-            probe.continue_player_gotos();
+            probe.continue_orders_of(&[HUMAN]);
             probe
                 .city_index_by_id(city_id)
                 .is_some_and(|index| probe.cities[index].size == 2)
         })
         .expect("precision bombing falls through to population after improvements are gone");
     game.random.legacy = population_seed;
+    game.restore_player_units(HUMAN);
     game.progress_player_unit_activities(HUMAN);
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN]);
     assert_eq!(game.cities[game.city_index_by_id(city_id).unwrap()].size, 2);
 }
 
@@ -1168,112 +1105,6 @@ fn city_bombard_can_reduce_population_without_razing_a_city() {
 
     assert_eq!(game.try_ranged_bombard(cannon, x, y), MoveResult::Fought);
     assert_eq!(game.cities[game.city_index_by_id(city_id).unwrap()].size, 2);
-}
-
-#[test]
-fn ai_bomber_bombards_a_known_hostile_terrain_tile_from_an_airbase() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (sx, sy) = (10, 20);
-    let (tx, ty) = game.map_wrap.offset(sx, sy, 3, 0).unwrap();
-    for (x, y) in [(sx, sy), (tx, ty)] {
-        let tile = game.tile_mut(x, y);
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-    }
-    game.tile_mut(sx, sy).base = Some(Base::Airbase);
-    game.tile_mut(sx, sy).known_by.set(1, true);
-    game.tile_mut(tx, ty).owner = Some(HUMAN);
-    game.tile_mut(tx, ty).known_by.set(1, true);
-    game.tile_mut(tx, ty).road = true;
-    game.tile_mut(tx, ty).mine = true;
-    game.sign_pact(1, HUMAN, Pact::War);
-    let bomber = game.spawn_unit(1, UnitKind::Bomber, sx, sy);
-    game.random.native = None;
-    game.random.legacy = seed_for_successful_terrain_bombard(&game, bomber, tx, ty);
-
-    let actor = game.unit_by_id(bomber).unwrap().clone();
-    assert!(game.run_ai_bombard(&actor));
-    assert!(!game.tile(tx, ty).road);
-    assert!(!game.tile(tx, ty).mine);
-}
-
-#[test]
-fn ai_bomber_rebases_to_a_site_with_an_in_range_enemy_city() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.players[1].control = crate::sim::ControlMode::Ai;
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.owner = None;
-        tile.known_by.set(1, false);
-        tile.road = false;
-        tile.railroad = false;
-        tile.mine = false;
-        tile.irrigation = false;
-        tile.farmland = false;
-        tile.oil_well = false;
-        tile.oil_platform = false;
-    }
-    let source = (10, 20);
-    let base = (12, 20);
-    let target = (22, 20);
-    for (x, y) in [source, base, target] {
-        let tile = game.tile_mut(x, y);
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.known_by.set(1, true);
-    }
-    game.tile_mut(base.0, base.1).base = Some(Base::Airbase);
-    game.create_city(1, source.0, source.1);
-    game.create_city(HUMAN, target.0, target.1);
-    game.cities.last_mut().unwrap().size = 2;
-    game.sign_pact(HUMAN, 1, Pact::War);
-    let bomber = game.spawn_unit(1, UnitKind::Bomber, source.0, source.1);
-    let bomber_unit = game
-        .units
-        .iter_mut()
-        .find(|unit| unit.id == bomber)
-        .unwrap();
-    bomber_unit.fuel = UnitKind::Bomber.fuel_capacity();
-    bomber_unit.moves_left = MOVE_FRAGMENTS;
-    let actor = game.unit_by_id(bomber).unwrap().clone();
-    assert!(
-        game.map_wrap
-            .step_distance(source.0, source.1, target.0, target.1)
-            > UnitKind::Bomber.operational_range()
-    );
-    assert!(
-        game.map_wrap
-            .step_distance(base.0, base.1, target.0, target.1)
-            <= UnitKind::Bomber.operational_range()
-    );
-    let mut staged = actor.clone();
-    staged.x = base.0;
-    staged.y = base.1;
-    staged.moves_left = actor.kind.stats().moves * MOVE_FRAGMENTS;
-    assert!(game.can_bombard_tile(&staged, target.0, target.1));
-    assert!(game.can_rebase_to(&actor, base.0, base.1));
-    assert!(game.refuel_site(1, actor.kind, source.0, source.1));
-    assert!(game.refuel_site(1, actor.kind, base.0, base.1));
-    assert!(game.can_begin_bombard(&actor));
-    let mut probe = game.clone();
-    assert!(!probe.run_ai_bombard(&actor));
-
-    // Under Civ III Conquests rules, rebasing is a single-turn relocation
-    // within 3 * operational_range.
-    game.run_ai_strike_aircraft(&actor);
-    let rebased = game.unit_by_id(bomber).unwrap();
-    assert_eq!((rebased.x, rebased.y), base);
-    assert_eq!(rebased.moves_left, 0);
-    game.restore_player_units(1);
-    game.progress_player_unit_activities(1);
-    let bomber_unit = game.unit_by_id(bomber).unwrap().clone();
-    assert!(game.run_ai_bombard(&bomber_unit));
-    assert_eq!(game.unit_by_id(bomber).unwrap().moves_left, 0);
 }
 
 #[test]
@@ -1302,54 +1133,66 @@ fn fighter_air_superiority_intercepts_within_half_range_once_per_turn() {
             y: base.1
         })
     );
-    assert!(game.try_air_superiority_interceptions(bomber, far));
-    assert!(!game.unit_by_id(fighter).unwrap().air_superiority_shot);
+    // The order took the fighter's moves, so it only watches until its next
+    // turn, which keeps the order.
+    let mut watching = game.clone();
+    assert_eq!(game.unit_by_id(fighter).unwrap().moves_left, 0);
+    assert!((0..50).all(|_| watching.try_air_superiority_interceptions(bomber, near)));
+    game.restore_player_units(HUMAN);
+    game.progress_player_unit_activities(HUMAN);
+    game.continue_orders_of(&[HUMAN]);
+    let patrol = game.unit_by_id(fighter).unwrap();
+    assert!(patrol.order.is_some() && patrol.moves_left > 0);
+    let mut beyond = game.clone();
+    assert!((0..50).all(|_| beyond.try_air_superiority_interceptions(bomber, far)));
 
-    let initial_bomber_hp = game.unit_by_id(bomber).unwrap().hp;
-    let initial_fighter_hp = game.unit_by_id(fighter).unwrap().hp;
     game.random.native = None;
     let seed = (0..10_000)
-        .find(|seed| {
+        .find(|&seed| {
             let mut probe = game.clone();
-            probe.random.legacy = *seed;
+            probe.random.legacy = seed;
             !probe.try_air_superiority_interceptions(bomber, near)
-                || probe
-                    .unit_by_id(fighter)
-                    .is_some_and(|unit| unit.air_superiority_shot)
+                && probe.unit_by_id(fighter).is_some()
         })
         .expect("a deterministic seed should detect an ordinary air mission");
     game.random.legacy = seed;
-    let mission_survived = game.try_air_superiority_interceptions(bomber, near);
-    assert!(
-        !mission_survived
-            || game
-                .unit_by_id(fighter)
-                .is_some_and(|unit| unit.air_superiority_shot)
-    );
-    assert!(
-        game.unit_by_id(bomber)
-            .is_none_or(|unit| unit.hp < initial_bomber_hp)
-            || game
-                .unit_by_id(fighter)
-                .is_none_or(|unit| unit.hp < initial_fighter_hp)
-    );
-
-    let fighter_after_interception = game.unit_by_id(fighter).map(|unit| unit.hp);
+    assert!(!game.try_air_superiority_interceptions(bomber, near));
+    // One fight, to the death; then its moves and its patrol are gone.
+    assert!(game.unit_by_id(bomber).is_none());
+    let patrol = game.unit_by_id(fighter).unwrap();
+    assert_eq!((patrol.order, patrol.moves_left), (None, 0));
+    let bomber = game.spawn_unit(1, UnitKind::Bomber, near.0, near.1);
     let bomber_after_interception = game.unit_by_id(bomber).map(|unit| unit.hp);
-    game.try_air_superiority_interceptions(bomber, near);
-    assert_eq!(
-        game.unit_by_id(fighter).map(|unit| unit.hp),
-        fighter_after_interception
-    );
+    assert!((0..50).all(|_| game.try_air_superiority_interceptions(bomber, near)));
     assert_eq!(
         game.unit_by_id(bomber).map(|unit| unit.hp),
         bomber_after_interception,
         "a detected interceptor can only fire once per turn"
     );
     game.restore_player_units(HUMAN);
-    if let Some(fighter) = game.unit_by_id(fighter) {
-        assert!(!fighter.air_superiority_shot);
+    game.progress_player_unit_activities(HUMAN);
+    game.continue_orders_of(&[HUMAN]);
+    let fighter = game.unit_by_id(fighter).unwrap();
+    assert!(fighter.order.is_none() && fighter.moves_left > 0);
+}
+
+/// Civ III gives a person's units their moves back after the computers have
+/// moved, so an Air Superiority order first guards a round later.
+#[test]
+fn a_persons_units_get_their_moves_back_after_the_computers_moved() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let of = |game: &Simulation, owner| game.units.iter().find(|u| u.owner == owner).unwrap().id;
+    let (ours, theirs) = (of(&game, HUMAN), of(&game, 1));
+    for unit in &mut game.units {
+        unit.moves_left = 0;
     }
+    for owner in [HUMAN, 1] {
+        game.progress_unit_activities(owner, game.brain(owner).is_some());
+    }
+    assert_eq!(game.unit_by_id(ours).unwrap().moves_left, 0);
+    assert!(game.unit_by_id(theirs).unwrap().moves_left > 0);
+    game.refill_moves_of_people();
+    assert!(game.unit_by_id(ours).unwrap().moves_left > 0);
 }
 
 #[test]
@@ -1398,9 +1241,20 @@ fn cruise_missile_is_spent_only_on_a_legal_ranged_shot() {
         game.tile_mut(x, 20).owner = Some(1);
         game.set_viewer_visible_at(x, 20, true);
     }
-    assert!(!game.apply(Command::Bombard(id, 15, 20)));
+    // The legal road has wrap-equivalent aliases outside the native map.
+    // Command ingress must leave them invalid, even on a wrapping map.
+    let width = game.map_wrap.width();
+    for target in [
+        TilePos::new(14 - width, 20),
+        TilePos::new(14 + width, 20),
+        TilePos::new(14, -1),
+        TilePos::new(14, game.map_wrap.height()),
+        TilePos::new(15, 20),
+    ] {
+        assert!(!game.apply(Command::Bombard(id, target)), "{target:?}");
+    }
     assert!(game.bombardable_targets_in_range(id).contains(&(14, 20)));
-    assert!(game.apply(Command::Bombard(id, 14, 20)));
+    assert!(game.apply(Command::Bombard(id, TilePos::new(14, 20))));
     assert!(game.unit_by_id(id).is_none());
 }
 
@@ -1447,7 +1301,7 @@ fn bombard_uses_native_range_and_unit_mapping() {
 
     game.random.native = None;
     game.random.legacy = 0;
-    assert!(game.apply(Command::Bombard(bomber, tx, ty)));
+    assert!(game.apply(Command::Bombard(bomber, TilePos::new(tx, ty))));
     assert!(matches!(
         game.take_visual_events().front(),
         Some(VisualEvent::AirMission(mission))
@@ -1456,7 +1310,15 @@ fn bombard_uses_native_range_and_unit_mapping() {
     let unit = game.unit_by_id(bomber).unwrap();
     assert_eq!((unit.x, unit.y, unit.moves_left), (x, y, 0));
     let target_hp = game.unit_by_id(far_target).unwrap().hp;
-    assert!(game.apply(Command::Bombard(artillery, far_x, far_y)));
+    game.random.legacy = (0..100)
+        .find(|&seed| {
+            let mut probe = game.clone();
+            probe.random.legacy = seed;
+            probe.apply(Command::Bombard(artillery, TilePos::new(far_x, far_y)))
+                && probe.unit_by_id(far_target).unwrap().hp < target_hp
+        })
+        .unwrap();
+    assert!(game.apply(Command::Bombard(artillery, TilePos::new(far_x, far_y))));
     assert!(game.unit_by_id(far_target).unwrap().hp < target_hp);
     assert_eq!(game.unit_by_id(artillery).unwrap().moves_left, 0);
     assert!(matches!(
@@ -1488,30 +1350,17 @@ fn native_bombard_can_target_an_empty_enemy_city_and_uses_selected_citizen_class
         .size = 3;
     let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, sx, sy);
     let attacker = game.unit_by_id(bomber).unwrap().clone();
-    let target_city = game.city_at(tx, ty).unwrap();
 
     assert!(game.has_bombard_capability(UnitKind::Bomber));
     assert!(game.has_bombard_capability(UnitKind::Artillery));
-    assert_eq!(
-        selected_unit_class_flag(UnitKind::Bomber, "KillCitizen"),
-        Some(false)
-    );
-    assert_eq!(
-        selected_unit_class_flag(UnitKind::Artillery, "KillCitizen"),
-        Some(false)
-    );
-    assert!(
-        game.action_available_for_unit_against_city(&attacker, ActionId::Bombard, target_city)
-            .unwrap()
-    );
     assert!(game.can_bombard_tile(&attacker, tx, ty));
 
     // Select population independently of first-contact attitude RNG consumed
     // while creating the adjacent cities in this fixture.
-    game.set_random_seed(33);
+    game.set_random_seed(0);
     assert!(
-        game.apply(Command::Bombard(bomber, tx, ty)),
-        "Freeciv accepts a legal city-target bombardment with no units present"
+        game.apply(Command::Bombard(bomber, TilePos::new(tx, ty))),
+        "Conquests accepts a legal city-target bombardment with no units present"
     );
     let city = game.city_at(tx, ty).unwrap();
     assert!(
@@ -1522,89 +1371,46 @@ fn native_bombard_can_target_an_empty_enemy_city_and_uses_selected_citizen_class
     assert!(game.events.iter().any(|event| event.contains("bombarded")));
 }
 
+/// All shots go at one unit, the best defender of those that can be hit, and
+/// a hurt bomber fires as many as a fresh one.
 #[test]
-fn bombard_rate_scales_with_health_and_matches_per_target_rng_draws() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
+fn a_hurt_bomber_fires_every_shot_at_one_unit() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     let (sx, sy) = (10, 20);
     let (tx, ty) = offset_native_by_map(sx, sy, 1, 0);
-    for (x, y) in [(sx, sy), (tx, ty)] {
-        let tile = game.tile_mut(x, y);
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.hut = false;
-        tile.river = false;
-        tile.river_edges = 0;
-        tile.road = false;
-        tile.railroad = false;
-        tile.mine = false;
-        tile.irrigation = false;
-    }
-    game.tile_mut(tx, ty).owner = Some(1);
     game.sign_pact(HUMAN, 1, Pact::War);
     game.create_city(HUMAN, sx, sy);
     let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, sx, sy);
-    let first = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
-    let second = game.spawn_unit(1, UnitKind::Spearman, tx, ty);
+    let warrior = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
+    let spearman = game.spawn_unit(1, UnitKind::Spearman, tx, ty);
     let unreachable = game.spawn_unit(1, UnitKind::Fighter, tx, ty);
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == bomber)
-        .unwrap()
-        .hp /= 3;
-    let bomb_unit = game.unit_by_id(bomber).unwrap().clone();
-    let rate = (UnitKind::Bomber.bombard_rate() * bomb_unit.hp / bomb_unit.max_hit_points()).max(1);
-    assert_eq!(rate, 1, "C2C3 reduces rate of fire with current HP");
-    assert!(!game.combat_target_reachable(UnitKind::Bomber, UnitKind::Fighter, tx, ty));
+    game.refresh_visibility();
+    let max = game.unit_by_id(bomber).unwrap().max_hit_points();
+    game.units.iter_mut().find(|u| u.id == bomber).unwrap().hp = 1;
+    assert!(max > 1);
 
-    let targets: Vec<_> = game
-        .tile_units_ordered(tx, ty)
-        .filter(|u| u.id == first || u.id == second)
-        .map(|u| u.id)
-        .collect();
-    let attack = game.attack_power_against_with_base_for_action(
-        &bomb_unit,
-        tx,
-        ty,
-        UnitKind::Bomber.bombard_strength(),
-        ActionId::Bombard,
-    );
+    // The Spearman outlives the shots these draws give.
+    game.set_random_seed(0);
+    let plane = game.unit_by_id(bomber).unwrap().clone();
+    let target = game.bombard_unit_target(&plane, tx, ty, None).unwrap();
+    assert_eq!(target.id, spearman);
+    let shots = game.bombard_unit_shots(&plane, target, tx, ty, None);
+    assert_eq!(shots.count, UnitKind::Bomber.bombard_rate());
     let mut expected = game.clone();
-    let mut expected_hp = Vec::new();
-    for id in targets {
-        let target = expected.unit_by_id(id).unwrap().clone();
-        let defense = expected.defense_power_against(&target, tx, ty, bomb_unit.kind);
-        let lethal = bomb_unit.kind.has_lethal_bombard_against(target.kind);
-        let mut hp = target.hp;
-        for _ in 0..rate {
-            if expected.rand_below(attack + defense) < attack {
-                hp = if lethal {
-                    (hp - 1).max(0)
-                } else {
-                    (hp - 1).max(1)
-                };
-                if hp == 0 {
-                    break;
-                }
-            }
-        }
-        expected_hp.push((id, hp));
-    }
+    let hits = (0..shots.count)
+        .filter(|_| expected.rand_below(ODDS_SCALE) >= shots.miss)
+        .count() as i32;
+    assert!(hits < target.hp);
+    let left = target.hp - hits;
 
-    assert_eq!(game.try_bombard(&bomb_unit, tx, ty), MoveResult::Fought);
-    for (id, hp) in expected_hp {
-        if hp == 0 {
-            assert!(game.unit_by_id(id).is_none());
-        } else {
-            assert_eq!(game.unit_by_id(id).unwrap().hp, hp);
-        }
+    assert_eq!(game.try_bombard(&plane, tx, ty), MoveResult::Fought);
+    assert_eq!(game.unit_by_id(spearman).unwrap().hp, left);
+    for (id, kind) in [
+        (warrior, UnitKind::Warrior),
+        (unreachable, UnitKind::Fighter),
+    ] {
+        assert_eq!(game.unit_by_id(id).unwrap().hp, kind.stats().hp);
     }
-    assert_eq!(
-        game.unit_by_id(unreachable).unwrap().hp,
-        UnitKind::Fighter.stats().hp
-    );
-    assert_eq!(game.random.native, expected.random.native);
 }
 
 /// Mirrors Civ III behavior.
@@ -1629,36 +1435,32 @@ fn native_sea_lethal_bombard_can_sink_a_ship() {
         .hp = 1;
     let attacker = game.unit_by_id(dromon).unwrap().clone();
     let defender = game.unit_by_id(battleship).unwrap().clone();
-    let attack =
-        game.attack_power_against_with_base(&attacker, tx, ty, UnitKind::Dromon.bombard_strength());
-    let defense = game.defense_power_against(&defender, tx, ty, UnitKind::Dromon);
+    let shots = game.bombard_unit_shots(&attacker, &defender, tx, ty, None);
     let seed = (1..1000)
         .find(|seed| {
             let mut probe = game.clone();
             probe.random.native = None;
             probe.random.legacy = *seed;
-            probe.rand_below(attack + defense) < attack
+            probe.rand_below(ODDS_SCALE) >= shots.miss
         })
         .unwrap();
     game.random.native = None;
     game.random.legacy = seed;
 
-    assert!(game.apply(Command::Bombard(dromon, tx, ty)));
+    assert!(game.apply(Command::Bombard(dromon, TilePos::new(tx, ty))));
     assert!(game.unit_by_id(battleship).is_none());
     assert!(game.unit_by_id(dromon).is_some());
 }
 
 #[test]
-fn aircraft_can_return_to_airstrips_or_crash_when_out_of_fuel() {
+fn base_missions_and_ground_missiles_do_not_burn_fuel_while_idle() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (x, y) = (10, 20);
     let (nx, ny) = offset_native_by_map(x, y, -1, 0);
     game.tile_mut(x, y).terrain = Terrain::Grassland;
     game.tile_mut(nx, ny).terrain = Terrain::Grassland;
-    game.tile_mut(nx, ny).base = Some(Base::Airstrip);
+    game.place_structure(Base::Airfield, HUMAN, (nx, ny));
     game.tile_mut(nx, ny).known_by.set(HUMAN, true);
-    // Civ III fixed-wing aircraft do not crash from fuel exhaustion and cannot
-    // auto-fly off-base; missiles retain fuel-exhaustion rules.
     let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, nx, ny);
     let missile = game.spawn_unit(HUMAN, UnitKind::CruiseMissile, x, y);
     for unit in game
@@ -1676,7 +1478,9 @@ fn aircraft_can_return_to_airstrips_or_crash_when_out_of_fuel() {
         (saved.x, saved.y, saved.fuel),
         (nx, ny, UnitKind::Bomber.fuel_capacity())
     );
-    assert!(game.unit_by_id(missile).is_none());
+    let held = game.unit_by_id(missile).unwrap();
+    assert_eq!((held.x, held.y, held.transport), (x, y, None));
+    assert!(!game.ai_goto_is_sane(saved, (x, y)));
 }
 
 #[cfg(test)]
@@ -1684,7 +1488,7 @@ mod fighter_tests {
     use super::*;
 
     #[test]
-    fn fighter_attacks_an_aircraft_through_ruleset_target_tile_combat() {
+    fn fighter_intercepts_on_patrol_instead_of_moving_into_an_aircraft() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -1705,6 +1509,11 @@ mod fighter_tests {
         // Superiority interception.
         assert!(!game.apply(Command::move_by_offset(&game, fighter, 1, 0)));
         assert!(game.apply(Command::AirSuperiority(fighter)));
+        game.restore_player_units(HUMAN);
+        game.progress_player_unit_activities(HUMAN);
+        game.continue_orders_of(&[HUMAN]);
+        let patrol = game.unit_by_id(fighter).unwrap();
+        assert!(patrol.order.is_some() && patrol.moves_left > 0);
         game.units
             .iter_mut()
             .find(|unit| unit.id == bomber)
@@ -1716,7 +1525,11 @@ mod fighter_tests {
             probe.random.native = None;
             probe.random.legacy = seed;
             probe.try_ranged_bombard(bomber, x, y);
-            if probe.unit_by_id(fighter).unwrap().air_superiority_shot {
+            if probe
+                .unit_by_id(fighter)
+                .is_some_and(|unit| unit.order.is_none() && unit.moves_left == 0)
+                && probe.unit_by_id(bomber).is_none()
+            {
                 intercepted = true;
                 break;
             }
@@ -1733,8 +1546,9 @@ mod carrier_tests {
     use super::*;
 
     #[test]
-    fn carrier_production_and_emergency_landing_follow_aircraft_cargo_rules() {
+    fn carrier_production_and_landing_follow_aircraft_cargo_rules() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
         let (carrier, fighter) = game.carrier_fixture();
         let port = Production::Unit(UnitKind::Carrier);
         let (x, y) = (10, 20);
@@ -1835,29 +1649,11 @@ mod stealth_tests {
     }
 
     #[test]
-    fn carrier_bomber_boss_holds_fighter_reserve_instead_of_independent_cargo_dispatch() {
-        let (mut game, boat, bomber, victim) = loaded_hunt(2, UnitKind::Bomber, UnitKind::Carrier);
-        let fighter = game.spawn_unit(1, UnitKind::Fighter, 10, 20);
-        assert!(game.board_specific_ship(fighter, boat));
-        game.run_ai_player(1);
-        assert_eq!(game.ferry_boss(boat), Some(bomber));
-        assert!(!game.units.iter().any(|unit| unit.id == victim));
-        assert!(
-            game.units
-                .iter()
-                .any(|unit| unit.id == fighter && unit.transport == Some(boat))
-        );
-        assert!(
-            game.units
-                .iter()
-                .any(|unit| unit.id == boat && (unit.x, unit.y) == (10, 20))
-        );
-    }
-
-    #[test]
     fn carrier_without_moves_still_allows_stationed_aircraft_missions() {
         let (mut game, boat, fighter, victim) =
             loaded_hunt(2, UnitKind::Fighter, UnitKind::Carrier);
+        game.spawn_unit(1, UnitKind::Settler, 2, 2);
+        game.spawn_unit(HUMAN, UnitKind::Settler, 4, 2);
         game.units
             .iter_mut()
             .find(|unit| unit.id == boat)
@@ -1873,53 +1669,9 @@ mod stealth_tests {
     }
 
     #[test]
-    fn carrier_does_not_activate_a_distant_reserved_aircraft_without_cargo() {
-        let (mut game, boat, fighter, victim) =
-            loaded_hunt(2, UnitKind::Fighter, UnitKind::Carrier);
-        let remote = offset_native_by_map(10, 20, 5, 0);
-        game.tile_mut(remote.0, remote.1).terrain = Terrain::Grassland;
-        game.tile_mut(remote.0, remote.1).base = Some(Base::Airstrip);
-        game.tile_mut(remote.0, remote.1).known_by.set(1, true);
-        assert!(game.rebase_aircraft(fighter, remote.0, remote.1));
-        let fresh_moves = game.unit_move_rate(game.unit_by_id(fighter).unwrap());
-        let actor = game
-            .units
-            .iter_mut()
-            .find(|unit| unit.id == fighter)
-            .unwrap();
-        actor.moves_left = fresh_moves;
-        actor.fuel = actor.kind.fuel_capacity();
-        actor.moved = false;
-        let actor = actor.clone();
-        let target = offset_native_by_map(remote.0, remote.1, 2, 0);
-        let enemy = game
-            .units
-            .iter_mut()
-            .find(|unit| unit.id == victim)
-            .unwrap();
-        (enemy.x, enemy.y) = target;
-        game.release_ai_ferry(fighter);
-        assert!(game.assign_ai_ferry(boat, fighter));
-        let ship = game
-            .units
-            .iter()
-            .find(|unit| unit.id == boat)
-            .unwrap()
-            .clone();
-        let (handled, done) = game.run_source_air_ferry(&ship);
-        assert!(!handled && done.is_empty());
-        assert!(game.units.iter().any(|unit| unit.id == victim));
-        assert!(
-            game.units
-                .iter()
-                .any(|unit| unit.id == fighter && unit.moves_left == actor.moves_left)
-        );
-    }
-
-    #[test]
-    fn empty_air_refuel_path_does_not_embark_until_emergency_rescue() {
+    fn carrier_fighter_rebases_to_its_city_instead_of_deboarding_at_sea() {
         // Under Civ III Conquests rules, a fixed-wing Fighter aboard a Carrier
-        // at sea cannot deboard onto open ocean water; it rebases to an allied
+        // at sea cannot deboard onto open ocean water; it rebases to an owned
         // city/airfield or executes missions from the carrier deck.
         let (mut game, boat, fighter, _victim) =
             loaded_hunt(2, UnitKind::Fighter, UnitKind::Carrier);
@@ -1935,23 +1687,11 @@ mod stealth_tests {
         assert_eq!(landed.transport, None);
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn fuel_free_ruleset_helicopter_does_not_emergency_embark() {
-        let (mut game, boat, helicopter, _victim) =
-            loaded_hunt(2, UnitKind::Helicopter, UnitKind::Carrier);
-        assert!(game.board_or_deboard(helicopter));
-        let before = game
-            .units
-            .iter()
-            .find(|unit| unit.id == helicopter)
-            .unwrap()
-            .hp;
-        game.restore_aircraft();
-        assert!(game.units.iter().any(|unit| unit.id == helicopter
-            && unit.transport == Some(boat)
-            && unit.fuel == UnitKind::Helicopter.fuel_capacity()
-            && unit.hp == before));
+    fn a_helicopter_carries_troops_and_so_never_rides_a_carrier() {
+        use crate::sim::native_unit_rules::can_carry;
+        assert!(can_carry(UnitKind::Carrier, UnitKind::Fighter));
+        assert!(!can_carry(UnitKind::Carrier, UnitKind::Helicopter));
     }
 
     #[test]
@@ -2028,14 +1768,13 @@ mod stealth_tests {
     }
 
     #[test]
-    fn known_refuel_extras_work_on_enemy_owned_tiles() {
+    fn an_airfield_refuels_its_owners_aircraft_and_no_others() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         let point = (10, 20);
         game.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
-        game.tile_mut(point.0, point.1).base = Some(Base::Airstrip);
-        game.tile_mut(point.0, point.1).owner = Some(HUMAN);
+        game.place_structure(Base::Airfield, 1, point);
         game.tile_mut(point.0, point.1).known_by.set(1, true);
         game.sign_pact(1, HUMAN, Pact::War);
         let id = game.spawn_unit(1, UnitKind::Fighter, point.0, point.1);
@@ -2050,16 +1789,17 @@ mod stealth_tests {
             game.unit_by_id(id).unwrap().fuel,
             UnitKind::Fighter.fuel_capacity()
         );
-        game.tile_mut(point.0, point.1).known_by.set(1, false);
+        game.place_structure(Base::Airfield, HUMAN, point);
         assert!(!game.refuel_site(1, UnitKind::Fighter, point.0, point.1));
     }
 
     #[test]
     fn stealth_aircraft_replace_older_models_and_need_close_detection() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (_, hidden) = game.stealth_aircraft_fixture();
         // Keep the source city's ordinary vision, but avoid unrelated starting
-        // units providing stealth detection at the relocated target tile.
+        // units in the way or detecting the relocated target.
+        game.units.clear();
+        let (_, hidden) = game.stealth_aircraft_fixture();
         game.units
             .retain(|unit| unit.owner != HUMAN || unit.id == hidden);
         let city = game.cities_owned_by(HUMAN).next().unwrap().clone();
@@ -2112,24 +1852,7 @@ mod stealth_tests {
         game.spawn_unit(1, UnitKind::Warrior, tx, ty);
         assert!(game.can_begin_bombard(game.unit_by_id(fighter).unwrap()));
         assert!(game.can_bombard_tile(game.unit_by_id(fighter).unwrap(), tx, ty));
-        assert!(game.apply(Command::Bombard(fighter, tx, ty)));
-    }
-
-    #[test]
-    fn airborne_plane_refuels_before_attacking_and_waits_for_full_fuel() {
-        // Under Civ III Conquests rules, fixed-wing aircraft operate from base
-        // via ranged bombard missions and never fly onto open terrain or spend
-        // a turn waiting to refuel.
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (id, victim) = game.ai_aircraft_advisor_fixture();
-        let home = (game.cities[0].x, game.cities[0].y);
-        let snapshot = game.unit_by_id(id).unwrap().clone();
-        assert_eq!((snapshot.x, snapshot.y), home);
-        game.run_ai_strike_aircraft(&snapshot);
-        let plane = game.unit_by_id(id).unwrap();
-        assert_eq!((plane.x, plane.y), home);
-        assert_eq!(plane.moves_left, 0);
-        assert!(game.unit_by_id(victim).is_some());
+        assert!(game.apply(Command::Bombard(fighter, TilePos::new(tx, ty))));
     }
 
     #[test]
@@ -2154,98 +1877,13 @@ mod stealth_tests {
         assert!(game.unit_by_id(id).is_none());
     }
     #[test]
-    fn city_air_raids_need_occupiers_but_virtual_production_can_plan_ahead() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (id, victim) = game.ai_aircraft_advisor_fixture();
-        let plane = game.unit_by_id(id).unwrap().clone();
-        let enemy = game.units.iter_mut().find(|u| u.id == victim).unwrap();
-        enemy.kind = UnitKind::Warrior;
-        let target = (enemy.x, enemy.y);
-        game.tile_mut(target.0, target.1).terrain = Terrain::Grassland;
-        game.create_city(HUMAN, target.0, target.1);
-        assert_eq!(game.aircraft_target_value(&plane, target.0, target.1), 0.0);
-        let mut virtual_plane = plane.clone();
-        virtual_plane.id = UnitId::new(0);
-        assert!(game.aircraft_target_value(&virtual_plane, target.0, target.1) > 0.0);
-        let occupier = game.spawn_unit(1, UnitKind::Warrior, plane.x, plane.y);
-        // Nearby troops alone do not support bombing a defended city.
-        assert_eq!(game.aircraft_target_value(&plane, target.0, target.1), 0.0);
-        let city = game
-            .cities
-            .iter()
-            .find(|c| (c.x, c.y) == target)
-            .unwrap()
-            .id;
-        game.ai.memory.ground_targets.insert(occupier, city);
-        assert!(game.aircraft_target_value(&plane, target.0, target.1) > 0.0);
-    }
-    /// Mirrors the civ2civ3 ruleset behavior.
-    #[test]
-    fn aircraft_healing_rate_uses_selected_ruleset_hp_effects() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let home = (10, 20);
-        game.create_city(HUMAN, home.0, home.1);
-        let airport = (12, 20);
-        game.create_city(HUMAN, airport.0, airport.1);
-        game.cities
-            .last_mut()
-            .unwrap()
-            .buildings
-            .push(Building::AIRPORT);
-        let airfield = (14, 20);
-        game.tile_mut(airfield.0, airfield.1).terrain = Terrain::Grassland;
-        game.tile_mut(airfield.0, airfield.1).base = Some(Base::Airbase);
-        game.tile_mut(airfield.0, airfield.1).owner = Some(HUMAN);
-        let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
-        let plane = game.unit_by_id(fighter).unwrap().clone();
-        let hp = plane.max_hit_points();
-        assert_eq!(
-            game.aircraft_repair_gain(&plane, home.0, home.1),
-            2,
-            "ordinary cities contribute Civ III base 2 HP recovery"
-        );
-        assert_eq!(game.aircraft_repair_gain(&plane, airport.0, airport.1), hp);
-        assert_eq!(game.aircraft_repair_gain(&plane, airfield.0, airfield.1), 2);
-
-        let carrier_id = game.spawn_unit(HUMAN, UnitKind::Carrier, 18, 20);
-        let mut aboard = plane.clone();
-        aboard.transport = Some(carrier_id);
-        assert_eq!(game.aircraft_repair_gain(&aboard, 18, 20), 0);
-    }
-
-    #[test]
-    fn airborne_damaged_plane_selects_repair_time_before_distance() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (id, victim) = game.ai_aircraft_advisor_fixture();
-        game.units.retain(|u| u.id != victim);
-        let home = (game.cities[0].x, game.cities[0].y);
-        let airport = offset_native_by_map(home.0, home.1, 2, 0);
-        game.tile_mut(airport.0, airport.1).terrain = Terrain::Grassland;
-        game.tile_mut(airport.0, airport.1).known_by.set(1, true);
-        game.create_city(1, airport.0, airport.1);
-        game.cities
-            .last_mut()
-            .unwrap()
-            .buildings
-            .push(Building::AIRPORT);
-        let plane = game.units.iter_mut().find(|u| u.id == id).unwrap();
-        (plane.x, plane.y) = home;
-        plane.hp = 1;
-        let plane = plane.clone();
-        game.run_ai_strike_aircraft(&plane);
-        let plane = game.unit_by_id(id).unwrap();
-        assert_eq!((plane.x, plane.y), airport);
-        assert_eq!(plane.moves_left, 0);
-    }
-
-    #[test]
     fn airfields_are_owned_aircraft_refuel_bases() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         let start = (10, 20);
         let field = (12, 20);
         game.create_city(HUMAN, start.0, start.1);
         game.tile_mut(field.0, field.1).terrain = Terrain::Grassland;
-        game.tile_mut(field.0, field.1).base = Some(Base::Airbase);
+        game.place_structure(Base::Airfield, HUMAN, field);
         game.tile_mut(field.0, field.1).owner = Some(HUMAN);
         assert!(game.refuel_site(HUMAN, UnitKind::Fighter, field.0, field.1));
         assert!(!game.refuel_site(1, UnitKind::Fighter, field.0, field.1));
@@ -2264,6 +1902,7 @@ mod stealth_tests {
         let arrival_city = game.cities[1].id;
         let visitor = game.spawn_unit(HUMAN, UnitKind::Warrior, source.0, source.1);
         let target = offset_native_by_map(destination.0, destination.1, 1, 0);
+        game.spawn_unit(1, UnitKind::Settler, 2, 2);
         game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
         game.tile_mut(target.0, target.1).owner = Some(1);
         game.turn += 30;
@@ -2273,19 +1912,7 @@ mod stealth_tests {
         game.sign_pact(HUMAN, 1, Pact::War);
         let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, destination.0, destination.1);
         let aircraft = game.unit_by_id(bomber).unwrap().clone();
-        let target_unit = game
-            .units
-            .iter()
-            .find(|unit| (unit.x, unit.y) == target)
-            .unwrap()
-            .clone();
-        assert!(
-            game.action_available_for_unit_against_unit(&aircraft, ActionId::Bombard, &target_unit)
-                .unwrap()
-        );
-        assert!(
-            !game.bombard_blocked_by_action(&aircraft, target.0, target.1, BOMBARD_BLOCKED_BY,)
-        );
+        assert!(game.bombard_action_available_at_tile(&aircraft, target.0, target.1));
         assert_eq!(
             game.try_bombard(&aircraft, target.0, target.1),
             MoveResult::Fought
@@ -2310,7 +1937,9 @@ mod stealth_tests {
         let origin = (10, 20);
         let landing = offset_native_by_map(origin.0, origin.1, 5, 0);
         game.create_city(HUMAN, origin.0, origin.1);
+        game.cities[0].buildings.push(Building::AIRPORT);
         let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, origin.0, origin.1);
+        game.spawn_unit(1, UnitKind::Settler, 2, 2);
         game.spawn_unit(1, UnitKind::Warrior, landing.0, landing.1);
         game.tile_mut(landing.0, landing.1)
             .known_by
@@ -2338,6 +1967,7 @@ mod stealth_tests {
         let origin = (10, 20);
         let landing = offset_native_by_map(origin.0, origin.1, 5, 0);
         game.create_city(HUMAN, origin.0, origin.1);
+        game.cities[0].buildings.push(Building::AIRPORT);
         game.tile_mut(landing.0, landing.1).owner = Some(1);
         remember_all_tiles_for_human(&mut game);
         // Peace forbids dropping into their land; war lets the drop be tried.
@@ -2379,47 +2009,18 @@ mod stealth_tests {
 }
 
 #[test]
-fn paradrop_conquer_enters_and_captures_an_undefended_city() {
+fn a_drop_on_a_foreign_city_is_lost_even_when_it_is_empty() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (troop, target, gates) = game.paradrop_fixture();
     assert!(gates, "Civ III tech gate or range check failed");
     assert!(game.apply(Command::Paradrop(troop, target.0, target.1)));
-    let landed = game.unit_by_id(troop).unwrap();
-    assert_eq!((landed.x, landed.y), target);
-    assert!(landed.paradropped);
-    assert!(landed.moves_left > 0);
-    assert_eq!(game.city_at(target.0, target.1).unwrap().owner, HUMAN);
-    assert!(!game.can_begin_paradrop(landed));
-}
-
-#[test]
-fn ai_paratrooper_refuses_a_defended_city_and_captures_it_when_vacated() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let (troop, target, gates) = game.paradrop_fixture();
-    assert!(gates);
-    let origin = game.unit_by_id(troop).map(|unit| (unit.x, unit.y)).unwrap();
-    game.spawn_unit(HUMAN, UnitKind::Warrior, origin.0, origin.1);
-    let defender = game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
-    game.refresh_visibility();
-    crate::sim::fixtures::capture_known_tiles(&mut game, HUMAN);
-    assert!(!game.run_ai_paratrooper(&game.unit_by_id(troop).unwrap().clone()));
+    assert!(game.unit_by_id(troop).is_none());
     assert_eq!(game.city_at(target.0, target.1).unwrap().owner, 1);
-    assert_eq!(
-        game.unit_by_id(troop).map(|unit| (unit.x, unit.y)),
-        Some(origin)
-    );
-    game.remove_units_with_cargo_because(
-        vec![defender],
-        crate::sim::lifecycle::UnitRemoval::Destroyed,
-    );
-    assert!(game.run_ai_paratrooper(&game.unit_by_id(troop).unwrap().clone()));
-    assert_eq!(game.city_at(target.0, target.1).unwrap().owner, HUMAN);
-    assert!(game.unit_by_id(troop).unwrap().paradropped);
 }
 
 /// Mirrors Civ III behavior.
 #[test]
-fn native_fixed_wing_rebase_range_is_3x_operational_range_and_blocks_open_tile_movement() {
+fn native_fixed_wing_rebase_range_is_6x_operational_range_and_blocks_open_tile_movement() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -2431,31 +2032,23 @@ fn native_fixed_wing_rebase_range_is_3x_operational_range_and_blocks_open_tile_m
         tile.known_by.set(HUMAN, true);
     }
     let home = (10, 4);
-    let in_range_city = (10, 40); // vertical staggered Civ3 distance == 18 == 3 * Fighter range (6)
-    let too_far_city = (10, 42); // vertical staggered Civ3 distance == 19 > 18
+    let in_range_city = (10, 42); // Civ3 distance 19, past 3 * Fighter range (6)
     let open_tile = (11, 4);
     game.create_city(HUMAN, home.0, home.1);
     game.create_city(HUMAN, in_range_city.0, in_range_city.1);
-    game.create_city(HUMAN, too_far_city.0, too_far_city.1);
     let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
+    assert_eq!(UnitKind::Fighter.rebase_range(), 36);
     assert_eq!(
         game.map_wrap
             .step_distance(home.0, home.1, in_range_city.0, in_range_city.1),
-        UnitKind::Fighter.rebase_range()
-    );
-    assert!(
-        game.map_wrap
-            .step_distance(home.0, home.1, too_far_city.0, too_far_city.1)
-            > UnitKind::Fighter.rebase_range()
+        19
     );
 
     // Tile-by-tile movement and GoTo onto open tiles are blocked.
     assert!(!game.apply(Command::move_by_offset(&game, fighter, 1, 0)));
     assert!(!game.apply(Command::GoTo(fighter, open_tile.0, open_tile.1)));
     assert!(!game.apply(Command::Rebase(fighter, open_tile.0, open_tile.1)));
-    // Rebase beyond 3 * operational_range is rejected.
-    assert!(!game.apply(Command::Rebase(fighter, too_far_city.0, too_far_city.1)));
-    // Rebase at exact 3 * operational_range succeeds and spends the turn.
+    // A rebase spends the turn.
     assert!(game.apply(Command::Rebase(fighter, in_range_city.0, in_range_city.1)));
     let moved = game.unit_by_id(fighter).unwrap();
     assert_eq!((moved.x, moved.y), in_range_city);
@@ -2464,7 +2057,7 @@ fn native_fixed_wing_rebase_range_is_3x_operational_range_and_blocks_open_tile_m
 
 /// Mirrors Civ III behavior.
 #[test]
-fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
+fn native_recon_reveals_5x5_area_and_is_never_intercepted() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -2489,13 +2082,14 @@ fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
     let scout = game.unit_by_id(fighter).unwrap();
     assert_eq!((scout.x, scout.y), home);
     assert_eq!(scout.moves_left, 0);
-    for (tx, ty, _) in game.map_wrap.tiles_within_steps(target.0, target.1, 1) {
+    let seen = game.map_wrap.tiles_within_steps(target.0, target.1, 2);
+    assert_eq!(seen.len(), 25);
+    for (tx, ty, _) in seen {
         assert!(game.tile(tx, ty).known_by[HUMAN]);
         assert!(game.viewer_sees_at(tx, ty));
     }
 
-    // Enemy Air Superiority fighter within half-range intercepts Recon and
-    // prevents the 3x3 reveal.
+    // An enemy fighter on patrol over the target lets it pass.
     let mut contested = Simulation::new(crate::test_support::seeded_map());
     contested.units.clear();
     contested.cities.clear();
@@ -2513,26 +2107,23 @@ fn native_recon_reveals_3x3_area_and_is_aborted_when_intercepted() {
     let recon_plane = contested.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
     let cap_plane = contested.spawn_unit(1, UnitKind::JetFighter, target.0, target.1);
     assert!(contested.start_air_superiority(cap_plane));
+    contested.units.last_mut().unwrap().moves_left = MOVE_FRAGMENTS;
     contested.refresh_visibility();
-    let mut intercepted = false;
     for seed in 1_u64..=30 {
         let mut probe = contested.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
         assert!(probe.apply(Command::Recon(recon_plane, target.0, target.1)));
-        if probe
-            .unit_by_id(cap_plane)
-            .is_none_or(|u| u.air_superiority_shot)
-        {
-            intercepted = true;
-            assert!(
-                !probe.tile(target.0, target.1).known_by[HUMAN],
-                "intercepted recon must not reveal the target area"
-            );
-            break;
-        }
+        assert!(probe.tile(target.0, target.1).known_by[HUMAN]);
+        assert!(probe.unit_by_id(cap_plane).unwrap().order.is_some());
+        assert!(probe.unit_by_id(recon_plane).is_some());
     }
-    assert!(intercepted);
+
+    // Every aircraft flies recon but the Bombers; the Helicopter does too.
+    for kind in UnitKind::all().filter(|kind| kind.is_air_domain()) {
+        let bomber = matches!(kind, UnitKind::Bomber | UnitKind::StealthBomber);
+        assert_eq!(kind.can_fly_recon(), !bomber, "{kind:?}");
+    }
 }
 
 /// Mirrors Civ III behavior.
@@ -2572,8 +2163,8 @@ fn native_air_superiority_interception_aborts_bombard_even_if_attacker_survives(
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
-        let cap_engaged = probe.unit_by_id(cap).is_none_or(|u| u.air_superiority_shot);
+        assert!(probe.apply(Command::Bombard(bomber, TilePos::new(enemy.0, enemy.1))));
+        let cap_engaged = probe.unit_by_id(cap).is_none_or(|u| u.order.is_none());
         if cap_engaged && probe.unit_by_id(bomber).is_some() {
             let live_bomber = probe.unit_by_id(bomber).unwrap();
             assert_eq!(live_bomber.moves_left, 0);
@@ -2591,7 +2182,7 @@ fn native_air_superiority_interception_aborts_bombard_even_if_attacker_survives(
 
 /// Mirrors Civ III behavior.
 #[test]
-fn native_sam_battery_fires_aborts_or_destroys_bomber_and_empty_size1_city_scores_zero() {
+fn native_sam_battery_fires_aborts_or_destroys_bomber() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -2613,12 +2204,6 @@ fn native_sam_battery_fires_aborts_or_destroys_bomber_and_empty_size1_city_score
     game.set_viewer_visible_at(enemy.0, enemy.1, true);
     game.tile_mut(enemy.0, enemy.1).known_by.fill(true);
     let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, home.0, home.1);
-    // Size-1 enemy city with no improvements and no garrison scores 0 for AI bombard.
-    assert_eq!(
-        game.ai_bombard_tile_value(game.unit_by_id(bomber).unwrap(), enemy.0, enemy.1),
-        0.0
-    );
-
     // Add SAM Battery + garrison and verify SAM Battery can shoot down or abort runs.
     game.cities
         .iter_mut()
@@ -2628,7 +2213,6 @@ fn native_sam_battery_fires_aborts_or_destroys_bomber_and_empty_size1_city_score
         .push(Building::SAM_BATTERY);
     let garrison = game.spawn_unit(1, UnitKind::MechInfantry, enemy.0, enemy.1);
     let garrison_hp = game.unit_by_id(garrison).unwrap().hp;
-    assert!(game.ai_bombard_tile_value(game.unit_by_id(bomber).unwrap(), enemy.0, enemy.1) > 0.0);
 
     let mut sam_kill = false;
     let mut sam_abort = false;
@@ -2636,7 +2220,7 @@ fn native_sam_battery_fires_aborts_or_destroys_bomber_and_empty_size1_city_score
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
+        assert!(probe.apply(Command::Bombard(bomber, TilePos::new(enemy.0, enemy.1))));
         if probe.unit_by_id(bomber).is_none() {
             sam_kill = true;
             assert_eq!(probe.unit_by_id(garrison).unwrap().hp, garrison_hp);
@@ -2674,7 +2258,7 @@ fn native_overrunning_undefended_airfield_destroys_stationed_enemy_aircraft() {
     }
     let start = (10, 20);
     let airfield = offset_native_by_map(start.0, start.1, 1, 0);
-    game.tile_mut(airfield.0, airfield.1).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, HUMAN, airfield);
     game.sign_pact(HUMAN, 1, Pact::War);
     let tank = game.spawn_unit(HUMAN, UnitKind::Tank, start.0, start.1);
     let enemy_bomber = game.spawn_unit(1, UnitKind::Bomber, airfield.0, airfield.1);
@@ -2691,7 +2275,7 @@ fn native_overrunning_undefended_airfield_destroys_stationed_enemy_aircraft() {
 
 /// Mirrors Civ III behavior.
 #[test]
-fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_control() {
+fn a_bombed_nation_knows_of_the_air_threat_and_a_ground_only_rival_is_none() {
     let build_world = || {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
@@ -2737,83 +2321,19 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
         game
     };
 
-    // Control: no enemy aircraft and no air raids -> air_defense_production_choice is None.
+    // Control: no enemy aircraft and no air raids means no air threat.
     let control = build_world();
-    let city = control.city_at(10, 20).unwrap().clone();
-    assert_eq!(control.observed_enemy_air_threat(1), 0);
-    assert!(control.air_defense_production_choice(&city).is_none());
-    // A bomber that has not raided, hidden in its city, is no observed
-    // danger, so the danger assessment leaves the SAM Battery alone too.
-    let mut unseen = build_world();
-    unseen.spawn_unit(HUMAN, UnitKind::Bomber, 16, 20);
-    assert!(unseen.danger_defense_building_choice(&city, None).is_none());
+    assert_eq!(control.observed_air_raid_turn(1, HUMAN), None);
 
-    // Treatment: after an enemy Bomber bombs the city, AI strongly selects SAM_BATTERY.
+    // Treatment: after an enemy Bomber bombs the city, the nation knows of one.
     let mut treatment = build_world();
     let bomber = treatment.spawn_unit(HUMAN, UnitKind::Bomber, 16, 20);
     treatment.set_viewer_visible_at(10, 20, true);
-    assert!(treatment.apply(Command::Bombard(bomber, 10, 20)));
-    assert!(treatment.observed_enemy_air_threat(1) > 0);
-    let city = treatment.city_at(10, 20).unwrap().clone();
-    let choice = treatment
-        .air_defense_production_choice(&city)
-        .expect("bombed city must evaluate counter-air defense");
+    assert!(treatment.apply(Command::Bombard(bomber, TilePos::new(10, 20))));
     assert_eq!(
-        choice.production,
-        Production::Building(Building::SAM_BATTERY)
+        treatment.observed_air_raid_turn(1, HUMAN),
+        Some(treatment.turn)
     );
-    // The danger assessment now counts the raiding Bomber (Freeciv
-    // assess_danger): dai_reevaluate_building raises the SAM Battery's
-    // domestic want, but never past the domestic maximum, where it can lose
-    // to Settlers and never to offensive advice. The unanswered-raid rule
-    // below is what puts the battery first.
-    let danger_choice = treatment
-        .danger_defense_building_choice(&city, None)
-        .expect("the raiding Bomber is counted as danger");
-    assert_eq!(
-        danger_choice.production,
-        Production::Building(Building::SAM_BATTERY)
-    );
-    assert!(danger_choice.want <= crate::sim::advisors::DOMESTIC_WANT_MAX);
-    // With no SAM, AA unit or fighter the raid is unanswered: the battery
-    // outbids every domestic want without becoming a land emergency, and
-    // offensive advice and the Barracks training swap leave it in place.
-    assert!(treatment.city_under_unanswered_air_attack(&city));
-    assert!(choice.want > crate::sim::advisors::DOMESTIC_WANT_MAX);
-    assert!(choice.want < crate::sim::advisors::MILITARY_EMERGENCY_WANT);
-    let (_, advice) = treatment.military_build_advice(&city);
-    assert_eq!(
-        advice.map(|advice| advice.production),
-        Some(Production::Building(Building::SAM_BATTERY))
-    );
-
-    // Once SAM_BATTERY is built, AI evaluates MobileSAM tile AA defense next.
-    treatment
-        .cities
-        .iter_mut()
-        .find(|c| c.id == city.id)
-        .unwrap()
-        .buildings
-        .push(Building::SAM_BATTERY);
-    // Give Oil + Aluminum for MobileSAM buildability.
-    for (pos, terrain, res) in [
-        ((9, 20), Terrain::Desert, Resource::Oil),
-        ((11, 20), Terrain::Hills, Resource::Aluminum),
-    ] {
-        let t = treatment.tile_mut(pos.0, pos.1);
-        t.terrain = terrain;
-        t.resource = Some(res);
-        t.owner = Some(1);
-        t.road = true;
-    }
-    let city_with_sam = treatment.city_at(10, 20).unwrap().clone();
-    let follow_up = treatment
-        .air_defense_production_choice(&city_with_sam)
-        .expect("city with SAM still under air raid should evaluate Mobile SAM");
-    assert_eq!(follow_up.production, Production::Unit(UnitKind::MobileSAM));
-    // The battery answers the raid, so tile AA competes at its normal want.
-    assert!(!treatment.city_under_unanswered_air_attack(&city_with_sam));
-    assert!(follow_up.want <= crate::sim::advisors::DOMESTIC_WANT_MAX);
 }
 
 /// Mirrors Civ III behavior.
@@ -2834,111 +2354,26 @@ fn native_recon_reveals_fogged_enemy_units_for_same_turn_bomber_strike() {
     }
     let home = (10, 20);
     let target = (15, 20); // distance 5 (outside city sight, inside Fighter/Bomber range)
-    game.sign_pact(1, HUMAN, Pact::War);
-    game.create_city(1, home.0, home.1);
-    let fighter = game.spawn_unit(1, UnitKind::Fighter, home.0, home.1);
-    let bomber = game.spawn_unit(1, UnitKind::Bomber, home.0, home.1);
-    let hidden_tank = game.spawn_unit(HUMAN, UnitKind::Tank, target.0, target.1);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    game.create_city(HUMAN, home.0, home.1);
+    let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
+    let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, home.0, home.1);
+    let hidden_tank = game.spawn_unit(1, UnitKind::Tank, target.0, target.1);
     game.refresh_visibility();
 
     // Before Recon, the Tank in fog is invisible and cannot be bombarded.
-    assert!(!game.unit_visible_to(1, game.unit_by_id(hidden_tank).unwrap()));
+    assert!(!game.unit_visible_to(HUMAN, game.unit_by_id(hidden_tank).unwrap()));
     assert!(!game.can_bombard_tile(game.unit_by_id(bomber).unwrap(), target.0, target.1));
 
     // Fighter flies Recon over the fogged tile -> Bomber immediately sees & bombs the Tank!
     assert!(game.recon_aircraft(fighter, target.0, target.1));
-    assert!(game.unit_visible_to(1, game.unit_by_id(hidden_tank).unwrap()));
+    assert!(game.unit_visible_to(HUMAN, game.unit_by_id(hidden_tank).unwrap()));
     assert!(game.can_bombard_tile(game.unit_by_id(bomber).unwrap(), target.0, target.1));
-    let bomber_snapshot = game.unit_by_id(bomber).unwrap().clone();
-    assert!(game.run_ai_bombard(&bomber_snapshot));
+    assert_eq!(
+        game.try_ranged_bombard(bomber, target.0, target.1),
+        MoveResult::Fought
+    );
     assert_eq!(game.unit_by_id(bomber).unwrap().moves_left, 0);
-}
-
-/// Mirrors Civ III behavior.
-#[test]
-fn native_ai_bomber_prefers_soft_target_over_mobile_sam_stack() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.base = None;
-        tile.hut = false;
-        tile.owner = None;
-        tile.known_by.fill(true);
-    }
-    let home = (10, 20);
-    let soft = (12, 20);
-    let aa_guarded = (12, 22);
-    game.sign_pact(1, HUMAN, Pact::War);
-    game.create_city(1, home.0, home.1);
-    let bomber = game.spawn_unit(1, UnitKind::Bomber, home.0, home.1);
-    // Spotter keeps both target tiles visible to AI.
-    game.spawn_unit(1, UnitKind::Warrior, 12, 21);
-    game.spawn_unit(HUMAN, UnitKind::Tank, soft.0, soft.1);
-    game.spawn_unit(HUMAN, UnitKind::Tank, aa_guarded.0, aa_guarded.1);
-    for _ in 0..3 {
-        game.spawn_unit(HUMAN, UnitKind::MobileSAM, aa_guarded.0, aa_guarded.1);
-    }
-    game.refresh_visibility();
-
-    let plane = game.unit_by_id(bomber).unwrap();
-    let soft_val = game.ai_bombard_tile_value(plane, soft.0, soft.1);
-    let aa_val = game.ai_bombard_tile_value(plane, aa_guarded.0, aa_guarded.1);
-    assert!(
-        soft_val > 0.0 && soft_val > aa_val,
-        "conventional bomber should prefer unescorted Tank ({soft_val}) over 3x Mobile SAM stack ({aa_val})"
-    );
-}
-
-/// Mirrors Civ III behavior.
-#[test]
-fn native_ai_evaluates_aircraft_production_during_war_plan_preparation() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::GrasslandShield;
-        tile.road = true;
-        tile.base = None;
-        tile.hut = false;
-        tile.owner = None;
-        tile.known_by.fill(true);
-    }
-    game.players[1].known = Tech::all().collect();
-    game.sign_pact(1, HUMAN, Pact::Peace);
-    game.create_city(1, 10, 20);
-    game.create_city(HUMAN, 16, 20);
-    for (pos, terrain, res) in [
-        ((9, 20), Terrain::Desert, Resource::Oil),
-        ((11, 20), Terrain::Hills, Resource::Aluminum),
-        ((10, 18), Terrain::Forest, Resource::Rubber),
-    ] {
-        let t = game.tile_mut(pos.0, pos.1);
-        t.terrain = terrain;
-        t.resource = Some(res);
-        t.owner = Some(1);
-        t.road = true;
-    }
-    let city = game.city_at(10, 20).unwrap().clone();
-    // At peace without a war plan, no offensive aircraft production is requested.
-    assert!(game.aircraft_production_choice(&city).is_none());
-
-    // With an active WarPlan against HUMAN, AI evaluates building aircraft in advance.
-    game.ai.memory.war_plans.insert(
-        (1, HUMAN),
-        diplomacy::WarPlan {
-            countdown: 4,
-            reason: diplomacy::WarReason::Spoils,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
-    let choice = game.aircraft_production_choice(&city);
-    assert!(
-        choice.is_some_and(|(kind, want)| kind.is_fixed_wing_aircraft() && want > 0.0),
-        "AI with active WarPlan should consider building fixed-wing aircraft; got {choice:?}"
-    );
 }
 
 /// Mirrors Civ III behavior.
@@ -2968,28 +2403,15 @@ fn native_city_bombardment_can_damage_and_destroy_parked_aircraft_in_city() {
         (game, attacker, parked, enemy)
     };
 
-    // 1. Non-lethal Artillery bombardment damages a parked aircraft inside a city
-    //    down to at least 1 HP without killing it.
+    // 1. Land guns hit land units alone: the parked aircraft is out of reach.
     let (base_artillery, artillery, parked_a, enemy) = setup(UnitKind::Artillery, 3);
-    let mut damaged_non_lethal = false;
     for seed in 1_u64..=80 {
         let mut probe = base_artillery.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(artillery, enemy.0, enemy.1)));
-        let live = probe
-            .unit_by_id(parked_a)
-            .expect("non-lethal Artillery must not kill parked aircraft");
-        assert!(live.hp >= 1);
-        if live.hp < 3 {
-            damaged_non_lethal = true;
-            break;
-        }
+        assert!(probe.apply(Command::Bombard(artillery, TilePos::new(enemy.0, enemy.1))));
+        assert_eq!(probe.unit_by_id(parked_a).unwrap().hp, 3);
     }
-    assert!(
-        damaged_non_lethal,
-        "city bombardment by Artillery should be able to damage a parked enemy aircraft"
-    );
 
     // 2. Lethal Stealth Bomber bombardment can destroy a parked aircraft in a city.
     let (base_bomber, bomber, parked_b, enemy) = setup(UnitKind::StealthBomber, 1);
@@ -2998,7 +2420,7 @@ fn native_city_bombardment_can_damage_and_destroy_parked_aircraft_in_city() {
         let mut probe = base_bomber.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
+        assert!(probe.apply(Command::Bombard(bomber, TilePos::new(enemy.0, enemy.1))));
         if probe.unit_by_id(parked_b).is_none() {
             killed_lethal = true;
             break;
@@ -3100,10 +2522,9 @@ fn native_air_to_air_dogfight_leaves_winning_aircraft_wounded_and_heals_at_airpo
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(bomber, enemy.0, enemy.1)));
+        assert!(probe.apply(Command::Bombard(bomber, TilePos::new(enemy.0, enemy.1))));
         if let Some(survivor) = probe.unit_by_id(cap)
-            && survivor.air_superiority_shot
-            && survivor.hp > 0
+            && survivor.order.is_none()
             && survivor.hp < survivor.max_hit_points()
         {
             let wounded_hp = survivor.hp;
@@ -3114,7 +2535,6 @@ fn native_air_to_air_dogfight_leaves_winning_aircraft_wounded_and_heals_at_airpo
                 healed.hp, max_hp,
                 "wounded CAP fighter ({wounded_hp}/{max_hp} HP) should fully heal at Airport"
             );
-            assert!(!healed.air_superiority_shot);
             wounded_cap_healed = true;
             break;
         }
@@ -3146,7 +2566,7 @@ fn bombard_shots_without_a_unit_target_still_publish_a_shot() {
     for (x, y) in [(cx, cy), (rx, ry)] {
         let artillery = game.spawn_unit(HUMAN, UnitKind::Artillery, sx, sy);
         game.take_visual_events();
-        assert!(game.apply(Command::Bombard(artillery, x, y)));
+        assert!(game.apply(Command::Bombard(artillery, TilePos::new(x, y))));
         assert!(game.take_visual_events().iter().any(|event| matches!(
             event,
             VisualEvent::Shot(shot)
@@ -3158,129 +2578,89 @@ fn bombard_shots_without_a_unit_target_still_publish_a_shot() {
     }
 }
 
-/// R2: terrain-improvement bombard defence is RULE `buildingDefensiveBonus`
-/// 16 × (1 + TERR defence + RULE river 25%). TERR gives Grassland 10,
-/// Marsh 20, Volcano 80, Hills 50; a Fortress adds nothing.
+/// A dogfight is shown over the contested tile whoever wins it, and so is the
+/// message that our aircraft was lost.
 #[test]
-fn terrain_bombard_defense_reads_terr_and_river() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 20);
-    let cases = [
-        (Terrain::Grassland, false, None, 16 * 110 / 100),
-        (Terrain::Marsh, false, None, 16 * 120 / 100),
-        (Terrain::Volcano, false, None, 16 * 180 / 100),
-        (Terrain::Hills, true, None, 16 * 175 / 100),
-        (
-            Terrain::Grassland,
-            false,
-            Some(Base::Fortress),
-            16 * 110 / 100,
-        ),
-    ];
-    for (terrain, river, base, expected) in cases {
-        let tile = game.tile_mut(x, y);
-        tile.terrain = terrain;
-        tile.river = river;
-        tile.base = base;
-        assert_eq!(
-            terrain_bombard_defense(&game, x, y),
-            expected,
-            "{terrain:?} river={river} {base:?}"
-        );
-        assert_eq!(
-            terrain_bombard_defense(&game, x, y),
-            16 * (100 + terrain.defense_bonus() + if river { 25 } else { 0 }) / 100
-        );
+fn a_dogfight_is_shown_over_its_target_whoever_wins() {
+    let (home, target, base) = ((10, 20), (13, 20), (15, 20));
+    for (bomber_owner, fighter_owner) in [(HUMAN, 1), (1, HUMAN)] {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(bomber_owner, home.0, home.1);
+        game.create_city(fighter_owner, base.0, base.1);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.set_viewer_view_everywhere(true, true);
+        game.spawn_unit(fighter_owner, UnitKind::Infantry, target.0, target.1);
+        let bomber = game.spawn_unit(bomber_owner, UnitKind::Bomber, home.0, home.1);
+        let fighter = game.spawn_unit(fighter_owner, UnitKind::JetFighter, base.0, base.1);
+        assert!(game.start_air_superiority(fighter));
+        game.units.last_mut().unwrap().moves_left = MOVE_FRAGMENTS;
+        game.random.native = None;
+        // Even odds, so that both outcomes come up.
+        for unit in &mut game.units {
+            unit.hp = 1;
+        }
+        let (mut bomber_lost, mut fighter_lost) = (false, false);
+        for seed in 0..400 {
+            let mut probe = game.clone();
+            probe.random.legacy = seed;
+            probe.enable_visual_events();
+            probe.try_air_superiority_interceptions(bomber, target);
+            let events = probe.take_visual_events();
+            let Some(combat) = events.iter().find_map(|event| match event {
+                VisualEvent::Combat(combat) => Some(combat),
+                _ => None,
+            }) else {
+                continue;
+            };
+            bomber_lost |= probe.unit_by_id(bomber).is_none();
+            fighter_lost |= probe.unit_by_id(fighter).is_none();
+            let (a, d) = (&combat.attacker, &combat.defender);
+            assert_eq!((a.x, a.y), target, "seed {seed}");
+            assert_eq!(probe.map_wrap.step_distance(a.x, a.y, d.x, d.y), 1);
+            for event in &events {
+                if let VisualEvent::Caption { x, y, .. } = event {
+                    assert_eq!((*x, *y), target, "seed {seed}");
+                }
+            }
+        }
+        assert!(bomber_lost && fighter_lost, "both outcomes should come up");
     }
 }
 
-/// R2: city targets follow the recorded separate-target model. Walls
-/// (bombardDefence 8) stand only in towns and only against non-naval
-/// bombard; Coastal Fortress (navalBombardDefence 8) only against naval
-/// bombard. Citizens and other buildings defend at 16 × (1 + terrain +
-/// RULE size defence 0/50/100).
+/// Owner, 2026-12-15: a message over the map follows the event it describes,
+/// so the citizen a shot kills is told after the shot, from guns and bombers.
 #[test]
-fn city_bombard_targets_use_the_separate_target_model() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 20);
-    let tile = game.tile_mut(x, y);
-    tile.terrain = Terrain::Grassland;
-    tile.river = false;
-    tile.base = None;
-    game.create_city(1, x, y);
-    let id = game.cities[0].id;
-    let set = |game: &mut Simulation, size: i32, buildings: &[Building]| {
-        let city = game.cities.last_mut().unwrap();
-        city.size = size;
-        city.buildings.clear();
-        city.buildings.extend(buildings.iter().copied());
-        city.clone()
-    };
-    let walls = CityBombardTarget::Building(id, Building::CITY_WALLS);
-    let coastal = CityBombardTarget::Building(id, Building::COASTAL_DEFENSE);
-    let citizen = CityBombardTarget::Population(id);
-    let land = UnitKind::Artillery;
-    let air = UnitKind::Bomber;
-    let sea = UnitKind::Frigate;
-
-    // Town with Walls and Coastal Fortress.
-    let town = set(
-        &mut game,
-        3,
-        &[Building::CITY_WALLS, Building::COASTAL_DEFENSE],
-    );
-    assert_eq!(
-        city_bombard_fortification(&town, land),
-        Some((Building::CITY_WALLS, 8))
-    );
-    assert_eq!(
-        city_bombard_fortification(&town, air),
-        Some((Building::CITY_WALLS, 8))
-    );
-    assert_eq!(
-        city_bombard_fortification(&town, sea),
-        Some((Building::COASTAL_DEFENSE, 8))
-    );
-    assert_eq!(city_object_bombard_defense(&game, &town, land, &walls), 8);
-    assert_eq!(city_object_bombard_defense(&game, &town, sea, &coastal), 8);
-    // Each fortification is an ordinary building to the other kind of fire.
-    assert_eq!(city_object_bombard_defense(&game, &town, sea, &walls), 17);
-    assert_eq!(
-        city_object_bombard_defense(&game, &town, land, &coastal),
-        17
-    );
-    // Town citizens: 16 × (1 + 10% Grassland + 0% town).
-    assert_eq!(
-        city_object_bombard_defense(&game, &town, land, &citizen),
-        17
-    );
-
-    // City (size 7-12): Walls are no longer a target; +50% size defence.
-    let city = set(&mut game, 8, &[Building::CITY_WALLS]);
-    assert_eq!(city_bombard_fortification(&city, land), None);
-    assert_eq!(city_bombard_fortification(&city, sea), None);
-    assert_eq!(
-        city_object_bombard_defense(&game, &city, land, &walls),
-        16 * 160 / 100
-    );
-    assert_eq!(
-        city_object_bombard_defense(&game, &city, sea, &citizen),
-        16 * 160 / 100
-    );
-
-    // Metropolis (13+): +100% size defence; Volcano TERR 80 and river 25.
-    let tile = game.tile_mut(x, y);
-    tile.terrain = Terrain::Volcano;
-    tile.river = true;
-    let metropolis = set(&mut game, 13, &[]);
-    assert_eq!(
-        city_object_bombard_defense(&game, &metropolis, air, &citizen),
-        16 * (100 + 80 + 25 + 100) / 100
-    );
+fn a_citizen_lost_to_bombardment_is_told_after_the_shot() {
+    for kind in [UnitKind::Artillery, UnitKind::Bomber] {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let at = (10, 20);
+        let (cx, cy) = game.map_wrap.offset(at.0, at.1, 2, 0).unwrap();
+        game.create_city(1, at.0, at.1);
+        game.create_city(HUMAN, cx, cy);
+        game.cities.last_mut().unwrap().size = 3;
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.set_viewer_view_everywhere(true, true);
+        let id = game.spawn_unit(1, kind, at.0, at.1);
+        let attacker = game.unit_by_id(id).unwrap().clone();
+        game.random.native = None;
+        let events = (0..500)
+            .find_map(|seed| {
+                let mut probe = game.clone();
+                probe.random.legacy = seed;
+                probe.enable_visual_events();
+                probe.try_bombard(&attacker, cx, cy);
+                (probe.city_at(cx, cy).unwrap().size < 3).then(|| probe.take_visual_events())
+            })
+            .expect("some shot should kill a citizen");
+        let shot = events
+            .iter()
+            .position(|event| matches!(event, VisualEvent::Shot(_) | VisualEvent::AirMission(_)));
+        let told = events
+            .iter()
+            .position(|event| matches!(event, VisualEvent::Caption { .. }));
+        assert!(shot.is_some() && told.is_some(), "{kind:?}");
+        assert!(shot < told, "{kind:?}: told before the shot");
+    }
 }
 
 /// R2: a non-precision bombard of a town with Walls hits the Walls before its
@@ -3303,7 +2683,7 @@ fn bombard_destroys_town_walls_before_anything_else() {
         let mut probe = game.clone();
         probe.random.native = None;
         probe.random.legacy = seed;
-        assert!(probe.apply(Command::Bombard(artillery, x, y)));
+        assert!(probe.apply(Command::Bombard(artillery, TilePos::new(x, y))));
         let city = probe.city_at(x, y).unwrap();
         assert_eq!(city.size, 3, "seed {seed}");
         assert!(city.has_building(Building::BARRACKS), "seed {seed}");

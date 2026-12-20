@@ -11,6 +11,7 @@ use super::{
     Said, TILE_H, TargetingMode, UiAction, UiReviewSequence, UnitKind, Vec2, ZOOMED_OUT, map_view,
     offset_native_by_map, set_review_pointer, vec2,
 };
+use crate::world::topology::TilePos;
 
 /// What a handler is told about the frame being reviewed.
 #[derive(Clone, Copy)]
@@ -39,6 +40,7 @@ const FOG_TRANSITIONS: usize = scene("fog-transitions");
 const TERRAIN_BLENDING: usize = scene("terrain-blending");
 const MAP_LAYERS: usize = scene("map-layers");
 const REMEMBERED_MAP: usize = scene("remembered-map");
+const LOST_CITIES: usize = scene("lost-cities");
 const GOTO_PREVIEW: usize = scene("goto-preview");
 const NORTH_POLE: usize = scene("north-pole");
 const SOUTH_POLE: usize = scene("south-pole");
@@ -50,7 +52,6 @@ const ICE_TRANSITIONS: usize = scene("ice-transitions");
 const LEADER_DIPLOMACY: usize = scene("leader-diplomacy");
 const CAMPAIGN_INTRO: usize = scene("campaign-intro");
 const DIPLOMACY_NEGOTIATION: usize = scene("diplomacy-negotiation");
-const RELIGION: usize = scene("religion");
 const BORDERS_FOG_CITIES: usize = scene("borders-fog-cities");
 const AI_CITY_GARRISONS: usize = scene("ai-city-garrisons");
 const COMBAT_ANIMATION_FRAMES: usize = scene("combat-animation-frames");
@@ -85,7 +86,6 @@ const STEPS: &[(&[usize], StepFn)] = &[
     (&[LEADER_FORM_ARMY], Game::review_form_army),
     (&[CITY_BUILDINGS], Game::review_building_list),
     (&[CITY_TILES], Game::review_sell_building),
-    (&[RELIGION], Game::review_religion),
     (&[WORKER_ACTIONS], Game::review_worker_actions),
     (&[CAMPAIGN_INTRO], Game::review_campaign_intro),
     (&[LEADER_DIPLOMACY], Game::review_first_contact),
@@ -106,6 +106,7 @@ const STEPS: &[(&[usize], StepFn)] = &[
     (&[TERRAIN_BLENDING], Game::review_terrain_blending),
     (&[MAP_LAYERS], Game::review_map_layers),
     (&[REMEMBERED_MAP], Game::review_remembered_map),
+    (&[LOST_CITIES], Game::review_lost_cities),
     (&[GOTO_PREVIEW], Game::review_goto_preview),
     (&[FOG_TRANSITIONS], Game::review_fog_transitions),
     (
@@ -321,7 +322,7 @@ impl Game {
     ) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             let view = self.sim.unit_context_view_by_id(id).unwrap();
             sequence.check(
                 "pentagon_capacity_in_context",
@@ -344,7 +345,7 @@ impl Game {
     fn review_form_army(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, buttons, .. } = step;
         if phase == 6 {
-            let leader = self.play.selection.unit.unwrap();
+            let leader = self.play.selection.active_unit().unwrap();
             sequence.click(self, buttons, "form_army_action", |action| {
                 matches!(action, UiAction::FormArmy)
             })?;
@@ -356,7 +357,7 @@ impl Game {
                 "formed_army_selected",
                 self.play
                     .selection
-                    .unit
+                    .active_unit()
                     .and_then(|id| self.sim.unit_kind_view(id))
                     == Some(UnitKind::Army),
             )?;
@@ -447,32 +448,6 @@ impl Game {
                     .iter()
                     .any(|item| item.building == building && item.built)
                     && after.treasury == before.treasury + price,
-            )?;
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
-    fn review_religion(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
-        let Step { phase, buttons, .. } = step;
-        if phase == 6 {
-            sequence.click(self, buttons, "religion_choose_faith", |a| {
-                matches!(a, UiAction::ReligionFaith)
-            })?;
-            let panel = self.draw_religion();
-            sequence.click(self, &panel, "religion_devout_policy", |a| {
-                matches!(a, UiAction::ReligionPolicy(crate::sim::FaithPolicy::Devout))
-            })?;
-            let panel = self.draw_religion();
-            sequence.click(self, &panel, "religion_confirm", |a| {
-                matches!(a, UiAction::ConfirmReligion)
-            })?;
-            let view = self.sim.religion_management_view();
-            sequence.check(
-                "religion_declared_through_ui",
-                view.current.declared.is_some()
-                    && view.current.policy == crate::sim::FaithPolicy::Devout
-                    && view.cooldown > 0,
             )?;
             return Ok(true);
         }
@@ -715,7 +690,7 @@ impl Game {
     fn review_wrap_seam(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { phase, .. } = step;
         if phase == 6 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             let moved = self.move_selected(self.sim.review_state().move_command(id, 0, -1), id);
             sequence.check("movement_stops_at_polar_edge", !moved)?;
             let unit = self.sim.review_state().unit(id).unwrap();
@@ -847,6 +822,31 @@ impl Game {
         Ok(false)
     }
 
+    /// The first capture shows two cities of ours; the second, after a rival
+    /// keeps one and burns the other, must show neither as ours.
+    fn review_lost_cities(
+        &mut self,
+        step: Step<'_>,
+        sequence: &mut UiReviewSequence,
+    ) -> StepResult {
+        let Step { phase, .. } = step;
+        if phase == 1 {
+            sequence.check(
+                "both_cities_start_as_ours",
+                self.sim.review_state().lost_cities_valid(false),
+            )?;
+        }
+        if phase == 6 {
+            self.sim.review_fixture().take_lost_cities();
+            sequence.check(
+                "lost_cities_are_drawn_as_they_were_lost",
+                self.sim.review_state().lost_cities_valid(true),
+            )?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     fn review_goto_preview(
         &mut self,
         step: Step<'_>,
@@ -858,7 +858,7 @@ impl Game {
             sequence.check("goto_uses_observed_simulation_route", preview.is_some())?;
         }
         if phase == 6 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             let target = offset_native_by_map(20, 24, 3, 0);
             sequence.check(
                 "goto_preview_executes_real_command",
@@ -899,7 +899,7 @@ impl Game {
         }
         if phase == 6 {
             let before = visibility(self);
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "fog_move_uses_real_command",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -913,7 +913,7 @@ impl Game {
     fn review_nuclear(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "nuclear_strike_real_command",
                 self.move_selected(Command::NuclearStrike(id, 22, 24), id),
@@ -981,10 +981,10 @@ impl Game {
     ) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "air_mission_real_command",
-                self.move_selected(Command::Bombard(id, 22, 24), id),
+                self.move_selected(Command::Bombard(id, TilePos::new(22, 24)), id),
             )?;
         }
         if phase == 6 {
@@ -1011,7 +1011,7 @@ impl Game {
     ) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "army_battle_real_command",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -1046,7 +1046,7 @@ impl Game {
     fn review_animations(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
         let Step { scene, phase, .. } = step;
         if phase == 1 {
-            let id = self.play.selection.unit.unwrap();
+            let id = self.play.selection.active_unit().unwrap();
             sequence.check(
                 "real_move_command_accepted",
                 self.move_selected(self.sim.review_state().move_command(id, 1, 0), id),
@@ -1097,10 +1097,10 @@ impl Game {
             sequence.check(
                 "expected_unit_focus",
                 if scene == CITY_GARRISON_IDLE {
-                    self.play.selection.unit.is_none()
+                    self.play.selection.active_unit().is_none()
                 } else {
                     self.sim.review_state().units().iter().any(|u| {
-                        Some(u.unit_id()) == self.play.selection.unit
+                        Some(u.unit_id()) == self.play.selection.active_unit()
                             && (u.x, u.y) == (city.x, city.y)
                     })
                 },
@@ -1205,12 +1205,19 @@ impl Game {
                 return Ok(true);
             }
         }
-        if phase == 7 && scene == CAMPAIGN_AFTER_TURN && self.selected_city_index().is_some() {
+        if phase == 7 && scene == CAMPAIGN_AFTER_TURN && self.has_selected_city() {
             sequence.check("city_view_opened_after_build", true)?;
+            let active = self.play.selection.active_unit();
+            let group = self.play.selection.units().to_vec();
             sequence.click(self, buttons, "close_city_control", |action| {
                 matches!(action, UiAction::CloseCity)
             })?;
-            sequence.check("city_view_closed", self.play.selection.city.is_none())?;
+            sequence.check(
+                "city_view_closed",
+                self.play.selection.city.is_none()
+                    && self.play.selection.active_unit() == active
+                    && self.play.selection.units() == group.as_slice(),
+            )?;
             return Ok(true);
         }
         if phase == 8 && scene == CAMPAIGN_AFTER_TURN && self.play.selection.city.is_none() {
@@ -1319,17 +1326,17 @@ mod tests {
         registered.sort_unstable();
         let mut expected: Vec<usize> = [
             vec![
-                72, 98, 99, 100, 97, 50, 49, 2, 3, 45, 11, 40, 39, 41, 37, 33, 47, 46, 27, 28, 29,
+                71, 97, 98, 99, 96, 50, 49, 2, 3, 45, 11, 40, 39, 41, 37, 33, 47, 46, 27, 28, 29,
                 30, 26,
             ],
             (34..=36).collect(),
             vec![31, 32, 57, 58, 19, 20, 48],
-            (59..=61).collect(),
+            (59..=60).collect(),
             (51..=56).collect(),
             (23..=25).collect(),
             (13..=15).collect(),
             // Scenes registered since.
-            vec![NUKE_CAPTION],
+            vec![NUKE_CAPTION, LOST_CITIES],
         ]
         .concat();
         expected.sort_unstable();

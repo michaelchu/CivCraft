@@ -17,15 +17,14 @@ pub struct Concessions {
     pub technology: Option<Tech>,
     #[serde(default)]
     pub(in crate::sim) additional_technologies: Vec<Tech>,
-    // Map flags remain packed; city clauses are a list because Freeciv permits
-    // several distinct cities in one treaty.
+    // Map flags are packed. A treaty can include several cities.
     pub(in crate::sim) access: u64,
     pub(in crate::sim) cities: Vec<CityId>,
     /// Per-turn items: these start a deal instead of changing hands once.
     pub gold_per_turn: i32,
     pub(in crate::sim) resources: Vec<Resource>,
-    /// Right of Passage: the giver lets the receiver's military cross its
-    /// borders while they are at peace.
+    /// Right of Passage: the giver lets the receiver's units stay on its
+    /// land, use its roads and heal there while they are at peace.
     #[serde(default)]
     pub(in crate::sim) passage: bool,
     /// Mutual Protection: the giver defends the receiver. Treaties require it

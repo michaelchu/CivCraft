@@ -30,8 +30,19 @@ fn climb(elapsed: f64, rank: usize) -> (Pose, usize, usize) {
         return (Pose::Smash, frame(elapsed), 0);
     }
     let rising = elapsed - SWING;
-    let lit = (1 + (rising / LIGHT) as usize).min(rank);
-    let after = rising - rank as f64 * LIGHT;
+    let peak = (TITLES - 1).max(rank);
+    let step = (rising / LIGHT) as usize;
+    let up_steps = peak;
+    let down_steps = peak.saturating_sub(rank);
+    let total_steps = up_steps + down_steps;
+    let lit = if step < up_steps {
+        step + 1
+    } else if step < total_steps {
+        peak - (step - up_steps + 1)
+    } else {
+        rank
+    };
+    let after = rising - total_steps as f64 * LIGHT;
     if after < 0.0 {
         return (Pose::Smash, FRAMES - 1, lit);
     }
@@ -142,11 +153,8 @@ impl Game {
         for light in art.lights.iter().take(lit) {
             sprite(light, screen, origin + vec2(LIGHTS_RIGHT, 0.0));
         }
-        // Civ III's heading line leaves the globe a gap between its two words.
         let heading = art.label(597, "HISTORICAL RANKING");
-        for (word, middle) in heading.split_whitespace().zip([383.0, 657.0]) {
-            centred(word, origin + vec2(middle, 53.0), 28, DARK_INK);
-        }
+        centred(heading, origin + vec2(512.0, 36.0), 28, DARK_INK);
         let remember = art.label(598, "History will remember you as:");
         centred(remember, origin + vec2(179.0, 160.0), 16, DARK_INK);
         let leader = self.sim.ruler_name(HUMAN);
@@ -155,7 +163,7 @@ impl Game {
             if rung == lit {
                 sprite(
                     &art.banner,
-                    Rect::new(0.0, 36.0, 294.0, 36.0),
+                    Rect::new(0.0, 36.0, 292.0, 34.0),
                     (origin + vec2(32.0, y - 23.0)).floor(),
                 );
             }
@@ -199,6 +207,13 @@ mod tests {
         assert_eq!(climb(SWING + 0.01, 3).2, 1);
         let (pose, frame, lit) = climb(100.0, 3);
         assert_eq!((pose, frame, lit), (Pose::Death, FRAMES - 1, 3));
+    }
+
+    #[test]
+    fn the_lights_overshoot_then_bounce_back_to_the_title() {
+        assert_eq!(climb(SWING + 12.0 * LIGHT + 0.01, 3).2, 13);
+        assert_eq!(climb(SWING + 13.0 * LIGHT + 0.01, 3).2, 12);
+        assert_eq!(climb(SWING + 22.0 * LIGHT + 0.01, 3).2, 3);
     }
 
     #[test]

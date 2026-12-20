@@ -1,8 +1,9 @@
 //! Read-only goto presentation from the same observed-map search as GoTo.
-//! Native client/goto.c::goto_tile_state uses zero-based arrival turns and
-//! marks exhausted movement on intermediate path tiles and at the destination.
+//! Replay the planned steps with the same remaining movement as the command.
 use crate::sim::Simulation;
 use crate::sim::UnitId;
+use crate::sim::movement::MoveFragments;
+use crate::world::topology::TilePos;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GotoPoint {
@@ -29,29 +30,27 @@ impl Simulation {
             .iter()
             .find(|unit| unit.id == unit_id && self.is_viewer(unit.owner))?;
         let viewer = self.viewer();
-        let (path, _) = self.search_grid_route(unit, tx, ty, Some(viewer), i32::MAX)?;
-        let allowance = self.unit_move_rate(unit).max(1);
+        let (path, _) = self.search_route_graph(unit, TilePos::new(tx, ty), Some(viewer), None)?;
+        let allowance = self.movement_allowance(unit).max(MoveFragments::new(1));
         let profile = self.step_movement_profile(unit.kind);
         let mut actor = unit.clone();
         let mut turn = 0;
-        let mut remaining = unit.moves_left.max(0);
+        let mut remaining = MoveFragments::new(unit.moves_left.max(0));
         let mut points = vec![GotoPoint {
             x: actor.x,
             y: actor.y,
             turn,
-            moves_left: remaining,
+            moves_left: remaining.get(),
         }];
         for (dx, dy) in path {
-            if remaining == 0 {
+            if remaining == MoveFragments::new(0) {
                 turn += 1;
                 remaining = allowance;
             }
-            actor.moves_left = remaining;
-            let Some((x, y)) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy) else {
-                continue;
-            };
+            actor.moves_left = remaining.get();
+            let (x, y) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy)?;
             let remembered = self.observed_route_tile(viewer, x, y);
-            // Match search_route's sole non-native destination exception:
+            // Match the route graph's sole non-native destination exception:
             // boarding a visible allied transport on the final tile.
             let cost = self
                 .observed_move_cost_with_profile(viewer, &actor, x, y, remembered, &profile)
@@ -61,14 +60,14 @@ impl Simulation {
                     .then(|| self.terminal_boarding_cost(unit, &actor, x, y, &profile))
                     .flatten()
                 })?;
-            remaining -= cost.min(remaining);
+            remaining = remaining.spend_step(MoveFragments::new(cost));
             (actor.x, actor.y) = (x, y);
-            actor.moves_left = remaining;
+            actor.moves_left = remaining.get();
             points.push(GotoPoint {
                 x,
                 y,
                 turn,
-                moves_left: remaining,
+                moves_left: remaining.get(),
             });
         }
         Some(GotoPreview { points })
@@ -248,23 +247,27 @@ mod tests {
     }
 
     #[test]
-    fn wheeled_routes_obey_known_terrain_road_and_fort_nativity() {
+    fn wheeled_routes_need_a_road_on_both_tiles_of_rough_ground() {
         for terrain in [Terrain::Mountains, Terrain::Jungle, Terrain::Marsh] {
             let (mut sim, id) = fixture(UnitKind::Chariot);
             let target = offset_native_by_map(10, 24, 1, 0);
             sim.tile_mut(target.0, target.1).terrain = terrain;
             assert!(sim.preview_goto(id, target.0, target.1).is_none());
-            for (road, rail, base) in [
-                (true, false, None),
-                (false, true, None),
-                (false, false, Some(Base::Fort)),
-                (false, false, Some(Base::Fortress)),
-            ] {
+            {
+                let mut refused = sim.clone();
+                refused.tile_mut(target.0, target.1).base = Some(Base::Fortress);
+                assert!(refused.preview_goto(id, target.0, target.1).is_none());
+            }
+            let mut one_road = sim.clone();
+            one_road.tile_mut(target.0, target.1).road = true;
+            assert!(one_road.preview_goto(id, target.0, target.1).is_none());
+            for (road, rail) in [(true, false), (false, true)] {
                 let mut allowed = sim.clone();
-                let tile = allowed.tile_mut(target.0, target.1);
-                tile.road = road;
-                tile.railroad = rail;
-                tile.base = base;
+                for (x, y) in [(10, 24), target] {
+                    let tile = allowed.tile_mut(x, y);
+                    tile.road = road;
+                    tile.railroad = rail;
+                }
                 let preview = allowed.preview_goto(id, target.0, target.1).unwrap();
                 let last = preview.points.last().unwrap();
                 assert!(allowed.apply(Command::GoTo(id, target.0, target.1)));

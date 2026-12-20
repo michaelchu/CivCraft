@@ -1,5 +1,5 @@
 use super::*;
-use crate::sim::diplomacy::{WarReason, war_planning_game};
+use crate::sim::diplomacy::war_planning_game;
 use crate::sim::{HUMAN, Pact};
 
 fn writing() -> Tech {
@@ -19,7 +19,8 @@ fn fixture() -> Simulation {
     game.players[1].known.push(writing());
     game.players[HUMAN].gold = 5000;
     game.players[1].gold = 0;
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [6000; 2];
+    game.set_scenario_attitude(HUMAN, 1, -24);
+    game.set_scenario_attitude(1, HUMAN, -24);
     game
 }
 
@@ -29,7 +30,7 @@ fn an_ally_excluded_by_the_war_target_filter_can_sell_for_cash() {
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.ally_for_test(HUMAN, 1);
     let before = [game.players[HUMAN].gold, game.players[1].gold];
-    game.advance_diplomatic_offers_for(HUMAN);
+    game.run_interturn_trades();
     assert!(game.has_tech(HUMAN, writing()));
     assert!(game.players[HUMAN].gold < before[0]);
     assert!(game.players[1].gold > before[1]);
@@ -76,16 +77,18 @@ fn scientific_traits_and_active_research_goals_change_willingness_to_pay() {
 #[test]
 fn military_exports_and_committed_hostility_are_rejected() {
     let mut game = fixture();
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.players[HUMAN].known.push(Tech::BRONZE_WORKING);
     game.players[1]
         .known
         .extend([Tech::BRONZE_WORKING, Tech::IRON_WORKING]);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
+    game.set_scenario_attitude(1, HUMAN, 0);
     assert_eq!(
         game.diplomatic_technology_value(1, HUMAN, Tech::IRON_WORKING, true),
         Err("military_security")
     );
-    game.begin_ai_war_plan(1, HUMAN, 3, WarReason::Hatred);
+    game.plan_war_on(1, HUMAN);
     assert!(game.choose_technology_trade(HUMAN, 1).selected.is_none());
 }
 
@@ -161,4 +164,16 @@ fn human_private_research_does_not_change_ai_trade_proposals() {
     game.players[HUMAN].last_science = 0;
     let after = serde_json::to_value(game.choose_technology_trade(1, HUMAN)).unwrap();
     assert_eq!(before, after);
+}
+
+#[test]
+fn interturn_rotates_both_trading_seats_before_filtering() {
+    let mut game = fixture();
+    game.civilization_count = 3;
+    game.turn = 1;
+    assert_eq!(game.trade_seats(), vec![0, 1, 2]);
+    game.turn = 3;
+    assert_eq!(game.trade_seats(), vec![2, 0, 1]);
+    game.turn += 1;
+    assert_eq!(game.trade_seats(), vec![0, 1, 2]);
 }

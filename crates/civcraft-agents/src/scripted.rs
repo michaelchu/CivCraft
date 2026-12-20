@@ -1,12 +1,13 @@
 //! A small fixed opponent for tests and comparisons. It is predictable, not
 //! good, and draws no random numbers.
 //!
-//! - Cities build a Settler while the empire is under its city target, then a
-//!   Spearman or Warrior if nothing guards them, then a second one, a Temple,
+//! - Cities build a Spearman or Warrior if unguarded, then a Settler while
+//!   under the city target, then a second guard, a Temple,
 //!   a Granary, a Library and Coinage.
 //! - It researches the cheapest advance and takes the first government of
 //!   [`GOVERNMENTS`] it may, never again one its people overthrew.
-//! - Settlers found at the nearest legal site, or walk to the edge of the
+//! - The first Settler prefers nearby food over a barren start. Other
+//!   Settlers found at the nearest legal site, or walk to the edge of the
 //!   known land to find one. Once a game, for its second city, it instead
 //!   plays its two nearest sites forward in an imagined game and heads for the
 //!   one that comes out ahead; when it cannot imagine it keeps the usual rule.
@@ -17,20 +18,23 @@
 //!   abstains.
 //!
 //! Its saved memory is the city target, what became of that comparison, the
-//! government it last asked for and those that collapsed on it.
+//! government it last asked for, those that collapsed on it and sites refused
+//! despite looking legal on the known map.
 
 use civcraft_sim::agent_api::{
-    AgentMemory, Assumptions, Base, Building, CityId, Command, Government, ImaginedGame, OwnCity,
-    OwnUnit, Pending, Production, Prompt, SeatAgent, SeatTurn, SeatView, Tech, UnitId, UnitKind,
-    WorkKind, WorkOption,
+    AgentMemory, Assumptions, Building, CaptureResponse, CityId, Command, Government, ImaginedGame,
+    OwnCity, OwnUnit, Pending, Production, Prompt, SeatAgent, SeatTurn, SeatView, Tech, UnitId,
+    UnitKind, WorkKind, WorkOption,
 };
 
 /// The layout of the saved memory: this byte, the city target, a tag for
 /// [`SecondSite`], the chosen column and row, little-endian, then the
 /// government last asked for (its place in [`GOVERNMENTS`] plus one, or 0)
-/// and a bit for each that collapsed.
+/// and a bit for each that collapsed. Old saves stop here. Refused sites
+/// follow as zero or more little-endian column/row pairs.
 const MEMORY_VERSION: u8 = 3;
-const MEMORY_LEN: usize = 13;
+const HEADER_LEN: usize = 13;
+const REFUSED_SITES: usize = 16;
 const CITY_TARGET: u8 = 4;
 
 /// Turns each of the two compared sites is played forward. Both together are
@@ -78,7 +82,7 @@ impl SeatAgent for Scripted {
                 continue;
             };
             if unit.kind.stats().can_found {
-                order_settler(turn, &unit, &mut notes.second_site);
+                order_settler(turn, &unit, &mut notes);
             } else if unit.kind.stats().can_work {
                 order_worker(turn, &unit);
             } else if unit.kind.is_military() {
@@ -111,7 +115,7 @@ impl SeatAgent for Scripted {
                 Command::Government(choice.unwrap_or_else(|| view.government()))
             }
             Prompt::DealOffered { from, .. } => Command::DeclineOffer(*from),
-            Prompt::CaptureCity { .. } => Command::AnswerCapture(false),
+            Prompt::CaptureCity { .. } => Command::answer_capture(CaptureResponse::Keep),
             Prompt::FreeAdvance => {
                 Command::ChooseFreeAdvance(free_advance(view).unwrap_or_else(|| view.researching()))
             }
@@ -136,7 +140,6 @@ enum SecondSite {
 }
 
 /// What the agent saves between turns.
-#[derive(Clone, Copy)]
 struct Notes {
     target: u8,
     second_site: SecondSite,
@@ -145,18 +148,23 @@ struct Notes {
     asked: u8,
     /// A bit for each of [`GOVERNMENTS`] that was overthrown.
     overthrown: u8,
+    refused: Vec<(i32, i32)>,
 }
 
 impl Notes {
     /// The saved notes, writing fresh ones first when the memory is empty or
     /// in another layout.
     fn read(memory: &mut AgentMemory) -> Self {
-        if memory.len() != MEMORY_LEN || memory[0] != MEMORY_VERSION {
+        if !(HEADER_LEN..=HEADER_LEN + REFUSED_SITES * 8).contains(&memory.len())
+            || !(memory.len() - HEADER_LEN).is_multiple_of(8)
+            || memory[0] != MEMORY_VERSION
+        {
             *memory = Self {
                 target: CITY_TARGET,
                 second_site: SecondSite::Open,
                 asked: 0,
                 overthrown: 0,
+                refused: Vec::new(),
             }
             .write();
         }
@@ -170,12 +178,16 @@ impl Notes {
             },
             asked: memory[11],
             overthrown: memory[12],
+            refused: (HEADER_LEN..memory.len())
+                .step_by(8)
+                .map(|i| (number(i), number(i + 4)))
+                .collect(),
         }
     }
 
     /// The first of [`GOVERNMENTS`] the seat has or may take, leaving out
     /// those overthrown. Despotism is never left out.
-    fn government(self, current: Government, available: &[Government]) -> Option<Government> {
+    fn government(&self, current: Government, available: &[Government]) -> Option<Government> {
         GOVERNMENTS
             .into_iter()
             .enumerate()
@@ -209,6 +221,10 @@ impl Notes {
         memory.extend(i32::to_le_bytes(x));
         memory.extend(i32::to_le_bytes(y));
         memory.extend([self.asked, self.overthrown]);
+        for (x, y) in self.refused {
+            memory.extend(x.to_le_bytes());
+            memory.extend(y.to_le_bytes());
+        }
         memory
     }
 }
@@ -217,7 +233,7 @@ impl Notes {
 fn settle_pending(turn: &mut SeatTurn<'_>) {
     for pending in turn.view().pending() {
         match pending {
-            Pending::Capture(_) => turn.apply(Command::AnswerCapture(false)),
+            Pending::Capture(_) => turn.apply(Command::answer_capture(CaptureResponse::Keep)),
             Pending::FreeAdvance(choices) => {
                 let choice = cheapest(&turn.view(), choices);
                 choice.is_some_and(|tech| turn.apply(Command::ChooseFreeAdvance(tech)))
@@ -290,11 +306,13 @@ fn production_for(view: &SeatView<'_>, city: &OwnCity, target: usize) -> Product
     let guards = guards(&view.units(), city.x, city.y);
     let soldiers = [UnitKind::Spearman, UnitKind::Warrior].map(Production::Unit);
     let settler = (view.cities().len() < target).then_some(Production::Unit(UnitKind::Settler));
+    // An undefended town can lose population before it can pay for a Settler.
     let first_guard = (guards == 0).then_some(soldiers);
     let second_guard = (guards < 2).then_some(soldiers);
-    settler
+    first_guard
         .into_iter()
-        .chain(first_guard.into_iter().flatten())
+        .flatten()
+        .chain(settler)
         .chain(second_guard.into_iter().flatten())
         .chain([Building::TEMPLE, Building::GRANARY, Building::LIBRARY].map(Production::Building))
         .find(|choice| city.build_choices.contains(choice))
@@ -332,9 +350,8 @@ fn borders_the_unknown(view: &SeatView<'_>, position: (i32, i32)) -> bool {
 /// The nearest positions other than the unit's own that pass `wanted` and
 /// that the unit has a route to, nearest first.
 ///
-/// A column past the eastern seam reads like the one it wraps to, but a go-to
-/// there is refused and the seat does not know the map's width, so a few are
-/// returned for the caller to try. Columns west of the seam are left out.
+/// Normalize columns before checking sites or issuing orders. A view
+/// accepts wrapped coordinates, but GoTo needs an in-bounds destination.
 fn nearest_reachable(
     view: &SeatView<'_>,
     unit: &OwnUnit,
@@ -342,9 +359,22 @@ fn nearest_reachable(
 ) -> Vec<(i32, i32)> {
     let mut found = Vec::new();
     let mut unreachable = 0;
+    let map = view.map_size();
     let candidates = (1..=SEARCH_RADIUS)
         .flat_map(|radius| ring((unit.x, unit.y), radius))
-        .filter(|&(x, y)| x >= 0 && wanted((x, y)));
+        .map(|(x, y)| {
+            (
+                if map.wraps_horizontally {
+                    x.rem_euclid(map.width)
+                } else {
+                    x
+                },
+                y,
+            )
+        })
+        .filter(|&(x, y)| {
+            (0..map.width).contains(&x) && (0..map.height).contains(&y) && wanted((x, y))
+        });
     for (x, y) in candidates {
         if view.move_path(unit.id, x, y).is_some() {
             found.push((x, y));
@@ -370,16 +400,37 @@ fn go_to_first(
 }
 
 /// Founds a city where the settler stands, if it may.
-fn found_here(turn: &mut SeatTurn<'_>, unit: &OwnUnit) -> bool {
-    turn.view().can_found_at(unit.x, unit.y) && turn.apply(Command::FoundCity(unit.id))
+fn found_here(turn: &mut SeatTurn<'_>, unit: &OwnUnit, notes: &mut Notes) -> bool {
+    let site = (unit.x, unit.y);
+    if unit.moves_left <= 0
+        || notes.refused.contains(&site)
+        || !turn.view().can_found_at(unit.x, unit.y)
+    {
+        return false;
+    }
+    if turn.apply(Command::FoundCity(unit.id)) {
+        return true;
+    }
+    // An unseen city can make a seemingly legal position too close.
+    // Share the refusal so the next Settler avoids the same dead end.
+    if notes.refused.len() == REFUSED_SITES {
+        notes.refused.remove(0);
+    }
+    notes.refused.push(site);
+    false
 }
 
 /// Founds at once if a walk to `destination` ended with movement to spare.
-fn found_on_arrival(turn: &mut SeatTurn<'_>, unit: UnitId, destination: (i32, i32)) {
+fn found_on_arrival(
+    turn: &mut SeatTurn<'_>,
+    unit: UnitId,
+    destination: (i32, i32),
+    notes: &mut Notes,
+) {
     if let Some(arrived) = own_unit(&turn.view(), unit)
         && destination == (arrived.x, arrived.y)
     {
-        found_here(turn, &arrived);
+        found_here(turn, &arrived, notes);
     }
 }
 
@@ -467,7 +518,6 @@ fn better_site(start: &ImaginedGame, unit: &OwnUnit, sites: Vec<(i32, i32)>) -> 
     let mut scored = Vec::with_capacity(2);
     for site in sites {
         let mut game = start.copy()?;
-        // Refused for a column past the seam (see `nearest_reachable`).
         if site != (unit.x, unit.y) && !game.apply(Command::GoTo(unit.id, site.0, site.1)) {
             continue;
         }
@@ -482,21 +532,18 @@ fn better_site(start: &ImaginedGame, unit: &OwnUnit, sites: Vec<(i32, i32)>) -> 
 /// Takes the settler of the second city to the chosen site, comparing sites
 /// first if that is still open. False, leaving the settler to the usual rule,
 /// when there is no choice or it cannot be followed now.
-fn head_for_chosen_site(
-    turn: &mut SeatTurn<'_>,
-    unit: &OwnUnit,
-    second_site: &mut SecondSite,
-) -> bool {
-    if *second_site == SecondSite::Open {
-        *second_site = compare_sites(&turn.view(), unit);
+fn head_for_chosen_site(turn: &mut SeatTurn<'_>, unit: &OwnUnit, notes: &mut Notes) -> bool {
+    if notes.second_site == SecondSite::Open {
+        notes.second_site = compare_sites(&turn.view(), unit);
     }
-    let SecondSite::Chosen(x, y) = *second_site else {
+    let SecondSite::Chosen(x, y) = notes.second_site else {
         return false;
     };
+    turn.trace("scripted.second_site", &format!("{x},{y}"));
     if (unit.x, unit.y) == (x, y) {
-        let founded = found_here(turn, unit);
+        let founded = found_here(turn, unit, notes);
         if !founded {
-            *second_site = SecondSite::Closed;
+            notes.second_site = SecondSite::Closed;
         }
         return founded;
     }
@@ -507,9 +554,9 @@ fn head_for_chosen_site(
     if let Some(arrived) = own_unit(&turn.view(), unit.id)
         && (arrived.x, arrived.y) == (x, y)
         && arrived.moves_left > 0
-        && !found_here(turn, &arrived)
+        && !found_here(turn, &arrived, notes)
     {
-        *second_site = SecondSite::Closed;
+        notes.second_site = SecondSite::Closed;
     }
     true
 }
@@ -517,22 +564,48 @@ fn head_for_chosen_site(
 /// Founds here if it can; otherwise walks to the nearest legal site, or, when
 /// it knows of none, to the edge of the known land. The second city's site is
 /// compared and chosen first (see [`head_for_chosen_site`]).
-fn order_settler(turn: &mut SeatTurn<'_>, unit: &OwnUnit, second_site: &mut SecondSite) {
-    if turn.view().cities().len() == 1 && head_for_chosen_site(turn, unit, second_site) {
-        return;
-    }
-    if found_here(turn, unit) {
+fn order_settler(turn: &mut SeatTurn<'_>, unit: &OwnUnit, notes: &mut Notes) {
+    if unit.moves_left <= 0 {
         return;
     }
     let view = turn.view();
-    let mut destinations = nearest_reachable(&view, unit, |(x, y)| view.can_found_at(x, y));
+    if view.cities().is_empty()
+        && view
+            .tile_yield(unit.x, unit.y)
+            .is_some_and(|y| y.now.0 == 0)
+    {
+        // Bound the detour to nearby known land. Fall back to founding
+        // here when there is no short route to a better site.
+        let sites = nearest_reachable(&view, unit, |(x, y)| {
+            !notes.refused.contains(&(x, y))
+                && view.can_found_at(x, y)
+                && view.tile_yield(x, y).is_some_and(|t| t.now.0 > 0)
+                && view
+                    .travel_turns(unit.id, x, y)
+                    .is_some_and(|turns| turns <= 2)
+        });
+        if let Some(site) = go_to_first(turn, unit, sites) {
+            found_on_arrival(turn, unit.id, site, notes);
+            return;
+        }
+    }
+    if turn.view().cities().len() == 1 && head_for_chosen_site(turn, unit, notes) {
+        return;
+    }
+    if found_here(turn, unit, notes) {
+        return;
+    }
+    let view = turn.view();
+    let mut destinations = nearest_reachable(&view, unit, |(x, y)| {
+        !notes.refused.contains(&(x, y)) && view.can_found_at(x, y)
+    });
     if destinations.is_empty() {
         destinations = nearest_reachable(&view, unit, |(x, y)| {
             view.tile(x, y).is_some() && borders_the_unknown(&view, (x, y))
         });
     }
     if let Some(destination) = go_to_first(turn, unit, destinations) {
-        found_on_arrival(turn, unit.id, destination);
+        found_on_arrival(turn, unit.id, destination, notes);
     }
 }
 
@@ -568,13 +641,13 @@ fn improves(view: &SeatView<'_>, unit: &OwnUnit, job: &WorkOption) -> bool {
         return false;
     };
     match job.kind {
-        WorkKind::Mine => !tile.irrigation && !tile.farmland,
-        WorkKind::Irrigation => !tile.mine,
-        WorkKind::Colony
-        | WorkKind::Plant
-        | WorkKind::BuildBase(Base::Fort | Base::Fortress | Base::Airstrip | Base::Airbase) => {
-            false
+        // The worker preview omits the city center food adjustment.
+        // A mine can cost the town its only food surplus.
+        WorkKind::Mine => {
+            !tile.irrigation && !view.cities().iter().any(|c| (c.x, c.y) == (unit.x, unit.y))
         }
+        WorkKind::Irrigation => !tile.mine,
+        WorkKind::Colony | WorkKind::Plant | WorkKind::BuildBase(_) => false,
         _ => true,
     }
 }
@@ -609,6 +682,20 @@ mod tests {
     use super::*;
 
     const OPEN: [Government; 2] = [Government::DESPOTISM, Government::REPUBLIC];
+
+    #[test]
+    fn old_notes_and_refused_sites_preserve_the_chosen_destination() {
+        let mut notes = Notes::read(&mut AgentMemory::default());
+        notes.second_site = SecondSite::Chosen(12, 17);
+        let mut old = notes.write();
+        assert_eq!(old.len(), 13);
+        let mut notes = Notes::read(&mut old);
+        assert!(notes.refused.is_empty());
+        notes.refused.extend([(19, 34), (20, 34)]);
+        let restored = Notes::read(&mut notes.write());
+        assert_eq!(restored.second_site, SecondSite::Chosen(12, 17));
+        assert_eq!(restored.refused, [(19, 34), (20, 34)]);
+    }
 
     #[test]
     fn a_collapsed_government_is_not_taken_again() {

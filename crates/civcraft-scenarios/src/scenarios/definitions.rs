@@ -4,11 +4,9 @@ use super::{Check, Checks, Scenario, ScenarioRun};
 
 mod ai_paradrops;
 mod air_warfare;
-mod border_offensive;
 mod campaign_readiness;
 mod city_governor;
 mod combat_matrix;
-mod competing_partners;
 mod culture_border_cases;
 mod culture_border_growth;
 mod culture_borders;
@@ -18,26 +16,31 @@ mod culture_wide_tall;
 mod culture_wonders;
 mod diplomacy_parity;
 mod diplomatic_needs;
-mod expansion_balance;
-mod government_situation;
+mod government_review;
 mod great_leader;
 mod harbor_trade;
 mod lifecycle_history;
+mod lost_cities;
 mod modern_combined_arms;
 mod naval;
 mod nuclear_warfare;
 mod peaceful_first_contact;
 mod proactive_trade;
-mod relationship_memory;
-mod religion;
-mod religion_campaigns;
-mod religion_diplomacy;
-mod religion_effectiveness;
-mod religion_strategy;
 mod research_history;
 mod scripted_seat;
 mod settlement_ferry;
 mod shared_strategy;
+mod sonata_air;
+mod sonata_buildup;
+mod sonata_campaign;
+mod sonata_defense;
+mod sonata_diplomacy;
+mod sonata_economy;
+mod sonata_home_guard;
+mod sonata_naval;
+mod sonata_siege;
+mod sonata_sites;
+mod sonata_strike;
 mod space_victory;
 mod state_presets;
 mod trait_campaign;
@@ -69,22 +72,42 @@ impl Checks {
 
 pub(super) const SCENARIOS: &[Scenario] = &[
     scripted_seat::SCENARIO,
-    religion_effectiveness::CULTURE,
-    religion_effectiveness::SATURATED,
-    religion_diplomacy::SHARED,
-    religion_diplomacy::DIFFERENT,
-    religion_diplomacy::TOLERANT,
-    religion_diplomacy::WAR,
-    religion_campaigns::RACE,
-    religion_campaigns::CLAIMED,
-    religion_campaigns::RECOVERY,
-    religion_campaigns::SPREAD,
-    religion_strategy::GOALS,
-    religion_strategy::COALITION,
-    religion::UNLOCKS,
-    religion::SPREAD,
-    religion::COMPETITION,
-    religion::AI,
+    sonata_economy::SETTLE,
+    sonata_sites::SITE_CHOICE,
+    sonata_sites::SETTLER_WAR,
+    sonata_economy::EXPLORE,
+    sonata_economy::DISORDER,
+    sonata_economy::RECOVER,
+    sonata_economy::GOVERNMENT,
+    sonata_economy::LEAVE_DESPOTISM,
+    sonata_economy::ANARCHY_TAXMEN,
+    sonata_economy::THIN_GAIN,
+    sonata_economy::FOOD_FLOOR,
+    sonata_defense::DEFEND,
+    sonata_defense::HEAL,
+    sonata_defense::HOLD,
+    sonata_defense::OUTCLASSED,
+    sonata_home_guard::HOME_GUARD,
+    sonata_campaign::CAMPAIGN,
+    sonata_campaign::WITHDRAW,
+    sonata_campaign::EXPIRY,
+    sonata_siege::SIEGE,
+    sonata_siege::CONTROL,
+    sonata_buildup::BUILDUP,
+    sonata_buildup::BUILDUP_SIEGE,
+    sonata_strike::STRIKE_FORCE,
+    sonata_diplomacy::PEACE,
+    sonata_diplomacy::GRUDGE,
+    sonata_diplomacy::DEAL,
+    sonata_diplomacy::PROVOKED,
+    sonata_diplomacy::TRADE,
+    sonata_air::STRIKE,
+    sonata_air::COVER,
+    sonata_air::RECON,
+    sonata_naval::INVASION,
+    sonata_naval::ESCORT,
+    sonata_naval::ABORT,
+    sonata_diplomacy::SUE_FOR_PEACE,
     vassalage::CAPITULATION,
     vassalage::VOLUNTARY,
     vassalage_ai::CAPITULATION,
@@ -95,11 +118,9 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     settlement_ferry::SCENARIO,
     state_presets::SCENARIO,
     campaign_readiness::SCENARIO,
-    border_offensive::SCENARIO,
-    border_offensive::REINFORCED,
+    war_preparation::BORDER_OFFENSIVE,
     war_preparation::DISTANT_OFFENSIVE,
     war_preparation::OVERSEAS_OFFENSIVE,
-    war_preparation::PROVOKED_REVENGE,
     city_governor::GOVERNED,
     city_governor::CONTROL,
     city_governor::FOOD_SHOCK,
@@ -108,13 +129,12 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     city_governor::UNREST_SHOCK_CONTROL,
     diplomatic_needs::AID,
     diplomatic_needs::MAPS,
-    diplomatic_needs::RECOVERY,
     harbor_trade::SCENARIO,
     naval::ai_assault::SCENARIO,
     naval::ai_assault::SECOND_WAVE,
     naval::ship_combat::SCENARIO,
-    expansion_balance::SCENARIO,
     lifecycle_history::SCENARIO,
+    lost_cities::SCENARIO,
     modern_combined_arms::SCENARIO,
     air_warfare::WARFARE,
     air_warfare::COUNTER_DEFENSE,
@@ -127,21 +147,15 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     combat_matrix::SCENARIO,
     ai_paradrops::SCENARIO,
     diplomacy_parity::SCENARIO,
-    government_situation::WAR,
-    government_situation::PEACE,
-    government_situation::CYCLE,
-    government_situation::DISORDER,
-    government_situation::LOCKED,
+    government_review::SCENARIO,
     peaceful_first_contact::SCENARIO,
     proactive_trade::SCENARIO,
     shared_strategy::SCENARIO,
     trait_campaign::SCENARIO,
     space_victory::SCENARIO,
     space_victory::INDUSTRIAL_LOSS,
-    competing_partners::SCENARIO,
     upkeep_shock::SCENARIO,
     wartime_funding::SCENARIO,
-    relationship_memory::SCENARIO,
     culture_history::SCENARIO,
     culture_borders::SCENARIO,
     culture_border_growth::SCENARIO,

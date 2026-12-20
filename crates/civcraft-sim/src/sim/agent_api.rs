@@ -28,6 +28,8 @@ mod session;
 #[cfg(test)]
 mod tests;
 
+pub use crate::sim::economy::{EconomicRates, TradeAllocation};
+pub use crate::sim::{DealId, PlayerSlot};
 pub(in crate::sim) use brain::AgentBrain;
 pub(in crate::sim) use imagined::Imagining;
 pub use imagined::{
@@ -35,14 +37,27 @@ pub use imagined::{
     ImaginedGame,
 };
 pub use registry::{AgentEntry, AgentRegistry, MissingAgent};
-pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
-pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, WorkOption};
+pub use session::{
+    MAX_COMMANDS_PER_TURN, MAX_TRACE_DETAIL_BYTES, MAX_TRACE_KIND_BYTES, MAX_TRACES_PER_TURN,
+    SeatTurn,
+};
+pub use view::{
+    Attitude, BombardCityOdds, BombardOdds, BudgetForecast, CityDetails, CityMood, CombatOdds,
+    Departure, EIGHT_WAY_DIRS, EightWayDirection, GovernmentEstimate, GrowthRules,
+    ImprovementYield, MapOffset, MapSize, OwnCity, OwnUnit, Pending, PublishedBuildingEffects,
+    Relation, RivalCivilization, SeaSafety, SeatDeal, SeatView, SeenCity, SeenTile, SeenUnit,
+    TilePos, TileYield, TradeTable, Turn, TurnDuration, UnitSupport, WorkOption, allocate_trade,
+    eight_way_direction_between, published_building_effects, staggered_fat_cross, staggered_offset,
+    staggered_ring, unwrapped_step_distance, wrapped_step_distance,
+};
 
+pub use crate::rules::native::CivTrait;
 pub use crate::rules::{Building, Tech};
 pub use crate::sim::{
-    AgentId, Base, CityId, Command, Concessions, Contamination, EspionageMission, EspionageRisk,
-    FaithPolicy, Government, MAX_MEMORY_BYTES, Pact, Production, Resource, Terrain, TreatyMap,
-    TreatyOffer, UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
+    AgentId, Base, CaptureResponse, CityId, Command, Concessions, Contamination, DealEndReason,
+    DiplomaticNews, EspionageMission, EspionageRisk, Government, MAX_DIPLOMATIC_NEWS,
+    MAX_MEMORY_BYTES, Pact, Production, Resource, Specialist, Terrain, TreatyMap, TreatyOffer,
+    UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
 };
 
 /// An agent's saved notes: opaque bytes it encodes and versions itself. They
@@ -58,6 +73,21 @@ pub type AgentMemory = Vec<u8>;
 /// elsewhere would make a copied or loaded game play differently. The
 /// `civcraft-agents` source scan enforces this.
 pub trait SeatAgent: Sync {
+    /// Resolve this seat's policy before a run. With no file, report the
+    /// saved policy or the agent's defaults. An explicit file replaces the
+    /// policy in the memory slot, keeping the seat's other notes. The agent
+    /// owns the format and returns its effective settings for run reports.
+    fn configure_profile(
+        &self,
+        _memory: &mut AgentMemory,
+        source: Option<&str>,
+    ) -> Result<Option<serde_json::Value>, String> {
+        if source.is_some() {
+            return Err("this agent does not support tuning profiles".into());
+        }
+        Ok(None)
+    }
+
     /// The seat's turn. Act through `turn`, then return to end it. A decision
     /// the agent's own commands raise (a captured city, a free advance) waits
     /// in `turn.view().pending()`; whatever is still waiting when this
@@ -92,7 +122,7 @@ pub enum Prompt {
     /// `Command::DeclineOffer(from)`. Default declined. `offer.terms[0]` is
     /// what the lower player id of the two gives, `terms[1]` the higher.
     DealOffered { from: usize, offer: TreatyOffer },
-    /// A city the seat's queued move just took: `Command::AnswerCapture(raze)`.
+    /// A city the seat's queued move just took: `Command::answer_capture(response)`.
     /// Default kept.
     CaptureCity { city: CityId },
     /// The first-discovery free advance: `Command::ChooseFreeAdvance(tech)`

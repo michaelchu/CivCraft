@@ -199,6 +199,71 @@ pub(in crate::client) struct Pulldown<'a> {
 /// Choices an open pull-down shows at once; the wheel scrolls the rest.
 pub(in crate::client) const PULLDOWN_ROWS: usize = 12;
 
+/// Scripted size and position overrides (`#xs`, `#ys`, `#x`, `#y`, `#popup_center`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(in crate::client) struct PopupPlacement {
+    pub(in crate::client) xs: Option<f32>,
+    pub(in crate::client) ys: Option<f32>,
+    pub(in crate::client) x: Option<f32>,
+    pub(in crate::client) y: Option<f32>,
+    pub(in crate::client) center: bool,
+}
+
+impl PopupPlacement {
+    /// Parses `#xs`, `#ys`, `#x`, `#y`, and `#popup_center` directives from a
+    /// `script.txt` section's lines.
+    #[allow(dead_code)]
+    pub(in crate::client) fn parse<'a>(lines: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut placement = Self::default();
+        for raw in lines {
+            let line = raw.trim();
+            if let Some(val) = line.strip_prefix("#xs ") {
+                placement.xs = val.trim().parse().ok();
+            } else if let Some(val) = line.strip_prefix("#ys ") {
+                placement.ys = val.trim().parse().ok();
+            } else if let Some(val) = line.strip_prefix("#x ") {
+                placement.x = val.trim().parse().ok();
+            } else if let Some(val) = line.strip_prefix("#y ") {
+                placement.y = val.trim().parse().ok();
+            } else if line.starts_with("#popup_center") {
+                placement.center = true;
+            }
+        }
+        placement
+    }
+
+    fn width(self) -> f32 {
+        self.xs.unwrap_or(WIDTH).max(160.0)
+    }
+
+    fn panel_rect(self, content_height: f32, screen_w: f32, screen_h: f32) -> Rect {
+        let width = self.width().min(screen_w.max(160.0));
+        let height = self.ys.map_or(content_height, |ys| content_height.max(ys));
+        let head_h = 110.0;
+        let max_x = (screen_w - width).max(0.0);
+        let max_y = (screen_h - height).max(0.0);
+        let x = if self.center {
+            (screen_w - width) * 0.5
+        } else if let Some(x) = self.x {
+            x
+        } else {
+            screen_w - width - 24.0
+        }
+        .clamp(0.0, max_x)
+        .floor();
+        let y = if self.center {
+            (screen_h - height) * 0.5
+        } else if let Some(y) = self.y {
+            y
+        } else {
+            head_h + 44.0
+        }
+        .clamp(0.0, max_y)
+        .floor();
+        Rect::new(x, y, width, height)
+    }
+}
+
 /// Everything an advisor popup shows.
 pub(in crate::client) struct AdvisorPopup<'a> {
     pub(in crate::client) advisor: Advisor,
@@ -288,7 +353,13 @@ fn pulldown_width(pulldown: &Pulldown) -> f32 {
 
 /// Lines a popup's rows take once wrapped: a plain row wraps word by word,
 /// links included; a centred one stays on one line.
+#[cfg(test)]
+#[allow(dead_code)]
 fn lines(rows: &[Row]) -> Vec<(bool, Vec<Span>)> {
+    lines_in(rows, TEXT_WIDTH)
+}
+
+fn lines_in(rows: &[Row], text_width: f32) -> Vec<(bool, Vec<Span>)> {
     let mut lines = Vec::new();
     for row in rows {
         if row.centred {
@@ -308,7 +379,7 @@ fn lines(rows: &[Row]) -> Vec<(bool, Vec<Span>)> {
                 text.to_owned()
             };
             let added = measure_cached(&spaced, TEXT).width;
-            if !line.is_empty() && width + added > TEXT_WIDTH {
+            if !line.is_empty() && width + added > text_width {
                 lines.push((false, std::mem::take(&mut line)));
                 width = 0.0;
                 push_word(&mut line, word, false);
@@ -386,28 +457,43 @@ impl AdvisorPopup<'_> {
         toggle: UiAction,
         choose: impl Fn(usize) -> UiAction,
     ) -> Vec<(Rect, UiAction)> {
+        self.draw_with_placement(
+            assets,
+            PopupPlacement::default(),
+            pick,
+            accept,
+            toggle,
+            choose,
+        )
+    }
+
+    pub(in crate::client) fn draw_with_placement(
+        &self,
+        assets: &Assets,
+        placement: PopupPlacement,
+        pick: impl Fn(usize) -> UiAction,
+        accept: UiAction,
+        toggle: UiAction,
+        choose: impl Fn(usize) -> UiAction,
+    ) -> Vec<(Rect, UiAction)> {
         let (menu, heads) = (&assets.menu, assets.advisor_heads());
         let combo = &assets.city_screen.combo;
-        let lines = lines(self.rows);
+        let width = placement.width().min(screen_width().max(160.0));
+        let lines = lines_in(self.rows, (width - 40.0).max(80.0));
         let text_top = 58.0;
         let choices_top = text_top + lines.len() as f32 * LINE + 6.0;
         // A long choice wraps onto further lines under its orb.
         let labels: Vec<Vec<String>> = self
             .labels
             .iter()
-            .map(|label| wrap_choice(label, WIDTH - 24.0 - 32.0 - 8.0))
+            .map(|label| wrap_choice(label, (width - 24.0 - 32.0 - 8.0).max(60.0)))
             .collect();
         let choice_height =
             |lines: &[String]| CHOICE + (lines.len().max(1) - 1) as f32 * CHOICE_LINE;
-        let height = choices_top + labels.iter().map(|l| choice_height(l)).sum::<f32>() + 34.0;
-        // Below the advisor's head, at the right of the map.
+        let content_height =
+            choices_top + labels.iter().map(|l| choice_height(l)).sum::<f32>() + 34.0;
         let head = vec2(149.0, 110.0);
-        let x = (screen_width() - WIDTH - 24.0).max(0.0).floor();
-        // The head stands below the turn's messages at the top right.
-        let y = (head.y + 44.0)
-            .min((screen_height() - height).max(0.0))
-            .floor();
-        let panel = Rect::new(x, y, WIDTH, height);
+        let panel = placement.panel_rect(content_height, screen_width(), screen_height());
         let screen = Rect::new(0.0, 0.0, screen_width(), screen_height());
         let mut actions = vec![(screen, UiAction::BlockMapClick)];
         heads.draw(

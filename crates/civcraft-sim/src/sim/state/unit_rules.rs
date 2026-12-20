@@ -25,6 +25,7 @@ pub(in crate::sim) struct UnitRule {
     pub(in crate::sim) operational_range: i32,
     pub(in crate::sim) bombard_strength: i32,
     pub(in crate::sim) bombard_range: i32,
+    pub(in crate::sim) creates_craters: bool,
     pub(in crate::sim) rate_of_fire: i32,
     pub(in crate::sim) hit_point_bonus: i32,
     capabilities: CapabilitySet,
@@ -34,7 +35,7 @@ pub(in crate::sim) struct UnitRule {
     pub(in crate::sim) bombard_effects: i32,
     #[allow(dead_code)]
     pub(in crate::sim) require_support: i32,
-    #[allow(dead_code)] // Result identity retained for the unfinished enslave action.
+    /// The unit an enemy killed by this one may become; empty for none.
     pub(in crate::sim) enslave_result: &'static str,
     pub(in crate::sim) worker_strength: f32,
     #[allow(dead_code)]
@@ -137,7 +138,6 @@ impl UnitRule {
                 C::Trireme
             }
             1 => C::Sea,
-            2 if self.id == "helicopter" => C::Helicopter,
             2 => C::Air,
             _ if self.has_capability(Capability::Wheeled) => C::BigLand,
             _ if self.has_capability(Capability::Foot) => C::SmallLand,
@@ -146,18 +146,10 @@ impl UnitRule {
     }
 
     /// Civ III city capture: a land unit that can attack, or an Army. Zero-attack
-    /// bombard units (Catapult, Artillery) and Helicopters cannot take a city.
+    /// bombard units (Catapult, Artillery) cannot take a city.
     /// Every consumer (movement, action enablers, AI) reads this one result.
     pub(in crate::sim) fn can_occupy_city(&self) -> bool {
         self.unit_class().is_ground() && (self.attack > 0 || self.id == "army")
-    }
-
-    /// A fast land unit (two or more moves, with an attack) may retreat from
-    /// a lost fight against a slow opponent. Armies and Leaders never do.
-    /// Eligibility is community-sourced; see the retreat design spec
-    /// (Q6, fast means `moves >= 2` and attack above zero, pending the owner).
-    pub(in crate::sim) fn is_fast(&self) -> bool {
-        self.unit_class().is_ground() && self.moves >= 2 && self.attack > 0 && self.id != "army"
     }
 
     /// Civ III: only land units fortify, so ships and aircraft neither take
@@ -186,8 +178,12 @@ impl UnitRule {
             && self.id != "army";
         set_flag(F::Workers, worker);
         set_flag(F::NonMil, nonmilitary);
-        let can_gain_ranks =
-            (self.attack > 0 || self.defense > 0) && class != C::Missile && self.id != "leader";
+        let can_gain_ranks = (self.attack > 0
+            || self.defense > 0
+            || self.has_lethal_land_bombard()
+            || self.has_lethal_sea_bombard())
+            && class != C::Missile
+            && self.id != "leader";
         set_flag(F::NoVeteran, !can_gain_ranks);
         set_flag(F::CantFortify, !self.can_fortify());
         set_flag(F::HasNoZOC, self.zone_of_control == 0);
@@ -347,6 +343,7 @@ fn rules() -> &'static [UnitRule] {
                 operational_range: native.operational_range,
                 bombard_strength: native.bombard_strength,
                 bombard_range: native.bombard_range,
+                creates_craters: native.creates_craters,
                 rate_of_fire: native.rate_of_fire,
                 hit_point_bonus: native.hit_point_bonus,
                 capabilities: native
@@ -573,6 +570,7 @@ mod tests {
             assert_eq!(migrated.moves, source.moves);
             assert_eq!(migrated.bombard_strength, source.bombard_strength);
             assert_eq!(migrated.bombard_range, source.bombard_range);
+            assert_eq!(migrated.creates_craters, source.creates_craters);
             assert_eq!(migrated.rate_of_fire, source.rate_of_fire);
             assert_eq!(migrated.operational_range, source.operational_range);
             assert_eq!(migrated.capacity, source.capacity);

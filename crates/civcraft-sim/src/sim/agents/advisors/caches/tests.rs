@@ -20,46 +20,7 @@ fn threatened_city() -> (Simulation, CityId, UnitId) {
 }
 
 #[test]
-fn reinforcement_keeps_hostile_routes_but_refreshes_friendly_defense() {
-    let (mut game, city_id, enemy_id) = threatened_city();
-    let city = game.city_by_id(city_id).unwrap().clone();
-    let enemy = game.unit_by_id(enemy_id).unwrap().clone();
-    let uncached = game.city_danger_arrival(&enemy, &city);
-    assert!(uncached.is_some());
-    game.begin_ai_advisor_cache();
-    let assessment = game.advisor_guard_city_assessment(&city);
-    assert!(assessment.danger > 0);
-    assert_eq!(assessment.defense, 0);
-    let sizes = game.ai.advisor_cache.threats().sizes();
-    assert!(sizes.0 > 0 && sizes.1 > 0 && sizes.2 > 0);
-
-    game.end_ai_advisor_cache_preserving_threat_routes();
-    assert!(!game.ai.advisor_cache.active());
-    assert!(game.ai.advisor_cache.threats().enabled());
-    assert!(
-        game.ai
-            .advisor_cache
-            .memos()
-            .guard_assessment(city_id)
-            .is_none()
-    );
-    game.spawn_unit(1, UnitKind::Warrior, city.x, city.y);
-    assert!(game.advisor_guard_city_assessment(&city).defense > 0);
-    assert_eq!(game.city_danger_arrival(&enemy, &city), uncached);
-    assert_eq!(game.ai.advisor_cache.threats().sizes(), sizes);
-
-    game.clear_ai_threat_route_cache();
-    assert!(!game.ai.advisor_cache.threats().enabled());
-    assert_eq!(game.ai.advisor_cache.threats().sizes(), (0, 0, 0));
-    game.begin_ai_advisor_cache();
-    assert_eq!(game.city_danger_arrival(&enemy, &city), uncached);
-    game.end_ai_advisor_cache();
-    assert!(!game.ai.advisor_cache.active());
-    assert_eq!(game.ai.advisor_cache.threats().sizes(), (0, 0, 0));
-}
-
-#[test]
-fn ordered_snapshot_falls_back_after_a_unit_arrives_and_founder_maps_refresh() {
+fn ordered_snapshot_falls_back_after_a_unit_arrives() {
     let (mut game, city_id, _) = threatened_city();
     let city = game.city_by_id(city_id).unwrap().clone();
     game.begin_ai_advisor_cache();
@@ -70,16 +31,6 @@ fn ordered_snapshot_falls_back_after_a_unit_arrives_and_founder_maps_refresh() {
         defender
     );
     game.end_ai_advisor_cache();
-
-    game.founder_phase = true;
-    let site = (30, 24);
-    let index = game.map_wrap.index(site.0, site.1);
-    assert_eq!(game.settlement_citymap(1, None)[index], 0);
-    game.create_city(1, site.0, site.1);
-    game.clear_founder_phase_maps();
-    assert_eq!(game.settlement_citymap(1, None)[index], -1);
-    game.founder_phase = false;
-    game.clear_founder_phase_maps();
 }
 
 #[test]
@@ -99,12 +50,10 @@ fn active_advisor_caches_clone_independently_and_leave_saves_and_future_turns_un
     warm.begin_ai_advisor_cache();
     let city = warm.cities[0].clone();
     warm.advisor_guard_city_assessment(&city);
-    let labels = warm.advisor_continent_labels();
     assert_eq!(warm.encode_campaign().unwrap(), saved);
     let mut cold = warm.clone();
     cold.end_ai_advisor_cache();
     assert!(warm.ai.advisor_cache.active());
-    assert!(Arc::ptr_eq(&labels, &warm.advisor_continent_labels()));
     assert!(
         warm.ai
             .advisor_cache

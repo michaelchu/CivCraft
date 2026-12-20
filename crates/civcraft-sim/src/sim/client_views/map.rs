@@ -30,13 +30,13 @@ pub struct RenderTileView {
     pub base_terrain: TerrainBase,
     pub resource: Option<Resource>,
     pub hut: bool,
+    pub colony: bool,
     /// A burned city: 0, 1 or 2 by its size.
     pub ruins: Option<u8>,
     pub river_edges: u8,
     pub road: bool,
     pub railroad: bool,
     pub irrigation: bool,
-    pub farmland: bool,
     pub pollution: bool,
     pub fallout: bool,
     pub craters: bool,
@@ -44,8 +44,6 @@ pub struct RenderTileView {
     pub smoking: bool,
     pub base: Option<Base>,
     pub mine: bool,
-    pub oil_well: bool,
-    pub oil_platform: bool,
     pub seen: bool,
     pub visible: bool,
 }
@@ -57,13 +55,12 @@ pub enum TileFeature {
     Road,
     Railroad,
     Irrigation,
-    Farmland,
     Mine,
-    OilWell,
-    OilPlatform,
     Pollution,
     Fallout,
     Craters,
+    Ruins,
+    Hut,
 }
 
 /// What the Terrain Info card says about a tile.
@@ -76,6 +73,10 @@ pub struct TileInfoView {
     pub food: i32,
     pub shields: i32,
     pub gold: i32,
+    pub defense_bonus: i32,
+    pub movement_cost: i32,
+    pub owner_name: Option<String>,
+    pub city_name: Option<String>,
 }
 
 /// Displayable city identity and appearance, derived from the current or last
@@ -92,6 +93,7 @@ pub struct RenderedCityView {
     pub art_style: u8,
     pub art_era: u8,
     pub disorder: bool,
+    pub resisting: bool,
     /// One of ours holding We Love the King Day.
     pub celebrating: bool,
     pub walled: bool,
@@ -100,6 +102,7 @@ pub struct RenderedCityView {
     pub barracks: bool,
     pub airport: bool,
     pub capital: bool,
+    pub palace: bool,
     /// The city wears Civ III's espionage shield: our Intelligence Agency, or
     /// a rival's capital we have an embassy or a spy in.
     pub espionage: bool,
@@ -144,6 +147,8 @@ pub struct RenderedUnitView {
     pub transport: Option<UnitId>,
     pub is_transporter: bool,
     pub work_kind: Option<WorkKind>,
+    /// What a worker on a clearing job is clearing.
+    pub clearing: Option<Terrain>,
     pub state: UnitState,
     pub moves_left: i32,
     pub movement_rate: i32,
@@ -201,6 +206,14 @@ impl Simulation {
                 .active_resource()
                 .filter(|&resource| self.resource_visible_to(self.viewer(), resource)),
             hut: tile.hut,
+            // Colonies live outside tile memory. Owned colonies stay known,
+            // but foreign ones can only be observed while the tile is in sight.
+            colony: known.is_some()
+                && if self.viewer_sees_at(x, y) {
+                    self.has_colony_at(x, y)
+                } else {
+                    self.is_colony_of(x, y, self.viewer())
+                },
             // A snapshot is returned only for a seen tile, so `tile.seen` and
             // the live human `seen` agree in every branch.
             ruins: self
@@ -210,15 +223,12 @@ impl Simulation {
             road: tile.road,
             railroad: tile.railroad,
             irrigation: tile.irrigation,
-            farmland: tile.farmland,
             pollution: tile.pollution,
             fallout: tile.fallout,
             craters: tile.craters,
             smoking: self.viewer_sees_at(x, y) && self.volcanoes.is_smoking((x, y)),
             base: tile.base,
             mine: tile.mine,
-            oil_well: tile.oil_well,
-            oil_platform: tile.oil_platform,
             seen: known.is_some(),
             visible: self.viewer_sees_at(x, y),
         }
@@ -235,13 +245,11 @@ impl Simulation {
             .filter(|city| self.is_viewer(city.owner))
             .min_by_key(|city| self.map_distance(city.x, city.y, x, y));
         let (food, shields, gold) = if let Some(city) = nearest {
-            let celebrating = self.base_city_celebrating(city);
             self.ruleset_city_tile_yields(
                 city,
                 (x, y),
                 tile,
                 (city.x, city.y) == (x, y),
-                celebrating,
                 None,
                 self.players[city.owner].government,
             )
@@ -259,18 +267,22 @@ impl Simulation {
             (tile.road, TileFeature::Road),
             (tile.railroad, TileFeature::Railroad),
             (tile.irrigation, TileFeature::Irrigation),
-            (tile.farmland, TileFeature::Farmland),
             (tile.mine, TileFeature::Mine),
-            (tile.oil_well, TileFeature::OilWell),
-            (tile.oil_platform, TileFeature::OilPlatform),
             (tile.pollution, TileFeature::Pollution),
             (tile.fallout, TileFeature::Fallout),
             (tile.craters, TileFeature::Craters),
+            (self.ruins_at(x, y).is_some(), TileFeature::Ruins),
+            (tile.hut, TileFeature::Hut),
         ]
         .into_iter()
         .filter(|&(present, _)| present)
         .map(|(_, feature)| feature)
         .collect();
+        let owner_name = tile
+            .owner
+            .and_then(|owner| self.players.get(owner))
+            .map(|player| player.name.clone());
+        let city_name = self.city_at(x, y).map(|city| city.name.clone());
         Some(TileInfoView {
             terrain: tile.terrain,
             resource,
@@ -279,6 +291,10 @@ impl Simulation {
             food,
             shields,
             gold,
+            defense_bonus: tile.terrain.defense_bonus(),
+            movement_cost: tile.terrain.movement_cost(),
+            owner_name,
+            city_name,
         })
     }
 
@@ -362,6 +378,8 @@ impl Simulation {
             transport: unit.transport,
             is_transporter: unit.kind.transport_capacity() > 0,
             work_kind: unit.work_kind,
+            clearing: (unit.work_kind == Some(WorkKind::Cultivate))
+                .then(|| self.tile(unit.x, unit.y).terrain),
             state: unit.state,
             moves_left: unit.moves_left,
             movement_rate: self.unit_move_rate(unit),
@@ -386,7 +404,7 @@ impl Simulation {
         let (growth, production) = if self.is_viewer(city.owner) {
             let forecast = self.city_forecast(city);
             let capacity = self.city_growth_box(city);
-            let surplus = forecast.food_surplus(city.size, forecast.support.food);
+            let surplus = forecast.food_surplus(city);
             let can_grow = city.size < self.city_size_limit(city);
             let growth = if city.food + surplus >= capacity && !can_grow {
                 CityGrowth::Blocked
@@ -416,11 +434,12 @@ impl Simulation {
                     };
                     let turns = if available {
                         let cost = self.production_cost(city.owner, city.production);
-                        let surplus = forecast.shield_surplus();
-                        if city.shields >= cost {
+                        let surplus = forecast.build_rate(city, city.production);
+                        let progress = city.build_progress();
+                        if progress >= cost {
                             Some(1)
                         } else if surplus > 0 {
-                            Some((cost - city.shields - 1) / surplus + 1)
+                            Some((cost - progress - 1) / surplus + 1)
                         } else {
                             None
                         }
@@ -449,6 +468,7 @@ impl Simulation {
             art_style: observed.art_style,
             art_era: observed.art_era,
             disorder: observed.disorder,
+            resisting: city.resisting() > 0,
             celebrating: self.is_viewer(city.owner) && self.city_records.is_celebrating(city.id),
             walled: city.buildings.contains(&Building::CITY_WALLS),
             harbor: city.buildings.contains(&Building::HARBOR),
@@ -456,6 +476,7 @@ impl Simulation {
             airport: city.buildings.contains(&Building::AIRPORT),
             capital: city.buildings.contains(&Building::PALACE)
                 || city.buildings.contains(&Building::FORBIDDEN_PALACE),
+            palace: city.buildings.contains(&Building::PALACE),
             espionage: self.shows_espionage_shield(city),
             growth,
             production,
@@ -533,6 +554,21 @@ mod tests {
         assert_eq!(actual, expected);
         assert!(sim.rendered_city_views_in(&Default::default()).is_empty());
         assert!(sim.rendered_unit_views_in(&Default::default()).is_empty());
+    }
+
+    #[test]
+    fn foreign_colonies_are_hidden_outside_current_sight() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        let (x, y) = (20, 24);
+        sim.colonies
+            .push(crate::sim::urban::colonies::Colony { x, y, owner: 1 });
+        sim.set_viewer_view_at(x, y, true, true);
+        sim.remember_visible_viewer_tiles();
+        assert!(sim.render_tile_view(x, y).colony);
+        sim.set_viewer_view_at(x, y, true, false);
+        assert!(!sim.render_tile_view(x, y).colony);
+        sim.colonies.last_mut().unwrap().owner = HUMAN;
+        assert!(sim.render_tile_view(x, y).colony);
     }
 
     #[test]

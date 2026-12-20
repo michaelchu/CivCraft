@@ -1,0 +1,6 @@
+version = 1
+name = "diplomatic"
+
+# Consider smaller exchanges. Keep the margin and military risk checks.
+[diplomacy]
+min_proposal_gold = 10.0

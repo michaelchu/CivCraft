@@ -8,6 +8,7 @@
 //! (`CONFIRM_ABANDON_CITY`), stopping a worker's job
 //! (`CONFIRMCANCELTERRAFORM`), replacing a mine or irrigation (`MIMIMI`) and
 //! taking citizens back from the governor (`CANCELGOVCITIZENS`). The action runs only on the first answer.
+//! A submarine's choice of target (`SELECT_ASSASSIN`) runs the answer picked.
 
 use super::Building;
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
@@ -16,8 +17,17 @@ use crate::sim::{
     CityGovernor, CityId, Command, HurryRefusal, Production, UnitId, UnitKind, WorkKind,
 };
 
+/// An order that means war when given on another nation's land at peace.
+#[derive(Clone, Copy)]
+pub(in crate::client) enum Trespass {
+    Found(UnitId),
+    Pillage(UnitId, WorkKind),
+}
+
 /// What the first answer does.
 enum Yes {
+    /// Founds or pillages; the order itself declares war.
+    Trespass(Trespass),
     Apply(Command),
     /// Disbands the selected unit, then moves on to the next one.
     Disband(Command),
@@ -33,6 +43,11 @@ enum Yes {
         them: usize,
         unit: UnitId,
         command: Command,
+    },
+    /// Attacks the ship picked: each answer is a ship with its name.
+    Target {
+        unit: UnitId,
+        ships: Vec<(UnitId, String)>,
     },
 }
 
@@ -111,6 +126,14 @@ fn plain(label: &str, values: &[(&str, &str)]) -> String {
 }
 
 impl Confirmation {
+    /// The ships to pick from, when that is the question.
+    fn ships(&self) -> &[(UnitId, String)] {
+        match &self.on_yes {
+            Some(Yes::Target { ships, .. }) => ships,
+            _ => &[],
+        }
+    }
+
     /// The overlay it was asked over.
     pub(in crate::client) fn behind(&self) -> Overlay {
         self.behind
@@ -187,13 +210,38 @@ impl Game {
     /// "We are ending our pact": cancelling one is a declaration of war, so
     /// the Foreign Advisor asks first.
     pub(in crate::client) fn ask_to_declare_war(&mut self, other: usize) {
+        self.ask_for_war(other, Command::CancelPact(other));
+    }
+
+    /// Leaving the talk without taking our units off their land is a
+    /// declaration of war, so the Foreign Advisor asks first.
+    pub(in crate::client) fn ask_to_refuse_border_demand(&mut self, other: usize) {
+        self.ask_for_war(other, Command::AnswerBorderDemand(other, false));
+    }
+
+    /// Founding or pillaging on another nation's land at peace: asks first.
+    /// False when the order breaks no peace.
+    pub(in crate::client) fn ask_to_trespass(&mut self, order: Trespass) -> bool {
+        let (Trespass::Found(unit) | Trespass::Pillage(unit, _)) = order;
+        let Some(them) = self.sim.peace_broken_on_land(unit) else {
+            return false;
+        };
+        self.ask_war_question(them, Yes::Trespass(order));
+        true
+    }
+
+    pub(in crate::client) fn ask_for_war(&mut self, other: usize, command: Command) {
+        self.ask_war_question(other, Yes::Apply(command));
+    }
+
+    fn ask_war_question(&mut self, other: usize, yes: Yes) {
         let question = Confirmation {
             tag: "DECLARE_WAR",
             ours: "$RULER_TITLE1, this will cause war with the $CIVADJ0 people. Are you sure?",
             ours_items: &["Declare war.", "No, reconsider."],
             fallback: Advisor::Foreign,
             values: vec![("$CIVADJ0", self.sim.civilization_adjective(other))],
-            on_yes: Some(Yes::Apply(Command::CancelPact(other))),
+            on_yes: Some(yes),
             behind: Overlay::None,
             cut: &[],
             yes_at: 0,
@@ -236,6 +284,78 @@ impl Game {
         // `#active 1`: Civ III starts on "No".
         self.ask(question, 1);
         None
+    }
+
+    /// A submarine's move onto a stack of enemy ships: asks which to attack,
+    /// starting on the one that would defend. Gives the command back when
+    /// there is nothing to pick.
+    pub(in crate::client) fn ask_stealth_target(
+        &mut self,
+        command: Command,
+        unit: UnitId,
+    ) -> Option<Command> {
+        let target = match &command {
+            Command::MoveByDirection(id, direction) => self.sim.step_target(*id, *direction),
+            Command::GoTo(_, x, y) => Some((*x, *y)),
+            _ => None,
+        };
+        let ships = target.map_or(vec![], |(x, y)| self.sim.stealth_targets(unit, x, y));
+        if ships.is_empty() {
+            return Some(command);
+        }
+        let question = Confirmation {
+            tag: "SELECT_ASSASSIN",
+            ours: "Select a target for attack:",
+            ours_items: &[],
+            fallback: Advisor::Military,
+            values: vec![],
+            on_yes: Some(Yes::Target { unit, ships }),
+            behind: Overlay::None,
+            cut: &[],
+            yes_at: 0,
+        };
+        self.ask(question, 0);
+        None
+    }
+
+    /// Shift-U quotes all eligible units before any gold changes hands.
+    pub(in crate::client) fn ask_to_upgrade_all(&mut self, unit: UnitId) {
+        let Some((kind, count, total, affordable)) = self.sim.upgrade_all_view(unit) else {
+            return;
+        };
+        let mut question = Confirmation {
+            tag: "UPGRADE_ALL",
+            ours: "Upgrade all eligible $UNIT0 units ($NUM0 total) for $NUM1 gold?",
+            ours_items: &["Yes.", "No."],
+            fallback: Advisor::Military,
+            values: vec![
+                ("$UNIT0", kind.name().to_owned()),
+                ("$NUM0", count.to_string()),
+                ("$NUM1", total.to_string()),
+            ],
+            on_yes: None,
+            behind: Overlay::None,
+            cut: &[],
+            yes_at: 0,
+        };
+        if count == 0 {
+            question.tag = "NO_UNITS_TO_UPGRADE_ALL";
+            question.ours = "No $UNIT0 units can be upgraded.";
+            question.ours_items = &[];
+        } else if !affordable {
+            question.tag = "NO_GOLD_TO_UPGRADE_ALL";
+            question.ours = "We need $NUM0 gold to complete all the upgrades.";
+            question.ours_items = &[];
+            question.values = vec![("$NUM0", total.to_string())];
+        } else {
+            question.on_yes = Some(Yes::Apply(Command::UpgradeAll {
+                unit_id: unit,
+                kind,
+                count,
+                total,
+            }));
+        }
+        self.ask(question, 0);
     }
 
     /// The Upgrade order: the Military Advisor asks before spending the gold.
@@ -295,25 +415,32 @@ impl Game {
     }
 
     /// The Sell button: the Domestic Advisor asks before the building goes.
-    /// Selling returns gold only here, so the section's shields are left out.
     pub(in crate::client) fn ask_to_sell(&mut self, city: CityId, building: Building) {
-        let Some(price) = self.sim.city_manager_view(city).and_then(|view| {
+        let Some((price, shields)) = self.sim.city_manager_view(city).and_then(|view| {
             view.buildings
                 .iter()
                 .find(|row| row.building == building)
-                .and_then(|row| row.sale_price)
+                .and_then(|row| row.sale_price.map(|price| (price, row.sale_shields)))
         }) else {
             return;
         };
         let question = Confirmation {
             tag: "IMPROVEMENT_SCRAP",
-            ours: "Are you sure you want to sell this improvement for $NUM0 gold?",
+            ours: if shields > 0 {
+                "Are you sure you want to sell this improvement for $NUM0 gold and $NUM1 $<#1:shield:shields>?"
+            } else {
+                "Are you sure you want to sell this improvement for $NUM0 gold?"
+            },
             ours_items: &["Sell it.", "Keep it."],
             fallback: Advisor::Domestic,
-            values: vec![("$NUM0", price.to_string())],
+            values: vec![("$NUM0", price.to_string()), ("$NUM1", shields.to_string())],
             on_yes: Some(Yes::Apply(Command::SellBuilding(city, building))),
             behind: Overlay::None,
-            cut: &[" and $NUM1 $<#1:shield:shields>"],
+            cut: if shields > 0 {
+                &[]
+            } else {
+                &[" and $NUM1 $<#1:shield:shields>"]
+            },
             yes_at: 0,
         };
         self.ask(question, 0);
@@ -385,9 +512,10 @@ impl Game {
         let on_yes = match &command {
             Command::Work(_, kind) if *kind == job => return Some(command),
             Command::Work(..) => Yes::Sequence(vec![Command::StopWork(unit), command]),
-            Command::MoveByDirection(..) | Command::GoTo(..) | Command::GoToGroup(..) => {
-                Yes::Move { unit, command }
-            }
+            Command::MoveByDirection(..)
+            | Command::InvalidMoveOffset(_)
+            | Command::GoTo(..)
+            | Command::GoToGroup(..) => Yes::Move { unit, command },
             _ => return Some(command),
         };
         let question = Confirmation {
@@ -477,6 +605,12 @@ impl Game {
             return;
         };
         self.screens.overlay = question.behind;
+        if let Some(Yes::Target { unit, ships }) = question.on_yes {
+            if let Some((ship, _)) = ships.get(self.presentation.ceremonies.confirm_choice) {
+                self.move_selected_now(Command::StealthAttack(unit, *ship), unit);
+            }
+            return;
+        }
         if self.presentation.ceremonies.confirm_choice != question.yes_at {
             return;
         }
@@ -509,21 +643,31 @@ impl Game {
             }) if self.sim.apply(Command::CancelPact(them)) => {
                 self.move_selected_at_peace(command, unit);
             }
-            Some(Yes::Attack { .. }) => {}
-            None => {}
+            Some(Yes::Attack { .. } | Yes::Target { .. }) | None => {}
+            Some(Yes::Trespass(Trespass::Found(unit))) => {
+                self.found_city(unit);
+            }
+            Some(Yes::Trespass(Trespass::Pillage(unit, kind))) => self.order_work(unit, kind),
         }
     }
 
     pub(in crate::client) fn confirm_keys(&mut self, enter: bool, escape: bool, step: i32) {
-        let (choices, yes_at) = self
-            .presentation
-            .ceremonies
-            .confirm
-            .as_ref()
-            .map_or((0, 0), |question| {
-                (question.ours_items.len(), question.yes_at)
-            });
-        if escape {
+        let (choices, yes_at) =
+            self.presentation
+                .ceremonies
+                .confirm
+                .as_ref()
+                .map_or((0, 0), |question| {
+                    let ships = question.ships().len();
+                    (question.ours_items.len().max(ships), question.yes_at)
+                });
+        let picking = (self.presentation.ceremonies.confirm.as_ref())
+            .is_some_and(|question| !question.ships().is_empty());
+        if escape && picking {
+            // No pick: the ship that would defend fights, the first listed.
+            self.presentation.ceremonies.confirm_choice = 0;
+            self.answer_confirm();
+        } else if escape {
             // Escape is "No" (or OK): the last answer, or the first where
             // the second goes ahead.
             self.presentation.ceremonies.confirm_choice = if yes_at == 0 {
@@ -589,6 +733,7 @@ impl Game {
                     .map_or(*ours, String::as_str);
                 plain(label, &values)
             })
+            .chain(question.ships().iter().map(|(_, name)| name.clone()))
             .collect();
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         AdvisorPopup {
@@ -616,7 +761,6 @@ fn job_words(job: WorkKind) -> String {
         WorkKind::Road => "build a road".to_owned(),
         WorkKind::Railroad => "build a railroad".to_owned(),
         WorkKind::Irrigation => "irrigate".to_owned(),
-        WorkKind::Farmland => "build farmland".to_owned(),
         WorkKind::Mine => "build a mine".to_owned(),
         WorkKind::Pillage(_) => "pillage".to_owned(),
         WorkKind::Colony => "build a colony".to_owned(),
@@ -661,8 +805,43 @@ mod flow_tests {
     }
 
     #[test]
+    fn upgrade_all_requires_one_confirmation_and_keeps_the_selected_unit() {
+        let (mut game, city) = game();
+        let unit = game.sim.review_fixture().upgradeable_warrior();
+        game.set_unit_selection(vec![unit], Some(unit));
+        let (kind, count, total, affordable) = game.sim.upgrade_all_view(unit).unwrap();
+        assert!(affordable && count >= 2 && total > 0);
+        let gold = treasury(&game, city);
+        game.ask_to_upgrade_all(unit);
+        assert_eq!(tag(&game), Some("UPGRADE_ALL"));
+        game.confirm_keys(false, true, 0);
+        assert_eq!(treasury(&game, city), gold);
+        game.ask_to_upgrade_all(unit);
+        game.confirm_keys(true, false, 0);
+        assert_eq!(treasury(&game, city), gold - total as i32);
+        assert_eq!(game.play.selection.active_unit(), Some(unit));
+        assert_ne!(game.sim.unit_kind_view(unit), Some(kind));
+    }
+
+    #[test]
+    fn upgrade_all_distinguishes_no_units_from_no_gold() {
+        let (mut game, _) = game();
+        let worker = game.sim.review_fixture().worker(20, 24);
+        game.ask_to_upgrade_all(worker);
+        assert_eq!(tag(&game), Some("NO_UNITS_TO_UPGRADE_ALL"));
+        game.confirm_keys(true, false, 0);
+        let warrior = game.sim.review_fixture().upgradeable_warrior();
+        game.sim.review_fixture().low_treasury();
+        game.ask_to_upgrade_all(warrior);
+        assert_eq!(tag(&game), Some("NO_GOLD_TO_UPGRADE_ALL"));
+        game.confirm_keys(true, false, 0);
+        assert_eq!(game.sim.unit_kind_view(warrior), Some(UnitKind::Warrior));
+    }
+
+    #[test]
     fn hurrying_asks_first_and_only_never_mind_keeps_the_gold() {
         let (mut game, city) = game();
+        game.sim.review_fixture().calm_for_hurry(city);
         let before = treasury(&game, city);
         assert!(
             game.sim
@@ -681,7 +860,8 @@ mod flow_tests {
         game.perform_action(UiAction::RushProduction(city));
         game.confirm_keys(true, false, 0);
         assert!(treasury(&game, city) < before);
-        assert!(game.sim.city_manager_view(city).unwrap().bought_production);
+        let hurried = game.sim.city_manager_view(city).unwrap();
+        assert_eq!(hurried.rush_cost, None, "nothing is left to pay");
     }
 
     #[test]
@@ -690,7 +870,8 @@ mod flow_tests {
         game.sim.review_fixture().anarchy_over();
         game.perform_action(UiAction::RushProduction(city));
         let question = game.presentation.ceremonies.confirm.as_ref().unwrap();
-        assert_eq!(question.tag, "GOVERNMENT_CANNOT_HURRY");
+        // Anarchy leaves this city in disorder, which takes precedence.
+        assert_eq!(question.tag, "HURRY_CIVIL_DISORDER");
         assert!(question.on_yes.is_none());
         game.confirm_keys(true, false, 0);
         assert_eq!(game.screens.overlay, Overlay::None);
@@ -711,10 +892,14 @@ mod flow_tests {
                     .is_some_and(|view| view.can_cancel_pact)
             })
             .expect("a rival we could end a pact with");
-        game.screens.overlay = Overlay::Diplomacy;
+        assert_eq!(game.talks_cue(), None);
+        game.perform_action(UiAction::OpenDiplomacyWith(rival));
+        let peaceful = game.talks_cue();
+        assert!(peaceful.is_some_and(|cue| !cue.at_war));
 
         game.perform_action(UiAction::CancelPact(rival));
         assert_eq!(game.screens.overlay, Overlay::Confirm);
+        assert_eq!(game.talks_cue(), peaceful, "still in talks");
         assert_eq!(game.presentation.ceremonies.confirm_choice, 1);
         game.confirm_keys(true, false, 0);
         assert_eq!(game.screens.overlay, Overlay::Diplomacy);
@@ -725,6 +910,7 @@ mod flow_tests {
         game.perform_action(UiAction::AnswerConfirm);
         assert_eq!(game.screens.overlay, Overlay::Diplomacy);
         assert!(at_war(&game, rival));
+        assert!(game.talks_cue().is_some_and(|cue| cue.at_war));
     }
 
     #[test]
@@ -759,6 +945,36 @@ mod flow_tests {
     }
 
     #[test]
+    fn a_submarine_picks_its_target_from_a_list() {
+        for (escape, step, untouched) in [(true, 1, "Transport"), (false, 1, "Destroyer")] {
+            let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
+            let (unit, target) = game.sim.review_fixture().submarine_beside_ships();
+            let direction = (0..8)
+                .find(|&direction| game.sim.step_target(unit, direction) == Some(target))
+                .unwrap();
+            game.set_unit_selection(vec![unit], Some(unit));
+
+            assert!(!game.move_selected(Command::MoveByDirection(unit, direction), unit));
+            let question = game.presentation.ceremonies.confirm.as_ref().unwrap();
+            assert_eq!(question.tag, "SELECT_ASSASSIN");
+            let ships = question.ships().to_vec();
+            assert!(ships[0].1.starts_with("Destroyer ("));
+            assert!(ships[1].1.starts_with("Transport ("));
+
+            // The second ship when picked; Escape meets the first.
+            game.confirm_keys(false, false, step);
+            game.confirm_keys(!escape, escape, 0);
+            assert_eq!(game.screens.overlay, Overlay::None);
+            let (other, name) = &ships[usize::from(escape)];
+            assert!(name.starts_with(untouched));
+            assert!(game.sim.unit_kind_view(*other).is_some());
+            // The attack is spent, whoever won.
+            let (x, y) = target;
+            assert!(game.sim.stealth_targets(unit, x, y).is_empty());
+        }
+    }
+
+    #[test]
     fn disbanding_asks_first_and_no_keeps_the_unit() {
         let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
         let (unit, _) = game.sim.review_fixture().peaceful_neighbour();
@@ -777,7 +993,7 @@ mod flow_tests {
     }
 
     #[test]
-    fn selling_asks_first_and_never_names_shields() {
+    fn selling_asks_first_and_only_pays_on_confirmation() {
         let (mut game, city) = game();
         game.play.selection.city = Some(city);
         let view = game.sim.city_manager_view(city).unwrap();
@@ -799,28 +1015,48 @@ mod flow_tests {
     }
 
     #[test]
-    fn switching_category_asks_and_reconsidering_keeps_the_shields() {
+    fn switching_to_a_cheaper_item_asks_and_reconsidering_keeps_the_shields() {
         let (mut game, city) = game();
-        game.sim.review_fixture().shields(city, 20);
         game.play.selection.city = Some(city);
         let shields = |game: &Game| game.sim.city_manager_view(city).unwrap().shields;
         let granary = Production::Building(crate::client::Building::GRANARY);
-
         game.perform_action(UiAction::Produce(granary));
+        game.sim.review_fixture().shields(city, 20);
+        let worker = Production::Unit(UnitKind::Worker);
+        assert_eq!(game.sim.production_switch_waste(city, worker), 10);
+        game.perform_action(UiAction::Produce(worker));
         assert_eq!(game.screens.overlay, Overlay::Confirm);
-        let tag = game.presentation.ceremonies.confirm.as_ref().map(|q| q.tag);
-        assert_eq!(tag, Some("CONFIRMSWITCH"));
+        assert_eq!(tag(&game), Some("CONFIRMSWITCH"));
         game.confirm_keys(false, true, 0);
         assert_eq!(shields(&game), 20);
 
-        game.perform_action(UiAction::Produce(granary));
+        game.perform_action(UiAction::Produce(worker));
         game.confirm_keys(true, false, 0);
         assert_eq!(shields(&game), 10);
-        // Back to a unit this turn costs nothing, so nothing is asked.
-        let worker = Production::Unit(UnitKind::Worker);
-        game.perform_action(UiAction::Produce(worker));
+        game.perform_action(UiAction::Produce(granary));
         assert_eq!(game.screens.overlay, Overlay::None);
-        assert_eq!(shields(&game), 20);
+        assert_eq!(shields(&game), 10);
+    }
+
+    #[test]
+    fn the_map_menu_switches_production_and_still_warns_about_waste() {
+        let (mut game, city) = game();
+        game.sim.review_fixture().shields(city, 20);
+        let building = |game: &Game| {
+            let view = game.sim.city_manager_view(city).unwrap();
+            view.production_name.clone()
+        };
+        let settler = Production::Unit(UnitKind::Settler);
+        game.perform_action(UiAction::ChangeProduction(city, settler));
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert_eq!(building(&game), settler.name());
+
+        let worker = Production::Unit(UnitKind::Worker);
+        game.perform_action(UiAction::ChangeProduction(city, worker));
+        assert_eq!(tag(&game), Some("CONFIRMSWITCH"));
+        assert_eq!(building(&game), settler.name());
+        game.confirm_keys(true, false, 0);
+        assert_eq!(building(&game), worker.name());
     }
 
     #[test]

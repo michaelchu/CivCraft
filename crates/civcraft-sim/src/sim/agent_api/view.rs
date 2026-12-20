@@ -13,8 +13,8 @@
 //! their answers. A command may still be refused or turn out differently,
 //! as it would for a person.
 //!
-//! The view does not report the map's size, so the queries that take a position
-//! accept any: a column wraps, and a row off the map is unknown.
+//! The queries that take a position accept any: a column wraps, and a row off
+//! the map is unknown ([`SeatView::map_size`] gives the size).
 //!
 //! Live sight must be current when a view is read: it is kept for the viewer
 //! and for every agent seat (`environment/observed_map/seat_view.rs`).
@@ -27,8 +27,30 @@ use crate::sim::{
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+mod air;
+mod cities;
+mod combat;
+mod diplomacy;
+mod map;
+mod sea;
+mod upgrades;
+
 #[cfg(test)]
 mod tests;
+
+pub use crate::sim::calendar::{Turn, TurnDuration};
+pub use cities::{
+    BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules,
+    PublishedBuildingEffects, UnitSupport, allocate_trade, published_building_effects,
+};
+pub use combat::{BombardCityOdds, BombardOdds, CombatOdds};
+pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
+pub use map::{
+    Departure, EIGHT_WAY_DIRS, EightWayDirection, ImprovementYield, MapOffset, MapSize, TilePos,
+    TileYield, eight_way_direction_between, staggered_fat_cross, staggered_offset, staggered_ring,
+    unwrapped_step_distance, wrapped_step_distance,
+};
+pub use sea::SeaSafety;
 
 /// One of the seat's own cities.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +75,10 @@ pub struct OwnUnit {
     pub moves_left: i32,
     /// Working a tile, following a goto or standing order, or automated.
     pub busy: bool,
+    /// Whether it counts towards the seat's unit upkeep: a captured unit does not.
+    pub uses_support: bool,
+    /// Whether it may still attack this turn: once, unless it has Blitz.
+    pub can_attack: bool,
 }
 
 /// Another nation's unit under the seat's live sight.
@@ -78,6 +104,9 @@ pub struct SeenCity {
     pub size: i32,
     /// Seen now (or the seat's own); otherwise remembered.
     pub in_sight: bool,
+    /// City Walls stand in it, as the walls drawn on the map show them: live
+    /// while the city is in sight, otherwise as last seen.
+    pub walls: bool,
 }
 
 /// A tile as the seat knows it: live under its sight, otherwise as it last
@@ -92,10 +121,7 @@ pub struct SeenTile {
     pub road: bool,
     pub railroad: bool,
     pub irrigation: bool,
-    pub farmland: bool,
     pub mine: bool,
-    pub oil_well: bool,
-    pub oil_platform: bool,
     pub pollution: bool,
     pub fallout: bool,
     pub craters: bool,
@@ -132,22 +158,21 @@ pub enum Pending {
 
 /// Jobs a worker may be offered, in menu order. Pillage is destruction, not
 /// a worker job, and is not offered.
-const WORK_KINDS: [WorkKind; 15] = [
+const WORK_KINDS: [WorkKind; 14] = [
     WorkKind::Road,
     WorkKind::Railroad,
     WorkKind::Irrigation,
-    WorkKind::Farmland,
     WorkKind::Mine,
     WorkKind::Cultivate,
     WorkKind::Plant,
-    WorkKind::OilWell,
-    WorkKind::OilPlatform,
-    WorkKind::BuildBase(Base::Fort),
     WorkKind::BuildBase(Base::Fortress),
-    WorkKind::BuildBase(Base::Airstrip),
-    WorkKind::BuildBase(Base::Airbase),
+    WorkKind::BuildBase(Base::Airfield),
+    WorkKind::BuildBase(Base::Barricade),
+    WorkKind::BuildBase(Base::RadarTower),
+    WorkKind::BuildBase(Base::Outpost),
     WorkKind::Clean(Contamination::Pollution),
     WorkKind::Clean(Contamination::Fallout),
+    WorkKind::Clean(Contamination::Craters),
 ];
 
 /// What a view handed to an agent carries besides the game: the imagined
@@ -167,6 +192,8 @@ pub(super) struct Planning<'a> {
 pub struct SeatView<'a> {
     sim: &'a Simulation,
     seat: usize,
+    /// Shared only by reads of this seat between commands, or in one answer.
+    cities: Option<&'a std::cell::OnceCell<Vec<OwnCity>>>,
     /// Set for the views an agent is handed; a view the game reads for
     /// itself has none and cannot imagine.
     planning: Option<Planning<'a>>,
@@ -179,6 +206,7 @@ impl<'a> SeatView<'a> {
         Self {
             sim,
             seat,
+            cities: None,
             planning: None,
         }
     }
@@ -190,6 +218,11 @@ impl<'a> SeatView<'a> {
             planning: Some(planning),
             ..Self::new(sim, seat)
         }
+    }
+
+    pub(super) fn with_city_cache(mut self, cache: &'a std::cell::OnceCell<Vec<OwnCity>>) -> Self {
+        self.cities = Some(cache);
+        self
     }
 
     /// Times a view query as `agent.view`, on the real game's profiler.
@@ -236,16 +269,33 @@ impl<'a> SeatView<'a> {
         self.sim
     }
 
+    /// The roster slot of this observer. This reveals no other seats.
+    pub fn player_slot(&self) -> crate::sim::PlayerSlot {
+        self.sim
+            .player_slot(self.seat)
+            .expect("seat views have a valid observer")
+    }
+
     pub fn seat(&self) -> usize {
         self.seat
     }
 
+    pub fn campaign_turn(&self) -> Turn {
+        Turn::from_counter(self.sim.turn)
+    }
+
     pub fn turn(&self) -> u32 {
-        u32::try_from(self.sim.turn).unwrap_or(0)
+        self.campaign_turn().get()
+    }
+
+    /// The last turn of the game, after which the score decides it (the
+    /// standings screen shows it to a person).
+    pub fn turn_limit(&self) -> u32 {
+        u32::try_from(crate::sim::score::TURN_LIMIT).unwrap_or(0)
     }
 
     pub fn treasury(&self) -> i32 {
-        self.sim.players[self.seat].gold
+        self.sim.players[self.player_slot().index()].gold
     }
 
     pub fn government(&self) -> Government {
@@ -283,7 +333,19 @@ impl<'a> SeatView<'a> {
 
     pub fn cities(&self) -> Vec<OwnCity> {
         let _profile = self.profile();
-        self.sim
+        match self.cities {
+            Some(cache) => cache.get_or_init(|| self.read_cities()).clone(),
+            None => self.read_cities(),
+        }
+    }
+
+    fn read_cities(&self) -> Vec<OwnCity> {
+        let _profile = self
+            .planning
+            .and_then(|p| p.profiler.scope("agent.view.cities"));
+        let started_memos = self.sim.ai.advisor_cache.begin_memos();
+        let result = self
+            .sim
             .cities
             .iter()
             .filter(|city| city.owner == self.seat)
@@ -306,7 +368,19 @@ impl<'a> SeatView<'a> {
                     })
                     .collect(),
             })
-            .collect()
+            .collect();
+        if started_memos {
+            self.sim.ai.advisor_cache.finish_memos();
+        }
+        result
+    }
+
+    /// Whether the seat's own `unit`, a Scientific Leader in the capital, can
+    /// start an Age of Science now ([`Command::StartAgeOfScience`]).
+    pub fn can_start_age_of_science(&self, unit: UnitId) -> bool {
+        let _profile = self.profile();
+        self.own_unit(unit)
+            .is_some_and(|unit| self.sim.can_start_age_of_science(unit))
     }
 
     pub fn units(&self) -> Vec<OwnUnit> {
@@ -326,6 +400,8 @@ impl<'a> SeatView<'a> {
                     || unit.automated
                     || unit.order.is_some()
                     || self.sim.goto_orders.has(unit.id),
+                uses_support: unit.uses_support(),
+                can_attack: Simulation::may_attack_again(unit),
             })
             .collect()
     }
@@ -356,7 +432,6 @@ impl<'a> SeatView<'a> {
     pub fn known_cities(&self) -> Vec<SeenCity> {
         let _profile = self.profile();
         let (sim, seat) = (self.sim, self.seat);
-        let reveal = sim.reveals_cities(seat);
         let seen_at = |x: i32, y: i32| sim.seat_has_seen(seat, sim.map_wrap.index(x, y));
         let mut cities: BTreeMap<CityId, SeenCity> = sim
             .observed_map
@@ -373,13 +448,14 @@ impl<'a> SeatView<'a> {
                     y: city.y,
                     size: city.size,
                     in_sight: false,
+                    walls: city.buildings.contains(&Building::CITY_WALLS),
                 };
                 (city.id, record)
             })
             .collect();
         for city in &sim.cities {
             let in_sight = city.owner == seat || sim.seat_sees_at(seat, city.x, city.y);
-            if in_sight || (reveal && seen_at(city.x, city.y)) {
+            if in_sight {
                 let record = SeenCity {
                     id: city.id,
                     owner: city.owner,
@@ -387,6 +463,7 @@ impl<'a> SeatView<'a> {
                     y: city.y,
                     size: city.size,
                     in_sight,
+                    walls: city.buildings.contains(&Building::CITY_WALLS),
                 };
                 cities.insert(city.id, record);
             }
@@ -407,10 +484,7 @@ impl<'a> SeatView<'a> {
             road: tile.road,
             railroad: tile.railroad,
             irrigation: tile.irrigation,
-            farmland: tile.farmland,
             mine: tile.mine,
-            oil_well: tile.oil_well,
-            oil_platform: tile.oil_platform,
             pollution: tile.pollution,
             fallout: tile.fallout,
             craters: tile.craters,
@@ -418,6 +492,19 @@ impl<'a> SeatView<'a> {
             owner: self.sim.displayed_tile_owner_for(self.seat, x, y),
             visible: self.sim.seat_sees_at(self.seat, x, y),
         })
+    }
+
+    /// Whether a city here would never need an Aqueduct, as far as the seat
+    /// knows the waters around it.
+    pub fn has_fresh_water(&self, x: i32, y: i32) -> bool {
+        crate::world::has_fresh_water(self.sim.map_wrap, (x, y), |x, y| {
+            self.known_tile(x, y).as_ref().map(Into::into)
+        })
+    }
+
+    /// Minimum map distance between two cities under the campaign rules.
+    pub fn minimum_city_distance(&self) -> i32 {
+        crate::sim::economy::ruleset::CityEconomySettings::campaign().city_min_distance
     }
 
     /// Whether the seat may found a city here as far as it knows: a known
@@ -441,8 +528,7 @@ impl<'a> SeatView<'a> {
         {
             return false;
         }
-        let min_distance =
-            crate::sim::economy::ruleset::CityEconomySettings::campaign().city_min_distance;
+        let min_distance = self.minimum_city_distance();
         let too_near = |(cx, cy): (i32, i32)| self.sim.map_distance(x, y, cx, cy) < min_distance;
         // A site whose owner it knows without a city record counts too.
         let remembered_sites = self
@@ -460,7 +546,9 @@ impl<'a> SeatView<'a> {
     }
 
     /// The steps the seat's unit would take to reach (x, y), planned over the
-    /// map as the seat knows it, as a goto order plans them. Empty when the
+    /// map as the seat knows it, as a goto order plans them. Each step is a
+    /// move on the doubled grid, `(dx, dy)` with `dx` counted in half tiles
+    /// (`(2, 0)` is east, `(1, 1)` south-east), not a tile. Empty when the
     /// unit is already there; `None` for another seat's unit or no route.
     pub fn move_path(&self, unit: UnitId, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {
         let _profile = self.profile();
@@ -546,7 +634,7 @@ impl<'a> SeatView<'a> {
     fn work_projection(&self, unit: &Unit, tile: &Tile, kind: WorkKind) -> Option<(Tile, i32)> {
         let sim = self.sim;
         let position = (unit.x, unit.y);
-        if unit.transport.is_some() && kind != WorkKind::OilPlatform {
+        if unit.transport.is_some() {
             return None;
         }
         if kind == WorkKind::Colony {
@@ -554,11 +642,11 @@ impl<'a> SeatView<'a> {
             let site = sim.city_at(unit.x, unit.y).is_none()
                 && !sim.has_colony_at(unit.x, unit.y)
                 && tile.owner.is_none()
-                && tile
-                    .active_resource()
-                    .is_some_and(|resource| resource.is_luxury() || resource.is_strategic());
-            let time = sim.work_activity_time(kind, tile.terrain).ok()?;
-            return (site && time > 0).then(|| (tile.clone(), time));
+                && tile.active_resource().is_some_and(|resource| {
+                    (resource.is_luxury() || resource.is_strategic())
+                        && sim.resource_visible_to(unit.owner, resource)
+                });
+            return (site && unit.moves_left > 0).then(|| (tile.clone(), 0));
         }
         if !sim
             .work_action_available_for_unit_with_tile(unit, kind, position, Some(tile))
@@ -571,10 +659,7 @@ impl<'a> SeatView<'a> {
             WorkKind::Road if !tile.road => {}
             WorkKind::Railroad if !tile.railroad => {}
             WorkKind::Irrigation if !tile.irrigation => {}
-            WorkKind::Farmland if !tile.farmland => {}
             WorkKind::Mine if !tile.mine => {}
-            WorkKind::OilWell if !tile.oil_well => {}
-            WorkKind::OilPlatform if !tile.oil_platform => {}
             WorkKind::BuildBase(base)
                 if tile.base != Some(base) && sim.city_at(unit.x, unit.y).is_none() => {}
             WorkKind::Clean(target) if tile.has_contamination(target) => {
@@ -601,30 +686,5 @@ impl<'a> SeatView<'a> {
         }
         let time = sim.work_activity_time(kind, tile.terrain).ok()?;
         (time > 0).then_some((after, time))
-    }
-
-    /// What `tile` at (x, y) yields to the seat's nearest city, or by nature
-    /// before it has one (the Terrain Info panel's reading).
-    fn tile_yields(&self, x: i32, y: i32, tile: &Tile) -> (i32, i32, i32) {
-        let sim = self.sim;
-        let nearest = sim
-            .cities
-            .iter()
-            .filter(|city| city.owner == self.seat)
-            .min_by_key(|city| sim.map_distance(city.x, city.y, x, y));
-        match nearest {
-            Some(city) => sim.ruleset_city_tile_yields(
-                city,
-                (x, y),
-                tile,
-                (city.x, city.y) == (x, y),
-                sim.base_city_celebrating(city),
-                None,
-                sim.players[self.seat].government,
-            ),
-            None => tile
-                .terrain
-                .yields_with_resource(tile.active_resource(), tile.river),
-        }
     }
 }

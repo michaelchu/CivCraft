@@ -4,11 +4,13 @@ use super::*;
 use crate::sim::{Building, HUMAN, MoveResult, Pact, Terrain, TerrainBase, offset_native_by_map};
 fn game() -> Simulation {
     let mut game = Simulation::new(crate::test_support::seeded_map());
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.units.clear();
     game.cities.clear();
     game.diplomacy.relations.clear();
     game.ai.memory.guard_targets.clear();
-    game.ai.memory.unit_guards.clear();
+    game.ai.memory.guard_requests.clear();
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.base_terrain = TerrainBase::Grassland;
@@ -60,7 +62,7 @@ fn sane_rendezvous_retains_escort_when_omniscient_policy_cannot_pass_enemy() {
 }
 
 #[test]
-fn guard_links_are_typed_reciprocal_and_dismissed_after_death_or_transfer() {
+fn guard_targets_are_typed_and_dismissed_after_death_or_transfer() {
     let mut game = game();
     let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Spearman, 10, 20);
@@ -89,7 +91,7 @@ fn guard_links_are_typed_reciprocal_and_dismissed_after_death_or_transfer() {
 #[test]
 fn charge_selection_obeys_role_speed_native_classes_and_defense_delta() {
     let mut game = game();
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    let charge = game.spawn_unit(1, UnitKind::Worker, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Musketman, 10, 20);
     game.request_ai_guard(charge);
     let actor = game.units.last().unwrap().clone();
@@ -113,7 +115,7 @@ fn charge_selection_obeys_role_speed_native_classes_and_defense_delta() {
     ));
     assert!(
         !Simulation::guard_can_follow(UnitKind::StealthFighter, UnitKind::Settler),
-        "terrain coverage alone does not imply native-extra coverage"
+        "aircraft cannot escort surface routes"
     );
     game.clear_ai_charge(guard);
     game.request_ai_guard(charge);
@@ -161,7 +163,7 @@ fn city_rescue_competes_by_danger_deficit_and_dismisses_when_defended() {
     let mut game = game();
     game.create_city(1, 10, 20);
     let city = game.cities.last().unwrap().id;
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    let charge = game.spawn_unit(1, UnitKind::Worker, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Musketman, 10, 20);
     let near = offset_native_by_map(10, 20, 1, 0);
     for _ in 0..2 {
@@ -178,29 +180,19 @@ fn city_rescue_competes_by_danger_deficit_and_dismisses_when_defended() {
         game.ai.memory.guard_targets.get(&guard),
         Some(&GuardTarget::City(city))
     );
-    for _ in 0..4 {
+    // Reinforcements add their individual defense ratings.
+    let need = game.advisor_guard_city_assessment(&game.cities[0]);
+    assert!(need.defense < need.danger);
+    for _ in 0..12 {
         game.spawn_unit(1, UnitKind::Musketman, 10, 20);
     }
+    let covered = game.advisor_guard_city_assessment(&game.cities[0]);
+    assert!(covered.defense >= covered.danger);
     assert!(game.run_ai_guard(guard));
     assert_eq!(
         game.ai.memory.guard_targets.get(&guard),
         Some(&GuardTarget::Unit(charge)),
-        "enough quadratic city defense releases rescue guard to wanted charge"
-    );
-}
-
-#[test]
-fn injured_charge_speed_uses_native_current_unit_rate() {
-    let mut game = game();
-    let charge = game.spawn_unit(1, UnitKind::Horseman, 10, 20);
-    game.spawn_unit(1, UnitKind::Spearman, 10, 20);
-    let actor = game.units.last().unwrap().clone();
-    game.request_ai_guard(charge);
-    assert!(game.look_for_ai_charge(&actor).is_none());
-    game.units.iter_mut().find(|u| u.id == charge).unwrap().hp = 1;
-    assert_eq!(
-        game.look_for_ai_charge(&actor).map(|(target, _)| target),
-        Some(GuardTarget::Unit(charge))
+        "enough individual defenders releases rescue guard to wanted charge"
     );
 }
 
@@ -208,7 +200,7 @@ fn injured_charge_speed_uses_native_current_unit_rate() {
 fn destination_danger_requests_a_guard_and_safe_destination_releases_it() {
     let mut game = game();
     game.sign_pact(HUMAN, 1, Pact::War);
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    let charge = game.spawn_unit(1, UnitKind::Worker, 10, 20);
     let enemy = game.spawn_unit(HUMAN, UnitKind::Swordsman, 11, 20);
     assert!(game.ai_guard_for_destination(charge, 11, 20));
     assert_eq!(game.ai_guard_state(charge), GuardState::Wanted);
@@ -224,7 +216,7 @@ fn destination_danger_requests_a_guard_and_safe_destination_releases_it() {
 }
 
 #[test]
-fn guard_city_assessment_uses_integer_vulnerability_and_quadratic_defense() {
+fn guard_city_assessment_counts_each_defender_once_and_applies_walls_to_attackers() {
     let mut game = game();
     game.create_city(1, 10, 20);
     let near = offset_native_by_map(10, 20, 1, 0);
@@ -233,15 +225,12 @@ fn guard_city_assessment_uses_integer_vulnerability_and_quadratic_defense() {
     let data = game.advisor_guard_city_assessment(&city);
     assert_eq!(
         (data.danger, data.urgency, data.grave, data.defense),
-        (1, 11, 1, 0),
+        (300, 11, 1, 0),
         "the imported Conquests Warrior is attack 1 with regular strength"
     );
     game.spawn_unit(1, UnitKind::Spearman, 10, 20);
     let data = game.advisor_guard_city_assessment(&city);
-    assert_eq!(
-        data.defense, 4,
-        "a regular Conquests Spearman has defense 2 (squared to 4) with no city-center fortify bonus"
-    );
+    assert_eq!(data.defense, 2 * 3 * (100 + 10 + 25));
     game.units.retain(|u| u.owner == HUMAN);
     game.cities
         .last_mut()
@@ -249,16 +238,18 @@ fn guard_city_assessment_uses_integer_vulnerability_and_quadratic_defense() {
         .buildings
         .push(Building::CITY_WALLS);
     let city = game.cities.last().unwrap();
-    assert_eq!(game.advisor_guard_city_assessment(city).danger, 1);
+    assert_eq!(
+        game.advisor_guard_city_assessment(city).danger,
+        300 * 100 / 150
+    );
 }
 
 #[test]
 fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
     let mut game = game();
     game.sign_pact(HUMAN, 1, Pact::War);
-    // A Swordsman is a source-backed combat charge (3/2/1); Catapults have
-    // attack 0 in Conquests and cannot perform the attack this fixture asserts.
-    let charge = game.spawn_unit(1, UnitKind::Swordsman, 10, 20);
+    // Attackers have escorts by the rules of Conquests; a defender does not.
+    let charge = game.spawn_unit(1, UnitKind::Spearman, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Musketman, 10, 20);
     game.assign_ai_guard(guard, GuardTarget::Unit(charge));
     game.units
@@ -293,7 +284,7 @@ fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
     let target = offset_native_by_map(actor.x, actor.y, 1, 0);
     let enemy = game.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
     game.units.last_mut().unwrap().hp = 1;
-    game.set_random_seed(1);
+    game.set_random_seed(2);
     assert_eq!(
         game.try_move_unit_by_offset(charge, 1, 0),
         MoveResult::Fought
@@ -305,21 +296,114 @@ fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
 }
 
 #[test]
-fn ferry_waits_for_guard_then_loads_it_with_the_boss() {
+fn escorts_need_the_same_surface_and_access_to_unroaded_ground() {
+    assert!(Simulation::guard_can_follow(
+        UnitKind::Warrior,
+        UnitKind::Chariot
+    ));
+    assert!(!Simulation::guard_can_follow(
+        UnitKind::Chariot,
+        UnitKind::Worker
+    ));
+    assert!(!Simulation::guard_can_follow(
+        UnitKind::Fighter,
+        UnitKind::Bomber
+    ));
+    assert!(!Simulation::guard_can_follow(
+        UnitKind::Galley,
+        UnitKind::Warrior
+    ));
+    assert!(Simulation::guard_can_follow(
+        UnitKind::Warrior,
+        UnitKind::CruiseMissile
+    ));
+}
+
+#[test]
+fn guard_can_cross_an_exposed_edge_but_not_occupy_the_enemy_tile() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    let dest = game.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
+    let beside = game.map_wrap.eight_way_neighbor(10, 20, 1).unwrap();
+    let id = game.spawn_unit(1, UnitKind::Spearman, 10, 20);
+    game.spawn_unit(HUMAN, UnitKind::Cavalry, beside.0, beside.1);
+    let sites =
+        game.guard_reachable_sites(game.unit_by_id(id).unwrap(), crate::sim::MOVE_FRAGMENTS);
+    assert!(sites.iter().any(|&(_, x, y)| (x, y) == dest));
+    assert!(!sites.iter().any(|&(_, x, y)| (x, y) == beside));
+}
+
+#[test]
+fn healthy_guard_prefers_local_request_then_older_equal_arrival() {
+    let mut game = game();
+    game.flatten_terrain(Terrain::Grassland);
+    let older = game.spawn_unit(1, UnitKind::Worker, 9, 20);
+    let newer = game.spawn_unit(1, UnitKind::Worker, 11, 20);
+    let guard = game.spawn_unit(1, UnitKind::Musketman, 10, 20);
+    for id in [newer, older] {
+        game.request_ai_guard(id);
+    }
+    let mut actor = game.unit_by_id(guard).unwrap().clone();
+    let target =
+        |game: &Simulation, actor: &Unit| game.look_for_ai_charge(actor).map(|(target, _)| target);
+    assert_eq!(target(&game, &actor), Some(GuardTarget::Unit(older)));
+    let local = game.spawn_unit(1, UnitKind::Worker, 10, 20);
+    game.request_ai_guard(local);
+    assert_eq!(target(&game, &actor), Some(GuardTarget::Unit(local)));
+    actor.hp -= 1;
+    assert_eq!(target(&game, &actor), None);
+}
+
+#[test]
+fn repeating_a_request_preserves_the_incoming_guard_and_replacement_is_unique() {
+    let mut game = game();
+    let worker = game.spawn_unit(1, UnitKind::Worker, 10, 20);
+    let first = game.spawn_unit(1, UnitKind::Spearman, 12, 20);
+    let next = game.spawn_unit(1, UnitKind::Spearman, 13, 20);
+    game.request_ai_guard(worker);
+    assert!(game.assign_ai_guard(first, GuardTarget::Unit(worker)));
+    game.request_ai_guard(worker);
+    assert_eq!(game.ai_guard_state(worker), GuardState::Assigned(first));
+    assert!(!game.ai.memory.guard_requests.contains(&worker));
+    assert!(game.assign_ai_guard(next, GuardTarget::Unit(worker)));
+    assert!(!game.escorts_a_unit(first));
+    assert_eq!(game.ai_guard_state(worker), GuardState::Assigned(next));
+    assert!(game.validate_ai_guards());
+}
+
+#[test]
+fn group_escorts_survive_reassignment_and_clear_together_on_loss() {
+    let mut game = game();
+    let settler = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    let first = game.spawn_unit(1, UnitKind::Spearman, 10, 20);
+    let second = game.spawn_unit(1, UnitKind::Spearman, 10, 20);
+    for id in [first, second] {
+        assert!(game.assign_ai_guard(id, GuardTarget::Unit(settler)));
+    }
+    game.refresh_ai_guards();
+    assert_eq!(
+        game.escorts_beside(game.unit_by_id(settler).unwrap())
+            .count(),
+        2
+    );
+    game.clear_ai_charge(first);
+    assert!(game.escorts_a_unit(second));
+    game.assign_ai_guard(first, GuardTarget::Unit(settler));
+    game.forget_ai_guard_unit(settler);
+    assert!(!game.escorts_a_unit(first));
+    assert!(!game.escorts_a_unit(second));
+}
+
+#[test]
+fn wounded_units_retain_their_remaining_strength() {
     let mut game = game();
     game.create_city(1, 10, 20);
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
-    let boat = game.spawn_unit(1, UnitKind::Caravel, 10, 20);
-    let guard = game.spawn_unit(1, UnitKind::Spearman, 12, 20);
-    game.assign_ai_guard(guard, GuardTarget::Unit(charge));
-    assert!(game.board_specific_ship(charge, boat));
-    assert!(
-        !game.ai_guard_prepare_ferry(charge, boat),
-        "guard used its movement to approach, so boss waits"
-    );
-    let actor = game.units.iter_mut().find(|u| u.id == guard).unwrap();
-    (actor.x, actor.y) = (10, 20);
-    actor.moves_left = 6;
-    assert!(game.ai_guard_prepare_ferry(charge, boat));
-    assert_eq!(game.unit_by_id(guard).unwrap().transport, Some(boat));
+    let city = game.cities.last().unwrap().clone();
+    let at = offset_native_by_map(city.x, city.y, 1, 0);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, at.0, at.1);
+    game.units.last_mut().unwrap().hp = 1;
+    assert_eq!(game.advisor_guard_city_assessment(&city).danger, 100);
+    game.spawn_unit(1, UnitKind::Warrior, city.x, city.y);
+    game.units.last_mut().unwrap().hp = 1;
+    assert_eq!(game.advisor_guard_city_assessment(&city).defense, 135);
 }

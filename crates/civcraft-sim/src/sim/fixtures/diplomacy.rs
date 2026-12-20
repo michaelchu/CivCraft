@@ -10,14 +10,15 @@ impl WorldBuilder<'_> {
         self.game.ai.memory.war_plans.clear();
     }
 
-    /// Trust values are ordered by the two slots passed by the caller.
+    /// `attitude` adds to the score `first` gives `second`, and to the one
+    /// `second` gives `first`: below 0 for a friend, above 0 for an enemy.
     pub fn diplomacy(
         &mut self,
         first: usize,
         second: usize,
         pact: Pact,
         first_contact: i32,
-        trust: [i32; 2],
+        attitude: [i32; 2],
     ) {
         assert!(
             first != second
@@ -30,7 +31,7 @@ impl WorldBuilder<'_> {
             "first contact cannot occur after the scenario starts"
         );
         self.game
-            .set_scenario_diplomacy(first, second, pact, first_contact, trust);
+            .set_scenario_diplomacy(first, second, pact, first_contact, attitude);
     }
 
     /// A Military Alliance between `first` and `second` against `target`.
@@ -65,17 +66,14 @@ impl WorldBuilder<'_> {
     }
 
     /// The receiver sees the tiles currently visible to the giver.
-    /// Override the established pact and trust without running treaty actions.
+    /// Override the established pact and attitude without running treaty actions.
     pub fn diplomatic_state(
         &mut self,
         first: usize,
         second: usize,
         pact: Pact,
-        mut trust: [i32; 2],
+        attitude: [i32; 2],
     ) {
-        if first > second {
-            trust.swap(0, 1);
-        }
         let relation = self
             .game
             .diplomacy
@@ -83,23 +81,41 @@ impl WorldBuilder<'_> {
             .get_mut(&(first.min(second), first.max(second)))
             .expect("fixture relationship exists");
         relation.pact = pact;
-        relation.trust = trust;
+        self.game.set_scenario_attitude(first, second, attitude[0]);
+        self.game.set_scenario_attitude(second, first, attitude[1]);
     }
 
-    pub fn provocation(&mut self, victim: usize, offender: usize) {
-        self.game.set_scenario_provocation(victim, offender);
+    /// Makes `holder`'s attitude score of `other` exactly `score` right now.
+    pub fn attitude(&mut self, holder: usize, other: usize, score: i32) {
+        self.game.hold_scenario_attitude(holder, other, score);
     }
 
-    pub fn immediate_war_plan(&mut self, owner: usize, target: usize) {
-        self.game.ai.memory.war_plans.insert(
-            (owner, target),
-            crate::sim::diplomacy::WarPlan {
-                countdown: 0,
-                reason: crate::sim::diplomacy::WarReason::Behavior,
-                objective: None,
-                readiness_waited: u16::MAX,
-            },
+    /// Lets the two sides of a staged war talk, which they otherwise never do.
+    pub fn open_to_talks(&mut self, first: usize, second: usize) {
+        self.game.diplomacy.hold_war(first, second, false);
+    }
+
+    /// `owner` secretly plans a war on `target`, which its first attack opens.
+    pub fn war_plan(&mut self, owner: usize, target: usize) {
+        self.game.plan_war_on(owner, target);
+    }
+
+    /// An agent in the target's seat hears that `owner` will attack, which no
+    /// rule of the game tells it. For the next eight turns, as after a war,
+    /// `owner` plans none of its own accord.
+    pub fn war_warning(&mut self, owner: usize, target: usize) {
+        let turn = self.game.turn;
+        self.game
+            .diplomacy
+            .cool_down_from_peace(owner, target, turn);
+        self.game.tell_agent(
+            target,
+            crate::sim::DiplomaticNews::WarPrepared { by: owner },
         );
+    }
+
+    pub fn declare_war(&mut self, owner: usize, target: usize) {
+        self.game.declare_ai_war_now(owner, target);
     }
 }
 
@@ -119,7 +135,7 @@ impl WorldBuilder<'_> {
         self.known_technologies(HUMAN, &[Tech::FEUDALISM]);
         self.ai_control(1, true);
         for (a, b) in [(0, 1), (0, 2), (1, 2)] {
-            self.diplomacy(a, b, Pact::Peace, 0, [6000, 6000]);
+            self.diplomacy(a, b, Pact::Peace, 0, [-24, -24]);
             self.embassy(a, b);
             self.embassy(b, a);
         }
@@ -131,7 +147,7 @@ impl WorldBuilder<'_> {
             } else {
                 Pact::Peace
             },
-            [6000, 6000],
+            [-24, -24],
         );
         self.grassland((12, 23));
         self.unit(1, UnitKind::Warrior, (12, 24));

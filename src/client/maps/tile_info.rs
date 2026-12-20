@@ -79,6 +79,15 @@ impl Game {
         let text = |text: &str, x: f32, y: f32| {
             draw_text(text, origin.x + x, origin.y + y, 13.0, ink);
         };
+        let ownership = match (&info.city_name, &info.owner_name) {
+            (Some(city), Some(owner)) => Some(format!("{city} ({owner})")),
+            (Some(city), None) => Some(city.clone()),
+            (None, Some(owner)) => Some(owner.clone()),
+            (None, None) => None,
+        };
+        if let Some(ownership) = ownership {
+            text(&fit_text(&ownership, 13.0, 156.0), 22.0, 105.0);
+        }
         let output = [
             format!("Food: {}", info.food),
             format!("Shields: {}", info.shields),
@@ -95,6 +104,8 @@ impl Game {
         {
             text(&fit_text(name, 13.0, 92.0), 22.0, *y);
         }
+        text(&format!("Defense: +{}%", info.defense_bonus), 22.0, 163.0);
+        text(&format!("Move: {}", info.movement_cost), 118.0, 163.0);
     }
 }
 

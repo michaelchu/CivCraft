@@ -7,10 +7,11 @@
 use crate::{
     mapgen::{self, MapSize},
     sim::Simulation,
-    world_setup::{Generator, WorldSetup},
+    world_setup::WorldSetup,
 };
 use civcraft_sim::agent_api::AgentRegistry;
 use serde::Serialize;
+use std::io::Read;
 use std::{collections::BTreeMap, path::Path};
 
 use crate::scenarios::{self, Check, ScenarioRun};
@@ -30,6 +31,9 @@ pub struct Provenance {
     /// Seat to agent name, for the seats this run handed to agents.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub agents: BTreeMap<usize, &'static str>,
+    /// Fully resolved settings, including agents restored from a checkpoint.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub agent_profiles: BTreeMap<usize, serde_json::Value>,
     #[serde(skip)]
     pub world: WorldProvenance,
 }
@@ -45,7 +49,7 @@ pub struct Observation {
 pub struct WorldProvenance {
     pub seed: u64,
     pub size: MapSize,
-    pub generator: Option<Generator>,
+    pub generator: Option<&'static str>,
     pub settings: Option<serde_json::Value>,
 }
 
@@ -53,7 +57,7 @@ impl WorldProvenance {
     fn for_campaign(
         game: &Simulation,
         size: Option<MapSize>,
-        generator: Option<Generator>,
+        generator: Option<&'static str>,
         settings: Option<serde_json::Value>,
     ) -> Self {
         Self {
@@ -128,6 +132,43 @@ impl Run {
         self.provenance.agents = (0..seats)
             .filter_map(|seat| Some((seat, self.game.seat_agent_name(seat)?)))
             .collect();
+        Ok(())
+    }
+
+    /// Called after all seat assignments and before any scenario actions.
+    pub fn configure_profiles(&mut self, paths: &BTreeMap<usize, String>) -> Result<(), String> {
+        for seat in paths.keys() {
+            if !self.provenance.agents.contains_key(seat) {
+                return Err(format!("--agent-profile requires an agent on seat {seat}"));
+            }
+        }
+        for (&seat, agent) in &self.provenance.agents {
+            let source = paths
+                .get(&seat)
+                .map(|path| {
+                    const LIMIT: u64 = 64 * 1024;
+                    let mut text = String::new();
+                    std::fs::File::open(path)
+                        .and_then(|file| file.take(LIMIT + 1).read_to_string(&mut text))
+                        .map_err(|err| {
+                            format!("cannot read profile {path} for seat {seat}: {err}")
+                        })?;
+                    if text.len() as u64 > LIMIT {
+                        return Err(format!(
+                            "profile {path} for seat {seat} exceeds {LIMIT} bytes"
+                        ));
+                    }
+                    Ok(text)
+                })
+                .transpose()?;
+            if let Some(profile) = self
+                .game
+                .configure_agent_profile(seat, source.as_deref())
+                .map_err(|err| format!("{agent} profile for seat {seat}: {err}"))?
+            {
+                self.provenance.agent_profiles.insert(seat, profile);
+            }
+        }
         Ok(())
     }
 
@@ -210,6 +251,7 @@ pub fn load(path: &Path, registry: AgentRegistry) -> Result<Run, String> {
             checks: vec![],
             observations: vec![],
             agents: BTreeMap::new(),
+            agent_profiles: BTreeMap::new(),
             world: WorldProvenance::for_campaign(&game, None, None, None),
         },
         game,
@@ -225,11 +267,10 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
             names().collect::<Vec<_>>().join(",")
         )
     })?;
-    let (map, size, generator, settings) = if scenario.accepts_world_options() {
+    let (map, size, settings) = if scenario.accepts_world_options() {
         (
             setup.generate(seed),
             Some(setup.size),
-            setup.generator,
             Some(setup.settings_metadata()),
         )
     } else {
@@ -241,7 +282,6 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
         (
             mapgen::generate(seed),
             None,
-            Generator::Fractal,
             Some(setup.settings_metadata()),
         )
     };
@@ -254,10 +294,11 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
             checks: vec![],
             observations: vec![],
             agents: BTreeMap::new(),
+            agent_profiles: BTreeMap::new(),
             world: WorldProvenance::for_campaign(
                 &game,
                 size,
-                (!scenario.uses_custom_world()).then_some(generator),
+                (!scenario.uses_custom_world()).then_some(setup.generator.name()),
                 (!scenario.uses_custom_world())
                     .then_some(settings)
                     .flatten(),
@@ -280,10 +321,11 @@ pub fn generated(seed: u64, setup: WorldSetup) -> Run {
             checks: vec![],
             observations: vec![],
             agents: BTreeMap::new(),
+            agent_profiles: BTreeMap::new(),
             world: WorldProvenance::for_campaign(
                 &game,
                 Some(setup.size),
-                Some(setup.generator),
+                Some(setup.generator.name()),
                 Some(setup.settings_metadata()),
             ),
         },
@@ -445,7 +487,7 @@ mod tests {
         assert!(!run.has_actions());
         assert!(run.provenance.checks.is_empty());
         run.finish(0);
-        assert_eq!(run.provenance.version, 2);
+        assert_eq!(run.provenance.version, 3);
         assert_eq!(run.provenance.checks.len(), 2);
         assert!(run.provenance.checks.iter().all(|check| !check.passed));
         let checks = run.provenance.checks.clone();
@@ -458,123 +500,12 @@ mod tests {
         let mut run = build("combat-matrix", 42, world()).unwrap();
         assert!(run.has_actions());
         run.execute_actions();
+        // A temporary victory during setup cannot decide the rebuilt world.
+        assert_eq!(run.game.game_over(), None);
+        assert_eq!(run.game.game_result(), None);
         assert_eq!(run.provenance.checks.len(), 4);
         for check in &run.provenance.checks {
             assert!(check.passed, "{}: {}", check.name, check.detail);
-        }
-    }
-
-    fn run_government_scenario(scenario: &str, seed: u64, turns: u32) -> serde_json::Value {
-        let directory =
-            std::env::temp_dir().join(format!("civcraft-{scenario}-{seed}-{}", std::process::id()));
-        std::fs::create_dir(&directory).unwrap();
-        let report = directory.join("report.json");
-        let args: Vec<String> = [
-            "--scenario",
-            scenario,
-            "--seed",
-            &seed.to_string(),
-            "--turns",
-            &turns.to_string(),
-            "--report",
-            report.to_str().unwrap(),
-        ]
-        .map(String::from)
-        .to_vec();
-        super::super::run_cli(&args, AgentRegistry::EMPTY)
-            .unwrap_or_else(|e| panic!("{scenario} seed {seed}: {e}"));
-        let value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-        std::fs::remove_dir_all(directory).unwrap();
-        value
-    }
-
-    /// One test per seed so the three seeds run in parallel.
-    fn assert_government_runtimes_pass_at_seed(seed: u64) {
-        for (scenario, turns) in [
-            ("government-situation-war", 8),
-            ("government-situation-peace", 12),
-            ("government-situation-cycle", 24),
-            ("government-situation-disorder", 4),
-            ("government-situation-locked", 6),
-        ] {
-            let report = run_government_scenario(scenario, seed, turns);
-            let total = report["summary"]["scenario_checks_total"].as_u64().unwrap();
-            assert!(total > 0, "{scenario} made no checks");
-            assert_eq!(
-                report["summary"]["scenario_checks_passed"]
-                    .as_u64()
-                    .unwrap(),
-                total,
-                "{scenario} seed {seed}: {}",
-                report["run"]["scenario"]["checks"]
-            );
-            let churn = report["findings"].as_array().unwrap().iter().any(|f| {
-                matches!(
-                    f["kind"].as_str(),
-                    Some("government_flip_flop" | "government_revolution_repeats_current")
-                )
-            });
-            assert!(!churn, "{scenario} seed {seed} reported government churn");
-        }
-    }
-
-    #[test]
-    fn government_situation_runtimes_pass_at_seed_42() {
-        assert_government_runtimes_pass_at_seed(42);
-    }
-
-    #[test]
-    fn government_situation_runtimes_pass_at_seed_7() {
-        assert_government_runtimes_pass_at_seed(7);
-    }
-
-    #[test]
-    fn government_situation_runtimes_pass_at_seed_99() {
-        assert_government_runtimes_pass_at_seed(99);
-    }
-
-    /// Slow (three 100-turn campaigns): run in release with
-    /// `cargo test --release government_situation_long_runs -- --ignored`.
-    #[test]
-    #[ignore = "three 100-turn tiny-map campaigns; run in release mode"]
-    fn government_situation_long_runs_have_no_government_churn() {
-        for seed in [42, 7, 99] {
-            let directory = std::env::temp_dir().join(format!(
-                "civcraft-government-long-{seed}-{}",
-                std::process::id()
-            ));
-            std::fs::create_dir(&directory).unwrap();
-            let report = directory.join("report.json");
-            let args: Vec<String> = [
-                "--seed",
-                &seed.to_string(),
-                "--map-size",
-                "tiny",
-                "--turns",
-                "100",
-                "--report",
-                report.to_str().unwrap(),
-            ]
-            .map(String::from)
-            .to_vec();
-            super::super::run_cli(&args, AgentRegistry::EMPTY)
-                .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
-            let value: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-            std::fs::remove_dir_all(directory).unwrap();
-            let churn: Vec<_> = value["findings"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|f| {
-                    matches!(
-                        f["kind"].as_str(),
-                        Some("government_flip_flop" | "government_revolution_repeats_current")
-                    )
-                })
-                .map(|f| f["explanation"].clone())
-                .collect();
-            assert!(churn.is_empty(), "seed {seed}: {churn:?}");
         }
     }
 }

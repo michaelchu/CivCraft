@@ -1,0 +1,5 @@
+version = 1
+name = "siege-off"
+
+[campaign]
+siege_imagining = false

@@ -4,199 +4,134 @@
 //! reconciling worker counts. The CM solver itself lives in `city_manager`.
 
 use super::{City, Simulation};
-use crate::sim::CityId;
 use crate::sim::output_slot;
-use crate::sim::{MapWrap, city_radius_order_key};
+use crate::sim::{CityId, Specialist};
+use std::collections::{HashMap, HashSet};
 
 impl City {
     pub(crate) fn tile_workers(&self) -> i32 {
         (self.size - self.resisting() - self.total_specialists()).max(0)
     }
 
-    pub(in crate::sim) fn remove_specialists(&mut self, mut excess: i32) {
-        // Remove entertainers first, then scientists, taxmen, policemen, and civil engineers.
-        for index in [2, 0, 1, 3, 4] {
-            if let Some(count) = self.specialist_count_mut(index) {
-                let removed = excess.min(*count);
-                *count -= removed;
-                excess -= removed;
-            }
-        }
+    /// Citizens the city manager may place. It leaves Policemen and Civil
+    /// Engineers, which only a player assigns, where they are.
+    pub(in crate::sim) fn movable_citizens(&self) -> i32 {
+        (self.size - self.resisting() - self.policemen() - self.civil_engineers()).max(0)
     }
 
-    pub(in crate::sim) fn remove_citizen_assignments(&mut self, loss: i32, wrap: MapWrap) {
-        let before = self.total_specialists();
-        self.remove_specialists(loss);
-        let remaining = loss - (before - self.total_specialists());
-        if remaining <= 0 {
+    /// Jobs have no persistent citizen IDs. Use the saved order of worked
+    /// tiles followed by the campaign specialist slots for active residents.
+    pub(in crate::sim) fn release_job(&mut self, mut slot: usize) {
+        if slot < self.worked_tiles.len() {
+            self.worked_tiles.remove(slot);
             return;
         }
-        // cityturn.c:city_reduce_workers removes the first worked fields in
-        // native city-index order, before the whole city is rearranged.
-        let mut order: Vec<_> = wrap.city_radius(self.x, self.y).collect();
-        order.sort_by_key(|&(dx, dy, _, _)| city_radius_order_key(dx, dy));
-        let removed: std::collections::HashSet<_> = order
-            .into_iter()
-            .map(|(_, _, x, y)| (x, y))
-            .filter(|tile| self.worked_tiles.contains(tile))
-            .take(remaining as usize)
-            .collect();
-        self.worked_tiles.retain(|tile| !removed.contains(tile));
+        slot -= self.worked_tiles.len();
+        for job in Specialist::ALL {
+            let count = self.specialist_mut(job);
+            if slot < *count as usize {
+                *count -= 1;
+                return;
+            }
+            slot -= *count as usize;
+        }
+        // An unassigned citizen has no job to release.
     }
 }
 
 impl Simulation {
+    /// Whether `owner` knows the technology `specialist` needs.
+    pub(in crate::sim) fn specialist_available(
+        &self,
+        owner: usize,
+        specialist: Specialist,
+    ) -> bool {
+        specialist
+            .prerequisite()
+            .is_none_or(|tech| self.has_tech(owner, tech))
+    }
+
+    /// Makes entertainers of the specialists the city's owner may not employ,
+    /// as after a capture or in a save from before the requirement.
+    pub(in crate::sim) fn release_unavailable_specialists(&mut self, index: usize) {
+        for specialist in Specialist::ALL {
+            if !self.specialist_available(self.cities[index].owner, specialist) {
+                let city = &mut self.cities[index];
+                let released = std::mem::take(city.specialist_mut(specialist));
+                *city.entertainers_mut() += released;
+            }
+        }
+    }
+
     pub(in crate::sim) fn arrange_city_event_workers(&mut self, city_id: CityId) {
-        let mut occupied = std::collections::HashSet::new();
-        let mut displaced = Vec::new();
-        // Native city_map_update_all removes invalid workers, staging each
-        // displaced citizen as the default specialist until queued CM runs.
-        // Do not greedily fill those vacancies before the event city chooses.
-        for index in 0..self.cities.len() {
-            let city = &self.cities[index];
-            let workers = city.tile_workers().max(0) as usize;
-            let tiles: Vec<_> = city
-                .worked_tiles
-                .iter()
-                .copied()
-                .take(workers)
-                .filter(|&(x, y)| self.tile_can_support_worker(city, x, y))
-                .filter(|tile| occupied.insert(*tile))
-                .collect();
-            let missing = workers.saturating_sub(tiles.len());
-            if missing > 0 {
-                displaced.push(city.id);
-            }
-            *self.cities[index].entertainers_mut() += missing as i32;
-            self.cities[index].worked_tiles = tiles;
+        // The event may have given the city a new owner.
+        if let Some(index) = self.city_index_by_id(city_id) {
+            self.release_unavailable_specialists(index);
         }
-        // citytools founding/transfer arranges the event city before thawing
-        // displaced neighboring cities. Existing valid manual allocations in
-        // other cities remain untouched.
-        let mut queue = vec![city_id];
-        queue.extend(displaced.into_iter().filter(|&id| id != city_id));
-        for id in queue {
-            let Some(index) = self.city_index_by_id(id) else {
-                continue;
-            };
-            for tile in &self.cities[index].worked_tiles {
-                occupied.remove(tile);
+        // Preserve valid manual jobs. Replan the event city and any town
+        // whose assignment no longer fits its population or territory.
+        let mut reserved = HashMap::new();
+        let mut pending = vec![city_id];
+        for city in &self.cities {
+            let mut count = 0;
+            for &(x, y) in city.worked_tiles.iter().take(city.tile_workers() as usize) {
+                if self.tile_can_support_worker(city, x, y)
+                    && let std::collections::hash_map::Entry::Vacant(slot) = reserved.entry((x, y))
+                {
+                    slot.insert(city.id);
+                    count += 1;
+                }
             }
-            let arranged = self.city_manager_result(&self.cities[index], &occupied);
-            occupied.extend(arranged.worked_tiles.iter().copied());
-            self.cities[index].worked_tiles = arranged.worked_tiles;
-            self.cities[index].specialists = arranged.specialists;
+            if city.id != city_id
+                && (count != city.tile_workers() || count as usize != city.worked_tiles.len())
+            {
+                pending.push(city.id);
+            }
         }
+        self.plan_city_jobs(pending, reserved);
     }
 
     pub(in crate::sim) fn arrange_ai_emergency_workers(&mut self, owner: usize) {
-        let indices: Vec<_> = self
+        // A neighbor's worked tile is a reservation, even during a crisis.
+        // Plan in city order so two towns cannot claim the same idle tile.
+        let pending: Vec<_> = self
             .player_cities_ordered(owner)
             .filter_map(|city| {
-                self.cities
-                    .iter()
-                    .position(|candidate| candidate.id == city.id)
+                let output = self.city_forecast(city);
+                let net = self.city_manager_surplus(city, &output);
+                let hunger = city.food + net[output_slot::FOOD] < 0;
+                let ready = city.food >= self.city_growth_box(city);
+                (output.disorder || hunger || net[output_slot::SHIELD] < 0 || ready)
+                    .then_some(city.id)
             })
             .collect();
-        let mut occupied: std::collections::HashSet<_> = self
+        if pending.is_empty() {
+            return;
+        }
+        let reserved = self
             .cities
             .iter()
-            .flat_map(|city| city.worked_tiles.iter().copied())
+            .flat_map(|city| city.worked_tiles.iter().map(|&tile| (tile, city.id)))
             .collect();
-        for index in indices {
-            let city = self.cities[index].clone();
-            let forecast = self.city_forecast(&city);
-            let surplus = self.city_manager_surplus(&city, &forecast);
-            // daicity.c:CITY_EMERGENCY or a full granary, not an arbitrary
-            // low-food threshold or unconditional optimization every phase.
-            if surplus[output_slot::SHIELD] >= 0
-                && !forecast.disorder
-                && city.food + surplus[output_slot::FOOD] >= 0
-                && city.food != self.city_growth_box(&city)
-            {
-                continue;
-            }
-            for tile in &city.worked_tiles {
-                occupied.remove(tile);
-            }
-            // daicity.c:resolve_city_emergency first frees every eligible
-            // tile in the emergency city's radius that another same-owner
-            // city is working. The donor keeps its population by converting
-            // each displaced worker to the default specialist.
-            let reclaim: Vec<_> = self
-                .map_city_radius(&city)
-                .filter_map(|(_, _, x, y)| {
-                    let tile = (x, y);
-                    if !self.tile_can_support_worker(&city, x, y) {
-                        return None;
-                    }
-                    self.cities
-                        .iter()
-                        .enumerate()
-                        .find(|(other_index, other)| {
-                            *other_index != index
-                                && other.owner == owner
-                                && other.worked_tiles.contains(&tile)
-                        })
-                        .map(|(other_index, _)| (tile, other_index))
-                })
-                .collect();
-            let mut donors = Vec::new();
-            for (tile, donor_index) in reclaim {
-                if let Some(worker) = self.cities[donor_index]
-                    .worked_tiles
-                    .iter()
-                    .position(|&worked| worked == tile)
-                {
-                    self.cities[donor_index].worked_tiles.remove(worker);
-                    *self.cities[donor_index].entertainers_mut() += 1;
-                    occupied.remove(&tile);
-                    if !donors.contains(&donor_index) {
-                        donors.push(donor_index);
-                    }
-                }
-            }
-            let arranged = self.city_manager_result(&city, &occupied);
-            occupied.extend(arranged.worked_tiles.iter().copied());
-            self.cities[index].worked_tiles = arranged.worked_tiles;
-            self.cities[index].specialists = arranged.specialists;
-            // daicity.c:resolve_city_emergency queues each donor with
-            // city_freeze_workers_queue, so the donor is arranged again after
-            // losing its tile instead of keeping an entertainer in its place.
-            for donor in donors {
-                for tile in &self.cities[donor].worked_tiles {
-                    occupied.remove(tile);
-                }
-                let rearranged = self.city_manager_result(&self.cities[donor], &occupied);
-                occupied.extend(rearranged.worked_tiles.iter().copied());
-                self.cities[donor].worked_tiles = rearranged.worked_tiles;
-                self.cities[donor].specialists = rearranged.specialists;
-            }
-        }
+        self.plan_city_jobs(pending, reserved);
     }
 
-    pub(in crate::sim) fn arrange_government_workers(&mut self, owner: usize) {
-        let indices: Vec<_> = self
-            .player_cities_ordered(owner)
-            .filter_map(|city| {
-                self.cities
-                    .iter()
-                    .position(|candidate| candidate.id == city.id)
-            })
-            .collect();
-        let mut occupied: std::collections::HashSet<_> = self
-            .cities
-            .iter()
-            .flat_map(|city| city.worked_tiles.iter().copied())
-            .collect();
-        for index in indices {
-            for tile in &self.cities[index].worked_tiles {
-                occupied.remove(tile);
+    fn plan_city_jobs(&mut self, pending: Vec<CityId>, holders: HashMap<(i32, i32), CityId>) {
+        let mut reserved: HashSet<_> = holders.keys().copied().collect();
+        for id in pending {
+            let Some(index) = self.city_index_by_id(id) else {
+                continue;
+            };
+            let city = &self.cities[index];
+            for tile in &city.worked_tiles {
+                if holders.get(tile) == Some(&id) {
+                    reserved.remove(tile);
+                }
             }
-            let arranged = self.city_manager_result(&self.cities[index], &occupied);
-            occupied.extend(arranged.worked_tiles.iter().copied());
-            self.cities[index].worked_tiles = arranged.worked_tiles;
-            self.cities[index].specialists = arranged.specialists;
+            let plan = self.city_manager_result(city, &reserved);
+            reserved.extend(plan.worked_tiles.iter().copied());
+            self.cities[index].worked_tiles = plan.worked_tiles;
+            self.cities[index].specialists = plan.specialists;
         }
     }
 
@@ -210,6 +145,12 @@ impl Simulation {
             return false;
         }
         let actor = self.actor();
+        if delta == 1
+            && !Specialist::from_index(index)
+                .is_some_and(|specialist| self.specialist_available(actor, specialist))
+        {
+            return false;
+        }
         let Some(city) = self
             .cities
             .iter_mut()
@@ -284,8 +225,60 @@ impl Simulation {
         true
     }
 
+    /// The tiles a citizen of `city` without one may go to, best first.
+    fn free_city_tiles(
+        &self,
+        city: &City,
+        occupied: &std::collections::HashSet<(i32, i32)>,
+    ) -> Vec<(i32, i32)> {
+        let mut candidates: Vec<_> = self
+            .map_city_radius(city)
+            .map(|(_, _, x, y)| (x, y))
+            .filter(|at| !occupied.contains(at))
+            .filter(|&(x, y)| self.tile_can_support_worker(city, x, y))
+            .map(|(x, y)| {
+                let (food, shields, trade) = self.city_tile_yields(city, x, y, false, None);
+                (food * 4 + shields * 3 + trade * 2, (x, y))
+            })
+            .collect();
+        candidates.sort_by_key(|&(score, _)| std::cmp::Reverse(score));
+        candidates.into_iter().map(|(_, at)| at).collect()
+    }
+
+    /// The citizen working `tile` leaves it as it becomes polluted
+    /// (`0x5e992d`): for the best free clean tile, or else to be an
+    /// entertainer. Nobody else moves, and nothing keeps a later arrangement
+    /// or the player from putting a citizen back.
+    pub(in crate::sim) fn leave_polluted_tile(&mut self, city_id: CityId, tile: (i32, i32)) {
+        let Some(index) = self.city_index_by_id(city_id) else {
+            return;
+        };
+        let Some(worker) = self.cities[index]
+            .worked_tiles
+            .iter()
+            .position(|&at| at == tile)
+        else {
+            return;
+        };
+        let occupied = self
+            .cities
+            .iter()
+            .flat_map(|city| city.worked_tiles.iter().copied())
+            .collect();
+        let refuge = self
+            .free_city_tiles(&self.cities[index], &occupied)
+            .into_iter()
+            .find(|&(x, y)| !self.tile(x, y).pollution);
+        let city = &mut self.cities[index];
+        city.worked_tiles.remove(worker);
+        match refuge {
+            Some(at) => city.worked_tiles.push(at),
+            None => *city.entertainers_mut() += 1,
+        }
+    }
+
     pub(in crate::sim) fn reconcile_city_workers(&mut self) {
-        let mut occupied = std::collections::HashSet::new();
+        let mut occupied = std::collections::HashSet::with_capacity(self.cities.len() * 24);
         // Preserve existing assignments before placing any newly available workers.
         for index in 0..self.cities.len() {
             let city = &self.cities[index];
@@ -306,18 +299,9 @@ impl Simulation {
             if needed == 0 {
                 continue;
             }
-            let mut candidates: Vec<_> = self
-                .map_city_radius(city)
-                .filter(|&(_, _, x, y)| !occupied.contains(&(x, y)))
-                .filter(|&(_, _, x, y)| self.tile_can_support_worker(city, x, y))
-                .map(|(_, _, x, y)| {
-                    let (food, shields, trade) = self.city_tile_yields(city, x, y, false, None);
-                    (food * 4 + shields * 3 + trade * 2, (x, y))
-                })
-                .collect();
-            candidates.sort_by_key(|&(score, _)| std::cmp::Reverse(score));
+            let candidates = self.free_city_tiles(city, &occupied);
             let city = &mut self.cities[index];
-            for (_, pos) in candidates.into_iter().take(needed) {
+            for pos in candidates.into_iter().take(needed) {
                 city.worked_tiles.push(pos);
                 occupied.insert(pos);
             }

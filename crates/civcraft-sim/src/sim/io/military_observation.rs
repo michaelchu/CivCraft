@@ -5,9 +5,9 @@
 
 use super::trace;
 use crate::rules::Genus;
-use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+
 use crate::sim::{City, Production, Simulation, Unit, UnitKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -108,7 +108,6 @@ pub struct CombatEvent {
     pub winner: &'static str,
     pub attacker_occupied_tile: bool,
     pub city_captured: bool,
-    pub missile_expended: bool,
     pub powerless_combat: bool,
     pub defender_was_damaged: bool,
     pub leader_eligible: bool,
@@ -124,7 +123,7 @@ impl trace::Payload for CombatEvent {
     const KIND: &'static str = "military.combat";
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct LeaderEvent {
     pub owner: usize,
     pub action: &'static str,
@@ -284,17 +283,12 @@ pub struct NuclearStrikeEvent {
 impl NuclearStrikeEvent {
     /// A strike by `weapon` that did nothing yet; set the target and outcome
     /// fields with struct-update syntax. `action` is the rule's action.
-    pub(in crate::sim) fn new(weapon: &Unit, action: ActionId, tile: (i32, i32)) -> Self {
+    pub(in crate::sim) fn new(weapon: &Unit, action: &'static str, tile: (i32, i32)) -> Self {
         Self {
             owner: weapon.owner,
             weapon_id: weapon.id,
             kind: weapon.kind.name(),
-            action: match action {
-                ActionId::ExplodeNuclear => "explode_nuclear",
-                ActionId::NukeCity => "nuke_city",
-                ActionId::NukeUnits => "nuke_units",
-                _ => "other",
-            },
+            action,
             tile,
             city_id: None,
             target_owner: None,
@@ -310,41 +304,18 @@ impl trace::Payload for NuclearStrikeEvent {
     const KIND: &'static str = "military.nuclear_strike";
 }
 
+/// A computer city turns to another order.
 #[derive(Clone, Debug, Serialize)]
 pub struct MilitaryProductionDecisionEvent {
     pub owner: usize,
     pub city_id: CityId,
     pub at_war: bool,
-    pub on_war_footing: bool,
-    pub upkeep_constrained: bool,
-    pub grave_danger: usize,
-    pub emergency: bool,
     pub selected: String,
     pub selected_role: &'static str,
-    pub changed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub military_candidate: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub military_candidate_role: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub military_stage: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub military_want: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub suppressed_reason: Option<&'static str>,
 }
 
 impl trace::Payload for MilitaryProductionDecisionEvent {
     const KIND: &'static str = "military.production_decision";
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct CoordinatedObjectiveStatus {
-    pub city_id: CityId,
-    pub target_owner: usize,
-    pub at_war_with_target: bool,
-    pub staging_troops: usize,
-    pub force_ready: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -375,9 +346,6 @@ pub struct MilitaryTurnSummaryEvent {
     pub units_by_role: BTreeMap<&'static str, usize>,
     pub dispatch_counts: BTreeMap<&'static str, u32>,
     pub idle_wartime_military: u32,
-    pub assault_transports_dispatched: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub coordinated_objective: Option<CoordinatedObjectiveStatus>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub armies: Vec<ArmyTurnStatus>,
 }
@@ -489,17 +457,6 @@ impl Simulation {
         self.trace.emit(self.turn, || entities, || event);
     }
 
-    pub(in crate::sim) fn trace_military_production_decision(
-        &mut self,
-        event: MilitaryProductionDecisionEvent,
-    ) {
-        let entities = vec![
-            trace::Entity::Civilization(event.owner),
-            trace::Entity::City(event.city_id),
-        ];
-        self.trace.emit(self.turn, || entities, || event);
-    }
-
     pub(in crate::sim) fn trace_military_turn_summary(&mut self, event: MilitaryTurnSummaryEvent) {
         let mut entities = vec![trace::Entity::Civilization(event.owner)];
         for &enemy in &event.war_enemies {
@@ -519,18 +476,22 @@ impl Simulation {
             return Vec::new();
         }
         let mut roles = std::collections::BTreeSet::new();
-        for kind in UnitKind::all() {
-            let role = military_unit_role(kind);
-            if matches!(role, "civilian" | "other" | "leader" | "army") || roles.contains(role) {
-                continue;
+        // One flood of each city's trade network answers for every unit type.
+        self.ai.advisor_cache.with_memos(|| {
+            for kind in UnitKind::all() {
+                let role = military_unit_role(kind);
+                if matches!(role, "civilian" | "other" | "leader" | "army") || roles.contains(role)
+                {
+                    continue;
+                }
+                if owned_cities
+                    .iter()
+                    .any(|city| self.unit_buildable(city, kind))
+                {
+                    roles.insert(role);
+                }
             }
-            if owned_cities
-                .iter()
-                .any(|city| self.unit_buildable(city, kind))
-            {
-                roles.insert(role);
-            }
-        }
+        });
         roles.into_iter().collect()
     }
 }
@@ -539,7 +500,6 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::trace::Payload;
-    use crate::sim::veterancy::selected_veteran_system;
     use crate::sim::{BARBARIANS, HUMAN, MoveResult, Pact, Resource, Tech, Terrain};
     use std::collections::BTreeSet;
 
@@ -563,7 +523,7 @@ mod tests {
 
     fn make_elite(game: &mut Simulation, id: UnitId) {
         let kind = game.unit_by_id(id).unwrap().kind;
-        let top = selected_veteran_system(kind).levels.len() - 1;
+        let top = kind.max_veteran_levels() - 1;
         game.units
             .iter_mut()
             .find(|u| u.id == id)
@@ -598,7 +558,7 @@ mod tests {
             "barbarian_loser"
         );
 
-        // Elite kill of a far weaker rival unit: a real kill, but no roll.
+        // Elite kill of a far weaker rival unit: as good as any other.
         let pos = (
             game.unit_by_id(elite).unwrap().x,
             game.unit_by_id(elite).unwrap().y,
@@ -611,12 +571,14 @@ mod tests {
             .iter()
             .find(|e| e.kind == CombatEvent::KIND)
             .expect("weak-rival combat emitted");
-        assert_eq!(combat.payload["leader_eligible"], false);
-        assert_eq!(
-            combat.payload["leader_ineligible_reason"],
-            "trivial_victory"
-        );
+        assert_eq!(combat.payload["leader_eligible"], true);
+        game.units.retain(|unit| unit.kind != UnitKind::Leader);
+        let winner = game.units.iter_mut().find(|u| u.id == elite).unwrap();
+        winner.created_leader = false;
+        winner.hp = winner.max_hit_points();
 
+        // Keep the winner independent of draws consumed by map generation.
+        game.random.native = Some(crate::random::GameRng::new(42));
         // Elite kill vs a comparable rival unit: eligible roll attempted.
         let pos = (
             game.unit_by_id(elite).unwrap().x,

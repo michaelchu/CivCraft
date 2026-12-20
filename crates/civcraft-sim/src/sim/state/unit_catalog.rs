@@ -1,4 +1,4 @@
-//! Unit catalog accessors over the static Civ2Civ3 metadata.
+//! Unit catalog accessors for campaign metadata.
 pub(in crate::sim) use super::unit_catalog_data::{UnitAiStrategy, UnitClass, UnitFlag};
 use crate::sim::{Government, UnitKind};
 
@@ -18,7 +18,6 @@ impl UnitKind {
     pub(in crate::sim) fn has_marine_attack(self) -> bool {
         self.has_flag(UnitFlag::Marines)
     }
-    #[cfg(test)]
     pub(in crate::sim) fn has_zone_of_control(self) -> bool {
         self.conquests_rule().zone_of_control != 0
     }
@@ -35,9 +34,6 @@ impl UnitKind {
     pub(in crate::sim) fn no_veteran(self) -> bool {
         self.has_flag(UnitFlag::NoVeteran)
     }
-    pub(in crate::sim) fn is_big_land(self) -> bool {
-        self.unit_class() == UnitClass::BigLand
-    }
     pub(in crate::sim) fn required_government(self) -> Option<Government> {
         self.metadata().government
     }
@@ -47,8 +43,7 @@ impl UnitKind {
 
     /// The veteran level of this kind at Civ III experience `rank`.
     ///
-    /// The selected veteran system (`veterancy::selected_veteran_system`) is
-    /// built from the Conquests experience table (`experience_levels.toml`),
+    /// The Conquests experience table (`experience_levels.toml`) defines the ranks,
     /// so level `i` is rank `i`: 0 Conscript, 1 Regular, 2 Veteran, 3 Elite.
     /// The Conquests Civilopedia (`#GCON_Experience`, Civilopedia.txt lines
     /// 1446-1472) names these four ranks, promotes a unit to "the next
@@ -179,10 +174,9 @@ mod tests {
     #[test]
     fn source_type_and_ability_flags_drive_campaign_unit_metadata() {
         assert_eq!(UnitKind::Spearman.unit_class(), UnitClass::SmallLand);
-        assert!(UnitKind::Chariot.is_big_land());
         assert_eq!(UnitKind::Transport.unit_class(), UnitClass::Sea);
         assert_eq!(UnitKind::Fighter.unit_class(), UnitClass::Air);
-        assert_eq!(UnitKind::Helicopter.unit_class(), UnitClass::Helicopter);
+        assert_eq!(UnitKind::Helicopter.unit_class(), UnitClass::Air);
         assert_eq!(UnitKind::CruiseMissile.unit_class(), UnitClass::Missile);
         assert!(UnitKind::JaguarWarrior.has_flag(UnitFlag::Unique));
         assert!(UnitKind::JaguarWarrior.has_ai_strategy(UnitAiStrategy::Offense));
@@ -241,8 +235,6 @@ mod tests {
         assert_eq!(UnitKind::Fighter.required_resources(), vec![Resource::Oil]);
         assert_eq!(UnitKind::Fighter.stats().attack, 4);
         assert_eq!(UnitKind::Fighter.stats().defense, 2);
-        assert_eq!(UnitKind::Fighter.hp_loss_percent(), 0);
-        assert_eq!(UnitKind::Helicopter.hp_loss_percent(), 10);
         assert!(UnitKind::Fighter.has_ai_strategy(UnitAiStrategy::AirDefense));
         assert_eq!(UnitKind::Destroyer.required_tech(), Some(Tech::COMBUSTION));
         assert_eq!(

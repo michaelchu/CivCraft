@@ -54,6 +54,7 @@ impl Simulation {
             return false;
         }
         self.order_threats.remove(&id);
+        self.explorer_paths.remove(&id);
         self.goto_orders.cancel(id);
         if moving_order {
             self.cancel_unit_order(id);

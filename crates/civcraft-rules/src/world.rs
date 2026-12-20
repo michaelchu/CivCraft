@@ -7,9 +7,14 @@
 
 use crate::random::GameRng;
 
+pub mod city_site;
+mod fresh_water;
+mod regions;
 mod terrain;
 pub mod topology;
 
+pub use fresh_water::{LAKE_TILES, has_fresh_water};
+pub use regions::Regions;
 pub use terrain::{Resource, Terrain, TerrainBase};
 
 /// Default number of active civilizations in a standard generated world.
@@ -23,13 +28,14 @@ pub const PERCENT_SCALE: i32 = 100;
 /// visibility, and improvement state.
 pub struct GeneratedMap {
     /// Caller-provided campaign/game seed retained as the reproducible world
-    /// identity. The Freeciv generator uses a separate 32-bit map seed.
+    /// identity.
     pub seed: u64,
     /// Distinct value drawn from the initialized gameplay stream for map work.
     pub map_seed: u32,
     pub map_wrap: topology::MapWrap,
     pub game_random: GameRng,
     pub tiles: Vec<GeneratedTile>,
+    /// One for each nation in the game, the person's first.
     pub starts: Vec<(i32, i32)>,
     pub civilization_count: usize,
 }

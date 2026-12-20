@@ -127,7 +127,8 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             }
         }
     }
-    world.diplomacy(ROME, GERMANY, Pact::War, 200, [-5000, -5000]);
+    // Only utter hatred lets a computer use such weapons first.
+    world.diplomacy(ROME, GERMANY, Pact::War, 200, [400, 400]);
     world.finish();
     capture_known_tiles(&mut game, ROME);
     capture_known_tiles(&mut game, GERMANY);
@@ -260,16 +261,11 @@ mod tests {
             .unwrap();
         assert!(
             game.can_launch_nuclear_strike_at(rome_icbm, 26, 22),
-            "rome icbm cannot launch at (26,22): moves={} known={} owner={:?} city={:?} avail={:?} at_war={}",
+            "rome icbm cannot launch at (26,22): moves={} known={} owner={:?} city={:?} at_war={}",
             rome_icbm.moves_left,
             game.tile(26, 22).known_by[ROME],
             game.tile(26, 22).owner,
             game.city_at(26, 22).map(|c| c.owner),
-            game.action_available_for_unit(
-                rome_icbm,
-                crate::rules::engine_rules::ActionId::NukeCity,
-                (26, 22)
-            ),
             game.at_war(ROME, GERMANY),
         );
         assert!(

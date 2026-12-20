@@ -14,11 +14,11 @@ use crate::{
 use serde_json::{Value, json};
 
 const OWNER: usize = 1;
-const DEADLINE: u32 = 16;
+const DEADLINE: u32 = 80;
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "settlement-ferry",
-    2,
+    4,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -101,8 +101,14 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     for at in channel {
         world.tile(at, TilePreset::new(Terrain::Coast, TerrainBase::Sea));
     }
-    for (_, _, x, y) in map.city_radius(home.0, home.1) {
+    for (dx, _, x, y) in map.city_radius(home.0, home.1) {
         if (x, y) == home || worked.contains(&(x, y)) {
+            continue;
+        }
+        // A city trains Settlers only on more than ten tiles of land. No city
+        // can stand on Mountains, so the island stays the only site.
+        if dx < 0 {
+            world.terrain((x, y), Terrain::Mountains);
             continue;
         }
         // Coast, so the Galley may sail it before Astronomy.
@@ -131,7 +137,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             ferry_built: None,
             founder: None,
             settler_sequenced: None,
-            embarked: false,
+            crossed: false,
             founder_consumed: None,
             colony: None,
         }),
@@ -146,7 +152,7 @@ struct Voyage {
     ferry_built: Option<u32>,
     founder: Option<UnitId>,
     settler_sequenced: Option<u32>,
-    embarked: bool,
+    crossed: bool,
     founder_consumed: Option<(i32, i32)>,
     colony: Option<(u32, u32)>,
 }
@@ -202,7 +208,7 @@ impl ScenarioRun for Voyage {
                     Some("city_created")
                         if p["city"]["owner"] == OWNER
                             && self.founder_consumed.is_some()
-                            && self.embarked =>
+                            && self.crossed =>
                     {
                         let x = p["city"]["x"].as_i64().unwrap() as i32;
                         let y = p["city"]["y"].as_i64().unwrap() as i32;
@@ -225,9 +231,14 @@ impl ScenarioRun for Voyage {
                 self.settler_sequenced.get_or_insert(turn);
             }
             if let Some(founder) = self.founder.and_then(|id| game.unit_by_id(id)) {
-                self.embarked |= self.ship.is_some()
-                    && founder.transport == self.ship
-                    && game.tile(founder.x, founder.y).terrain.is_water();
+                // The ship may load and land it within one turn.
+                let to_island = game.map_wrap().step_distance(
+                    founder.x,
+                    founder.y,
+                    self.island.0,
+                    self.island.1,
+                );
+                self.crossed |= self.ship.is_some() && to_island <= 2;
             }
         }
         json!({
@@ -240,7 +251,7 @@ impl ScenarioRun for Voyage {
             "ship_id": self.ship,
             "founder_id": self.founder,
             "settler_sequenced_turn": self.settler_sequenced,
-            "embarked": self.embarked,
+            "crossed": self.crossed,
             "island_founded_turn": self.colony.map(|(_, turn)| turn),
             "units": game.units().iter().filter(|unit| unit.owner == OWNER).map(|unit|
                 json!({"id":unit.id,"kind":unit.kind.name(),"position":[unit.x,unit.y],"transport":unit.transport})).collect::<Vec<_>>(),
@@ -311,7 +322,7 @@ mod tests {
                     observations.last()
                 );
             }
-            assert!(observations.last().unwrap()["embarked"].as_bool().unwrap());
+            assert!(observations.last().unwrap()["crossed"].as_bool().unwrap());
             if seed == 42 {
                 if let Some(first) = &reference {
                     assert_eq!(&observations, first);

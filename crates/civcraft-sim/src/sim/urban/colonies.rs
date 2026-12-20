@@ -4,6 +4,7 @@
 //! rival or a barbarian who takes its tile (`COLONY_CIV`, `COLONY_BARBS`).
 //! Owner decisions in AGENTS.md; the Civilopedia's `GCON_Colony` has the rest.
 
+use crate::sim::state::war_damage::damage;
 use crate::sim::{BARBARIANS, Resource, Simulation, Unit, UnitId};
 
 /// A colony on the tile at (`x`, `y`), held by `owner`. Saved.
@@ -43,10 +44,19 @@ impl Simulation {
         let tile = self.tile(unit.x, unit.y);
         tile.active_resource()
             .filter(|resource| resource.is_luxury() || resource.is_strategic())
+            .filter(|resource| self.resource_visible_to(unit.owner, *resource))
+            // `allowColonies` (`0x602fc0`).
+            .filter(|_| {
+                !tile.terrain.is_water()
+                    && !matches!(
+                        tile.terrain,
+                        crate::sim::Terrain::Marsh | crate::sim::Terrain::Volcano
+                    )
+            })
             .filter(|_| tile.owner.is_none())
     }
 
-    /// Our colony is finished: `unit` stands on it.
+    /// A successful founding consumes the Worker immediately.
     pub(in crate::sim) fn found_colony(&mut self, unit_id: UnitId) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
@@ -59,8 +69,43 @@ impl Simulation {
             y: unit.y,
             owner: unit.owner,
         });
+        self.remove_units_with_cargo_because(
+            vec![unit_id],
+            crate::sim::lifecycle::UnitRemoval::Expended,
+        );
         self.ai.advisor_cache.memos().clear_connected_resources();
         true
+    }
+
+    /// A unit of `owner` entered `(x, y)` (`0x5cc4c0..0x5cc703`): immediately
+    /// overrun any enemy or barbarian-targeted colony there, recording war
+    /// damage and clearing connected resources.
+    pub(in crate::sim) fn overrun_colony(
+        &mut self,
+        kind: crate::sim::UnitKind,
+        owner: usize,
+        x: i32,
+        y: i32,
+    ) {
+        if kind.stats().attack <= 0 {
+            return;
+        }
+        let Some(index) = self
+            .colonies
+            .iter()
+            .position(|colony| colony.x == x && colony.y == y && colony.owner != owner)
+        else {
+            return;
+        };
+        let colony = self.colonies[index];
+        if owner != BARBARIANS && !self.at_war(owner, colony.owner) {
+            return;
+        }
+        self.colonies.remove(index);
+        self.diplomacy
+            .record_war_damage(owner, colony.owner, damage::COLONY_TAKEN);
+        self.ai.advisor_cache.memos().clear_connected_resources();
+        self.report_colony_lost(colony, owner);
     }
 
     /// At the end of a turn, colonies that were taken are lost: a rival's or
@@ -69,6 +114,7 @@ impl Simulation {
     /// that no longer carry their resource, just go.
     pub(in crate::sim) fn resolve_colonies(&mut self) {
         let mut lost = Vec::new();
+        let mut stormed = Vec::new();
         let mut colonies = std::mem::take(&mut self.colonies);
         colonies.retain(|colony| {
             let tile = self.tile(colony.x, colony.y);
@@ -86,16 +132,23 @@ impl Simulation {
                     && (unit.owner == BARBARIANS || self.at_war(unit.owner, colony.owner)))
                 .then_some(unit.owner)
             });
+            if let Some(taker) = taker {
+                stormed.push((taker, colony.owner));
+            }
             let taker = taker.or_else(|| tile.owner.filter(|&owner| owner != colony.owner));
             match taker {
                 Some(taker) => {
                     lost.push((*colony, taker));
                     false
                 }
-                None => true,
+                None => tile.owner.is_none(),
             }
         });
         self.colonies = colonies;
+        for (taker, owner) in stormed {
+            self.diplomacy
+                .record_war_damage(taker, owner, damage::COLONY_TAKEN);
+        }
         if lost.is_empty() {
             return;
         }
@@ -161,6 +214,7 @@ mod tests {
     fn game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
+        game.players[HUMAN].known.push(crate::sim::Tech::THE_WHEEL);
         game.cities.clear();
         game.players[HUMAN].civilization_id = Some("rome".into());
         game.players[1].civilization_id = Some("germany".into());
@@ -200,16 +254,29 @@ mod tests {
     }
 
     #[test]
+    fn no_colony_stands_on_marsh() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, SITE.0, SITE.1);
+        game.players[HUMAN].known = crate::sim::Tech::all().collect();
+        let tile = game.tile_mut(SITE.0, SITE.1);
+        (tile.owner, tile.resource) = (None, Some(Resource::Oil));
+        for (terrain, allowed) in [(Terrain::Plains, true), (Terrain::Marsh, false)] {
+            game.tile_mut(SITE.0, SITE.1).terrain = terrain;
+            let unit = game.unit_by_id(worker).unwrap();
+            assert_eq!(game.colony_resource(unit).is_some(), allowed, "{terrain:?}");
+        }
+    }
+
+    #[test]
     fn a_worker_builds_a_colony_on_a_resource_outside_every_border() {
         let mut game = game();
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, SITE.0, SITE.1);
+        game.players[HUMAN].known.clear();
+        assert!(!game.apply(crate::sim::Command::Work(worker, WorkKind::Colony)));
+        assert!(game.unit_by_id(worker).is_some());
+        game.players[HUMAN].known.push(crate::sim::Tech::THE_WHEEL);
         assert!(game.apply(crate::sim::Command::Work(worker, WorkKind::Colony)));
-        for _ in 0..40 {
-            if !game.colonies.is_empty() {
-                break;
-            }
-            game.update_activities_and_restore();
-        }
+        assert!(game.unit_by_id(worker).is_none());
         assert_eq!(
             game.colonies,
             [Colony {

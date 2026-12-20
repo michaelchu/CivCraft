@@ -246,19 +246,21 @@ impl Simulation {
 /// of the viewer seat at a time, so a fixture can build states the live
 /// refresh never produces.
 #[cfg(any(test, feature = "desktop"))]
-#[cfg_attr(not(test), allow(dead_code))]
 impl Simulation {
     /// The viewer (or a player sharing vision with it) sees this tile now.
+    #[cfg(test)]
     pub(in crate::sim) fn viewer_sees(&self, index: usize) -> bool {
         self.seat_sees(self.viewer(), index)
     }
 
     /// Border owner as of the viewer's last look at this tile.
+    #[cfg(test)]
     pub(in crate::sim) fn viewer_last_seen_owner_at(&self, x: i32, y: i32) -> Option<usize> {
         self.seat_last_seen_owner_at(self.viewer(), x, y)
     }
 
     /// The viewer's current sight of this tile also detects stealth units.
+    #[cfg(test)]
     pub(in crate::sim) fn viewer_detects_stealth(&self, index: usize) -> bool {
         self.seat_views.get(self.viewer(), index).stealth_visible
     }
@@ -276,6 +278,7 @@ impl Simulation {
     }
 
     /// Set the viewer's current stealth detection on this tile.
+    #[cfg(test)]
     pub(in crate::sim) fn set_viewer_stealth_visible(&mut self, index: usize, stealth: bool) {
         let (viewer, tile_count) = (self.viewer(), self.tiles.len());
         self.seat_views
@@ -283,6 +286,7 @@ impl Simulation {
             .stealth_visible = stealth;
     }
 
+    #[cfg(test)]
     pub(in crate::sim) fn set_viewer_seen_at(&mut self, x: i32, y: i32, seen: bool) {
         let index = self.map_wrap.index(x, y);
         self.set_viewer_seen(index, seen);

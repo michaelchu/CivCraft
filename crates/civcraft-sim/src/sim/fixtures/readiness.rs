@@ -47,8 +47,6 @@ impl WorldBuilder<'_> {
         city.shields = shields;
         city.worklist = worklist.to_vec();
         city.bought_production = false;
-        city.protected_shields = 0;
-        city.production_before_switch = None;
     }
 
     /// Assign the citizens explicitly. The city center is worked automatically.
@@ -174,7 +172,6 @@ impl WorldBuilder<'_> {
         player.researching = target;
         player.research = progress;
         player.research_goal = goal.unwrap_or(Tech::UNSET);
-        player.researching_saved = None;
-        player.research_saved = 0;
+        player.research_turns = crate::sim::research::turns_behind(progress);
     }
 }

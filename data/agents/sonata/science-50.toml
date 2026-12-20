@@ -1,0 +1,5 @@
+version = 1
+name = "science-50"
+
+[economy]
+science_floor = 50

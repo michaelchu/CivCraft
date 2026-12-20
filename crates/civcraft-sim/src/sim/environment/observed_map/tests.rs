@@ -2,11 +2,11 @@
 
 use super::*;
 use crate::rules::unit_capabilities::Capability;
-use crate::sim::HUMAN;
+use crate::sim::{Base, Building, HUMAN};
 use crate::sim::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 
 #[test]
-fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
+fn satellites_reveals_the_same_ocean_to_rendering_and_routes() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     let origin = (10, 24);
@@ -14,7 +14,7 @@ fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
     sim.flatten_terrain(Terrain::Grassland);
     sim.tile_mut(destination.0, destination.1).terrain = Terrain::Ocean;
     sim.create_city(HUMAN, origin.0, origin.1);
-    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealMap);
+    sim.players[HUMAN].known.push(Tech::SATELLITES);
     let unit = sim.spawn_unit(HUMAN, UnitKind::Warrior, origin.0, origin.1);
     sim.refresh_visibility();
 
@@ -48,7 +48,7 @@ fn territory_map_uses_live_owner_for_eligibility_and_the_sellers_last_snapshot_f
     sim.tile_mut(x, y).terrain = Terrain::Grassland;
     sim.tile_mut(x, y).owner = None;
     sim.create_city(1, 10, 24);
-    super::test_reveals::grant(1, crate::sim::EffectKind::RevealMap);
+    sim.players[1].known.push(Tech::SATELLITES);
     sim.refresh_visibility();
     assert!(sim.viewer_known_tile(x, y).is_none());
     assert_eq!(
@@ -72,8 +72,6 @@ fn territory_map_uses_live_owner_for_eligibility_and_the_sellers_last_snapshot_f
         Terrain::Grassland
     );
 }
-
-use crate::rules::engine_rules::RulesetData;
 
 #[test]
 fn filtered_city_rendering_and_markers_preserve_live_and_remembered_state() {
@@ -346,19 +344,12 @@ fn observed_map_round_trips_and_rejects_corrupt_owners() {
 
 #[test]
 fn unit_sight_comes_from_native_radar_flags() {
-    let ruleset = RulesetData::campaign_default();
     for kind in UnitKind::all() {
         let radar = kind.conquests_rule().has_capability(Capability::Radar);
-        assert_eq!(
-            ruleset_unit_vision_radius_sq(ruleset, kind),
-            if radar { 8 } else { 2 }
-        );
+        assert_eq!(landing_sight_steps(kind), if radar { 2 } else { 1 });
     }
-    assert_eq!(
-        ruleset_unit_vision_radius_sq(ruleset, UnitKind::Explorer),
-        2
-    );
-    assert_eq!(ruleset_unit_vision_radius_sq(ruleset, UnitKind::Leader), 2);
+    assert_eq!(landing_sight_steps(UnitKind::Explorer), 1);
+    assert_eq!(landing_sight_steps(UnitKind::Leader), 1);
 }
 
 #[test]
@@ -453,7 +444,6 @@ fn submarines_are_invisible_except_to_detectors_and_collision() {
     }
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -469,85 +459,61 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     }
 
     let worker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        2
-    );
-    assert!(!game.pf_main_sight(HUMAN, 12, 20));
+    assert!(!game.has_main_sight_at(HUMAN, 12, 20));
     game.tile_mut(10, 20).terrain = Terrain::Mountains;
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        6
-    );
-    assert!(game.pf_main_sight(HUMAN, 12, 20));
+    assert!(game.has_main_sight_at(HUMAN, 12, 20));
     game.tile_mut(10, 20).terrain = Terrain::Grassland;
-    game.tile_mut(10, 20).base = Some(Base::Fortress);
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        2
-    );
+    // No structure helps the unit in it see farther.
     game.players[HUMAN].known.push(Tech::ASTRONOMY);
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        10
-    );
-    game.tile_mut(10, 20).base = Some(Base::Airbase);
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        10
-    );
+    for base in [Base::Fortress, Base::Airfield] {
+        game.tile_mut(10, 20).base = Some(base);
+        assert!(!game.has_main_sight_at(HUMAN, 12, 20));
+    }
     assert!(game.units.iter().any(|unit| unit.id == worker));
 
     game.create_city(HUMAN, 15, 20);
     let city = game.cities.len() - 1;
     // Newly founded city has border radius 1, so borders + 1 ring reaches (17, 20)
     // but not (17, 21) or (18, 20).
-    assert!(game.pf_main_sight(HUMAN, 17, 20));
-    assert!(!game.pf_main_sight(HUMAN, 17, 21));
-    assert!(!game.pf_main_sight(HUMAN, 18, 20));
+    assert!(game.has_main_sight_at(HUMAN, 17, 20));
+    assert!(!game.has_main_sight_at(HUMAN, 17, 21));
+    assert!(!game.has_main_sight_at(HUMAN, 18, 20));
     // Electricity no longer expands city vision.
     game.players[HUMAN].known.push(Tech::ELECTRICITY);
-    assert_eq!(game.city_vision_radius_sq(HUMAN), 0);
-    assert!(!game.pf_main_sight(HUMAN, 17, 21));
-    assert!(!game.pf_main_sight(HUMAN, 18, 20));
+    game.refresh_visibility();
+    assert!(!game.has_main_sight_at(HUMAN, 17, 21));
+    assert!(!game.has_main_sight_at(HUMAN, 18, 20));
     // Expanding cultural borders (10+ culture -> radius 2) expands vision to borders + 1.
     game.cities[city].history = 10;
     game.rebuild_city_ownership();
     game.refresh_visibility();
-    assert!(game.pf_main_sight(HUMAN, 17, 21));
-    assert!(!game.pf_main_sight(HUMAN, 18, 20));
+    assert!(game.has_main_sight_at(HUMAN, 17, 21));
+    assert!(!game.has_main_sight_at(HUMAN, 18, 20));
 
-    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealMap);
+    game.players[HUMAN].known.push(Tech::SATELLITES);
     assert!(game.reveals_map(HUMAN));
     game.refresh_visibility();
     assert!(game.tiles.iter().all(|tile| tile.known_by[HUMAN]));
     assert!((0..game.tiles.len()).all(|index| game.viewer_has_seen(index)));
 
-    // Refresh only rebuilds current visibility. A former global reveal stays
-    // in the player's map memory after its source wonder is lost.
-    game.cities[city].buildings.clear();
-    super::test_reveals::clear();
+    // Removing the map reveal leaves explored terrain in memory.
+    game.players[HUMAN]
+        .known
+        .retain(|&tech| tech != Tech::SATELLITES);
     game.refresh_visibility();
     assert!(game.tiles.iter().all(|tile| tile.known_by[HUMAN]));
     assert!((0..game.tiles.len()).all(|index| game.viewer_has_seen(index)));
+}
 
-    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealCities);
-    assert!(game.reveals_cities(HUMAN));
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.known_by.fill(false);
-    }
-    for index in 0..game.tiles.len() {
-        game.set_viewer_seen(index, false);
-    }
+#[test]
+fn a_distant_rival_city_does_not_reveal_its_tile() {
+    let mut game = empty_observation_game();
     game.create_city(HUMAN, 5, 5);
-    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealCities);
     game.create_city(1, 30, 30);
     game.refresh_visibility();
-    let distant_city_tile = game.map_wrap.index(30, 30);
-    assert!(game.tiles[distant_city_tile].known_by[HUMAN]);
-    assert!(game.viewer_has_seen(distant_city_tile));
+    let distant = game.map_wrap.index(30, 30);
+    assert!(!game.tiles[distant].known_by[HUMAN]);
+    assert!(!game.viewer_has_seen(distant));
 }
 
 #[test]
@@ -563,22 +529,14 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
     game.set_viewer_view_everywhere(false, false);
 
     let center = (10, 20);
-    game.tile_mut(center.0, center.1).base = Some(Base::Airbase);
-    let unit_type_radius =
-        ruleset_unit_vision_radius_sq(RulesetData::campaign_default(), UnitKind::Fighter);
-    let effect_radius =
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Fighter, center.0, center.1);
-    assert!(
-        effect_radius > unit_type_radius,
-        "Airbase adds normal unit sight"
-    );
+    let unit_type_radius = landing_sight_steps(UnitKind::Fighter);
 
     let hidden_unit_tile = game
         .map_wrap
         .eight_way_neighbor(center.0, center.1, 2)
         .unwrap();
     let hidden_unit = game.spawn_unit(1, UnitKind::Warrior, hidden_unit_tile.0, hidden_unit_tile.1);
-    let outside_radius = (unit_type_radius as f64).sqrt().ceil() as i32 + 1;
+    let outside_radius = unit_type_radius + 1;
     let outside_base_circle = (0..outside_radius).fold(center, |position, _| {
         game.map_wrap
             .eight_way_neighbor(position.0, position.1, 2)
@@ -599,26 +557,17 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
     );
 }
 
-/// Mirrors the civ2civ3 ruleset and Civ III behavior.
 #[test]
-fn ruleset_hex_radius_sq_uses_native_steps_without_crossing_poles() {
-    let game = Simulation::new(crate::test_support::seeded_map());
+fn two_step_report_marks_the_outer_ring_without_live_sight_or_polar_wrap() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     let origin = (20, 20);
-    let one_step = game
-        .map_wrap
-        .eight_way_neighbor(origin.0, origin.1, 2)
-        .unwrap();
-    let two_steps = game
-        .map_wrap
-        .eight_way_neighbor(one_step.0, one_step.1, 2)
-        .unwrap();
-    let three_steps = game
-        .map_wrap
-        .eight_way_neighbor(two_steps.0, two_steps.1, 2)
-        .unwrap();
-    assert!(game.within_vision_radius_sq(origin, one_step, 2));
-    assert!(game.within_vision_radius_sq(origin, two_steps, 5));
-    assert!(!game.within_vision_radius_sq(origin, three_steps, 5));
+    for tile in &mut game.tiles {
+        tile.known_by.fill(false);
+    }
+    game.reveal_map_circle(HUMAN, 20, 20, 2);
+    assert!(game.tile(22, 20).known_by[HUMAN]);
+    assert!(!game.tile(23, 20).known_by[HUMAN]);
+    assert!(!game.has_main_sight_at(HUMAN, 22, 20));
 
     let north = (origin.0, 0);
     let south = (origin.0, game.map_wrap.height() - 1);
@@ -653,10 +602,10 @@ fn empty_observation_game() -> Simulation {
 }
 
 #[test]
-fn ai_targeting_has_its_apollo_observation() {
+fn ai_targeting_has_its_satellites_observation() {
     let mut game = empty_observation_game();
     game.create_city(1, 10, 24);
-    super::test_reveals::grant(1, crate::sim::EffectKind::RevealMap);
+    game.players[1].known.push(Tech::SATELLITES);
     game.refresh_visibility();
     assert!(!game.has_main_sight_at(1, 40, 32));
     assert!(game.tile(40, 32).known_by[1]);
@@ -666,7 +615,12 @@ fn ai_targeting_has_its_apollo_observation() {
         Terrain::Grassland
     );
     let neighbor = game.map_wrap.position(game.map_wrap.index(40, 32));
-    assert!(game.safe_ocean_at(neighbor.0, neighbor.1, Some(1)));
+    assert_eq!(
+        game.known_tile_for(1, neighbor.0, neighbor.1)
+            .unwrap()
+            .terrain,
+        Terrain::Grassland
+    );
 }
 
 #[test]
@@ -683,32 +637,6 @@ fn ai_targeting_does_not_mix_last_seen_and_live_improvements() {
     let actual = game.known_tile_for(1, 10, 24).unwrap();
     let expected = game.remembered_tile(1, 10, 24).unwrap();
     assert_eq!((actual.base, actual.mine), (expected.base, expected.mine));
-}
-
-#[test]
-fn civil_war_inherits_private_observations() {
-    let mut game = empty_observation_game();
-    for (x, y) in [(10, 24), (20, 24), (30, 24)] {
-        game.create_city(1, x, y);
-    }
-    let (x, y) = (40, 32);
-    let scout = game.spawn_unit(1, UnitKind::Explorer, x, y);
-    game.refresh_visibility();
-    game.units.retain(|unit| unit.id != scout);
-    game.tile_mut(x, y).terrain = Terrain::Ocean;
-    game.refresh_visibility();
-    assert_eq!(
-        game.remembered_tile(1, x, y).unwrap().terrain,
-        Terrain::Grassland
-    );
-    let rebel = game.players.len();
-    game.split_civil_war(1);
-    assert!(game.players.len() > rebel);
-    assert!(game.tile(x, y).known_by[rebel]);
-    assert_eq!(
-        game.remembered_tile(rebel, x, y).map(|tile| tile.terrain),
-        Some(Terrain::Grassland)
-    );
 }
 
 #[test]
@@ -853,4 +781,76 @@ fn human_sight_implies_known_by_after_a_recon_mission() {
     assert_viewer_view_invariants(&sim, "after recon");
     sim.refresh_visibility();
     assert_viewer_view_invariants(&sim, "recon refresh");
+}
+
+#[test]
+fn a_radar_tower_and_a_colony_see_for_their_owner() {
+    let mut game = empty_observation_game();
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Mountains;
+    }
+    let (tower, colony) = ((10, 20), (20, 20));
+    game.place_structure(Base::RadarTower, HUMAN, tower);
+    game.colonies.push(crate::sim::urban::colonies::Colony {
+        x: colony.0,
+        y: colony.1,
+        owner: HUMAN,
+    });
+    game.refresh_visibility();
+    for (at, steps) in [(tower, 2), (colony, 1)] {
+        for (x, y, distance) in game.map_wrap.tiles_within_steps(at.0, at.1, 3) {
+            assert_eq!(game.viewer_sees_at(x, y), distance <= steps);
+            assert_eq!(game.has_main_sight_at(HUMAN, x, y), distance <= steps);
+        }
+    }
+}
+
+/// `0x56e1c7`; Civilopedia `TECH_Satellites`.
+#[test]
+fn satellites_reveals_the_whole_map() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    let known = |sim: &Simulation| sim.tiles.iter().all(|tile| tile.known_by[HUMAN]);
+    let tech = crate::sim::Tech::SATELLITES;
+    sim.refresh_visibility();
+    assert!(!known(&sim));
+    sim.players[HUMAN].known.push(tech);
+    sim.refresh_visibility();
+    assert!(known(&sim));
+    assert!(!sim.tiles.iter().all(|tile| tile.known_by[1]));
+}
+
+#[test]
+fn remembered_city_appearance_is_full_for_human_observers_and_skipped_for_ai() {
+    // Only human-controlled seats show remembered appearance, so AI observers
+    // skip computing it; human observers must still remember the full value.
+    use crate::sim::ControlMode;
+    let remember = |control: ControlMode| {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        crate::sim::ui_review::ReviewFixture::new(&mut game).observed_map();
+        game.players[1].known.push(Tech::SATELLITES);
+        game.players[HUMAN].control = control;
+        let tiles = game.tiles.len();
+        let mut visible = vec![vec![false; tiles]; game.players.len()];
+        visible[HUMAN] = vec![true; tiles];
+        game.remember_render_map(&visible);
+        game.players[HUMAN].control = ControlMode::Human;
+        let city = game.city_at(20, 24).unwrap().id;
+        assert!(!game.viewer_sees_at(20, 24));
+        let remembered = game
+            .render_cities()
+            .into_iter()
+            .find(|c| c.city.id == city)
+            .unwrap();
+        let full = game.observed_city(game.city_at(20, 24).unwrap());
+        (remembered.art_era, remembered.disorder, full.art_era)
+    };
+    let (human_era, _, full_era) = remember(ControlMode::Human);
+    assert_eq!(human_era, full_era, "human-observed memory is full");
+    assert_ne!(
+        full_era, 0,
+        "the test needs a non-zero era to mean anything"
+    );
+    let (ai_era, ai_disorder, _) = remember(ControlMode::Ai);
+    assert_eq!(ai_era, 0, "AI-observed memory skips appearance");
+    assert!(!ai_disorder);
 }

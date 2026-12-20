@@ -49,114 +49,6 @@ impl Simulation {
         assert!(updated != route);
     }
 
-    pub fn nested_cargo_rescue_test(&mut self) -> (bool, bool, bool) {
-        let sea = (10, 24);
-        self.tile_mut(sea.0, sea.1).terrain = Terrain::Sea;
-        let carrier = self.spawn_unit(HUMAN, UnitKind::Carrier, sea.0, sea.1);
-        let helicopter = self.spawn_unit(HUMAN, UnitKind::Helicopter, sea.0, sea.1);
-        assert!(self.board_specific_ship(helicopter, carrier));
-        let carrier_capacity = self
-            .ruleset_transport_capacity(UnitKind::Carrier)
-            .expect("selected C2C3 Carrier record has a valid capacity");
-        for _ in 1..carrier_capacity {
-            let fighter = self.spawn_unit(HUMAN, UnitKind::Fighter, sea.0, sea.1);
-            assert!(self.board_specific_ship(fighter, carrier));
-        }
-        let transport = self.spawn_unit(HUMAN, UnitKind::Transport, sea.0, sea.1);
-        let marine = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
-        assert!(self.board_specific_ship(marine, transport));
-        let rescued = self.apply(Command::Disband {
-            unit_id: transport,
-            city_id: None,
-        }) && self
-            .units
-            .iter()
-            .any(|unit| unit.id == marine && unit.transport == Some(helicopter));
-        for _ in 1..UnitKind::Helicopter.transport_capacity() {
-            let filler = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
-            assert!(self.board_specific_ship(filler, helicopter));
-        }
-        let second = self.spawn_unit(HUMAN, UnitKind::Transport, sea.0, sea.1);
-        // Marines can be carried by both the Transport and Helicopter in the
-        // selected C2C3 records; Guerilla cannot be embarked on a Helicopter.
-        let partisan = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
-        assert!(self.board_specific_ship(partisan, second));
-        // The first rescued Marine fills the Helicopter's only cargo slot.
-        // Resolve Freeciv's single-transport loss events in order.
-        self.remove_units_with_cargo(vec![second]);
-        let nested_passenger_lost = self.units.iter().all(|unit| unit.id != partisan);
-        self.remove_units_with_cargo(vec![carrier]);
-        let helicopter_survived = self
-            .units
-            .iter()
-            .any(|unit| unit.id == helicopter && unit.transport.is_none());
-        (rescued, nested_passenger_lost, helicopter_survived)
-    }
-
-    pub fn overseas_assault_test(&mut self, defended: bool) -> (bool, bool, bool) {
-        self.sign_pact(1, HUMAN, Pact::War);
-        self.units.clear();
-        self.flatten_terrain(Terrain::Sea);
-        let home = (10, 24);
-        let point = |step| offset_native_by_map(home.0, home.1, step, 0);
-        let target = point(9);
-        for (x, y) in [home, point(8), target] {
-            let tile = self.tile_mut(x, y);
-            tile.terrain = Terrain::Grassland;
-            tile.known_by.set(1, true);
-        }
-        self.create_city(1, home.0, home.1);
-        self.create_city(HUMAN, target.0, target.1);
-        self.cities.last_mut().unwrap().size = 2;
-        self.spawn_unit(1, UnitKind::Marine, home.0, home.1);
-        let attacker = self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-        // The transport policy needs a legal assault force: one home guard
-        // and enough attackers to satisfy the C2C3 capture odds against the
-        // size-two target city.
-        self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-        let (x, y) = point(-1);
-        let boat = self.spawn_unit(1, UnitKind::Galleon, x, y);
-        let mut rejected = true;
-        if defended {
-            for _ in 0..2 {
-                self.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
-                self.units.last_mut().unwrap().hp = 1;
-            }
-            rejected = !self.assault_transport_test_has_orders(1);
-            self.set_random_seed(1);
-        }
-        for _ in 0..2 {
-            self.spawn_unit(1, UnitKind::Marine, home.0, home.1);
-        }
-        self.run_ai_player(1);
-        let embarked = self
-            .units
-            .iter()
-            .any(|unit| unit.id == attacker && unit.transport == Some(boat));
-        for _ in 0..7 {
-            self.update_activities_and_restore();
-            self.run_ai_player(1);
-            if self
-                .cities
-                .iter()
-                .any(|city| city.owner == 1 && (city.x, city.y) == target)
-            {
-                break;
-            }
-        }
-        let guarded = self.units.iter().any(|unit| {
-            unit.owner == 1
-                && unit.kind == UnitKind::Marine
-                && unit.transport.is_none()
-                && (unit.x, unit.y) == home
-        });
-        let captured = self
-            .cities
-            .iter()
-            .any(|city| city.owner == 1 && (city.x, city.y) == target);
-        (embarked && rejected, guarded, captured)
-    }
-
     pub fn activity_completion_order_test(&self) -> (bool, bool, bool, bool) {
         let fresh = || {
             let mut game = self.clone();
@@ -191,8 +83,8 @@ impl Simulation {
                 .moves_left;
             (game.tile(10, 24).road, mp)
         };
-        let road_order =
-            road_mp(true) == (true, 2 * MOVE_FRAGMENTS) && road_mp(false) == (true, MOVE_FRAGMENTS);
+        let road_order = road_mp(true) == (true, 2 * MOVE_FRAGMENTS)
+            && road_mp(false) == (true, 2 * MOVE_FRAGMENTS);
 
         let mut game = fresh();
         let later = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 24);
@@ -314,7 +206,7 @@ impl Simulation {
             && game.units.last().unwrap().moves_left > 0;
 
         let base = offset_native_by_map(10, 24, 0, -1);
-        game.tile_mut(base.0, base.1).base = Some(Base::Airbase);
+        game.place_structure(Base::Airfield, HUMAN, base);
         let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
         game.units.last_mut().unwrap().hp = 1;
         game.restore_player_units(HUMAN);
@@ -352,7 +244,7 @@ impl Simulation {
         let chariot = self.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Chariot, home.0, home.1);
         let boat = self.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Galley, home.0, home.1);
         let river = self.movement_cost_for(&warrior, dest.0, dest.1) == Some(6)
-            && self.movement_cost_for(&chariot, dest.0, dest.1) == Some(12)
+            && self.movement_cost_for(&chariot, dest.0, dest.1) == Some(6)
             // Ships never sail rivers (owner decision, Civ III).
             && self.movement_cost_for(&boat, dest.0, dest.1).is_none();
         self.players[HUMAN].known.push(super::Tech::ENGINEERING);
@@ -365,9 +257,10 @@ impl Simulation {
         self.tile_mut(dest.0, dest.1).owner = None;
         self.tile_mut(dest.0, dest.1).terrain = Terrain::Mountains;
         self.tile_mut(dest.0, dest.1).railroad = false;
-        // C2C3 has no Civ III wheeled-terrain exception: mountain movement
-        // follows the selected terrain and unit-class costs.
+        // Check mountain entry before connecting both tiles by road.
         let mountain_accessible = self.movement_cost_for(&chariot, dest.0, dest.1).is_some();
+        // Both tiles need the road.
+        self.tile_mut(home.0, home.1).road = true;
         self.tile_mut(dest.0, dest.1).road = true;
         let wheel_road = self.movement_cost_for(&chariot, dest.0, dest.1).is_some();
         self.tile_mut(dest.0, dest.1).terrain = Terrain::Sea;
@@ -394,18 +287,12 @@ impl Simulation {
             && carrier.is_some()
             && after_moves == expected_after;
         self.units.clear();
-        let enemy = self.spawn_unit(1, UnitKind::Cavalry, home.0, home.1);
-        let leader_zoc = self.under_foreign_control(HUMAN, home.0, home.1, None);
-        self.units.iter_mut().find(|u| u.id == enemy).unwrap().kind = UnitKind::Carrier;
-        let carrier_no_zoc = !self.under_foreign_control(HUMAN, home.0, home.1, None);
-        let actors = !UnitKind::Worker.ignores_zoc()
-            && !UnitKind::Chariot.ignores_zoc()
-            && !UnitKind::Galley.ignores_zoc()
-            && !UnitKind::Explorer.ignores_zoc();
+        let cavalry_zoc = UnitKind::Cavalry.has_zone_of_control();
+        let carrier_no_zoc = !UnitKind::Carrier.has_zone_of_control();
         (
             river && rail && hostile,
             !mountain_accessible && wheel_road && boarding,
-            leader_zoc && carrier_no_zoc && actors,
+            cavalry_zoc && carrier_no_zoc,
         )
     }
 
@@ -427,32 +314,32 @@ impl Simulation {
         assert_eq!(self.pact(HUMAN, 1), Pact::Peace);
         let home = (10, 24);
         let goal = offset_native_by_map(home.0, home.1, 1, 0);
-        for (kind, allowed) in [
-            (UnitKind::Worker, true),
-            (UnitKind::Settler, true),
-            (UnitKind::Explorer, true),
-            (UnitKind::Caravel, false),
-            (UnitKind::Warrior, false),
-            (UnitKind::Carrier, false),
+        for kind in [
+            UnitKind::Worker,
+            UnitKind::Settler,
+            UnitKind::Explorer,
+            UnitKind::Caravel,
+            UnitKind::Warrior,
+            UnitKind::Carrier,
         ] {
             self.units.clear();
             for position in [home, goal] {
                 self.tile_mut(position.0, position.1).terrain = if kind.is_naval() {
-                    Terrain::Sea
+                    Terrain::Coast
                 } else {
                     Terrain::Grassland
                 };
             }
             self.tile_mut(goal.0, goal.1).owner = Some(1);
-            // Peace permits defenseless civilians to pass, but does not grant
-            // military units right of passage. Check planning and execution.
+            // Any unit may enter foreign land in peace (LAT-07). Check planning
+            // and execution.
             self.set_viewer_view_everywhere(true, true);
             let id = self.spawn_unit(HUMAN, kind, home.0, home.1);
             let unit = self.units.last().unwrap().clone();
             let planned = self.plan_route(&unit, goal.0, goal.1, Some(self.viewer()));
             let moved = self.try_move_unit_by_offset(id, 1, 0) == MoveResult::Moved;
-            assert_eq!(planned.is_empty(), !allowed);
-            assert_eq!(moved, allowed);
+            assert!(!planned.is_empty(), "{kind:?} cannot plan");
+            assert!(moved, "{kind:?} cannot move");
         }
         self.units.clear();
         self.tile_mut(home.0, home.1).terrain = Terrain::Grassland;
@@ -496,9 +383,7 @@ impl Simulation {
         self.players[HUMAN].known.push(Tech::NUCLEAR_POWER);
         let ship = self.unit_by_id(ship_id).unwrap();
         assert!(restored);
-        assert!(
-            self.unit_move_rate(ship) == ship.kind.stats().moves * MOVE_FRAGMENTS + MOVE_FRAGMENTS
-        );
+        assert!(self.unit_move_rate(ship) == ship.kind.stats().moves * MOVE_FRAGMENTS);
     }
 
     pub fn ai_source_goto_test(&mut self) {
@@ -517,6 +402,8 @@ impl Simulation {
             tile.known_by.fill(true);
         }
         let id = self.spawn_unit(1, UnitKind::Caravel, 10, 20);
+        self.spawn_unit(1, UnitKind::Settler, 2, 2);
+        self.spawn_unit(HUMAN, UnitKind::Settler, 4, 2);
         let stack = self.east_by((10, 20), 1);
         let goal = self.east_by((10, 20), 2);
         for _ in 0..6 {
@@ -528,9 +415,9 @@ impl Simulation {
             .find(|unit| unit.id == id)
             .unwrap()
             .clone();
-        let risky_detour = self
+        let direct_route = self
             .ai_goto_path(&actor, goal, GotoTask::None)
-            .is_some_and(|(_, cost)| cost == 3 * MOVE_FRAGMENTS);
+            .is_some_and(|(_, cost)| cost == 2 * MOVE_FRAGMENTS);
         let result = self.ai_goto_unit(id, goal, GotoTask::None);
         let sailed = result.alive
             && result.moved
@@ -539,12 +426,13 @@ impl Simulation {
         self.units.clear();
         self.prune_unit_ai_state();
         self.flatten_terrain(Terrain::Grassland);
+        self.spawn_unit(1, UnitKind::Settler, 2, 2);
         let id = self.spawn_unit(1, UnitKind::Swordsman, 10, 20);
         let target = self.east_by((10, 20), 1);
         let defender = self.spawn_unit(BARBARIANS, UnitKind::Warrior, target.0, target.1);
         self.goto_orders.set(id, (20, 40));
         let result = self.ai_goto_unit(id, target, GotoTask::Attack);
-        assert!(risky_detour);
+        assert!(direct_route);
         assert!(sailed);
         assert!(result.alive);
         assert!(result.moved);

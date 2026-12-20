@@ -1,7 +1,5 @@
 //! Ruleset effects that modify city and player output.
 
-#[cfg(test)]
-use crate::sim::Government;
 use crate::sim::{City, Simulation};
 
 impl Simulation {
@@ -15,22 +13,12 @@ impl Simulation {
             >= crate::sim::economy::ruleset::CityEconomySettings::campaign().celebrate_size_limit
             && city.was_happy
     }
-
-    #[cfg(test)]
-    pub(in crate::sim) fn government_food_output(
-        &self,
-        city: &City,
-        gross: i32,
-        government: Government,
-    ) -> i32 {
-        self.city_output_after_bonus(city, gross, "Food", government, None)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{Building, Government, HUMAN};
+    use crate::sim::{Building, HUMAN};
 
     #[test]
     fn industry_and_power_apply_real_shield_bonuses_without_stacking_plants() {
@@ -40,7 +28,7 @@ mod tests {
     }
 
     /// Civilopedia improvements and the CivFanatics power plant guide (cited in
-    /// `effect_table.rs`): bonuses add on the base shields, a plant needs a
+    /// the economy audit): bonuses add on the base shields, a plant needs a
     /// Factory and applies once, the Manufacturing Plant adds its own +50%.
     #[test]
     fn shield_bonuses_add_and_plants_need_a_factory() {
@@ -98,44 +86,12 @@ mod tests {
         game.create_city(HUMAN, 22, 24);
         assert_eq!(game.shield_output_bonus(&game.cities[3]), 100);
     }
-
-    #[test]
-    fn shield_waste_includes_factory_output_before_integer_rounding() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.industrial_output_test();
-        let mut city = game.cities[0].clone();
-        city.buildings = vec![Building::FACTORY];
-        let tiles: Vec<_> = Simulation::city_radius(&city)
-            .map(|(_, _, x, y)| (x, y))
-            .collect();
-        let mut distinguished_order = false;
-        for workers in 1..=tiles.len() {
-            city.size = workers as i32;
-            city.specialists = [0; 3];
-            city.worked_tiles = tiles[..workers].to_vec();
-            game.players[HUMAN].government = Government::COMMUNISM;
-            game.cities[0].buildings = vec![Building::PALACE];
-            city.buildings = vec![Building::PALACE];
-            let raw = game.city_yields(&city).1;
-            game.cities[0].buildings.clear();
-            city.buildings = vec![Building::FACTORY];
-            game.players[HUMAN].government = Government::DEMOCRACY;
-            // Democracy's base shield waste is 25%; this city is on its
-            // capital tile, without a courthouse/palace relief in the query.
-            let boosted = raw * 150 / 100;
-            let expected = boosted - ((f64::from(boosted) * 0.25).round() as i32);
-            assert_eq!(game.city_yields(&city).1, expected);
-            distinguished_order |=
-                expected != (raw - ((f64::from(raw) * 0.25).round() as i32)) * 150 / 100;
-        }
-        assert!(distinguished_order);
-    }
 }
 
 #[cfg(test)]
 mod city_output_tests {
     use super::*;
-    use crate::sim::{BARBARIANS, Building, Government, Terrain, offset_native_by_map};
+    use crate::sim::{Building, Government, Terrain, offset_native_by_map};
 
     fn fixture() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -179,10 +135,7 @@ mod city_output_tests {
         game.cities[0].worked_tiles.push(worked);
         game.cities[0].buildings.push(Building::LIBRARY);
         game.finish_building(city_id, 1, Building::GREAT_LIBRARY, 300);
-        assert_eq!(
-            game.city_output_additions(&game.cities[0], "Science", game.players[1].government,),
-            0
-        );
+        assert_eq!(game.city_trade(&game.cities[0], 0)[0], 0);
         game.create_city(
             1,
             offset_native_by_map(center.0, center.1, 8, 0).0,
@@ -212,7 +165,7 @@ mod city_output_tests {
     }
 
     #[test]
-    fn harbor_feeds_every_water_tile_and_offshore_platform_respects_deep_ocean_oil() {
+    fn harbor_feeds_every_water_tile_and_offshore_platform_works_on_all_water() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
         city.buildings
@@ -221,7 +174,7 @@ mod city_output_tests {
         for (terrain, food, shields) in [
             (Terrain::Sea, 2, 1),
             // Conquests Ocean has no food of its own; Harbor adds one.
-            (Terrain::Ocean, 1, 0),
+            (Terrain::Ocean, 1, 1),
             (Terrain::Lake, 2, 1),
             (Terrain::Coast, 2, 1),
         ] {
@@ -229,13 +182,6 @@ mod city_output_tests {
             let output = game.city_tile_yields(&city, point.0, point.1, false, None);
             assert_eq!((output.0, output.1), (food, shields), "{terrain:?}");
         }
-        game.tile_mut(point.0, point.1).terrain = Terrain::Ocean;
-        game.tile_mut(point.0, point.1).oil_platform = true;
-        assert_eq!(
-            game.city_tile_yields(&city, point.0, point.1, false, None)
-                .1,
-            1
-        );
     }
 
     #[test]
@@ -249,9 +195,7 @@ mod city_output_tests {
                 .1,
             0
         );
-        // The Pyramids' Freeciv +1 shield per tile is gone (they are a
-        // Granary on their continent, `gainOnContinent`): a 0-shield centre
-        // gets only the Civ III one-shield minimum.
+        // The Pyramids grant Granaries. The city still gets only the one-shield minimum.
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).1,
             1
@@ -265,16 +209,22 @@ mod city_output_tests {
         );
     }
 
-    /// Civ III: a city square makes at least one shield, with no flat extra
-    /// shield, and no minimum food or commerce.
+    /// The center replaces terrain food and guarantees one shield.
     #[test]
-    fn center_has_a_one_shield_minimum_and_zero_food_and_commerce_minimums() {
+    fn center_has_fixed_food_a_one_shield_minimum_and_road_commerce() {
         let mut game = fixture();
         let city = game.cities[0].clone();
         game.tile_mut(city.x, city.y).terrain = Terrain::Forest;
+        // Founding adds a road. Remove its commerce to isolate the center minimum.
+        assert!(game.tile(city.x, city.y).road);
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None),
-            (1, 2, 0)
+            (2, 2, 1)
+        );
+        game.tile_mut(city.x, city.y).road = false;
+        assert_eq!(
+            game.city_tile_yields(&city, city.x, city.y, true, None),
+            (2, 2, 0)
         );
         game.tile_mut(city.x, city.y).terrain = Terrain::Grassland;
         assert_eq!(
@@ -285,46 +235,94 @@ mod city_output_tests {
         game.tile_mut(city.x, city.y).mine = true;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).0,
-            0
+            2
         );
     }
 
     #[test]
-    fn farmland_penalty_and_contamination_follow_native_integer_order() {
+    fn penalty_and_contamination_follow_native_integer_order() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
         game.players[1].government = Government::DESPOTISM;
         let point = offset_native_by_map(city.x, city.y, 1, 0);
         let tile = game.tile_mut(point.0, point.1);
         tile.irrigation = true;
-        tile.farmland = true;
         tile.pollution = true;
-        //3food *150%=4; penalty2 =>3;50%punishment =>2.
+        // 3 food, 2 after the Despotism penalty, 1 after pollution.
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,
-            2
+            1
         );
+        // Craters take one more, and production and commerce never fall below zero.
+        game.tile_mut(point.0, point.1).craters = true;
+        assert_eq!(
+            game.city_tile_yields(&city, point.0, point.1, false, None),
+            (0, 0, 0)
+        );
+        game.tile_mut(point.0, point.1).craters = false;
         city.was_happy = true;
         city.size = 6;
-        //was_happy alone is NOT CityStatus Celebration.
+        // Happiness alone does not trigger a celebration below the size limit.
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,
-            2
+            1
         );
         game.city_records.set_rapture(city.id, 1);
         game.tile_mut(point.0, point.1).pollution = false;
         assert_eq!(
-            //3food *150%=4; Despotism tile penalty (>2 => -1) => 3.
+            // 3 food; the Despotism tile penalty (>2 => -1) leaves 2.
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,
-            3
+            2
         );
     }
 
     #[test]
-    fn stock_exchange_applies_before_percent_bonus() {
+    fn projected_improvements_use_the_supplied_tile_and_government() {
+        let game = fixture();
+        let city = &game.cities[0];
+        let point = offset_native_by_map(city.x, city.y, 1, 0);
+        let mut tile = game.tile(point.0, point.1).clone();
+        tile.craters = false;
+        let yields = |tile: &crate::sim::Tile, gov| {
+            game.ruleset_city_tile_yields(city, point, tile, false, None, gov)
+        };
+        tile.irrigation = true;
+        for gov in [Government::DESPOTISM, Government::ANARCHY] {
+            assert_eq!(yields(&tile, gov).0, 2);
+        }
+        for gov in [Government::REPUBLIC, Government::DEMOCRACY] {
+            assert_eq!(yields(&tile, gov).0, 3);
+            assert_eq!(yields(&tile, gov).2, 0);
+            tile.road = true;
+            assert_eq!(yields(&tile, gov).2, 2);
+            tile.road = false;
+        }
+        tile.irrigation = false;
+        let base = yields(&tile, Government::MONARCHY);
+        tile.mine = true;
+        assert_eq!(
+            yields(&tile, Government::MONARCHY).1,
+            base.1 + tile.terrain.mine_bonus()
+        );
+        tile.mine = false;
+        tile.river = true;
+        for terrain in [Terrain::Desert, Terrain::FloodPlains] {
+            tile.terrain = terrain;
+            tile.irrigation = false;
+            let dry = yields(&tile, Government::MONARCHY).0;
+            tile.irrigation = true;
+            assert_eq!(
+                yields(&tile, Government::MONARCHY).0,
+                dry + terrain.irrigation_bonus()
+            );
+        }
+    }
+
+    #[test]
+    fn tax_improvements_stack_without_multiplying_luxury() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
         city.worked_tiles.clear();
@@ -334,111 +332,49 @@ mod city_output_tests {
             Building::BANK,
             Building::STOCK_EXCHANGE,
         ]);
-        assert_eq!(game.split_city_trade(&city, 4, [0, 50, 50]), [0, 5, 5]);
+        assert_eq!(game.split_city_trade(&city, 4, [0, 50, 50]), [0, 5, 2]);
         game.players[1].government = Government::FEUDALISM;
         assert_eq!(game.split_city_trade(&city, 0, [100, 0, 0]), [0, 0, 0]);
     }
 
     #[test]
-    fn hypothetical_government_center_uses_own_location_before_scanning_existing_centers() {
-        let game = fixture();
-        let mut city = game.cities[0].clone();
-        city.buildings.clear();
-        (city.x, city.y) = offset_native_by_map(city.x, city.y, 18, 0);
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::DESPOTISM),
-            100
-        );
-        assert_eq!(
-            game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-            (36, 36)
-        );
-        city.buildings.push(Building::FORBIDDEN_PALACE);
-        // city.c:nearest_gov_center's first branch uses evaluated city,
-        // before the real city's building list has been changed in the map.
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::DESPOTISM),
-            100
-        );
-        assert_eq!(
-            game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-            (100, 100)
-        );
+    fn food_is_never_lost_to_corruption() {
+        let mut game = fixture();
+        let (x, y) = offset_native_by_map(12, 24, 18, 0);
+        game.create_city(1, x, y);
+        for government in [Government::DESPOTISM, Government::ANARCHY] {
+            let (food, shields, _) =
+                game.finalize_city_outputs(&game.cities[1], (100, 100, 100), government, None);
+            assert_eq!(food, 100);
+            assert!(shields < 100);
+        }
     }
 
     #[test]
-    fn food_waste_uses_distance_then_relief_with_native_rounding_and_no_center_rule() {
+    fn celebrating_does_not_double_the_government_commerce_bonus() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
-        city.buildings
-            .retain(|&building| building != Building::PALACE);
-        (city.x, city.y) = offset_native_by_map(city.x, city.y, 18, 0);
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::COMMUNISM),
-            100
-        );
-        city.buildings.push(Building::GRANARY);
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::COMMUNISM),
-            100
-        );
-        city.buildings.push(Building::COURTHOUSE);
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::COMMUNISM),
-            100
-        );
-        game.cities[0].buildings.clear();
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::COMMUNISM),
-            100
-        );
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::ANARCHY),
-            100
-        );
-        city.owner = BARBARIANS;
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::DESPOTISM),
-            100
-        );
-    }
-
-    #[test]
-    fn celebration_trade_uses_prior_happiness_while_tile_penalty_uses_rapture_history() {
-        let mut game = fixture();
-        let mut city = game.cities[0].clone();
-        // C2C3 Grassland has no base trade. Road trade makes the center's
-        // positive output eligible for its celebration increment.
         game.tile_mut(city.x, city.y).road = true;
-        game.players[1].government = Government::MONARCHY;
-        assert_eq!(
-            game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            1
-        );
-        city.was_happy = true;
         city.size = 6;
-        // GOVT commerce_bonus is false for Monarchy: no celebration trade.
-        assert_eq!(
-            game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            1
-        );
-        game.players[1].government = Government::REPUBLIC;
-        assert_eq!(
-            game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            3
-        );
-        city.size = 5;
-        assert_eq!(
-            game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            2
-        );
+        for (government, trade) in [
+            (Government::MONARCHY, 1),
+            (Government::REPUBLIC, 2),
+            (Government::DEMOCRACY, 2),
+        ] {
+            game.players[1].government = government;
+            for happy in [false, true] {
+                city.was_happy = happy;
+                assert_eq!(
+                    game.city_tile_yields(&city, city.x, city.y, true, None).2,
+                    trade
+                );
+            }
+        }
     }
 
-    /// Shakespeare's Theater no longer adds luxury to city centres (Freeciv
-    /// rows removed; the Pedia's 8 content in its city replaces them); only the
-    /// specialist effect stays, still World+survives.
+    /// Shakespeare's Theater makes eight citizens content without adding luxury.
     #[test]
-    fn shakespeare_adds_no_luxury_tiles_and_keeps_world_scoped_specialists() {
+    fn shakespeare_adds_no_luxury_to_tiles_or_entertainers() {
         let mut game = fixture();
         game.create_city(1, 20, 24);
         game.create_city(2, 30, 24);
@@ -454,6 +390,6 @@ mod city_output_tests {
         game.cities[2].specialists[2] = 1;
         assert_eq!(luxury(&game, &game.cities[2]), 1);
         game.completed_wonders.push(Building::SHAKESPEARES_THEATER);
-        assert_eq!(luxury(&game, &game.cities[2]), 2);
+        assert_eq!(luxury(&game, &game.cities[2]), 1);
     }
 }

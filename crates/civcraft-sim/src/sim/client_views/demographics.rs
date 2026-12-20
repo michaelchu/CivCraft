@@ -115,11 +115,12 @@ impl Simulation {
             let size = i64::from(city.size);
             citizens += size;
             approving += (size - i64::from(unhappy + angry)).max(0);
-            people += size * (size + 1) * 5000;
+            people += size * (size + 1) * 5000
+                + 10_000 * i64::from(city.food) / i64::from(self.city_growth_box(city)).max(1);
             trade += i64::from(forecast.trade);
             shields += i64::from(forecast.shields);
-            surplus += i64::from(forecast.food_surplus(city.size, forecast.support.food));
-            illness += i64::from(self.city_disease_risk(city));
+            surplus += i64::from(forecast.food_surplus(city));
+            illness += i64::from(self.city_disease_exposure(city));
             pollution += i64::from(self.pollution_risk(city));
             watered += i64::from(city.has_building(Building::AQUEDUCT));
             cities += 1;
@@ -190,10 +191,7 @@ impl Simulation {
                     // Civ III leaves the Palace out of these pictures.
                     .filter(|&&building| {
                         building != Building::PALACE
-                            && matches!(
-                                building.data().genus,
-                                crate::rules::Genus::SmallWonder | crate::rules::Genus::GreatWonder
-                            )
+                            && building.data().genus == crate::rules::Genus::GreatWonder
                     })
                     .map(|&building| Production::Building(building).name())
                     .collect();

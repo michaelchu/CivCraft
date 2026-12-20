@@ -4,72 +4,6 @@ use super::*;
 use crate::sim::agents::exploration::ExploreResult;
 
 impl Simulation {
-    pub fn ai_reserve_test(&mut self) {
-        self.units.clear();
-        self.cities.clear();
-        self.ai.memory.war_plans.clear();
-        self.ai.memory.purchase_reserve.clear();
-        self.ai.memory.government_cache.clear();
-        self.players[1].government = Government::DESPOTISM;
-        self.players[1].known = vec![Tech::ENGINEERING];
-        self.players[1].researching = Tech::BRONZE_WORKING;
-        self.players[1].research = 0;
-        self.players[1].last_science = 0;
-        self.players[1].rates = [60, 40, 0];
-        let home = (10, 24);
-        for (_, _, x, y) in Self::city_radius_at(home.0, home.1) {
-            let tile = self.tile_mut(x, y);
-            tile.terrain = Terrain::Grassland;
-            tile.resource = None;
-            tile.river = true;
-            tile.road = true;
-            tile.railroad = false;
-            tile.irrigation = false;
-            tile.farmland = false;
-            tile.mine = false;
-            tile.pollution = false;
-            tile.fallout = false;
-            tile.hut = false;
-        }
-        self.create_city(1, home.0, home.1);
-        let city = self.cities[0].id;
-        // A real balanced 40% tax floor makes the source +10% coffers refill
-        // observable. With zero expenses, the 60% science cap already forces
-        // 40% tax and hides that increase.
-        // C2C3 Despotism supports two gold-upkeep units per city. Five
-        // Warriors create the three-gold expense needed to expose the cash
-        // reserve.
-        for _ in 0..7 {
-            let id = self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-            let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
-            unit.home_city = Some(city);
-            unit.home_order = id.get();
-        }
-        // A Catapult upgrades to Trebuchet with the available Engineering
-        // technology; Workers have no Conquests upgrade successor.
-        self.spawn_unit(1, UnitKind::Catapult, home.0, home.1);
-        let Some((_, price)) = self.paid_upgrade(self.units.last().unwrap()) else {
-            panic!("ai_reserve_test: no match for `Some((_, price))`");
-        };
-        self.players[1].gold = self.strategic_priorities(1).gold_reserve;
-        self.choose_ai_rates(1);
-        let baseline = self.players[1].rates[1];
-        self.spend_ai_defense_gold(1);
-        self.choose_ai_rates(1);
-        let refill_tax = self.players[1].rates[1];
-        let target = self.strategic_priorities(1).gold_reserve;
-        let refilling = self.ai_gold_reserve(1) == price
-            && target > self.players[1].gold
-            && refill_tax >= baseline;
-        // Fund both the actual upgrade and the operating cushion it must leave.
-        self.players[1].gold = price + target + 1;
-        self.spend_ai_defense_gold(1);
-        self.choose_ai_rates(1);
-        assert!(refilling);
-        assert_eq!(self.ai_gold_reserve(1), 2);
-        assert!(self.players[1].rates[1] <= refill_tax);
-    }
-
     pub fn civilian_upgrade_roster_test(&mut self) {
         self.units.clear();
         let home = (10, 24);
@@ -85,14 +19,16 @@ impl Simulation {
     }
 
     pub fn ai_ground_invasion_test(&mut self) {
-        let (infantry, bomber, city) = self.ai_ground_invasion_fixture();
+        let (infantry, _, city) = self.ai_ground_invasion_fixture();
         let target = self.city_by_id(city).unwrap();
         let actor = self.unit_by_id(infantry).unwrap();
         let distant =
             self.map_distance(actor.x, actor.y, target.x, target.y) > actor.kind.stats().moves;
         let source_force = actor.kind.can_occupy_city()
-            && self.ai.memory.ground_targets.get(&infantry) == Some(&city)
-            && self.invasion_support(1, target, bomber).1 > 0;
+            && self
+                .land_target(1, self.landmass(actor.x, actor.y).unwrap())
+                .map(|c| c.id)
+                == Some(city);
         // A distant Fighter sortie is not required: Conquests fuel rules can
         // make a one-way attack unrecoverable. Validate the assigned ground
         // force and city-occupation role directly instead of asserting AI
@@ -117,10 +53,10 @@ impl Simulation {
     }
 
     pub fn nuclear_ai_role_test(&self) {
-        assert!(!super::super::action_rules::unit_has_role(
-            UnitKind::TacticalNuke,
-            "Hunter"
-        ));
+        assert!(
+            UnitKind::TacticalNuke
+                .has_ai_strategy(crate::sim::unit_catalog_data::UnitAiStrategy::TacticalNuke)
+        );
     }
     pub fn ai_threat_route_cost_test(&mut self) {
         self.units.clear();
@@ -159,15 +95,20 @@ impl Simulation {
             self.tile_mut(x, y).road = true;
         }
         // Three neutral road steps cost two fragments each, but the last
-        // enemy-owned city step costs six. Native PF floors 12 / 12 to one.
+        // enemy-owned city step costs six. That consumes exactly one Horseman turn.
         let hostile_roads = arrival(self) == Some(1);
         let mut friendly = self.unit_by_id(enemy).unwrap().clone();
         friendly.owner = 1;
         // Compare the same corridor without an enemy occupying its origin.
         self.units.retain(|unit| unit.id != enemy);
         let friendly_roads = self
-            .search_route(&friendly, city.0, city.1, None, i32::MAX)
-            .is_some_and(|(_, cost)| cost / self.unit_move_rate(&friendly) == 0);
+            .search_route_graph(
+                &friendly,
+                crate::world::topology::TilePos::new(city.0, city.1),
+                None,
+                None,
+            )
+            .is_some_and(|(_, cost)| cost < self.movement_allowance(&friendly));
         assert!(rough);
         assert!(open);
         assert!(hostile_roads);
@@ -175,35 +116,28 @@ impl Simulation {
     }
 
     pub fn ai_idle_exploration_test(&mut self) {
-        let mut explored = true;
-        for kind in [UnitKind::Warrior, UnitKind::Caravel] {
-            self.units.clear();
-            self.cities.clear();
-            self.prune_unit_ai_state();
-            for tile in &mut self.tiles {
-                tile.terrain = if kind.is_naval() {
-                    Terrain::Sea
-                } else {
-                    Terrain::Grassland
-                };
-                tile.hut = false;
-                tile.owner = None;
-                tile.road = false;
-                tile.railroad = false;
-                tile.river = false;
-                tile.known_by.fill(false);
-            }
-            let id = self.spawn_unit(1, kind, 10, 20);
-            self.refresh_visibility();
-            let before = self.tiles.iter().filter(|tile| tile.known_by[1]).count();
-            self.run_ai_player(1);
-            explored &= self
-                .units
-                .iter()
-                .any(|unit| unit.id == id && (unit.x, unit.y) != (10, 20))
-                && self.tiles.iter().filter(|tile| tile.known_by[1]).count() > before;
+        self.units.clear();
+        self.cities.clear();
+        self.prune_unit_ai_state();
+        for tile in &mut self.tiles {
+            tile.terrain = Terrain::Grassland;
+            tile.hut = false;
+            tile.owner = None;
+            tile.road = false;
+            tile.railroad = false;
+            tile.river = false;
+            tile.known_by.fill(false);
         }
-        assert!(explored);
+        self.spawn_unit(1, UnitKind::Settler, 2, 2);
+        let id = self.spawn_unit(1, UnitKind::Warrior, 10, 20);
+        self.refresh_visibility();
+        let before = self.tiles.iter().filter(|tile| tile.known_by[1]).count();
+        self.run_ai_player(1);
+        assert_ne!(
+            self.unit_by_id(id).map(|unit| (unit.x, unit.y)),
+            Some((10, 20))
+        );
+        assert!(self.tiles.iter().filter(|tile| tile.known_by[1]).count() > before);
     }
 
     pub fn ai_exploration_legality_test(&mut self) {

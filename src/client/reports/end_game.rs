@@ -6,12 +6,13 @@ use crate::client::ui::{INK, POPUP_TEXT_WIDTH, centred, popup_text, wrap};
 use crate::sim::ScriptLine;
 use crate::sim::VictoryKind;
 
-/// The `script.txt` section for this ending.
-fn tag(won: bool, kind: VictoryKind) -> &'static str {
+/// The `script.txt` sections for this ending: the `_TT` (time-tracked) tag and
+/// its non-`_TT` fallback (`0x4fa246`).
+fn tags(won: bool, kind: VictoryKind) -> (&'static str, &'static str) {
     match (won, kind) {
-        (true, VictoryKind::Score) => "END_GAME_WIN2_TT",
-        (true, _) => "END_GAME_WIN_TT",
-        (false, _) => "END_GAME_LOSS_TT",
+        (true, VictoryKind::Score) => ("END_GAME_WIN2_TT", "END_GAME_WIN2"),
+        (true, _) => ("END_GAME_WIN_TT", "END_GAME_WIN"),
+        (false, _) => ("END_GAME_LOSS_TT", "END_GAME_LOSS"),
     }
 }
 
@@ -74,7 +75,12 @@ impl Game {
     ) -> Option<(String, Vec<String>)> {
         let verdict = self.sim.verdict_view()?;
         let standings = assets.standings();
-        let popup = standings.popup(tag(verdict.won, verdict.kind))?;
+        let (tt, plain) = tags(verdict.won, verdict.kind);
+        let popup = if verdict.play_seconds > 0 {
+            standings.popup(tt).or_else(|| standings.popup(plain))
+        } else {
+            standings.popup(plain).or_else(|| standings.popup(tt))
+        }?;
         let kind =
             type_label(verdict.won, verdict.kind).map_or("", |index| standings.label(index, ""));
         Some((
@@ -133,11 +139,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_ending_reads_its_own_section() {
-        assert_eq!(tag(true, VictoryKind::Space), "END_GAME_WIN_TT");
-        assert_eq!(tag(true, VictoryKind::Score), "END_GAME_WIN2_TT");
-        assert_eq!(tag(false, VictoryKind::Score), "END_GAME_LOSS_TT");
-        assert_eq!(tag(false, VictoryKind::Retired), "END_GAME_LOSS_TT");
+    fn each_ending_reads_its_own_section_and_fallback() {
+        assert_eq!(
+            tags(true, VictoryKind::Space),
+            ("END_GAME_WIN_TT", "END_GAME_WIN")
+        );
+        assert_eq!(
+            tags(true, VictoryKind::Score),
+            ("END_GAME_WIN2_TT", "END_GAME_WIN2")
+        );
+        assert_eq!(
+            tags(false, VictoryKind::Score),
+            ("END_GAME_LOSS_TT", "END_GAME_LOSS")
+        );
+        assert_eq!(
+            tags(false, VictoryKind::Retired),
+            ("END_GAME_LOSS_TT", "END_GAME_LOSS")
+        );
     }
 
     #[test]

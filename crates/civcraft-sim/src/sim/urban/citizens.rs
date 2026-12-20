@@ -1,8 +1,17 @@
 //! Citizen nationality counts and population changes.
 
-use crate::sim::{City, Simulation};
+use crate::rules::native::assimilation_chance;
+use crate::sim::{CitizenAge, City, Simulation};
 
 impl City {
+    /// New citizens start as entertainers until workers are reassigned.
+    pub(in crate::sim) fn add_population(&mut self, count: i32, nationality: usize) {
+        self.size += count;
+        *self.entertainers_mut() += count;
+        self.add_citizen_nationality(nationality, count);
+        debug_assert!(self.domestic_citizens() >= 0);
+    }
+
     pub(crate) fn domestic_citizens(&self) -> i32 {
         self.size
             - self
@@ -27,127 +36,236 @@ impl City {
 
     /// Preserve each nationality cohort when city ownership changes. The new
     /// owner's existing cohort becomes domestic; the former owner's domestic
-    /// residents become a foreign cohort.
-    pub(in crate::sim) fn transfer_citizens(&mut self, new_owner: usize) {
+    /// residents become a foreign cohort. Everyone foreign to the new owner
+    /// starts counting the turns under it from `turn`.
+    pub(in crate::sim) fn transfer_citizens(&mut self, new_owner: usize, turn: i32) {
         let old_owner = self.owner;
         let domestic = self.domestic_citizens();
+        self.record_citizen_ages(self.size, turn);
+        for age in &mut self.citizen_ages {
+            age.taken = (age.nation != new_owner).then_some(turn);
+        }
         self.owner = new_owner;
         self.resisters.clear();
-        self.granary_filled = false;
         self.foreign_citizens
             .retain(|&(nation, _)| nation != new_owner);
         self.add_citizen_nationality(old_owner, domestic);
     }
 
-    fn convert_foreign_citizens_to_owner(&mut self, percent: i32) {
-        if percent == 0 {
-            return;
-        }
-        let foreign = self.foreign_citizens.clone();
-        for (nationality, count) in foreign {
-            let convert = (count.saturating_mul(percent) / 100).max(1).min(count);
-            if let Ok(index) = self
-                .foreign_citizens
-                .binary_search_by_key(&nationality, |&(nation, _)| nation)
-            {
-                self.foreign_citizens[index].1 -= convert;
-                if self.foreign_citizens[index].1 == 0 {
-                    self.foreign_citizens.remove(index);
+    /// Brings `citizen_ages` in line with the nationalities of the city's
+    /// `total` citizens: whoever is new was born on `turn`.
+    pub(in crate::sim) fn record_citizen_ages(&mut self, total: i32, turn: i32) {
+        let foreign: i32 = self.foreign_citizens.iter().map(|&(_, count)| count).sum();
+        let living: Vec<_> = std::iter::once((self.owner, total - foreign))
+            .chain(self.foreign_citizens.iter().copied())
+            .collect();
+        self.citizen_ages.retain(|age| {
+            living
+                .iter()
+                .any(|&(nation, count)| nation == age.nation && count > 0)
+        });
+        for (nation, count) in living {
+            let known: i32 = self
+                .citizen_ages
+                .iter()
+                .filter(|age| age.nation == nation)
+                .map(|age| age.count)
+                .sum();
+            let mut missing = known - count;
+            for age in self.citizen_ages.iter_mut().rev() {
+                if missing > 0 && age.nation == nation {
+                    let gone = missing.min(age.count);
+                    age.count -= gone;
+                    missing -= gone;
                 }
+            }
+            if missing < 0 {
+                self.add_citizen_age(CitizenAge {
+                    nation,
+                    born: turn,
+                    taken: None,
+                    count: -missing,
+                });
+            }
+        }
+        self.citizen_ages.retain(|age| age.count > 0);
+    }
+
+    fn add_citizen_age(&mut self, added: CitizenAge) {
+        match self.citizen_ages.iter_mut().find(|age| {
+            (age.nation, age.born, age.taken) == (added.nation, added.born, added.taken)
+        }) {
+            Some(age) => age.count += added.count,
+            None => self.citizen_ages.push(added),
+        }
+    }
+
+    /// Takes one foreign citizen off the nationality count.
+    fn forget_foreign_citizen(&mut self, nation: usize) {
+        if let Ok(index) = self
+            .foreign_citizens
+            .binary_search_by_key(&nation, |&(nation, _)| nation)
+        {
+            self.foreign_citizens[index].1 -= 1;
+            if self.foreign_citizens[index].1 == 0 {
+                self.foreign_citizens.remove(index);
             }
         }
     }
-}
-
-const fn selected_citizen_convert_speed() -> i32 {
-    50
-}
-
-const fn selected_conquest_convert_pct() -> i32 {
-    0
 }
 
 impl Simulation {
-    /// Freeciv's cityturn phase rolls once for every city before city activity,
-    /// then converts one randomly selected foreign resident on success.
-    pub(in crate::sim) fn convert_city_citizen_for_turn(&mut self, city_index: usize) {
-        if !crate::sim::migration::selected_citizen_nationality() {
+    /// Civ III assimilation (`0x4b30d0`): each foreign citizen rolls alone once
+    /// it has lived under the new owner for longer than before, does not resist,
+    /// and belongs to a nation with less culture than the owner's. Foreigners
+    /// who joined the city never change.
+    pub(in crate::sim) fn assimilate_citizens(&mut self, city_index: usize) {
+        let turn = self.turn;
+        let city = &mut self.cities[city_index];
+        city.record_citizen_ages(city.size, turn);
+        if city.foreign_citizens.is_empty() {
             return;
         }
-        let speed = selected_citizen_convert_speed();
-        if self.rand_below(1000) + 1 > speed {
-            return;
-        }
-        let foreign: Vec<_> = self.cities[city_index]
-            .foreign_citizens
+        let owner = city.owner;
+        let mut resisters: Vec<_> = city.resister_cohorts().collect();
+        let mut eligible: Vec<_> = city
+            .citizen_ages
             .iter()
-            .filter(|&&(_, count)| count > 0)
-            .map(|&(nationality, _)| nationality)
+            .copied()
+            .filter(|age| age.nation != owner)
+            .filter_map(|mut age| {
+                let taken = age.taken?;
+                // Only citizens the city was taken with can resist.
+                if let Some(resisting) = resisters.iter_mut().find(|row| row.0 == age.nation) {
+                    let idle = resisting.1.min(age.count);
+                    resisting.1 -= idle;
+                    age.count -= idle;
+                }
+                (turn - taken > taken - age.born && age.count > 0).then_some(age)
+            })
             .collect();
-        if foreign.is_empty() {
+        if eligible.is_empty() {
             return;
         }
-        let selected = self.rand_below(foreign.len() as i32) as usize;
-        let nationality = foreign[selected];
-        if let Ok(index) = self.cities[city_index]
-            .foreign_citizens
-            .binary_search_by_key(&nationality, |&(nation, _)| nation)
-        {
-            self.cities[city_index].foreign_citizens[index].1 -= 1;
-            if self.cities[city_index].foreign_citizens[index].1 == 0 {
-                self.cities[city_index].foreign_citizens.remove(index);
+        let ours = self.civilization_culture(owner);
+        eligible.retain(|age| ours > self.civilization_culture(age.nation));
+        let chance = assimilation_chance(self.players[owner].government.index());
+        for age in eligible {
+            let converted = (0..age.count)
+                .filter(|_| self.rand_below(100) < chance)
+                .count() as i32;
+            if converted == 0 {
+                continue;
+            }
+            let city = &mut self.cities[city_index];
+            for _ in 0..converted {
+                city.forget_foreign_citizen(age.nation);
+            }
+            if let Some(known) = city.citizen_ages.iter_mut().find(|known| {
+                (known.nation, known.born, known.taken) == (age.nation, age.born, age.taken)
+            }) {
+                known.count -= converted;
+            }
+            city.add_citizen_age(CitizenAge {
+                nation: owner,
+                born: age.born,
+                taken: None,
+                count: converted,
+            });
+            city.citizen_ages.retain(|age| age.count > 0);
+        }
+    }
+
+    /// Adjust the food box for a population loss outside growth or production.
+    /// The caller still has to settle the nationality of the departing citizens.
+    pub(super) fn shrink_and_adjust_food(&mut self, index: usize, loss: i32) {
+        let size_before = self.cities[index].size;
+        debug_assert!(loss > 0 && loss < size_before);
+        self.cities[index].size -= loss;
+        self.cities[index].food = self.food_after_shrinking(&self.cities[index], size_before);
+    }
+
+    /// Remove random citizens and return the most common nationality lost.
+    pub(in crate::sim) fn apply_population_loss(&mut self, index: usize, loss: i32) -> usize {
+        self.shrink_and_adjust_food(index, loss);
+        self.settle_population_loss(index, loss)
+    }
+
+    /// Settles the jobs and nationalities of citizens a city that has just shrunk by `loss` lost: each
+    /// is a random one, of any nationality (`0x4c18a0`). Returns the nationality
+    /// most of them had.
+    pub(in crate::sim) fn settle_population_loss(&mut self, index: usize, loss: i32) -> usize {
+        let mut lost = Vec::<(usize, i32)>::new();
+        for left in (0..loss).rev() {
+            let nation = self.remove_random_citizen(index, left + 1, None);
+            match lost.iter_mut().find(|row| row.0 == nation) {
+                Some(row) => row.1 += 1,
+                None => lost.push((nation, 1)),
             }
         }
+        debug_assert!(self.cities[index].domestic_citizens() >= 0);
+        lost.into_iter()
+            .rev()
+            .max_by_key(|&(_, count)| count)
+            .map_or(self.cities[index].owner, |(nation, _)| nation)
     }
 
-    /// Apply C2C3's optional nationality conversion after a city conquest.
-    /// `cities.ruleset [citizen].conquest_convert_pct` is zero by default.
-    pub(in crate::sim) fn convert_conquest_citizens(&mut self, city_index: usize) {
-        if !crate::sim::migration::selected_citizen_nationality() {
-            return;
-        }
-        let percent = selected_conquest_convert_pct();
-        self.cities[city_index].convert_foreign_citizens_to_owner(percent);
-    }
-
-    /// Apply a population loss to foreign nationality cohorts. Any remaining
-    /// loss comes from the implicit city-owner cohort.
-    pub(in crate::sim) fn remove_citizen_nationalities(
+    /// Removes one random citizen, of nationality `only` if given, from the
+    /// records of a city that still has to lose `loss`. Returns its nationality.
+    pub(in crate::sim) fn remove_random_citizen(
         &mut self,
         index: usize,
-        mut loss: i32,
+        loss: i32,
+        only: Option<usize>,
     ) -> usize {
-        let mut foreign = self.cities[index].foreign_citizens.clone();
-        let mut removed = Vec::<(usize, i32)>::new();
-        let mut dominant = (self.cities[index].owner, 0);
-        while loss > 0 && !foreign.is_empty() {
-            let selected = self.rand_below(foreign.len() as i32) as usize;
-            let (nation, count) = foreign[selected];
-            let reduction = loss.min((count / 2).max(1));
-            foreign[selected].1 -= reduction;
-            if foreign[selected].1 == 0 {
-                foreign.swap_remove(selected);
-            }
-            loss -= reduction;
-            if !removed.iter().any(|&(owner, _)| owner == nation) {
-                removed.push((nation, 0));
-            }
-            let entry = removed
-                .iter_mut()
-                .find(|entry| entry.0 == nation)
-                .expect("removed nationality was inserted");
-            entry.1 += reduction;
-            if entry.1 > dominant.1 {
-                dominant = *entry;
+        let turn = self.turn;
+        let city = &mut self.cities[index];
+        city.record_citizen_ages(city.size + loss, turn);
+        // Steam 0x4c18a0 draws from the entire roster, including when a
+        // nationality is requested. A miss advances cyclically without rerolling.
+        let population = city.size + loss;
+        let start = self.rand_below(population) as usize;
+        let city = &mut self.cities[index];
+        let mut resisters: Vec<_> = city.resister_cohorts().collect();
+        let mut roster = Vec::with_capacity(population as usize);
+        let mut active = 0;
+        for (cohort, age) in city.citizen_ages.iter().enumerate() {
+            let mut resistance = resisters.iter_mut().find(|row| row.0 == age.nation);
+            for _ in 0..age.count {
+                let job = match resistance.as_deref_mut() {
+                    Some((_, left)) if *left > 0 => {
+                        *left -= 1;
+                        None
+                    }
+                    _ => {
+                        active += 1;
+                        Some(active - 1)
+                    }
+                };
+                roster.push((cohort, job));
             }
         }
-        foreign.sort_unstable_by_key(|&(nation, _)| nation);
-        self.cities[index].foreign_citizens = foreign;
-        if loss > dominant.1 {
-            self.cities[index].owner
-        } else {
-            dominant.0
+        let &(position, job) = roster[start..]
+            .iter()
+            .chain(&roster[..start])
+            .find(|&&(i, _)| only.is_none_or(|nation| city.citizen_ages[i].nation == nation))
+            .expect("requested nationality must be present");
+        let nation = city.citizen_ages[position].nation;
+        if let Some(slot) = job {
+            city.release_job(slot);
         }
+        city.citizen_ages[position].count -= 1;
+        city.citizen_ages.retain(|age| age.count > 0);
+        if nation != city.owner {
+            city.forget_foreign_citizen(nation);
+        }
+        if job.is_none() {
+            for row in &mut city.resisters {
+                row.1 -= i32::from(row.0 == nation);
+            }
+            city.resisters.retain(|&(_, count)| count > 0);
+        }
+        nation
     }
 }
 
@@ -164,7 +282,7 @@ mod tests {
         city.size = 4;
         city.add_citizen_nationality(HUMAN, 1);
 
-        city.transfer_citizens(HUMAN);
+        city.transfer_citizens(HUMAN, 1);
 
         assert_eq!(city.owner, HUMAN);
         assert_eq!(city.foreign_citizens, [(1, 3)]);
@@ -175,74 +293,92 @@ mod tests {
         );
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
-    #[test]
-    fn conquest_conversion_uses_selected_ruleset_percent_and_is_zero_by_default() {
-        assert_eq!(selected_conquest_convert_pct(), 0);
-
+    /// Five citizens born on turn 100 in a city of nation 1 that we take on
+    /// turn 150, and our culture above theirs.
+    fn taken_city(government: crate::Government) -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.cities.clear();
         game.create_city(1, 10, 20);
-        game.cities[0].size = 10;
-        game.cities[0].foreign_citizens = vec![(2, 4), (3, 3)];
-        game.cities[0].transfer_citizens(HUMAN);
-        let before = game.cities[0].foreign_citizens.clone();
-        game.convert_conquest_citizens(0);
-        assert_eq!(game.cities[0].foreign_citizens, before);
-
-        game.cities[0].convert_foreign_citizens_to_owner(25);
-        assert_eq!(game.cities[0].foreign_citizens, [(1, 2), (2, 3), (3, 2)]);
-        assert_eq!(game.cities[0].domestic_citizens(), 3);
+        game.create_city(1, 20, 20);
+        game.cities[0].size = 5;
+        game.cities[0].record_citizen_ages(5, 100);
+        game.cities[0].transfer_citizens(HUMAN, 150);
+        game.players[HUMAN].government = government;
+        game.players[HUMAN].history = 1_000;
+        game
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
+    fn foreigners_after(game: &Simulation, turn: i32) -> i32 {
+        let mut total = 0;
+        for seed in 1..=400 {
+            let mut game = game.clone();
+            game.set_random_seed(seed);
+            game.turn = turn;
+            game.assimilate_citizens(0);
+            total += game.cities[0].size - game.cities[0].domestic_citizens();
+        }
+        total
+    }
+
     #[test]
-    fn city_turn_conversion_uses_ruleset_probability_and_foreign_nationality_order() {
-        assert_eq!(selected_citizen_convert_speed(), 50);
+    fn citizens_assimilate_once_foreign_for_longer_than_not() {
+        // The worked example: born on turn 100, taken on 150, first roll on 201.
+        let game = taken_city(crate::Government::DEMOCRACY);
+        assert_eq!(foreigners_after(&game, 200), 2_000);
+        let changed = 2_000 - foreigners_after(&game, 201);
+        // 4% each: 80 of 2,000 expected.
+        assert!((55..=105).contains(&changed), "{changed}");
+        let despotism = taken_city(crate::Government::DESPOTISM);
+        let changed = 2_000 - foreigners_after(&despotism, 201);
+        assert!((8..=35).contains(&changed), "{changed}");
+    }
+
+    #[test]
+    fn a_stronger_culture_resistance_or_joining_by_choice_prevents_assimilation() {
+        let mut stronger = taken_city(crate::Government::DEMOCRACY);
+        stronger.players[1].history = 1_000;
+        assert_eq!(foreigners_after(&stronger, 300), 2_000, "equal culture");
+
+        let mut resisting = taken_city(crate::Government::DEMOCRACY);
+        resisting.cities[0].resisters = vec![(1, 5)];
+        assert_eq!(foreigners_after(&resisting, 300), 2_000);
+
+        let mut joined = taken_city(crate::Government::DEMOCRACY);
+        joined.cities[0].foreign_citizens.clear();
+        joined.cities[0].citizen_ages.clear();
+        joined.cities[0].add_citizen_nationality(1, 5);
+        assert_eq!(foreigners_after(&joined, 1_000), 2_000);
+    }
+
+    #[test]
+    fn a_lost_citizen_is_a_random_one() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
-        game.cities[0].size = 7;
-        game.cities[0].foreign_citizens = vec![(1, 4), (2, 3)];
-
-        let mut expected = game.clone();
-        let seed = (1..=1000)
-            .find(|&seed| {
-                expected.set_random_seed(seed);
-                expected.rand_below(1000) < 50
+        game.cities[0].size = 4;
+        game.cities[0].foreign_citizens = vec![(1, 1)];
+        let foreign = (1..=1_000)
+            .filter(|&seed| {
+                let mut game = game.clone();
+                game.set_random_seed(seed);
+                game.cities[0].size -= 1;
+                game.settle_population_loss(0, 1) == 1
             })
-            .expect("one in twenty city conversion roll");
-        game.set_random_seed(seed);
-        expected.set_random_seed(seed);
-        expected.rand_below(1000);
-        let nationality = [1, 2][expected.rand_below(2) as usize];
-        let index = expected.cities[0]
-            .foreign_citizens
-            .binary_search_by_key(&nationality, |&(nation, _)| nation)
-            .unwrap();
-        expected.cities[0].foreign_citizens[index].1 -= 1;
-
-        game.convert_city_citizen_for_turn(0);
-
-        assert_eq!(
-            game.cities[0].foreign_citizens,
-            expected.cities[0].foreign_citizens
-        );
-        assert_eq!(game.random_snapshot(), expected.random_snapshot());
+            .count();
+        assert!((200..=300).contains(&foreign), "{foreign} of 1,000");
     }
 
     #[test]
-    fn city_turn_conversion_rolls_even_when_no_foreign_citizens_exist() {
+    fn multi_citizen_loss_in_an_all_foreign_city_keeps_cohorts_in_sync() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.cities.clear();
         game.create_city(HUMAN, 10, 20);
-        game.set_random_seed(42);
-        let mut expected = game.clone();
-        expected.rand_below(1000);
+        game.cities[0].size = 4;
+        game.cities[0].foreign_citizens = vec![(1, 2), (2, 2)];
 
-        game.convert_city_citizen_for_turn(0);
+        game.apply_population_loss(0, 3);
 
-        assert_eq!(game.random_snapshot(), expected.random_snapshot());
-        assert!(game.cities[0].foreign_citizens.is_empty());
+        assert_eq!(game.cities[0].size, 1);
+        assert_eq!(game.cities[0].domestic_citizens(), 0);
     }
 
     #[test]
@@ -254,16 +390,14 @@ mod tests {
         game.set_random_seed(42);
 
         game.cities[0].size -= 1;
-        game.remove_citizen_nationalities(0, 1);
+        let lost = game.settle_population_loss(0, 1);
 
-        assert_eq!(
-            game.cities[0]
-                .foreign_citizens
-                .iter()
-                .map(|&(_, n)| n)
-                .sum::<i32>(),
-            2
-        );
+        let foreign: i32 = game.cities[0]
+            .foreign_citizens
+            .iter()
+            .map(|&(_, n)| n)
+            .sum();
+        assert_eq!(foreign, if lost == HUMAN { 3 } else { 2 });
         assert_eq!(
             game.cities[0].domestic_citizens()
                 + game.cities[0]
@@ -273,5 +407,47 @@ mod tests {
                     .sum::<i32>(),
             game.cities[0].size
         );
+    }
+
+    #[test]
+    fn targeted_loss_wraps_without_another_draw() {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        let city = &mut game.cities[0];
+        city.size = 3;
+        city.foreign_citizens = vec![(1, 2)];
+        city.citizen_ages.clear();
+        city.worked_tiles = vec![(9, 19)];
+        city.specialists = [0, 1, 1];
+        let seed = (1..100)
+            .find(|&seed| {
+                game.set_random_seed(seed);
+                game.rand_below(3) == 2
+            })
+            .unwrap();
+        game.set_random_seed(seed);
+        let mut expected = game.clone();
+        expected.rand_below(3);
+        game.shrink_and_adjust_food(0, 1);
+        assert_eq!(game.remove_random_citizen(0, 1, Some(HUMAN)), HUMAN);
+        assert!(game.cities[0].worked_tiles.is_empty());
+        assert_eq!(game.cities[0].specialists, [0, 1, 1]);
+        assert_eq!(game.rand_below(10000), expected.rand_below(10000));
+    }
+
+    #[test]
+    fn losing_a_resister_keeps_the_engineer() {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        let city = &mut game.cities[0];
+        city.size = 2;
+        city.foreign_citizens = vec![(1, 1)];
+        city.resisters = vec![(1, 1)];
+        city.worked_tiles.clear();
+        city.extra_specialists = [0, 1];
+        game.shrink_and_adjust_food(0, 1);
+        game.remove_random_citizen(0, 1, Some(1));
+        assert!(game.cities[0].resisters.is_empty());
+        assert_eq!(game.cities[0].extra_specialists, [0, 1]);
     }
 }

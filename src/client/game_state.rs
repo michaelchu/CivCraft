@@ -2,9 +2,9 @@
 
 use super::{
     AppRequest, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree, StackMenu,
-    StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen, era_splash,
-    espionage_view, foreign_list, government_view, hud, input, list_state, presentation,
-    research_tree, research_view, saves, turn_processing, unit_sound, wonder_splash,
+    StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen, effects,
+    era_splash, espionage_view, foreign_list, hud, input, list_state, presentation, research_tree,
+    research_view, saves, turn_processing, wonder_splash,
 };
 use crate::sim::{CityId, UnitId};
 
@@ -45,7 +45,6 @@ impl Shell {
 /// pick state.
 pub(super) struct Screens {
     pub(super) overlay: Overlay,
-    pub(super) religion: government_view::ReligionScreen,
     pub(super) espionage: espionage_view::Choices,
     pub(super) spaceship: SpaceshipScreen,
     pub(super) diplomacy: diplomacy_screen::DiplomacyState,
@@ -65,7 +64,6 @@ impl Screens {
     pub(super) fn new() -> Self {
         Self {
             overlay: Overlay::None,
-            religion: Default::default(),
             espionage: Default::default(),
             spaceship: Default::default(),
             diplomacy: Default::default(),
@@ -112,6 +110,7 @@ impl Interaction {
             map_camera: MapCamera {
                 position: camera,
                 zoom,
+                glide: None,
             },
             city_panel: Default::default(),
             action_page: 0,
@@ -123,11 +122,15 @@ impl Interaction {
 /// ceremonies, unit sounds, the turn pipeline and per-frame caches.
 pub(crate) struct Presentation {
     pub(super) playback: presentation::Playback,
+    pub(super) stage_clock: presentation::pacing::StageClock,
     pub(super) ceremonies: Ceremonies,
     pub(super) unit_audio: UnitAudio,
+    pub(super) ambience: presentation::ambience::Ambience,
+    pub(super) game_sounds: presentation::screen_sounds::GameSounds,
     pub(super) turn_flow: TurnFlow,
     pub(super) world_scratch: std::cell::RefCell<super::world::WorldScratch>,
     pub(super) minimap_cache: std::cell::RefCell<hud::MinimapCache>,
+    pub(super) fog_snapshot: Option<super::maps::fog::FogSnapshot>,
     pub(crate) hud_elements_drawn: usize,
     /// Notices said above their tiles on the map.
     pub(super) captions: Vec<presentation::captions::MapCaption>,
@@ -142,11 +145,11 @@ impl Presentation {
     pub(super) fn new(seen_era: crate::rules::TechEra, seen_election: Option<i32>) -> Self {
         Self {
             playback: Default::default(),
+            stage_clock: Default::default(),
             ceremonies: Ceremonies {
                 celebrations: Default::default(),
                 seen_era,
                 era_splash: None,
-                era_sound_due: false,
                 ruler_title: String::new(),
                 wonder_splashes: Default::default(),
                 election_seen: seen_election,
@@ -176,9 +179,12 @@ impl Presentation {
                 fixed_rolls: false,
             },
             unit_audio: Default::default(),
+            ambience: Default::default(),
+            game_sounds: Default::default(),
             turn_flow: Default::default(),
             world_scratch: Default::default(),
             minimap_cache: Default::default(),
+            fog_snapshot: None,
             hud_elements_drawn: 0,
             captions: Vec::new(),
             caption_clock: None,
@@ -190,17 +196,32 @@ impl Presentation {
 /// Background turn processing and what is waiting on it.
 #[derive(Default)]
 pub(super) struct TurnFlow {
-    pub(super) background: Option<crate::background::Task<crate::sim::CompletedTurn>>,
+    pub(super) background: Option<crate::background::Task<turn_processing::WorkerResult>>,
+    pub(super) timing: Option<turn_processing::TurnTiming>,
     pub(super) preparing: Option<turn_processing::TurnPreparation>,
+    /// Our own units' moves as the turn ended, shown before the rest.
+    pub(super) own_events: std::collections::VecDeque<PresentationEventView>,
     pub(super) prepared_events: std::collections::VecDeque<PresentationEventView>,
     pub(super) pending_autosave: Option<Vec<u8>>,
     pub(super) pending_notices: Vec<(String, bool)>,
+    /// The finished turn is still being shown.
+    pub(super) playing: bool,
+    /// The unit to activate once the finished turn has been shown.
+    pub(super) opening_unit: Option<UnitId>,
+    /// Something was shown too recently for the next popup.
+    pub(super) unsettled: bool,
+    /// When the map last had something playing or open over it.
+    pub(super) quiet_since: f64,
+    /// Where the view goes once playback has finished.
+    pub(super) pending_focus: Option<(i32, i32)>,
 }
 
 /// Which units and city the player has selected, and which are set aside.
 pub(super) struct Selection {
-    pub(super) unit: Option<UnitId>,
-    pub(super) units: Vec<UnitId>,
+    unit: Option<UnitId>,
+    units: Vec<UnitId>,
+    // The deferred city view after founding keeps the next unit selected.
+    // Opening a city manually clears the unit group instead.
     pub(super) city: Option<CityId>,
     /// The city the arrows above the info box last showed.
     pub(super) viewed_city: Option<CityId>,
@@ -209,6 +230,58 @@ pub(super) struct Selection {
     pub(super) skipped: std::collections::BTreeSet<UnitId>,
     /// Whether a unit was waiting for orders when last looked at.
     pub(super) had_units_to_order: bool,
+}
+
+impl Selection {
+    pub(super) fn active_unit(&self) -> Option<UnitId> {
+        self.unit
+    }
+
+    pub(super) fn units(&self) -> &[UnitId] {
+        &self.units
+    }
+
+    pub(super) fn replace_units(
+        &mut self,
+        ids: Vec<UnitId>,
+        active: Option<UnitId>,
+        mut is_human: impl FnMut(UnitId) -> bool,
+    ) {
+        self.units.clear();
+        for id in ids {
+            if !self.units.contains(&id) && is_human(id) {
+                self.units.push(id);
+            }
+        }
+        self.unit = active
+            .filter(|id| self.units.contains(id))
+            .or_else(|| self.units.first().copied());
+    }
+
+    pub(super) fn resume_group(&mut self) {
+        for id in &self.units {
+            self.waiting.remove(id);
+            self.skipped.remove(id);
+        }
+    }
+
+    /// Clicking away suspends the active unit until a replacement is selected
+    /// or the next sync restores the first surviving group member.
+    pub(super) fn wait_active(&mut self) -> bool {
+        if let Some(id) = self.unit.take() {
+            self.waiting.insert(id);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn reconcile_units(&mut self, mut is_human: impl FnMut(UnitId) -> bool) {
+        self.units.retain(|id| is_human(*id));
+        if self.unit.is_none_or(|id| !self.units.contains(&id)) {
+            self.unit = self.units.first().copied();
+        }
+    }
 }
 
 /// City-screen paging and the sale, worklist and governor drafts in progress.
@@ -229,7 +302,6 @@ pub(super) struct Ceremonies {
     /// The latest era whose arrival has been shown, or needs no showing.
     pub(super) seen_era: crate::rules::TechEra,
     pub(super) era_splash: Option<era_splash::Splash>,
-    pub(super) era_sound_due: bool,
     /// How the open popup addresses the ruler, drawn when it opened.
     pub(super) ruler_title: String,
     /// Wonders our cities completed, oldest first, waiting for their splash.
@@ -288,16 +360,19 @@ pub(super) struct Ceremonies {
 /// Unit sound cues and the fortify animation clocks.
 #[derive(Default)]
 pub(super) struct UnitAudio {
-    pub(super) sound_requests: std::collections::VecDeque<unit_sound::UnitSoundRequest>,
+    pub(super) sound_requests: std::collections::VecDeque<effects::SoundRequest>,
     pub(super) pending_sound_unit: Option<UnitId>,
     pub(super) fidget_cycle: Option<(UnitId, i64)>,
     pub(super) fortify_started_at: std::collections::HashMap<UnitId, f64>,
+    /// Events were skipped, so their later sounds should not play.
+    pub(super) cancel_scheduled: bool,
 }
 
 /// Where the map view is centered and how far it is zoomed.
 pub(super) struct MapCamera {
     pub(super) position: Vec2,
     pub(super) zoom: f32,
+    pub(super) glide: Option<super::turn_playback::Glide>,
 }
 
 /// Messages the client raises itself, such as save and load failures. They
@@ -324,11 +399,12 @@ impl ClientNotices {
     }
 }
 
-/// The latest important notification, shown on a timer above the routine ones.
+/// The important notifications, shown one after another above the routine ones.
 #[derive(Default)]
 pub(super) struct Toast {
-    /// The text and the time it stops being shown.
+    /// The text and the time it came up.
     active: Option<(String, f64)>,
+    waiting: std::collections::VecDeque<String>,
     /// The newest notification already looked at.
     last_notification_id: u64,
 }
@@ -338,12 +414,13 @@ impl Toast {
     pub(super) fn starting_after(last_notification_id: u64) -> Self {
         Self {
             active: None,
+            waiting: Default::default(),
             last_notification_id,
         }
     }
 
     /// Takes in new campaign notifications and the client's own important
-    /// notices at `now`, and drops a toast that has run out.
+    /// notices at `now`, and moves on from a toast that has run out.
     pub(super) fn refresh(
         &mut self,
         notifications: &[crate::sim::Notification],
@@ -351,14 +428,19 @@ impl Toast {
         now: f64,
         say: &dyn Fn(&crate::sim::Notification) -> String,
     ) {
-        let (newest_seen, toast) =
-            super::hud::new_important_toast(notifications, self.last_notification_id, say);
-        if let Some(message) = notices.toasts.drain(..).next_back().or(toast) {
-            self.active = Some((message, now + 6.0));
-        }
+        self.waiting.extend(notices.toasts.drain(..));
+        let (newest_seen, news) =
+            super::hud::new_important_toasts(notifications, self.last_notification_id, say);
         self.last_notification_id = newest_seen;
-        if self.active.as_ref().is_some_and(|(_, until)| now > *until) {
-            self.active = None;
+        self.waiting.extend(news);
+        // The last one stays longer than one with more behind it.
+        let time = if self.waiting.is_empty() { 6.0 } else { 2.5 };
+        if self
+            .active
+            .as_ref()
+            .is_none_or(|(_, since)| now - since > time)
+        {
+            self.active = self.waiting.pop_front().map(|message| (message, now));
         }
     }
 

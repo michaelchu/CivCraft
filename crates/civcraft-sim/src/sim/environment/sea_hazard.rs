@@ -38,7 +38,6 @@ impl Simulation {
                 rule.has_capability(Capability::SinksInSea)
                     && !self.has_tech(owner, Tech::ASTRONOMY)
                     && !self.has_active_wonder(owner, Building::LIGHTHOUSE)
-                    && !ocean_safe()
             }
             Terrain::Ocean => rule.has_capability(Capability::SinksInOcean) && !ocean_safe(),
             _ => false,
@@ -131,7 +130,8 @@ mod tests {
         assert!(unsafe_for(&game, UnitKind::Galley, Terrain::Ocean));
         for crossing in [Tech::NAVIGATION, Tech::MAGNETISM] {
             game.players[HUMAN].known = vec![crossing];
-            assert!(!unsafe_for(&game, UnitKind::Galley, Terrain::Sea));
+            // Ocean travel alone does not grant the separate Sea flag.
+            assert!(unsafe_for(&game, UnitKind::Galley, Terrain::Sea));
             assert!(!unsafe_for(&game, UnitKind::Galley, Terrain::Ocean));
             assert!(!unsafe_for(&game, UnitKind::Caravel, Terrain::Ocean));
         }
@@ -191,8 +191,6 @@ mod tests {
     fn a_lost_ship_takes_its_cargo_and_safe_ships_never_roll() {
         let (mut game, at) = game_with_water(Terrain::Ocean);
         game.players[HUMAN].known.clear();
-        // One ship per tile: a passenger beside another transport would be
-        // rescued onto it.
         let ships: Vec<_> = (0..40)
             .map(|step| {
                 let (x, y) = (2 + step % 30, 10 + 4 * (step / 30));

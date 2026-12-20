@@ -25,6 +25,8 @@ pub struct ArmyView {
     pub civilization: String,
     pub government: &'static str,
     pub groups: Vec<UnitGroup>,
+    /// Weighted military power matching Civ III's Military Advisor (`0x42b57e`).
+    pub power: i64,
 }
 
 impl ArmyView {
@@ -40,6 +42,8 @@ pub struct MilitaryView {
     pub rivals: Vec<ArmyView>,
     /// `None` when the government supports any number of units.
     pub free_units: Option<i64>,
+    /// Units that count against `free_units`: not those taken from others.
+    pub supported_units: usize,
     pub support_cost: i32,
     pub leader: Option<LeaderRole>,
     pub era: usize,
@@ -54,7 +58,20 @@ impl Simulation {
             .filter(|unit| unit.owner == owner)
             .collect();
         units.sort_by_key(|unit| (unit.kind.name(), unit.id));
+        let mut power = 0i64;
         for unit in units {
+            let stats = unit.kind.stats();
+            let hp = i64::from(unit.hp.clamp(0, 9999));
+            let attack = i64::from(self.unit_attack_strength(unit));
+            let defense = i64::from(if unit.kind == UnitKind::Army {
+                self.army_defense_value(unit).unwrap_or(stats.defense)
+            } else {
+                stats.defense
+            });
+            let bombard = i64::from(stats.bombard);
+            let cost = i64::from(stats.cost);
+            let ad_part = (((attack + 100) * defense * hp) / 100) * 2;
+            power += cost + bombard * hp * 3 + ad_part;
             let listed = if reveal_positions {
                 ListedUnit {
                     id: unit.unit_id(),
@@ -82,6 +99,7 @@ impl Simulation {
             civilization: player.name.clone(),
             government: player.government.name(),
             groups,
+            power,
         }
     }
 
@@ -100,12 +118,12 @@ impl Simulation {
             army: self.army_view(owner, true),
             rivals,
             free_units: self.free_unit_support(owner, self.players[owner].government),
-            support_cost: self
-                .national_unit_gold_upkeep(owner)
-                .paid
+            supported_units: self
+                .units
                 .iter()
-                .map(|&(_, cost)| cost)
-                .sum(),
+                .filter(|unit| unit.owner == owner && unit.uses_support())
+                .count(),
+            support_cost: self.national_unit_gold(owner),
             leader: self
                 .units
                 .iter()

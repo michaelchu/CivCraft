@@ -228,7 +228,7 @@ fn setup_counter_defense(
             world.treasury(owner, 2500);
             world.tax_rates(owner, [40, 40, 20]);
         }
-        world.diplomacy(ROME, GERMANY, Pact::War, 200, [-5000, -5000]);
+        world.diplomacy(ROME, GERMANY, Pact::War, 200, [20, 20]);
 
         // Strong Roman garrisons so Rome is NOT in a grave ground-conquest panic.
         for pos in [(10, 22), (18, 22), (18, 28)] {
@@ -461,7 +461,7 @@ fn setup_air_warfare(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             world.treasury(owner, 3000);
             world.tax_rates(owner, [40, 40, 20]);
         }
-        world.diplomacy(ROME, GERMANY, Pact::War, 200, [-5000, -5000]);
+        world.diplomacy(ROME, GERMANY, Pact::War, 200, [20, 20]);
 
         // Garrisons + AA units on both frontlines.
         for pos in [(10, 22), (18, 22), (16, 32)] {

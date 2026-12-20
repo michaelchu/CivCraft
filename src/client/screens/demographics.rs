@@ -37,7 +37,7 @@ impl DemographicsArt {
 }
 
 /// Civ III writes the rows we lead in blue.
-const LEADING: Color = Color::new(0.1, 0.42, 0.72, 1.0);
+const LEADING: Color = Color::from_rgba(0, 55, 151, 255);
 const HEADER: Color = Color::new(0.8, 0.12, 0.08, 1.0);
 const WONDER_FRAME: Color = Color::new(0.95, 0.9, 0.1, 1.0);
 
@@ -100,7 +100,7 @@ fn draw_figures(art: &DemographicsArt, view: &DemographicsView, origin: Vec2) {
         let ink = if figure.rank == 1 { LEADING } else { DARK_INK };
         centred(art.label(2 + index, names[index]), at(0, y), 15, ink);
         centred(&written(art, statistic, figure.value), at(1, y), 15, ink);
-        centred(&figure.rank.to_string(), at(2, y), 15, DARK_INK);
+        centred(&figure.rank.to_string(), at(2, y), 15, ink);
     }
 }
 
@@ -128,7 +128,7 @@ impl Game {
             let label_top = origin.y + 181.0 + down.y;
             let anchor = vec2(middle.x, label_top - super::city_bar::label_top(0.0, 1.0));
             self.draw_city_label_at_zoom(assets, &great.city, anchor, 1.0);
-            for (index, name) in great.wonders.iter().take(2 * WONDERS_ACROSS).enumerate() {
+            for (index, name) in great.wonders.iter().enumerate() {
                 let cell = vec2(
                     (index % WONDERS_ACROSS) as f32,
                     (index / WONDERS_ACROSS) as f32,

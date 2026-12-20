@@ -4,14 +4,19 @@
 use super::asset_error::AssetResult;
 use super::assets::AssetContext;
 use super::font::draw_text;
+use super::leader_clips::LeaderFace;
 use super::new_game_art::NewGameArt;
+use super::presentation::screen_sounds::setup_sound;
 use super::ui::{INK, SCREEN_SIZE, measure_cached, screen_origin};
+use super::{EffectsPlayer, MusicPlayer, Preferences};
 use crate::mapgen::{
     Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
-use crate::rules::civilizations::{self, RosterChoice};
+use crate::rules::civilizations;
 use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
-use crate::world_setup::{Generator, WorldSetup};
+use crate::rules::seating::RosterChoice;
+use crate::sim::Attitude;
+use crate::world_setup::WorldSetup;
 use macroquad::prelude::*;
 
 const FADED: Color = Color { a: 0.4, ..INK };
@@ -100,7 +105,7 @@ enum Page {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Action {
+pub(in crate::client) enum Action {
     Size(Option<usize>),
     /// A thumbnail index counting across the three water groups.
     Land(Option<usize>),
@@ -113,6 +118,7 @@ enum Action {
     /// `None` is random.
     Barbarians(Option<Barbarians>),
     ToggleVictory(usize),
+    ToggleConversions,
     DefaultRules,
     Aggression(Aggression),
     Difficulty(Difficulty),
@@ -129,6 +135,8 @@ struct Setup {
     land: Option<usize>,
     settings: [Option<usize>; 3],
     human: Option<&'static str>,
+    /// The chosen leader's face, by civilization id.
+    face: LeaderFace<&'static str>,
     rivals: [Option<&'static str>; 15],
     open_rival: Option<usize>,
     /// `rules.barbarians` is used unless the player asked for random.
@@ -152,6 +160,7 @@ impl Setup {
             land: Some(4),
             settings: [Some(1); 3],
             human: Some("rome"),
+            face: LeaderFace::default(),
             rivals: [None; 15],
             open_rival: None,
             rules: GameRules::default(),
@@ -229,6 +238,10 @@ impl Setup {
             Action::Setting(setting, value) => self.settings[setting] = value,
             Action::Civ(id) => {
                 self.human = id;
+                if id.is_none() {
+                    // Whoever is picked next arrives afresh.
+                    self.face = LeaderFace::default();
+                }
                 for rival in &mut self.rivals {
                     if id.is_some() && *rival == id {
                         *rival = None;
@@ -257,7 +270,14 @@ impl Setup {
                 let allowed = self.victory(index);
                 *allowed = !*allowed;
             }
-            Action::DefaultRules => self.rules.victories = Default::default(),
+            Action::ToggleConversions => {
+                self.rules.cultural_conversions = !self.rules.cultural_conversions;
+            }
+            Action::DefaultRules => {
+                let defaults = GameRules::default();
+                self.rules.victories = defaults.victories;
+                self.rules.cultural_conversions = defaults.cultural_conversions;
+            }
             Action::Aggression(level) => self.rules.aggression = level,
             Action::Difficulty(level) => self.rules.difficulty = level,
             Action::Accept => match self.page {
@@ -297,8 +317,10 @@ pub(crate) struct NewGame {
 /// `NewGame` as the file holds it.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Remembered {
+    /// A name this version does not know means the default generator.
+    #[serde(default)]
+    generator: String,
     size: MapSize,
-    generator: Generator,
     settings: WorldSettings,
     human: Option<String>,
     rivals: Vec<Option<String>>,
@@ -310,8 +332,8 @@ impl NewGame {
     pub(crate) fn save(&self, path: &std::path::Path) -> Result<(), String> {
         let id = |id: &Option<&str>| id.map(str::to_owned);
         let bytes = serde_json::to_vec(&Remembered {
+            generator: self.world.generator.name().to_owned(),
             size: self.world.size,
-            generator: self.world.generator,
             settings: self.world.settings,
             human: id(&self.roster.human),
             rivals: self.roster.rivals.iter().map(id).collect(),
@@ -331,8 +353,8 @@ impl NewGame {
         };
         Some(Self {
             world: WorldSetup {
+                generator: kept.generator.parse().unwrap_or_default(),
                 size: kept.size,
-                generator: kept.generator,
                 settings: kept.settings,
                 specified: false,
             },
@@ -355,10 +377,14 @@ pub(in crate::client) fn quick_start(seed: u64) -> NewGame {
 pub(crate) async fn choose_new_game(
     context: &AssetContext,
     seed: u64,
+    music: &mut MusicPlayer,
+    sounds: &mut EffectsPlayer,
+    preferences: &Preferences,
 ) -> AssetResult<Option<NewGame>> {
     let art = NewGameArt::load(&context.media)?;
     let mut setup = Setup::new(seed);
     loop {
+        music.update_menu(preferences.music());
         let controls = draw(&setup, &art);
         let mut action = None;
         if is_mouse_button_pressed(MouseButton::Left) {
@@ -375,6 +401,11 @@ pub(crate) async fn choose_new_game(
         } else if is_key_pressed(KeyCode::Enter) {
             action = Some(Action::Accept);
         }
+        if let Some(sound) = action.as_ref().and_then(setup_sound) {
+            sounds.play(sound);
+        }
+        let (muted, volume) = preferences.effects();
+        sounds.update([], muted, volume);
         match action.map(|action| setup.apply(action)) {
             Some(Outcome::Start) => {
                 // Ends the frame, so the confirming input does not reach the game.
@@ -466,6 +497,22 @@ impl Canvas<'_> {
         let width = measure_cached(label, 15).width;
         self.text(label, (right - 14.0 - width).round(), y + 5.0, 15, color);
         self.button(vec2(right, y), chosen, hover);
+    }
+
+    /// One of the rules' check boxes with its label.
+    fn check(&mut self, label: &str, at: Vec2, on: bool, action: Action) {
+        let hover = self.control(at.x, at.y, 220.0, 18.0, action);
+        let column = if on {
+            2.0
+        } else if hover {
+            1.0
+        } else {
+            0.0
+        };
+        let source = Rect::new(1.0 + 16.0 * column, 1.0, 15.0, 15.0);
+        self.image(&self.art.checks, source, at.x, at.y + 1.0);
+        let color = if on { CHOSEN_INK } else { INK };
+        self.text(label, at.x + 21.0, at.y + 14.0, 15, color);
     }
 
     /// The round O and X buttons in the bottom right corner.
@@ -630,10 +677,17 @@ fn draw_player(canvas: &mut Canvas, setup: &Setup) {
     let art = canvas.art;
     let chosen = setup.human.and_then(civilizations::by_id);
     // The portrait sits behind the see-through window in the background.
-    let portrait = chosen
-        .and_then(|civ| art.leaders.get(civ.id.as_str()))
-        .unwrap_or(&art.random_leader);
-    canvas.full(portrait, 414.0, 25.0);
+    let at = vec2(414.0, 25.0);
+    let drawn = setup.human.is_some_and(|id| {
+        // The game opens in the ancient era, with a leader pleased to be picked.
+        let shown = setup
+            .face
+            .advance(id, Attitude::Gracious, get_frame_time(), get_time());
+        art.leaders.draw(id, 0, shown, canvas.origin + at)
+    });
+    if !drawn {
+        canvas.full(&art.random_leader, at.x, at.y);
+    }
     canvas.full(&art.player_screen, 0.0, 0.0);
     canvas.centred("PLAYER SETUP", 214.0, 50.0, 24);
     canvas.centred("YOUR CIVILIZATION", 210.0, 95.0, 16);
@@ -699,10 +753,10 @@ fn draw_player(canvas: &mut Canvas, setup: &Setup) {
 
 /// Victory switches, AI aggression and difficulty, across the lower half.
 fn draw_rules(canvas: &mut Canvas, setup: &Setup) {
-    let art = canvas.art;
     canvas.centred("RULES", 125.0, 488.0, 15);
     let victories = setup.rules.victories;
-    let is_default = victories == Default::default();
+    let conversions = setup.rules.cultural_conversions;
+    let is_default = victories == Default::default() && conversions;
     let hover = canvas.control(307.0, 473.0, 130.0, 20.0, Action::DefaultRules);
     canvas.button(vec2(317.0, 483.0), is_default, hover);
     let color = if is_default { CHOSEN_INK } else { INK };
@@ -717,19 +771,11 @@ fn draw_rules(canvas: &mut Canvas, setup: &Setup) {
     ];
     for (index, (label, on)) in VICTORIES.into_iter().zip(allowed).enumerate() {
         let y = 512.0 + 24.0 * index as f32;
-        let hover = canvas.control(82.0, y, 220.0, 18.0, Action::ToggleVictory(index));
-        let column = if on {
-            2.0
-        } else if hover {
-            1.0
-        } else {
-            0.0
-        };
-        let source = Rect::new(1.0 + 16.0 * column, 1.0, 15.0, 15.0);
-        canvas.image(&art.checks, source, 82.0, y + 1.0);
-        let color = if on { CHOSEN_INK } else { INK };
-        canvas.text(label, 103.0, y + 14.0, 15, color);
+        canvas.check(label, vec2(82.0, y), on, Action::ToggleVictory(index));
     }
+    let label = "Allow Cultural Conversions";
+    let at = vec2(307.0, 512.0);
+    canvas.check(label, at, conversions, Action::ToggleConversions);
 
     canvas.centred("AI AGGRESSION", 863.0, 488.0, 15);
     for (index, level) in Aggression::ALL.into_iter().enumerate() {
@@ -801,6 +847,7 @@ fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mapgen::MapGenerator;
 
     #[test]
     fn the_last_world_comes_back_as_it_was_chosen() {
@@ -810,11 +857,34 @@ mod tests {
         chosen.roster.rivals[0] = chosen.roster.human;
         chosen.rules.victories = Default::default();
         chosen.save(&path).unwrap();
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(stored["generator"], "genesis");
+        // Older files name a retired generator, or none.
+        stored["generator"] = "Fractal".into();
+        std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
         let kept = NewGame::load(&path).unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(format!("{:?}", kept.world), format!("{:?}", chosen.world));
         assert_eq!(format!("{:?}", kept.roster), format!("{:?}", chosen.roster));
         assert_eq!((kept.rules, kept.seed), (chosen.rules, chosen.seed));
+    }
+
+    #[test]
+    fn the_saved_generator_is_remembered() {
+        let path = std::env::temp_dir().join(format!("civcraft-civ3-{}", std::process::id()));
+        let mut chosen = quick_start(7);
+        chosen.world.generator = MapGenerator::Civ3;
+        chosen.save(&path).unwrap();
+        let kept = NewGame::load(&path).unwrap();
+        assert_eq!(kept.world.generator, MapGenerator::Civ3);
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        stored.as_object_mut().unwrap().remove("generator");
+        std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+        let kept = NewGame::load(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(kept.world.generator, MapGenerator::Genesis);
     }
 
     #[test]
@@ -848,7 +918,10 @@ mod tests {
         assert_eq!(rules.difficulty, Difficulty::Sid);
         assert_eq!(rules.barbarians, Barbarians::Raging);
         assert!(!rules.victories.conquest);
+        setup.apply(Action::ToggleConversions);
+        assert!(!setup.game_rules().cultural_conversions);
         setup.apply(Action::DefaultRules);
+        assert!(setup.game_rules().cultural_conversions);
         assert!(setup.game_rules().victories.conquest);
     }
 
@@ -857,6 +930,18 @@ mod tests {
         let listed: std::collections::HashSet<_> = CIVS.iter().map(|&(id, _)| id).collect();
         assert_eq!(listed.len(), civilizations::all().len());
         assert!(listed.iter().all(|id| civilizations::by_id(id).is_some()));
+    }
+
+    #[test]
+    fn a_leader_picked_again_after_random_starts_neutral() {
+        let mut setup = Setup::new(3);
+        let look =
+            |setup: &Setup, elapsed| setup.face.advance("rome", Attitude::Gracious, elapsed, 0.0);
+        let neutral = look(&setup, 0.0);
+        assert!(look(&setup, 10.0) < neutral);
+        setup.apply(Action::Civ(None));
+        setup.apply(Action::Civ(Some("rome")));
+        assert_eq!(look(&setup, 0.0), neutral);
     }
 
     #[test]

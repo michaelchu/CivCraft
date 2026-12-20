@@ -1,21 +1,20 @@
-//! Civ III volcanic eruptions, a recorded owner exception to the Freeciv model.
-//! A volcano usually smokes for a few turns, then erupts: lava strikes some of
-//! the adjacent land tiles, leaving pollution.
+//! Volcanic eruptions as in Conquests (`0x4fd670`, ENV-02). Three in four smoke
+//! for a few turns first, then lava strikes up to three adjacent tiles.
 
 use crate::sim::{Simulation, Terrain, VisualEvent, lifecycle};
 use std::collections::BTreeMap;
 
 /// A volcano erupts about once in this many game years.
 const ERUPTION_PERIOD_YEARS: i32 = 5_000;
-/// How often smoke gives warning, and for how many turns (this or one more).
-const WARNING_PERCENT: i32 = 80;
-const WARNING_TURNS: i32 = 2;
-/// Each adjacent land tile's chance of being struck. One always is.
-const LAVA_PERCENT: i32 = 50;
-/// The share of its citizens a struck city loses, never its last one.
-const CITY_LOSS_DIVISOR: i32 = 3;
+/// Each neighbour's chance of being struck, and the chance beside a tile that
+/// this eruption has already struck (`0x4fd94a`, `0x4fd9f4`).
+const LAVA_PERCENT: i32 = 15;
+const SPREADING_LAVA_PERCENT: i32 = 25;
+/// Lava stops after this many neighbours (`0x4fda63`).
+const MOST_STRUCK: usize = 3;
 
-/// Volcanoes giving warning, with the turns left before each erupts.
+/// Active volcanoes, with the turns left before each erupts. One that gives no
+/// warning is stored with none left and erupts at the next check.
 #[derive(Clone, Default)]
 pub(in crate::sim) struct VolcanoState {
     smoking: BTreeMap<(i32, i32), i32>,
@@ -30,7 +29,7 @@ impl VolcanoState {
         &self.smoking
     }
     pub(in crate::sim) fn is_smoking(&self, at: (i32, i32)) -> bool {
-        self.smoking.contains_key(&at)
+        self.smoking.get(&at).is_some_and(|&turns| turns > 0)
     }
     #[cfg(test)]
     pub(in crate::sim) fn warn(&mut self, at: (i32, i32), turns: i32) {
@@ -40,7 +39,12 @@ impl VolcanoState {
 
 impl Simulation {
     pub(in crate::sim) fn check_volcanoes(&mut self) {
-        let years = self.years_this_turn();
+        // 0x4fd6f6–0x4fd717: a single year is left to the next check.
+        let years = match self.years_this_turn() {
+            1 if self.turn % 2 != 0 => return,
+            1 => 2,
+            years => years.min(50),
+        };
         for y in 0..self.map_wrap.height() {
             for x in 0..self.map_wrap.width() {
                 if self.tile(x, y).terrain != Terrain::Volcano {
@@ -52,14 +56,15 @@ impl Simulation {
                         self.erupt(x, y);
                     }
                 } else if self.rand_below(ERUPTION_PERIOD_YEARS) < years {
-                    if self.rand_below(100) < WARNING_PERCENT {
-                        let turns = WARNING_TURNS + self.rand_below(2);
-                        self.volcanoes.smoking.insert((x, y), turns);
-                        if self.viewer_sees_at(x, y) {
-                            self.add_event("A volcano has begun to smoke.".to_owned());
-                        }
-                    } else {
-                        self.erupt(x, y);
+                    // 0x4fdaca: smoke for 4, 3 or 2 turns, or none at all.
+                    let turns = match self.rand_below(4) {
+                        3 => 0,
+                        roll => 4 - roll,
+                    };
+                    self.volcanoes.smoking.insert((x, y), turns);
+                    if turns > 0 && self.viewer_sees_at(x, y) {
+                        self.add_event("A volcano has begun to smoke.".to_owned());
+                        self.in_script_words("VLC_ACTIVE", &[]);
                     }
                 }
             }
@@ -68,33 +73,44 @@ impl Simulation {
 
     pub(in crate::sim) fn erupt(&mut self, x: i32, y: i32) {
         self.volcanoes.smoking.remove(&(x, y));
-        let land: Vec<(i32, i32)> = self
-            .map_wrap
-            .tiles_within_steps(x, y, 1)
-            .into_iter()
-            .map(|(tx, ty, _)| (tx, ty))
-            .filter(|&(tx, ty)| (tx, ty) != (x, y) && !self.tile(tx, ty).terrain.is_water())
-            .collect();
-        let mut struck: Vec<(i32, i32)> = land
-            .iter()
-            .copied()
-            .filter(|_| self.rand_below(100) < LAVA_PERCENT)
-            .collect();
-        if struck.is_empty() && !land.is_empty() {
-            struck.push(land[self.rand_below(land.len() as i32) as usize]);
+        let mut struck = vec![(x, y)];
+        // Clockwise from the northeast, as 0x5f66a0 numbers the first ring.
+        for direction in (1..=8).map(|step| step % 8) {
+            if struck.len() > MOST_STRUCK {
+                break;
+            }
+            let Some(at) = self.map_wrap.eight_way_neighbor(x, y, direction) else {
+                continue;
+            };
+            let spreading = struck[1..]
+                .iter()
+                .any(|&(sx, sy)| self.map_wrap.step_distance(at.0, at.1, sx, sy) == 1);
+            let percent = if spreading {
+                SPREADING_LAVA_PERCENT
+            } else {
+                LAVA_PERCENT
+            };
+            if self.rand_below(100) < percent {
+                struck.push(at);
+            }
         }
         let mut human_struck = false;
         let mut units = Vec::new();
         for (tx, ty) in struck {
-            human_struck |= self.tile(tx, ty).owner == Some(self.viewer());
-            if let Some((id, owner, size)) = self
-                .city_at(tx, ty)
-                .map(|city| (city.id, city.owner, city.size))
-            {
-                human_struck |= self.is_viewer(owner);
-                let loss = (size / CITY_LOSS_DIVISOR).max(1).min(size - 1);
-                self.reduce_city_by(id, loss);
+            if self.tile(tx, ty).terrain.is_water() {
                 continue;
+            }
+            human_struck |= self.tile(tx, ty).owner == Some(self.viewer());
+            if let Some(city) = self.city_at(tx, ty) {
+                let (id, owner, size, name) = (city.id, city.owner, city.size, city.name.clone());
+                human_struck |= self.is_viewer(owner);
+                let seen = self.is_viewer(owner) || self.viewer_sees_at(tx, ty);
+                self.remove_city_because(id, lifecycle::CityRemoval::Disaster, None);
+                self.leave_ruins((tx, ty), size);
+                if seen {
+                    self.add_event(format!("{name} is torched by the volcanic eruption!"));
+                    self.in_script_words("VLC_KILLS_CITY", &[("$CITY0", name)]);
+                }
             }
             for unit in self.tile_units_ordered(tx, ty) {
                 human_struck |= self.is_viewer(unit.owner);
@@ -109,6 +125,7 @@ impl Simulation {
         if human_struck || self.viewer_sees_at(x, y) {
             self.add_event("A volcano has erupted!".to_owned());
         }
+        self.refresh_visibility();
         self.publish_visual_event(VisualEvent::Eruption { x, y });
     }
 }
@@ -148,8 +165,7 @@ mod tests {
             .iter()
             .map(|&(x, y)| (sim.spawn_unit(HUMAN, UnitKind::Warrior, x, y), (x, y)))
             .collect();
-        sim.erupt(at.0, at.1);
-        assert!(around.iter().any(|&(x, y)| sim.tile(x, y).pollution));
+        let sim = erupt_onto(&sim, at, around[0]);
         for (id, (x, y)) in units {
             let struck = sim.tile(x, y).pollution;
             assert_eq!(sim.tile(x, y).road, !struck);
@@ -157,22 +173,50 @@ mod tests {
         }
     }
 
+    /// Runs eruptions until one strikes `at`, each from the same start.
+    fn erupt_onto(sim: &Simulation, volcano: (i32, i32), at: (i32, i32)) -> Simulation {
+        let mut rolls = sim.clone();
+        (0..1_000)
+            .find_map(|_| {
+                rolls.rand_below(100);
+                let mut trial = sim.clone();
+                trial.random = rolls.random.clone();
+                trial.erupt(volcano.0, volcano.1);
+                trial.tile(at.0, at.1).pollution.then_some(trial)
+            })
+            .expect("lava reaches the tile")
+    }
+
     #[test]
-    fn a_struck_city_loses_people_but_survives() {
+    fn lava_razes_a_city_of_any_size() {
         let (mut sim, at, around) = volcano();
-        // Water everywhere else, so the lava has to take the city.
-        for &(x, y) in &around[1..] {
-            sim.tile_mut(x, y).terrain = Terrain::Coast;
-        }
         let (x, y) = around[0];
         sim.create_city(HUMAN, x, y);
-        sim.cities[0].size = 6;
-        sim.erupt(at.0, at.1);
-        assert_eq!(sim.cities[0].size, 4);
-        assert!(!sim.tile(x, y).pollution);
-        sim.cities[0].size = 1;
-        sim.erupt(at.0, at.1);
-        assert_eq!(sim.cities[0].size, 1);
+        sim.cities[0].size = 12;
+        let guard = sim.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
+        let after = erupt_onto(&sim, at, (x, y));
+        assert!(after.cities.is_empty());
+        assert!(after.unit_by_id(guard).is_none());
+        assert!(after.ruins_at(x, y).is_some());
+    }
+
+    /// 15% each, 25% beside a struck tile, three at most: 1.31 on average.
+    #[test]
+    fn an_eruption_strikes_up_to_three_neighbours_and_always_its_own_tile() {
+        let (mut sim, at, around) = volcano();
+        let mut total = 0;
+        for _ in 0..2_000 {
+            for &(x, y) in around.iter().chain([&at]) {
+                sim.tile_mut(x, y).pollution = false;
+            }
+            sim.erupt(at.0, at.1);
+            assert!(sim.tile(at.0, at.1).pollution);
+            let struck = around.iter().filter(|&&(x, y)| sim.tile(x, y).pollution);
+            let struck = struck.count();
+            assert!(struck <= 3);
+            total += struck;
+        }
+        assert!((2_450..=2_790).contains(&total), "{total}");
     }
 
     #[test]
@@ -184,6 +228,6 @@ mod tests {
         assert!(!around.iter().any(|&(x, y)| sim.tile(x, y).pollution));
         sim.check_volcanoes();
         assert!(!sim.volcanoes.is_smoking(at));
-        assert!(around.iter().any(|&(x, y)| sim.tile(x, y).pollution));
+        assert!(sim.tile(at.0, at.1).pollution);
     }
 }

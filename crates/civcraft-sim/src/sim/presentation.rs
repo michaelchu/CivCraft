@@ -130,6 +130,8 @@ pub enum VisualEvent {
     /// A unit entered a hut tile.
     EnterHut {
         unit: Unit,
+        /// Whether the village gave gold.
+        gold: bool,
     },
     Combat(Box<CombatVisual>),
     Shot(Box<ShotVisual>),
@@ -225,6 +227,9 @@ impl VisualEvent {
 pub(super) struct VisualEvents {
     pub(super) enabled: bool,
     queue: VecDeque<VisualEvent>,
+    /// What the viewer's own units did as their turn ended. Kept apart, so a
+    /// busy turn cannot push it out of the bounded `queue`.
+    own_phase: VecDeque<VisualEvent>,
     hits: u8,
 }
 
@@ -245,9 +250,23 @@ impl Simulation {
     pub(in crate::sim) fn enable_visual_events(&mut self) {
         self.visual_events.enabled = true;
         self.visual_events.queue.clear();
+        self.visual_events.own_phase.clear();
+    }
+    /// Sets what has happened so far apart as the viewer's own moves.
+    pub(in crate::sim) fn close_own_phase_events(&mut self) {
+        let events = &mut self.visual_events;
+        events.own_phase.append(&mut events.queue);
+    }
+    /// How many of the waiting events, from the first, are the viewer's own
+    /// end-of-turn moves.
+    #[cfg(feature = "desktop")]
+    pub(in crate::sim) fn own_phase_event_count(&self) -> usize {
+        self.visual_events.own_phase.len()
     }
     pub(in crate::sim) fn take_visual_events(&mut self) -> VecDeque<VisualEvent> {
-        std::mem::take(&mut self.visual_events.queue)
+        let mut events = std::mem::take(&mut self.visual_events.own_phase);
+        events.append(&mut self.visual_events.queue);
+        events
     }
 
     /// Civ III eight-direction unit facing.
@@ -282,12 +301,24 @@ impl Simulation {
         attacker_pos: (i32, i32),
         defender_pos: (i32, i32),
     ) {
-        if let Some(VisualEvent::Combat(combat)) = self.visual_events.queue.back_mut()
-            && combat.attacker.id == attacker_id
-            && combat.defender.id == defender_id
-        {
-            (combat.attacker.x, combat.attacker.y) = attacker_pos;
-            (combat.defender.x, combat.defender.y) = defender_pos;
+        // What is said about the battle follows it in the queue, and moves
+        // with it to where the battle is shown.
+        let mut said = Vec::new();
+        for event in self.visual_events.queue.iter_mut().rev() {
+            match event {
+                VisualEvent::Caption { x, y, .. } => said.push((x, y)),
+                VisualEvent::Combat(combat)
+                    if combat.attacker.id == attacker_id && combat.defender.id == defender_id =>
+                {
+                    (combat.attacker.x, combat.attacker.y) = attacker_pos;
+                    (combat.defender.x, combat.defender.y) = defender_pos;
+                    for (x, y) in said {
+                        (*x, *y) = attacker_pos;
+                    }
+                    return;
+                }
+                _ => return,
+            }
         }
     }
 
@@ -295,13 +326,17 @@ impl Simulation {
     /// III does where an event happens. Only a notice in Civ III's words is
     /// captioned: where `script.txt` has no line, the map stays quiet.
     pub(in crate::sim) fn caption_last_notice_at(&mut self, x: i32, y: i32) {
-        let Some(notice) = self.notifications.last() else {
-            return;
-        };
-        if notice.script.is_some() {
-            let notice = notice.id;
+        if let Some(notice) = self.last_notice_to_caption() {
             self.publish_visual_event(VisualEvent::Caption { x, y, notice });
         }
+    }
+    /// The last notice, if it is in Civ III's words: for a caption that has to
+    /// wait until the event it describes is published.
+    pub(in crate::sim) fn last_notice_to_caption(&self) -> Option<u64> {
+        self.notifications
+            .last()
+            .filter(|notice| notice.script.is_some())
+            .map(|notice| notice.id)
     }
 
     pub(super) fn publish_visual_event(&mut self, event: VisualEvent) {
@@ -325,7 +360,7 @@ impl Simulation {
             }
             VisualEvent::WorkStarted { unit, .. }
             | VisualEvent::Fortify { unit }
-            | VisualEvent::EnterHut { unit } => {
+            | VisualEvent::EnterHut { unit, .. } => {
                 self.is_viewer(unit.owner) || self.unit_visible_to_viewer(unit)
             }
             VisualEvent::Combat(combat) => {
@@ -386,6 +421,7 @@ mod tests {
     use super::views::{CombatPresentationView, PresentationEventView};
     use super::*;
     use crate::sim::UnitId;
+    use crate::world::topology::TilePos;
 
     fn combat_view_for(sim: &Simulation, attacker: Unit, defender: Unit) -> CombatPresentationView {
         let event = VisualEvent::Combat(Box::new(CombatVisual {
@@ -457,6 +493,8 @@ mod tests {
             let mut observed = Simulation::new(crate::test_support::seeded_map());
             let (id, _) =
                 crate::sim::ui_review::ReviewFixture::new(&mut observed).animation_setup(combat);
+            observed.spawn_unit(crate::sim::HUMAN, UnitKind::Settler, 2, 2);
+            observed.spawn_unit(1, UnitKind::Settler, 4, 2);
             let mut unobserved = observed.clone();
             unobserved.visual_events = VisualEvents::default();
             assert_eq!(
@@ -492,6 +530,9 @@ mod tests {
                     ..
                 } = combat.as_ref();
                 assert_eq!(hp[0], (attacker.hp, defender.hp));
+                // Every entry after the first is one exchange with a loser, so
+                // no clip plays after the killing blow.
+                assert!(hp.windows(2).all(|pair| pair[0] != pair[1]), "{hp:?}");
                 let (a, d) = hp.last().copied().unwrap();
                 assert!(a == 0 || d == 0);
                 for (unit, final_hp) in [(attacker, a), (defender, d)] {
@@ -632,7 +673,10 @@ mod tests {
 
         // 3. Bombard against terrain improvement (no defenders) emits AirMission::Bombard.
         let terrain_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-        assert!(sim.apply(Command::Bombard(terrain_bomber, road_tile.0, road_tile.1)));
+        assert!(sim.apply(Command::Bombard(
+            terrain_bomber,
+            TilePos::new(road_tile.0, road_tile.1)
+        )));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -647,7 +691,10 @@ mod tests {
 
         // 4. Bombard against empty enemy city (population/building) emits AirMission::Bombard.
         let city_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-        assert!(sim.apply(Command::Bombard(city_bomber, target.0, target.1)));
+        assert!(sim.apply(Command::Bombard(
+            city_bomber,
+            TilePos::new(target.0, target.1)
+        )));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))
@@ -672,7 +719,10 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let sam_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(sam_bomber, target.0, target.1));
+            let _ = sim.apply(Command::Bombard(
+                sam_bomber,
+                TilePos::new(target.0, target.1),
+            ));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,
@@ -702,7 +752,10 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             let aa_bomber = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(aa_bomber, target.0, target.1));
+            let _ = sim.apply(Command::Bombard(
+                aa_bomber,
+                TilePos::new(target.0, target.1),
+            ));
             if sim.take_visual_events().into_iter().any(|event| {
                 matches!(
                     event,
@@ -735,11 +788,10 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             if let Some(u) = sim.units.iter_mut().find(|u| u.id == cap_fighter) {
-                u.air_superiority_shot = false;
                 u.hp = u.max_hit_points();
             }
             let incoming = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
-            let _ = sim.apply(Command::Bombard(incoming, target.0, target.1));
+            let _ = sim.apply(Command::Bombard(incoming, TilePos::new(target.0, target.1)));
             for event in sim.take_visual_events() {
                 if let VisualEvent::Combat(combat) = event
                     && combat.attacker.id == cap_fighter
@@ -772,7 +824,7 @@ mod tests {
         //    both for detonation and SDI Defense interception.
         let cruise = sim.spawn_unit(HUMAN, UnitKind::CruiseMissile, alt_base.0, alt_base.1);
         sim.spawn_unit(1, UnitKind::Infantry, target.0, target.1);
-        assert!(sim.apply(Command::Bombard(cruise, target.0, target.1)));
+        assert!(sim.apply(Command::Bombard(cruise, TilePos::new(target.0, target.1))));
         assert!(matches!(
             sim.take_visual_events().front(),
             Some(VisualEvent::AirMission(m))

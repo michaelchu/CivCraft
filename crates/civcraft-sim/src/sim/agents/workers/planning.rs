@@ -1,393 +1,61 @@
-//! Candidate scoring and plan construction for the parent automation system.
+//! How a Worker chooses its job, in Civ III's order (`Unit_ai_move_terraformer`,
+//! `0x45ea70`). Computer Workers and a person's automated ones share it.
 
-use super::{BTreeMap, Simulation, Unit, WorkKind, WorkerRequest};
-use crate::sim::CityId;
-use crate::sim::UnitId;
-use crate::sim::{
-    ACTIVITY_FACTOR, City, Contamination, Government, Tile, map_to_native, native_to_map,
-};
+use super::{BTreeMap, HashSet, Simulation, Unit, WorkKind};
+use crate::sim::{City, CityId, Contamination, Government, Terrain, Tile, UnitId};
 
-pub(super) const WORKER_FACTOR: f32 = 1024.0;
-const ROAD_ACTIVITY_INDEX: usize = 10;
-pub(super) const ACTIVITIES: &[WorkKind] = &[
-    WorkKind::Cultivate,
-    WorkKind::Plant,
-    WorkKind::Irrigation,
-    WorkKind::Mine,
-    WorkKind::OilWell,
-    WorkKind::OilPlatform,
-    WorkKind::Clean(Contamination::Pollution),
-    WorkKind::Farmland,
-    WorkKind::Clean(Contamination::Fallout),
-    WorkKind::Clean(Contamination::Craters),
-    WorkKind::Road,
-    WorkKind::Railroad,
-];
-
-// Freeciv autoworkers.c's square-topology neighborhood, expressed in map
-// coordinates. The first eight positions surround the candidate tile; the
-// remaining four extend the network two steps cardinally.
-const ROAD_BONUS_OFFSETS: [(i32, i32); 12] = [
-    (-1, -1),
-    (0, -1),
-    (1, -1),
-    (-1, 0),
-    (1, 0),
-    (-1, 1),
-    (0, 1),
-    (1, 1),
-    (0, -2),
-    (-2, 0),
-    (2, 0),
-    (0, 2),
-];
-
-type WorkerActivityTiles = Vec<bool>;
-type CachedWorkerProjection = Option<Option<(Tile, i32)>>;
-type WorkerActivityProjections = [CachedWorkerProjection; ACTIVITIES.len()];
-type WorkerProjectionCache = BTreeMap<(usize, usize), Vec<Option<WorkerActivityProjections>>>;
-type RoadRailProjectionCache = BTreeMap<(usize, usize, usize), Option<(Tile, i32)>>;
-
-pub(super) struct RoadBonusCache {
-    roads: WorkerActivityTiles,
-    railroads: WorkerActivityTiles,
-    values: Vec<[Option<f32>; 2]>,
-}
-
-/// Follows Freeciv's road connector bonus evaluation.
-fn square_road_connector_bonus(
-    real_road: &[bool; ROAD_BONUS_OFFSETS.len()],
-    potential_road: &[bool; ROAD_BONUS_OFFSETS.len()],
-    is_slow: &[bool; ROAD_BONUS_OFFSETS.len()],
-) -> i32 {
-    // Transcribed from autoworkers.c::adv_workers_road_bonus's non-hex
-    // topology branch. Each pattern recognizes a useful road continuation.
-    let mut bonus = 0;
-    if potential_road[0]
-        && !real_road[1]
-        && !real_road[3]
-        && (!real_road[2] || !real_road[8])
-        && (!is_slow[2] || !is_slow[4] || !is_slow[7] || !is_slow[6] || !is_slow[5])
-    {
-        bonus += 1;
-    }
-    if potential_road[2]
-        && !real_road[1]
-        && !real_road[4]
-        && (!real_road[7] || !real_road[10])
-        && (!is_slow[0] || !is_slow[3] || !is_slow[7] || !is_slow[6] || !is_slow[5])
-    {
-        bonus += 1;
-    }
-    if potential_road[5]
-        && !real_road[6]
-        && !real_road[3]
-        && (!real_road[5] || !real_road[11])
-        && (!is_slow[2] || !is_slow[4] || !is_slow[7] || !is_slow[1] || !is_slow[0])
-    {
-        bonus += 1;
-    }
-    if potential_road[7]
-        && !real_road[6]
-        && !real_road[4]
-        && (!real_road[0] || !real_road[9])
-        && (!is_slow[2] || !is_slow[3] || !is_slow[0] || !is_slow[1] || !is_slow[5])
-    {
-        bonus += 1;
-    }
-
-    if potential_road[1]
-        && !real_road[4]
-        && !real_road[3]
-        && (!is_slow[5] || !is_slow[6] || !is_slow[7])
-    {
-        bonus += 1;
-    }
-    if potential_road[3]
-        && !real_road[1]
-        && !real_road[6]
-        && (!is_slow[2] || !is_slow[4] || !is_slow[7])
-    {
-        bonus += 1;
-    }
-    if potential_road[4]
-        && !real_road[1]
-        && !real_road[6]
-        && (!is_slow[0] || !is_slow[3] || !is_slow[5])
-    {
-        bonus += 1;
-    }
-    if potential_road[6]
-        && !real_road[4]
-        && !real_road[3]
-        && (!is_slow[0] || !is_slow[1] || !is_slow[2])
-    {
-        bonus += 1;
-    }
-    bonus
+/// Where this phase's Workers are heading, and what for.
+#[derive(Default)]
+pub(in crate::sim) struct WorkMap {
+    pub(super) orders: BTreeMap<UnitId, ((i32, i32), WorkKind)>,
 }
 
 #[derive(Clone)]
 pub(super) struct WorkerPlan {
-    pub(super) destination: (i32, i32),
-    pub(super) activity: WorkKind,
-    pub(super) path: Vec<(i32, i32)>,
-    pub(super) arrival: i32,
-    pub(super) delay: i32,
-    pub(super) old: f32,
-    pub(super) new: f32,
-    pub(super) extra: f32,
-    pub(super) worked: bool,
-    pub(super) request: Option<WorkerRequest>,
+    pub destination: (i32, i32),
+    pub activity: WorkKind,
+    pub path: Vec<(i32, i32)>,
+    /// The city whose tile this is, which becomes the Worker's home.
+    pub city: Option<CityId>,
 }
 
-#[derive(Clone, Default)]
-struct WorkerTileValueCache {
-    old: Option<f32>,
-    projected: [Option<f32>; ACTIVITIES.len()],
-    road_then_rail: Option<f32>,
-}
-
-type WorkerDemographics = (
-    std::sync::Arc<[usize]>,
-    BTreeMap<(usize, usize), (i32, i32)>,
-);
-
-#[derive(Default)]
-pub(in crate::sim) struct WorkMap {
-    // This is native's calloc-per-phase workermap, not save-game state.
-    pub(super) reservations: BTreeMap<(i32, i32), (UnitId, i32)>,
-    pub(super) orders: BTreeMap<UnitId, ((i32, i32), WorkKind)>,
-    // Freeciv's infrastructure cache computes city/tile improvement values
-    // once for an auto-worker pass. Routing, arrival and reservations remain
-    // worker-specific, while these yield projections are shared by every real
-    // or virtual worker considered in the phase.
-    pub(in crate::sim) worker_demographics: Option<WorkerDemographics>,
-    infrastructure: BTreeMap<CityId, Vec<WorkerTileValueCache>>,
-    // Work action eligibility and terrain projection depend on player, unit
-    // type, tile, and activity. This cache is phase-local and is invalidated
-    // when a founder creates a city during the worker phase.
-    projections: WorkerProjectionCache,
-    road_rail_projections: RoadRailProjectionCache,
-    pub(super) road_bonuses: Option<RoadBonusCache>,
-    safety_owner: Option<usize>,
-    safety: Vec<Option<bool>>,
-}
-
-impl WorkMap {
-    pub(super) fn clear_projections(&mut self) {
-        self.projections.clear();
-        self.road_rail_projections.clear();
-        self.road_bonuses = None;
-    }
-
-    pub(super) fn prepare_road_bonuses(
-        &mut self,
-        roads: &WorkerActivityTiles,
-        railroads: &WorkerActivityTiles,
-    ) {
-        // infracache.c deliberately leaves road bonuses dynamic because
-        // workers can start building connectors during the same phase.
-        // Reuse them only while that activity map is unchanged. Terrain
-        // changes from founding a city call clear_projections as well.
-        if self
-            .road_bonuses
-            .as_ref()
-            .is_none_or(|cache| cache.roads != *roads || cache.railroads != *railroads)
-        {
-            self.road_bonuses = Some(RoadBonusCache {
-                roads: roads.clone(),
-                railroads: railroads.clone(),
-                values: vec![[None; 2]; roads.len()],
-            });
-        }
-    }
-}
-
-pub(super) fn amortize(value: f32, delay: i32) -> f32 {
-    (f64::from(value) * (23.0_f64 / 24.0).powi(delay)) as f32
-}
-
-fn wants_equal(a: f32, b: f32) -> bool {
-    (a - b).abs() < 0.001 * (a.abs() + b.abs())
-}
-
-pub(super) fn consider_action(best: &mut Option<WorkerPlan>, plan: WorkerPlan) {
-    // autoworkers.c:consider_worker_action. Until a worked tile competes,
-    // unworked tiles compete on future total, rather than marginal gain.
-    let improves = plan.new > plan.old || (wants_equal(plan.new, plan.old) && plan.extra > 0.0);
-    if !improves && plan.extra <= 0.0 {
-        return;
-    }
-    let Some(current) = best.as_ref() else {
-        if plan.worked || improves {
-            *best = Some(plan);
-        }
-        return;
-    };
-    if !current.worked && !plan.worked {
-        if improves
-            && (plan.new > current.new
-                || (wants_equal(plan.new, current.new) && plan.old < current.old))
-        {
-            *best = Some(plan);
-        }
-        return;
-    }
-    let value = |candidate: &WorkerPlan| {
-        amortize(
-            ((candidate.new - candidate.old) / if candidate.worked { 1.0 } else { 2.0 }
-                + candidate.extra)
-                * WORKER_FACTOR,
-            candidate.delay,
-        )
-    };
-    let incoming = value(&plan);
-    // Native stores this incumbent in an int, truncating the float want.
-    let old = (if current.worked {
-        value(current)
-    } else {
-        amortize(
-            (current.new - current.old) * WORKER_FACTOR / 2.0,
-            current.delay,
-        )
-    }) as i32 as f32;
-    if incoming > old || (wants_equal(incoming, old) && plan.old > current.old) {
-        *best = Some(plan);
-    }
-}
+const CONTAMINATIONS: [Contamination; 3] = [
+    Contamination::Pollution,
+    Contamination::Fallout,
+    Contamination::Craters,
+];
+/// Workers that may share one tile (`0x437e3f`).
+const WORKERS_PER_TILE: usize = 2;
 
 impl Simulation {
-    fn cached_worker_safe_tile(
-        &self,
-        state: &mut WorkMap,
-        owner: usize,
-        position: (i32, i32),
-    ) -> bool {
-        if state.safety_owner != Some(owner) || state.safety.len() != self.tiles.len() {
-            state.safety_owner = Some(owner);
-            state.safety.clear();
-            state.safety.resize(self.tiles.len(), None);
-        }
-        let index = self.map_wrap.index(position.0, position.1);
-        if let Some(safe) = state.safety[index] {
-            self.trace.count_operation("worker.safety_cache_hits", 1);
-            return safe;
-        }
-        self.trace.count_operation("worker.safety_cache_misses", 1);
-        let safe = self.worker_safe_tile(owner, position.0, position.1);
-        state.safety[index] = Some(safe);
-        safe
-    }
-
-    fn cached_worker_old_value(
-        &mut self,
-        values: &mut WorkerTileValueCache,
-        city: &City,
-        position: (i32, i32),
-    ) -> f32 {
-        if let Some(value) = values.old {
-            self.trace.count_operation("worker.value_cache_hits", 1);
-            self.trace.count_operation("worker.projections_avoided", 1);
-            return value;
-        }
-        self.trace.count_operation("worker.value_cache_misses", 1);
-        let value =
-            self.worker_tile_value(city, position, self.tile(position.0, position.1).clone());
-        values.old = Some(value);
-        value
-    }
-
-    fn cached_worker_projected_value(
-        &mut self,
-        values: &mut WorkerTileValueCache,
-        city: &City,
-        position: (i32, i32),
-        activity_index: usize,
-        tile: Tile,
-    ) -> f32 {
-        if let Some(value) = values.projected[activity_index] {
-            self.trace.count_operation("worker.value_cache_hits", 1);
-            self.trace.count_operation("worker.projections_avoided", 1);
-            return value;
-        }
-        self.trace.count_operation("worker.value_cache_misses", 1);
-        let value = self.worker_tile_value(city, position, tile);
-        values.projected[activity_index] = Some(value);
-        value
-    }
-
-    fn cached_worker_road_then_rail_value(
-        &mut self,
-        values: &mut WorkerTileValueCache,
-        city: &City,
-        position: (i32, i32),
-        road: Tile,
-    ) -> f32 {
-        if let Some(value) = values.road_then_rail {
-            self.trace.count_operation("worker.value_cache_hits", 2);
-            self.trace.count_operation("worker.projections_avoided", 2);
-            return value;
-        }
-        self.trace.count_operation("worker.value_cache_misses", 2);
-        let road_value = self.worker_tile_value(city, position, road.clone());
-        let mut rail = road;
-        rail.railroad = true;
-        let value = self.worker_tile_value(city, position, rail) + road_value;
-        values.road_then_rail = Some(value);
-        value
-    }
-
+    /// The tile `actor` would have after `activity`, and how long it takes.
     pub(super) fn worker_projection(
         &self,
         actor: &Unit,
         activity: WorkKind,
     ) -> Option<(Tile, i32)> {
+        let done = |tile: &Tile| match activity {
+            WorkKind::Road => tile.road,
+            // A railroad goes on a road only.
+            WorkKind::Railroad => tile.railroad || !tile.road,
+            WorkKind::Irrigation => tile.irrigation,
+            WorkKind::Mine => tile.mine,
+            _ => false,
+        };
         if !actor.kind.is_worker()
             || actor.transport.is_some()
+            || done(self.tile(actor.x, actor.y))
             || !self.work_action_available_for_unit_fail_closed(actor, activity, (actor.x, actor.y))
         {
             return None;
         }
         let mut tile = self.tile(actor.x, actor.y).clone();
         let time = match activity {
-            WorkKind::Road if !tile.road => {
-                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
-                    return None;
-                }
-                self.work_activity_time_fail_closed(activity, tile.terrain)
-            }
-            WorkKind::Railroad if !tile.railroad => {
-                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
-                    return None;
-                }
-                self.work_activity_time_fail_closed(activity, tile.terrain)
-            }
-            WorkKind::Irrigation if !tile.irrigation => {
-                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
-                    return None;
-                }
-                self.work_activity_time_fail_closed(activity, tile.terrain)
-            }
-            WorkKind::Mine if !tile.mine => {
-                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
-                    return None;
-                }
-                self.work_activity_time_fail_closed(activity, tile.terrain)
-            }
-            WorkKind::Farmland if !tile.farmland => {
-                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
-                    return None;
-                }
-                self.work_activity_time_fail_closed(activity, tile.terrain)
-            }
-            WorkKind::OilWell if !tile.oil_well => {
-                if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
-                    return None;
-                }
-                self.work_activity_time_fail_closed(activity, tile.terrain)
-            }
-            WorkKind::OilPlatform if !tile.oil_platform => {
+            WorkKind::Road if tile.road => return None,
+            WorkKind::Railroad if tile.railroad => return None,
+            WorkKind::Irrigation if tile.irrigation => return None,
+            WorkKind::Mine if tile.mine => return None,
+            WorkKind::Road | WorkKind::Railroad | WorkKind::Irrigation | WorkKind::Mine => {
                 if !crate::sim::action_rules::apply_work_extra(&mut tile, activity) {
                     return None;
                 }
@@ -399,10 +67,7 @@ impl Simulation {
                     Contamination::Fallout => tile.fallout = false,
                     Contamination::Craters => tile.craters = false,
                 };
-                match self.work_activity_time(activity, tile.terrain) {
-                    Ok(time) => time,
-                    Err(_) => return None,
-                }
+                self.work_activity_time(activity, tile.terrain).ok()?
             }
             WorkKind::Cultivate | WorkKind::Plant => {
                 let (terrain, _) = self.terrain_work(actor, activity)?;
@@ -415,596 +80,675 @@ impl Simulation {
         (time > 0).then_some((tile, time))
     }
 
-    fn cached_worker_projection_slot<'a>(
-        &self,
-        slots: &'a mut WorkerActivityProjections,
-        actor: &Unit,
-        activity_index: usize,
-        activity: WorkKind,
-    ) -> &'a Option<(Tile, i32)> {
-        let slot = &mut slots[activity_index];
-        if slot.is_some() {
-            self.trace
-                .count_operation("worker.projection_cache_hits", 1);
-            return slot.as_ref().unwrap();
-        }
-        self.trace
-            .count_operation("worker.projection_cache_misses", 1);
-        let result = self.worker_projection(actor, activity);
-        slot.insert(result)
+    fn worker_probe(&self, actor: &Unit, (x, y): (i32, i32)) -> Unit {
+        let mut probe = actor.clone();
+        (probe.x, probe.y) = (x, y);
+        probe
     }
 
-    pub(super) fn worker_tile_value(
-        &mut self,
-        city: &City,
-        position: (i32, i32),
-        tile: Tile,
-    ) -> f32 {
-        // Infrastructure caches evaluate a virtual tile. Swapping without
-        // callbacks likewise leaves ownership, units, activity and RNG intact.
-        let (food, shield, trade) = self.with_virtual_tile(position, tile, |sim| {
-            sim.city_tile_yields_under_government(
-                city,
-                position.0,
-                position.1,
-                (city.x, city.y) == position,
-                None,
-                sim.worker_valuation_government(city.owner),
-            )
-        });
-        let mut value = (food * 30) as f32;
-        if food > 0 {
-            value += 15.0;
+    /// What a tile needs (`City_instruct_worker`, `0x437630`): cleaning,
+    /// clearing, a road, a railroad, then irrigation or a mine. Computer
+    /// Workers never plant: the original would only on Tundra (`0x45f513`),
+    /// where the Civilopedia and our rules allow no forest.
+    pub(super) fn job_on_tile(&mut self, actor: &Unit, at: (i32, i32)) -> Option<WorkKind> {
+        if self.tile(at.0, at.1).terrain.is_water() || self.city_at(at.0, at.1).is_some() {
+            return None;
         }
-        value += (shield * 17) as f32;
-        if shield > 0 {
-            value += 8.5;
+        let probe = self.worker_probe(actor, at);
+        for target in CONTAMINATIONS {
+            let kind = WorkKind::Clean(target);
+            if self.worker_projection(&probe, kind).is_some() {
+                return Some(kind);
+            }
         }
-        value += (trade * 18) as f32;
-        if trade > 0 {
-            value += 9.0;
+        let terrain = self.tile(at.0, at.1).terrain;
+        if matches!(terrain, Terrain::Forest | Terrain::Jungle | Terrain::Marsh)
+            && let Some((after, _)) = self.worker_projection(&probe, WorkKind::Cultivate)
+            && change_pays(terrain, after.terrain)
+        {
+            return Some(WorkKind::Cultivate);
         }
-        value
+        [WorkKind::Road, WorkKind::Railroad]
+            .into_iter()
+            .find(|&kind| self.worker_projection(&probe, kind).is_some())
+            .or_else(|| self.irrigate_or_mine(&probe))
     }
 
-    /// The government whose tile yields value terrain improvements, which
-    /// outlast it. Despotism takes one from any tile output above two, so
-    /// irrigating plain Grassland gains nothing and mining it looks better:
-    /// Civ III players do "mine green, irrigate brown" there, then irrigate
-    /// once they can leave. A despot that knows, researches or targets a
-    /// government without that penalty values improvements under it, so its
-    /// workers stop laying mines it will want irrigated.
-    pub(super) fn worker_valuation_government(&self, owner: usize) -> Government {
-        let player = &self.players[owner];
-        let current = player.government;
-        if !matches!(current, Government::ANARCHY | Government::DESPOTISM) {
-            return current;
-        }
-        Government::all()
-            .filter(|&government| {
-                !matches!(government, Government::ANARCHY | Government::DESPOTISM)
-            })
-            .find(|&government| {
-                government.requirement().is_some_and(|tech| {
-                    self.has_tech(owner, tech)
-                        || player.researching == tech
-                        || player.research_goal == tech
-                })
-            })
-            .unwrap_or(current)
-    }
-
-    fn cached_worker_road_rail_projection(
-        &self,
-        projections: &mut RoadRailProjectionCache,
-        actor: &Unit,
-        road: Tile,
-        road_time: i32,
-    ) -> Option<(Tile, i32)> {
-        let key = (
-            actor.owner,
-            actor.kind.index(),
-            self.map_wrap.index(actor.x, actor.y),
-        );
-        if let Some(result) = projections.get(&key) {
-            self.trace.count_operation("worker.road_rail_cache_hits", 1);
-            return result.clone();
-        }
-        self.trace
-            .count_operation("worker.road_rail_cache_misses", 1);
-        let result = self
-            .work_action_available_for_unit_with_tile_fail_closed(
-                actor,
-                WorkKind::Railroad,
-                (actor.x, actor.y),
-                Some(&road),
-            )
-            .then(|| {
-                let rail_time =
-                    self.work_activity_time_fail_closed(WorkKind::Railroad, road.terrain);
-                (road, road_time + rail_time)
-            });
-        projections.insert(key, result.clone());
-        result
-    }
-
-    pub(super) fn cached_worker_road_extra(
-        &self,
-        bonuses: &mut Option<RoadBonusCache>,
-        position: (i32, i32),
-        railroad: bool,
-        roads: &WorkerActivityTiles,
-        railroads: &WorkerActivityTiles,
-    ) -> f32 {
-        let index = self.map_wrap.index(position.0, position.1);
-        let slot = usize::from(railroad);
-        let cache = bonuses.as_mut().expect("road activities prepared");
-        if let Some(value) = cache.values[index][slot] {
-            self.trace
-                .count_operation("worker.road_bonus_cache_hits", 1);
-            return value;
-        }
-        self.trace
-            .count_operation("worker.road_bonus_cache_misses", 1);
-        let value = self.worker_road_extra_with_activities(position, railroad, roads, railroads);
-        cache.values[index][slot] = Some(value);
-        value
-    }
-
-    #[cfg(test)]
-    pub(super) fn worker_road_extra(&self, position: (i32, i32), railroad: bool) -> f32 {
-        let (road_activity, railroad_activity) = self.worker_activity_tiles();
-        self.worker_road_extra_with_activities(
-            position,
-            railroad,
-            &road_activity,
-            &railroad_activity,
+    /// The terrain bonuses a tile could use: zero where the work is neither
+    /// done nor possible.
+    fn improvement_bonuses(&self, probe: &Unit) -> (i32, i32) {
+        let tile = self.tile(probe.x, probe.y);
+        let irrigation = tile.irrigation
+            || self
+                .worker_projection(probe, WorkKind::Irrigation)
+                .is_some();
+        let mine = tile.mine || self.worker_projection(probe, WorkKind::Mine).is_some();
+        (
+            if irrigation {
+                tile.terrain.irrigation_bonus()
+            } else {
+                0
+            },
+            if mine { tile.terrain.mine_bonus() } else { 0 },
         )
     }
 
-    fn worker_activity_tiles(&self) -> (WorkerActivityTiles, WorkerActivityTiles) {
-        let mut roads = vec![false; self.tiles.len()];
-        let mut railroads = vec![false; self.tiles.len()];
-        for unit in &self.units {
-            let index = self.map_wrap.index(unit.x, unit.y);
-            match unit.work_kind {
-                Some(WorkKind::Road) => {
-                    roads[index] = true;
-                }
-                Some(WorkKind::Railroad) => {
-                    railroads[index] = true;
-                }
-                _ => {}
-            }
-        }
-        (roads, railroads)
+    /// Food and shields of the bare tile with its resource.
+    fn bare_yields(&self, probe: &Unit) -> (i32, i32) {
+        let tile = self.tile(probe.x, probe.y);
+        let resource = tile
+            .active_resource()
+            .filter(|&resource| self.resource_visible_to(probe.owner, resource));
+        let (food, shields, _) = tile.terrain.yields_with_resource(resource, tile.river);
+        (food, shields)
     }
 
-    fn worker_road_extra_with_activities(
-        &self,
-        position: (i32, i32),
-        railroad: bool,
-        road_activity: &WorkerActivityTiles,
-        railroad_activity: &WorkerActivityTiles,
-    ) -> f32 {
-        let (map_x, map_y) = native_to_map(position.0, position.1);
-        let mut real_road = [false; ROAD_BONUS_OFFSETS.len()];
-        let mut potential_road = [false; ROAD_BONUS_OFFSETS.len()];
-        let mut is_slow = [false; ROAD_BONUS_OFFSETS.len()];
-        let target_activity = if railroad {
-            WorkKind::Railroad
+    /// Whether a tie between the two bonuses goes to irrigation, leaving the
+    /// neighbours aside: `None` where they decide.
+    fn tie_wants_irrigation(&self, probe: &Unit, irrigation: i32) -> Option<bool> {
+        let (food, shields) = self.bare_yields(probe);
+        let despotic = matches!(
+            self.players[probe.owner].government,
+            Government::ANARCHY | Government::DESPOTISM
+        );
+        // A despot loses the third food, so a rich tile is better mined.
+        if despotic && food <= 2 && food + irrigation > 2 && shields > 2 {
+            Some(false)
+        } else if food != 2 {
+            Some(food < 2)
+        } else if shields > 1 || probe.y.rem_euclid(2) == 1 {
+            Some(true)
         } else {
-            WorkKind::Road
+            None
+        }
+    }
+
+    /// Irrigation or a mine (`0x42d390`): the larger terrain bonus. On a tie
+    /// what is there stays; wheat and cattle are mined, poorer land is
+    /// irrigated and open grassland takes turns. `None` when nothing is to do.
+    pub(super) fn irrigate_or_mine(&mut self, probe: &Unit) -> Option<WorkKind> {
+        let (irrigation, mine) = self.improvement_bonuses(probe);
+        let tile = self.tile(probe.x, probe.y);
+        let irrigate = if irrigation <= 0 {
+            false
+        } else if irrigation != mine {
+            irrigation > mine
+        } else if tile.mine || tile.irrigation {
+            return None;
+        } else {
+            self.tie_wants_irrigation(probe, irrigation)
+                .unwrap_or_else(|| {
+                    // Mined only when three of the four neighbours irrigate.
+                    let irrigating = [1, 3, 5, 7]
+                        .into_iter()
+                        .filter_map(|side| self.map_wrap.eight_way_neighbor(probe.x, probe.y, side))
+                        .filter(|&at| self.wants_irrigation(&self.worker_probe(probe, at)))
+                        .count();
+                    irrigating < 3
+                })
         };
-        for (index, &(dx, dy)) in ROAD_BONUS_OFFSETS.iter().enumerate() {
-            let (x, y) = map_to_native(map_x + dx, map_y + dy);
-            if !(0..self.map_wrap.height()).contains(&y) {
-                // Freeciv's bounded-map edge has no tile here. Its road bonus
-                // treats such cells as neither roads nor slow destinations.
+        let kind = if irrigate {
+            WorkKind::Irrigation
+        } else {
+            WorkKind::Mine
+        };
+        self.worker_projection(probe, kind).map(|_| kind)
+    }
+
+    fn wants_irrigation(&self, probe: &Unit) -> bool {
+        if self.tile(probe.x, probe.y).irrigation {
+            return true;
+        }
+        let (irrigation, mine) = self.improvement_bonuses(probe);
+        irrigation > 0
+            && (irrigation > mine
+                || irrigation == mine
+                    && !self.tile(probe.x, probe.y).mine
+                    && self.tie_wants_irrigation(probe, irrigation) == Some(true))
+    }
+
+    /// Our own Workers on `at` or walking there, besides `actor`.
+    pub(super) fn workers_at(&self, actor: &Unit, at: (i32, i32)) -> usize {
+        self.units
+            .iter()
+            .filter(|unit| {
+                unit.id != actor.id
+                    && unit.owner == actor.owner
+                    && unit.kind.is_worker()
+                    && ((unit.x, unit.y) == at || self.goto_orders.get(unit.id) == Some(at))
+            })
+            .count()
+    }
+
+    /// Whether an enemy fighting unit is within three tiles on the same land
+    /// (`0x45eae3`). An escort does not count.
+    pub(super) fn worker_in_danger(&self, owner: usize, at: (i32, i32)) -> bool {
+        let continents = self.continent_labels();
+        self.worker_threats(&continents, owner).near(self, at)
+    }
+
+    /// [`Self::worker_in_danger`] for a caller that asks about many tiles and
+    /// fetched the landmass labels once. The enemy's fighting units are
+    /// gathered at the first question and serve every later one.
+    pub(super) fn worker_threats<'a>(
+        &self,
+        continents: &'a [usize],
+        owner: usize,
+    ) -> WorkerThreats<'a> {
+        WorkerThreats {
+            continents,
+            owner,
+            units: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn same_land_on(&self, continents: &[usize], a: (i32, i32), b: (i32, i32)) -> bool {
+        continents[self.map_wrap.index(a.0, a.1)] == continents[self.map_wrap.index(b.0, b.1)]
+    }
+
+    /// The city a Worker works for: the one it has, else the nearest on its
+    /// land (`0x45ebf5`).
+    pub(super) fn worker_home(&self, actor: &Unit) -> Option<&City> {
+        let here = (actor.x, actor.y);
+        let continents = self.continent_labels();
+        let continents = &continents;
+        let ours = || {
+            self.cities_owned_by(actor.owner)
+                .filter(move |city| self.same_land_on(continents, here, (city.x, city.y)))
+        };
+        ours()
+            .find(|city| actor.home_city == Some(city.id))
+            .or_else(|| ours().min_by_key(|city| self.map_distance(here.0, here.1, city.x, city.y)))
+    }
+
+    fn workers_homed(&self, actor: &Unit, city: CityId) -> usize {
+        self.units
+            .iter()
+            .filter(|unit| {
+                unit.id != actor.id
+                    && unit.owner == actor.owner
+                    && unit.kind.is_worker()
+                    && unit.home_city == Some(city)
+            })
+            .count()
+    }
+
+    /// A tile's worth once improved (`0x438114`), in the original's weights.
+    fn worker_score(&mut self, city: &City, probe: &Unit, job: WorkKind) -> i32 {
+        let at = (probe.x, probe.y);
+        let mut tile = self
+            .worker_projection(probe, job)
+            .map_or_else(|| self.tile(at.0, at.1).clone(), |(tile, _)| tile);
+        let improvement = if tile.irrigation || tile.mine {
+            None
+        } else {
+            self.with_virtual_tile(at, tile.clone(), |sim| sim.irrigate_or_mine(probe))
+        };
+        if let Some(kind) = improvement {
+            crate::sim::action_rules::apply_work_extra(&mut tile, kind);
+        }
+        crate::sim::action_rules::apply_work_extra(&mut tile, WorkKind::Road);
+        let irrigates = job == WorkKind::Irrigation || improvement == Some(WorkKind::Irrigation);
+        let (food, shields, commerce) = self.with_virtual_tile(at, tile, |sim| {
+            sim.city_tile_yields_under_government(
+                city,
+                at.0,
+                at.1,
+                false,
+                None,
+                sim.players[city.owner].government,
+            )
+        });
+        let score = food * 56 / 10;
+        let score = (shields * 44 + score * 10) / 10 + commerce;
+        // 0x4381e8–0x438253: water on its way to a dry city counts twice only
+        // when this tile has fresh water or the nation can irrigate without it.
+        if irrigates
+            && !self.has_fresh_water(city.x, city.y)
+            && (self.has_fresh_water(at.0, at.1)
+                || self.has_tech(city.owner, crate::rules::Tech::ELECTRICITY))
+        {
+            score * 2
+        } else {
+            score
+        }
+    }
+
+    /// Our land in a city's radius with nothing left to do (`0x4382a0`).
+    fn finished_tiles(&mut self, actor: &Unit, city: &City) -> i32 {
+        let continents = self.continent_labels();
+        let tiles: Vec<_> = self
+            .map_city_radius(city)
+            .map(|(_, _, x, y)| (x, y))
+            .filter(|&at| {
+                at != (city.x, city.y)
+                    && self.tile(at.0, at.1).owner == Some(city.owner)
+                    && self.same_land_on(&continents, at, (city.x, city.y))
+            })
+            .collect();
+        tiles
+            .into_iter()
+            .filter(|&at| self.job_on_tile(actor, at).is_none())
+            .count() as i32
+    }
+
+    /// The best tile of a city to work on (`City_find_best_tile_to_work`,
+    /// `0x437d60`): the first polluted one, else the highest score, however
+    /// far. With `capped`, no unworked tile once the city has more finished
+    /// ones than it has use for.
+    pub(super) fn home_tile(
+        &mut self,
+        actor: &Unit,
+        city: &City,
+        capped: bool,
+    ) -> Option<((i32, i32), WorkKind)> {
+        let tiles: Vec<_> = self
+            .map_city_radius(city)
+            .map(|(_, _, x, y)| (x, y))
+            .filter(|&at| at != (city.x, city.y))
+            .collect();
+        let mut best = None;
+        let mut best_score = 0;
+        // Nothing below changes land into water, so one fetch serves all.
+        let continents = self.continent_labels();
+        let threats = self.worker_threats(&continents, actor.owner);
+        for at in tiles {
+            if self.tile(at.0, at.1).owner != Some(city.owner)
+                || !self.same_land_on(&continents, (actor.x, actor.y), at)
+                || threats.near(self, at)
+                || self.workers_at(actor, at) >= WORKERS_PER_TILE
+            {
                 continue;
             }
-            let position = (x.rem_euclid(self.map_wrap.width()), y);
-            let tile = self.tile(position.0, position.1);
-            let exact_extra = if railroad { tile.railroad } else { tile.road };
-            let dependency_extra = railroad && tile.road;
-            let tile_index = self.map_wrap.index(position.0, position.1);
-            let dependency_activity = railroad && road_activity[tile_index];
-            let activity_in_progress = if railroad {
-                railroad_activity[tile_index]
-            } else {
-                road_activity[tile_index]
+            let Some(job) = self.job_on_tile(actor, at) else {
+                continue;
             };
-
-            real_road[index] = exact_extra || activity_in_progress;
-            // Railroad has Road as a C2C3 extra dependency. A neighboring
-            // road is therefore a potential connector even before upgrade.
-            potential_road[index] = real_road[index] || dependency_extra || dependency_activity;
-            let build_time = self
-                .work_activity_time(target_activity, tile.terrain)
-                .unwrap_or(0);
-            is_slow[index] = build_time == 0 || tile.terrain.movement_cost() >= 3;
+            if matches!(job, WorkKind::Clean(_)) {
+                return Some((at, job));
+            }
+            let probe = self.worker_probe(actor, at);
+            let score = self.worker_score(city, &probe, job);
+            if score > best_score {
+                (best, best_score) = (Some((at, job)), score);
+            }
         }
-
-        let bonus = square_road_connector_bonus(&real_road, &potential_road, &is_slow);
-        if bonus == 0 {
-            return 0.0;
+        let (at, job) = best?;
+        if capped && !city.worked_tiles.contains(&at) {
+            let spare = 1 + i32::from(
+                self.capital_of(city.owner)
+                    .is_some_and(|capital| capital.id == city.id),
+            );
+            if self.finished_tiles(actor, city) > city.size + spare {
+                return None;
+            }
         }
-        let tile = self.tile(position.0, position.1);
-        let rules = crate::sim::movement_rules::MovementRules::campaign();
-        let current = crate::sim::movement_rules::MovementTile::new(
-            tile.terrain,
-            tile.road,
-            tile.railroad,
-            tile.river,
-            tile.base,
-        );
-        let mut improved = current;
-        improved.road = true;
-        improved.railroad = railroad || tile.railroad;
-        let old = rules.step_cost(
-            current,
-            current,
-            crate::sim::unit_catalog::UnitClass::Land,
-            true,
-            false,
-            false,
-        );
-        let new = rules.step_cost(
-            improved,
-            improved,
-            crate::sim::unit_catalog::UnitClass::Land,
-            true,
-            false,
-            false,
-        );
-        let (Ok(old), Ok(new)) = (old, new) else {
-            debug_assert!(false, "could not evaluate C2C3 road movement benefit");
-            return 0.0;
-        };
-        (bonus * if new < old { 1 - new + old } else { 1 }) as f32
+        Some((at, job))
     }
 
-    pub(super) fn worker_can_reserve(
-        &self,
-        actor: &Unit,
-        position: (i32, i32),
-        arrival: i32,
-        state: &WorkMap,
-    ) -> bool {
-        state.reservations.get(&position).is_none_or(|&(id, eta)| {
-            id == actor.id
-                || arrival < eta
-                || (arrival == eta
-                    && self.unit_by_id(id).is_none_or(|u| {
-                        self.map_distance(actor.x, actor.y, position.0, position.1)
-                            < self.map_distance(u.x, u.y, position.0, position.1)
-                    }))
+    /// `activity` on `at`, if the Worker can walk there.
+    fn walk_to(&self, actor: &Unit, at: (i32, i32), activity: WorkKind) -> Option<WorkerPlan> {
+        let target = self.map_wrap.index(at.0, at.1);
+        let routes = self.worker_routes_to(actor, Some(HashSet::from([target])));
+        Some(WorkerPlan {
+            destination: at,
+            activity,
+            path: routes.path(at)?,
+            city: None,
         })
     }
 
-    pub(super) fn worker_plan(
-        &mut self,
+    /// The nearest of `sites`, counting each Worker already there as the way
+    /// again (`(path + 1) * (workers + 1)`).
+    pub(super) fn nearest_site(
+        &self,
         actor: &Unit,
-        state: &mut WorkMap,
-        requests: &[WorkerRequest],
+        sites: Vec<(usize, WorkKind)>,
     ) -> Option<WorkerPlan> {
-        self.evaluate_worker_plan(actor, state, requests, true)
+        if sites.is_empty() {
+            return None;
+        }
+        let targets = sites.iter().map(|&(index, _)| index).collect();
+        let routes = self.worker_routes_to(actor, Some(targets));
+        let (_, index, activity) = sites
+            .into_iter()
+            .filter_map(|(index, activity)| {
+                let cost = routes.costs[index];
+                let workers = self.workers_at(actor, self.map_wrap.position(index));
+                (cost != i32::MAX && workers < WORKERS_PER_TILE).then(|| {
+                    let weight = (i64::from(cost) + 1) * (workers as i64 + 1);
+                    (weight, index, activity)
+                })
+            })
+            .min_by_key(|&(weight, index, _)| (weight, index))?;
+        let at = self.map_wrap.position(index);
+        Some(WorkerPlan {
+            destination: at,
+            activity,
+            path: routes.path(at)?,
+            city: None,
+        })
     }
 
-    pub(super) fn evaluate_worker_plan(
-        &mut self,
+    fn pollution_plan(
+        &self,
         actor: &Unit,
-        state: &mut WorkMap,
-        requests: &[WorkerRequest],
-        need_path: bool,
+        within: impl Fn((i32, i32)) -> bool,
     ) -> Option<WorkerPlan> {
-        // daisettler.c:settler_run gates worker_evaluate_improvements on
-        // UTYF_WORKERS. Units without that flag cannot perform any of these
-        // actions; do not build routes and scan every city just to get None.
+        let continents = self.continent_labels();
+        let threats = self.worker_threats(&continents, actor.owner);
+        let sites = self
+            .tiles
+            .iter()
+            .enumerate()
+            .filter(|&(_, tile)| {
+                tile.owner == Some(actor.owner) && (tile.pollution || tile.fallout || tile.craters)
+            })
+            .filter_map(|(index, _)| {
+                let at = self.map_wrap.position(index);
+                if !within(at)
+                    || !self.same_land_on(&continents, (actor.x, actor.y), at)
+                    || threats.near(self, at)
+                {
+                    return None;
+                }
+                let probe = self.worker_probe(actor, at);
+                CONTAMINATIONS
+                    .into_iter()
+                    .map(WorkKind::Clean)
+                    .find(|&kind| self.worker_projection(&probe, kind).is_some())
+                    .map(|kind| (index, kind))
+            })
+            .collect();
+        self.nearest_site(actor, sites)
+    }
+
+    /// The next tile still without a road on the way from `home` to `goal`,
+    /// if nobody else is on it, and how long the whole way is.
+    fn road_gap(&self, actor: &Unit, home: &City, goal: (i32, i32)) -> Option<((i32, i32), i32)> {
+        let probe = self.worker_probe(actor, (home.x, home.y));
+        let target = self.map_wrap.index(goal.0, goal.1);
+        let routes = self.worker_routes_to(&probe, Some(HashSet::from([target])));
+        let mut at = (home.x, home.y);
+        for (dx, dy) in routes.path(goal)? {
+            at = self.map_wrap.eight_way_offset(at.0, at.1, dx, dy)?;
+            if !self.tile(at.0, at.1).road && self.city_at(at.0, at.1).is_none() {
+                return (self.workers_at(actor, at) == 0).then_some((at, routes.costs[target]));
+            }
+        }
+        None
+    }
+
+    fn road_plan(&self, actor: &Unit, at: (i32, i32)) -> Option<WorkerPlan> {
+        if self.worker_in_danger(actor.owner, at) {
+            return None;
+        }
+        self.worker_projection(&self.worker_probe(actor, at), WorkKind::Road)?;
+        self.walk_to(actor, at, WorkKind::Road)
+    }
+
+    /// A road to a luxury or strategic resource on our land that `home`
+    /// lacks or anyone has yet to hook up: within its borders (`0x45ecb4`),
+    /// or anywhere, where one it lacks counts as half as far (`0x45f558`).
+    fn resource_road(&self, actor: &Unit, home: &City, within_borders: bool) -> Option<WorkerPlan> {
+        // Read-only: one check of the trade network serves every walk below.
+        self.ai.advisor_cache.with_memos(|| {
+            let reach =
+                crate::sim::culture::city_culture_border_radius(self.city_culture_score(home));
+            let continents = self.continent_labels();
+            let mut ways: Vec<(i32, usize, (i32, i32))> = self
+                .tiles
+                .iter()
+                .enumerate()
+                .filter_map(|(index, tile)| {
+                    if tile.owner != Some(actor.owner) || !tile.known_by[actor.owner] {
+                        return None;
+                    }
+                    let resource = tile.active_resource().filter(|&resource| {
+                        (resource.is_luxury() || resource.is_strategic())
+                            && self.resource_visible_to(actor.owner, resource)
+                    })?;
+                    let at = self.map_wrap.position(index);
+                    let lacking = !self.resource_connected_to_city(home, resource);
+                    if !self.same_land_on(&continents, (home.x, home.y), at)
+                        || within_borders
+                            && (!lacking
+                                || self.map_wrap.step_distance(home.x, home.y, at.0, at.1) > reach)
+                    {
+                        return None;
+                    }
+                    let (gap, way) = self.road_gap(actor, home, at)?;
+                    Some((if lacking { way / 2 } else { way }, index, gap))
+                })
+                .collect();
+            ways.sort_unstable();
+            ways.into_iter()
+                .find_map(|(_, _, gap)| self.road_plan(actor, gap))
+        })
+    }
+
+    /// A road from `home` to the nearest of our cities it cannot reach
+    /// (`0x45f9de`), else to a friendly neighbour (`0x45fb96`).
+    fn link_road(&self, actor: &Unit, home: &City) -> Option<WorkerPlan> {
+        let (_, network) = self.city_resource_flood(home);
+        let mut probe = actor.clone();
+        let mut buildable = vec![None; self.tiles.len()];
+        let continents = self.continent_labels();
+        let threats = self.worker_threats(&continents, actor.owner);
+        let mut can_build = |index: usize| {
+            *buildable[index].get_or_insert_with(|| {
+                let (x, y) = self.map_wrap.position(index);
+                (probe.x, probe.y) = (x, y);
+                !threats.near(self, (x, y))
+                    && self.worker_projection(&probe, WorkKind::Road).is_some()
+            })
+        };
+        // The nearest tile to build on the way found to `target`.
+        let gap_on_way = |search: &super::connections::RoadSearch, target: usize| {
+            let mut gap = None;
+            let mut cursor = target;
+            while !network[cursor] {
+                let tile = &self.tiles[cursor];
+                // Their side of a road to a neighbour is theirs to build.
+                if !tile.road && tile.owner.is_none_or(|owner| owner == actor.owner) {
+                    gap = Some(self.map_wrap.position(cursor));
+                }
+                let Some(previous) = search.parents[cursor] else {
+                    break;
+                };
+                cursor = previous;
+            }
+            gap.filter(|&at| self.workers_at(actor, at) == 0)
+        };
+        let search = self.road_search(
+            actor.owner,
+            super::connections::network_tiles(&network),
+            None,
+            false,
+            &mut can_build,
+        );
+        let own = search.reached.iter().copied().find(|&index| {
+            let (x, y) = self.map_wrap.position(index);
+            !network[index]
+                && self
+                    .city_at_cached(x, y)
+                    .is_some_and(|city| city.owner == actor.owner)
+        });
+        if let Some(gap) = own.and_then(|target| gap_on_way(&search, target)) {
+            return self.road_plan(actor, gap);
+        }
+        let capital = self.capital_of(actor.owner)?;
+        if !self.trade_network_joins(capital, home) {
+            return None;
+        }
+        for other in 0..self.civilization_count {
+            if other == actor.owner
+                || !self.player_alive(other)
+                || self.contacted_pact(actor.owner, other).is_none()
+                || self.at_war(actor.owner, other)
+                || self.capitals_connected(actor.owner, other)
+            {
+                continue;
+            }
+            let Some(theirs) = self.capital_of(other) else {
+                continue;
+            };
+            // Head for their own network, so both sides build one road.
+            let (_, goal) = self.city_resource_flood(theirs);
+            let search = self.road_search(
+                actor.owner,
+                super::connections::network_tiles(&network),
+                Some(other),
+                false,
+                &mut can_build,
+            );
+            let target = search.reached.iter().copied().find(|&index| goal[index]);
+            if let Some(gap) = target.and_then(|target| gap_on_way(&search, target)) {
+                return self.road_plan(actor, gap);
+            }
+        }
+        None
+    }
+
+    /// The home tile as a plan.
+    fn home_plan(&mut self, actor: &Unit, city: &City, capped: bool) -> Option<WorkerPlan> {
+        let (at, job) = self.home_tile(actor, city, capped)?;
+        let mut plan = self.walk_to(actor, at, job)?;
+        plan.city = Some(city.id);
+        Some(plan)
+    }
+
+    /// Another of our cities with two Workers or fewer and something to do,
+    /// preferring the near and the short-handed (`0x460082`).
+    fn help_plan(&mut self, actor: &Unit, home: CityId) -> Option<WorkerPlan> {
+        let continents = self.continent_labels();
+        let others: Vec<_> = self
+            .cities_owned_by(actor.owner)
+            .filter(|city| {
+                city.id != home
+                    && self.same_land_on(&continents, (actor.x, actor.y), (city.x, city.y))
+            })
+            .map(|city| {
+                (
+                    self.map_wrap.index(city.x, city.y),
+                    self.workers_homed(actor, city.id),
+                    city.clone(),
+                )
+            })
+            .filter(|&(_, workers, _)| workers <= 2)
+            .collect();
+        if others.is_empty() {
+            return None;
+        }
+        let targets = others.iter().map(|&(index, ..)| index).collect();
+        let routes = self.worker_routes_to(actor, Some(targets));
+        let mut others: Vec<_> = others
+            .into_iter()
+            .filter(|&(index, ..)| routes.costs[index] != i32::MAX)
+            .map(|(index, workers, city)| {
+                let weight = (workers as i64 + 1) * i64::from(routes.costs[index]);
+                (weight, index, city)
+            })
+            .collect();
+        others.sort_by_key(|&(weight, index, _)| (weight, index));
+        others
+            .into_iter()
+            .find_map(|(_, _, city)| self.home_plan(actor, &city, true))
+    }
+
+    /// The Worker's next job, in the original's order; `None` when there is
+    /// nothing left anywhere.
+    pub(super) fn worker_plan(&mut self, actor: &Unit) -> Option<WorkerPlan> {
         if !actor.kind.is_worker() || actor.transport.is_some() {
             return None;
         }
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("worker.plan");
-        let allowance = self.unit_move_rate(actor).max(1);
-        let occupied = |sim: &Self, position: (i32, i32)| {
-            sim.any_unit_at(position.0, position.1, |u| {
-                u.id != actor.id && u.owner == actor.owner && u.kind.is_worker()
-            })
-        };
-        let _discovery_profile = profiler.scope("worker.plan.worksite_discovery");
-        let cities: Vec<_> = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == actor.owner)
-            .cloned()
+        let home = self.worker_home(actor)?.clone();
+        let computer = self.is_classic(actor.owner);
+        let in_home: HashSet<_> = self
+            .map_city_radius(&home)
+            .map(|(_, _, x, y)| (x, y))
             .collect();
-        let mut worksite_candidates = Vec::new();
-        let mut route_targets = std::collections::HashSet::new();
-        let land_continent_filter = if self.is_classic(actor.owner)
-            && !actor.kind.is_aircraft()
-            && !actor.kind.is_naval()
-        {
-            let continents = self.advisor_continent_labels();
-            let start_continent = continents[self.map_wrap.index(actor.x, actor.y)];
-            (start_continent != 0).then_some((continents, start_continent))
-        } else {
-            None
-        };
-        let reachable_continent = |tile_idx: usize| {
-            land_continent_filter
-                .as_ref()
-                .is_none_or(|(continents, home)| continents[tile_idx] == *home)
-        };
-        for (city_index, city) in cities.iter().enumerate() {
-            for (radius_index, (_, _, x, y)) in self.map_city_radius(city).enumerate() {
-                let tile_idx = self.map_wrap.index(x, y);
-                if !reachable_continent(tile_idx) {
-                    continue;
-                }
-                let position = (x, y);
-                let worked = (city.x, city.y) == position || city.worked_tiles.contains(&position);
-                if (!worked && !self.can_assign_city_tile(city, x, y))
-                    || !self.cached_worker_safe_tile(state, actor.owner, position)
-                    || occupied(self, position)
-                {
-                    continue;
-                }
-                route_targets.insert(tile_idx);
-                worksite_candidates.push((city_index, radius_index, position, worked));
-            }
-        }
-        for request in requests {
-            let tile_idx = self
-                .map_wrap
-                .index(request.destination.0, request.destination.1);
-            if reachable_continent(tile_idx)
-                && cities.iter().any(|city| city.id == request.city)
-                && !occupied(self, request.destination)
-            {
-                route_targets.insert(tile_idx);
-            }
-        }
-        self.trace.count_operation(
-            "worker.worksite_candidates",
-            worksite_candidates.len() as u64,
-        );
-        drop(_discovery_profile);
-        let routes = self.worker_routes_to(actor, Some(route_targets));
-        let _request_profile = profiler.scope("worker.plan.request_selection");
-        let mut best_request = None;
-        let mut request_value = -1;
-        let mut request_distance = i32::MAX;
-        for request in requests.iter() {
-            if !self
-                .cities
+        self.resource_road(actor, &home, true)
+            .or_else(|| {
+                self.pollution_plan(actor, |at| {
+                    in_home.contains(&at) && home.worked_tiles.contains(&at)
+                })
+            })
+            .or_else(|| self.home_plan(actor, &home, true))
+            .or_else(|| self.resource_road(actor, &home, false))
+            .or_else(|| self.link_road(actor, &home))
+            .or_else(|| self.help_plan(actor, home.id))
+            .or_else(|| computer.then(|| self.colony_job(actor, true)).flatten())
+            .or_else(|| {
+                (self.workers_homed(actor, home.id) < 3
+                    || self.cities_owned_by(actor.owner).count() == 1)
+                    .then(|| self.home_plan(actor, &home, false))
+                    .flatten()
+            })
+            .or_else(|| computer.then(|| self.radar_tower_job(actor)).flatten())
+            .or_else(|| computer.then(|| self.colony_job(actor, false)).flatten())
+            .or_else(|| self.pollution_plan(actor, |_| true))
+            .or_else(|| self.pass_job(actor))
+            .or_else(|| self.any_road_job(actor))
+    }
+
+    /// Whether a Worker would find a tile of its city to improve, and if so
+    /// whether a citizen works it.
+    pub(in crate::sim) fn improvement_on_worked_land(&mut self, actor: &Unit) -> Option<bool> {
+        let city = self.worker_home(actor)?.clone();
+        self.home_tile(actor, &city, true)
+            .map(|(at, _)| city.worked_tiles.contains(&at))
+    }
+}
+
+/// Whether replacing a terrain is worth it (`0x42d720`): what it can yield at
+/// best must rise, or stay with more food.
+fn change_pays(now: Terrain, after: Terrain) -> bool {
+    let worth = |terrain: Terrain| {
+        let (food, shields, commerce) = terrain.base_yields();
+        let irrigation = terrain.irrigation_bonus();
+        let all = food
+            + shields
+            + commerce
+            + terrain.road_trade_bonus()
+            + irrigation.max(terrain.mine_bonus());
+        (all, food + irrigation)
+    };
+    worth(after) > worth(now)
+}
+
+/// The enemy fighting units that can endanger one nation's Workers, with
+/// the land each stands on.
+pub(super) struct WorkerThreats<'a> {
+    continents: &'a [usize],
+    owner: usize,
+    units: std::cell::OnceCell<Vec<((i32, i32), usize)>>,
+}
+
+impl WorkerThreats<'_> {
+    /// Whether one of them is within three tiles of `at` on the same land.
+    /// The game must be the one the labels came from, its units and wars
+    /// unchanged since the first question.
+    pub(super) fn near(&self, game: &Simulation, (x, y): (i32, i32)) -> bool {
+        let units = self.units.get_or_init(|| {
+            game.units
                 .iter()
-                .any(|c| c.id == request.city && c.owner == actor.owner)
-                || occupied(self, request.destination)
-                || !self.cached_worker_safe_tile(state, actor.owner, request.destination)
-            {
-                continue;
-            }
-            let cost = routes.costs[self
-                .map_wrap
-                .index(request.destination.0, request.destination.1)];
-            if cost == i32::MAX {
-                continue;
-            }
-            let arrival = (cost + allowance - actor.moves_left.max(0)) / allowance;
-            if !self.worker_can_reserve(actor, request.destination, arrival, state) {
-                continue;
-            }
-            let mut at = actor.clone();
-            (at.x, at.y) = request.destination;
-            let request_available = if let Some(activity_index) = ACTIVITIES
-                .iter()
-                .position(|&candidate| candidate == request.activity)
-            {
-                let tile_idx = self.map_wrap.index(at.x, at.y);
-                let tile_slots = state
-                    .projections
-                    .entry((at.owner, at.kind.index()))
-                    .or_insert_with(|| vec![None; self.tiles.len()])[tile_idx]
-                    .get_or_insert_with(|| std::array::from_fn(|_| None));
-                self.cached_worker_projection_slot(
-                    tile_slots,
-                    &at,
-                    activity_index,
-                    request.activity,
-                )
-                .is_some()
-            } else {
-                self.worker_projection(&at, request.activity).is_some()
-            };
-            if !request_available {
-                continue;
-            }
-            let value = (request.want + 1) * 10 / (arrival + 1);
-            if value > request_value && arrival < request_distance {
-                request_value = value;
-                request_distance = arrival;
-                best_request = Some(WorkerPlan {
-                    destination: request.destination,
-                    activity: request.activity,
-                    path: Vec::new(),
-                    arrival,
-                    delay: arrival,
-                    old: 0.0,
-                    new: 0.0,
-                    extra: 0.0,
-                    worked: true,
-                    request: Some(request.clone()),
-                });
-            }
-        }
-        if let Some(mut plan) = best_request {
-            if need_path {
-                self.trace.count_operation("worker.paths_reconstructed", 1);
-                plan.path = routes.path(plan.destination)?;
-            }
-            return Some(plan);
-        }
-        drop(_request_profile);
-        let _activity_profile = profiler.scope("worker.plan.activity_context");
-        let (road_activity, railroad_activity) = self.worker_activity_tiles();
-        state.prepare_road_bonuses(&road_activity, &railroad_activity);
-        let rate = self.activity_rate(actor);
-        drop(_activity_profile);
-        let _scoring_profile = profiler.scope("worker.plan.candidate_scoring");
-        let mut best = None;
-        let mut reachable_worksites = 0_u64;
-        for (city_index, radius_index, position, worked) in worksite_candidates {
-            let city = &cities[city_index];
-            let (x, y) = position;
-            let cost = routes.costs[self.map_wrap.index(x, y)];
-            if cost == i32::MAX {
-                continue;
-            }
-            reachable_worksites += 1;
-            let arrival = (cost + allowance - actor.moves_left.max(0)) / allowance;
-            if !self.worker_can_reserve(actor, position, arrival, state) {
-                continue;
-            }
-            let remaining = if cost < actor.moves_left {
-                actor.moves_left - cost
-            } else {
-                let remainder = (cost - actor.moves_left.max(0)) % allowance;
-                if remainder == 0 {
-                    0
-                } else {
-                    allowance - remainder
-                }
-            };
-            let mut at = actor.clone();
-            (at.x, at.y) = position;
-            let tiles = state.infrastructure.entry(city.id).or_default();
-            if tiles.len() <= radius_index {
-                tiles.resize_with(radius_index + 1, WorkerTileValueCache::default);
-            }
-            let values = &mut tiles[radius_index];
-            let old = {
-                let _profile = profiler.scope("worker.plan.old_value");
-                self.cached_worker_old_value(values, city, position)
-            };
-            let tile_idx = self.map_wrap.index(at.x, at.y);
-            let tile_slots = state
-                .projections
-                .entry((at.owner, at.kind.index()))
-                .or_insert_with(|| vec![None; self.tiles.len()])[tile_idx]
-                .get_or_insert_with(|| std::array::from_fn(|_| None));
-            for (activity_index, &activity) in ACTIVITIES.iter().enumerate() {
-                let Some((tile, time)) =
-                    self.cached_worker_projection_slot(tile_slots, &at, activity_index, activity)
-                else {
-                    continue;
-                };
-                let time = *time;
-                self.trace
-                    .count_operation("worker.candidates_considered", 1);
-                let new = if let Some(value) = values.projected[activity_index] {
-                    self.trace.count_operation("worker.value_cache_hits", 1);
-                    self.trace.count_operation("worker.projections_avoided", 1);
-                    value
-                } else {
-                    let tile = tile.clone();
-                    self.cached_worker_projected_value(values, city, position, activity_index, tile)
-                };
-                let extra = match activity {
-                    WorkKind::Road => self.cached_worker_road_extra(
-                        &mut state.road_bonuses,
-                        position,
-                        false,
-                        &road_activity,
-                        &railroad_activity,
-                    ),
-                    WorkKind::Railroad => self.cached_worker_road_extra(
-                        &mut state.road_bonuses,
-                        position,
-                        true,
-                        &road_activity,
-                        &railroad_activity,
-                    ),
-                    WorkKind::Clean(target) if target != Contamination::Craters => {
-                        self.worker_climate_urgency(target) as f32
-                    }
-                    WorkKind::Clean(_) => 0.0,
-                    _ => 0.0,
-                };
-                let work = (time * ACTIVITY_FACTOR + rate - 1) / rate;
-                let delay = arrival + work + i32::from(remaining == 0);
-                consider_action(
-                    &mut best,
-                    WorkerPlan {
-                        destination: position,
-                        activity,
-                        path: Vec::new(),
-                        arrival,
-                        delay,
-                        old,
-                        new,
-                        extra,
-                        worked,
-                        request: None,
-                    },
-                );
-            }
-            // A missing road can be worth building for its ruleset-enabled
-            // railroad successor; source adds both cached total values.
-            debug_assert_eq!(ACTIVITIES[ROAD_ACTIVITY_INDEX], WorkKind::Road);
-            if !self.tile(x, y).road
-                && let Some((road, time)) = self
-                    .cached_worker_projection_slot(
-                        tile_slots,
-                        &at,
-                        ROAD_ACTIVITY_INDEX,
-                        WorkKind::Road,
-                    )
-                    .clone()
-                && let Some((road, time)) = self.cached_worker_road_rail_projection(
-                    &mut state.road_rail_projections,
-                    &at,
-                    road,
-                    time,
-                )
-            {
-                let new = self.cached_worker_road_then_rail_value(values, city, position, road);
-                let work = (time * ACTIVITY_FACTOR + rate - 1) / rate;
-                consider_action(
-                    &mut best,
-                    WorkerPlan {
-                        destination: position,
-                        activity: WorkKind::Road,
-                        path: Vec::new(),
-                        arrival,
-                        delay: arrival + work + i32::from(remaining == 0),
-                        old,
-                        new,
-                        extra: self.cached_worker_road_extra(
-                            &mut state.road_bonuses,
-                            position,
-                            true,
-                            &road_activity,
-                            &railroad_activity,
-                        ),
-                        worked,
-                        request: None,
-                    },
-                );
-            }
-        }
-        self.trace
-            .count_operation("worker.reachable_worksites", reachable_worksites);
-        let mut best = best.filter(|plan| {
-            amortize(
-                (plan.new - plan.old + plan.extra) * WORKER_FACTOR,
-                plan.delay,
-            ) > 0.0
-        })?;
-        if need_path {
-            self.trace.count_operation("worker.paths_reconstructed", 1);
-            best.path = routes.path(best.destination)?;
-        }
-        Some(best)
+                .filter(|unit| {
+                    unit.owner != self.owner
+                        && unit.kind.stats().attack > 0
+                        && game.at_war(self.owner, unit.owner)
+                        && game.spots(self.owner, unit)
+                })
+                .map(|unit| {
+                    let at = (unit.x, unit.y);
+                    (at, self.continents[game.map_wrap.index(at.0, at.1)])
+                })
+                .collect()
+        });
+        let here = self.continents[game.map_wrap.index(x, y)];
+        units
+            .iter()
+            .any(|&((ux, uy), land)| land == here && game.map_wrap.step_distance(x, y, ux, uy) <= 3)
     }
 }

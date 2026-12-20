@@ -1,0 +1,2 @@
+[alias]
+play = "run --release --features desktop-audio --bin civcraft --"

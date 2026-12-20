@@ -13,7 +13,7 @@
 use super::advisor_popup::{Advisor, AdvisorPopup, PULLDOWN_ROWS, Pulldown, rows, speaker_of};
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
 use crate::rules::{Building, Tech};
-use crate::sim::{CityId, Command, Government, Production};
+use crate::sim::{BuildChoice, CityId, Command, Government, Production};
 
 /// A question waiting to be asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,14 +174,17 @@ const TECH_ACQUIRED_TWO_SOURCES: (&str, &str, [&str; 1]) = (
     ["OK."],
 );
 
-/// "Pottery (4 turns)": what is left of `cost` at `rate` a turn.
-fn timed(name: &str, cost: i32, rate: i32) -> String {
-    if rate <= 0 {
-        return format!("{name} (-- turns)");
-    }
-    match ((cost.max(0) + rate - 1) / rate).max(1) {
-        1 => format!("{name} (1 turn)"),
-        turns => format!("{name} ({turns} turns)"),
+/// Turns to make the `missing` shields at `rate` a turn.
+fn build_turns(missing: i32, rate: i32) -> Option<i32> {
+    (rate > 0).then(|| ((missing.max(0) + rate - 1) / rate).max(1))
+}
+
+/// "Pottery (4 turns)"; no number when it would never be done.
+fn timed(name: &str, turns: Option<i32>) -> String {
+    match turns {
+        None => format!("{name} (-- turns)"),
+        Some(1) => format!("{name} (1 turn)"),
+        Some(turns) => format!("{name} ({turns} turns)"),
     }
 }
 
@@ -367,21 +370,124 @@ impl Game {
     /// Queues a notice for each advance gained without research since the
     /// last look: by trade or conquest, from the Great Library, or for free.
     /// Queues an advisor's popup for each new notice Civ III has one speak.
-    fn queue_news(&mut self) {
+    pub(in crate::client) fn queue_news(&mut self) {
         let newest = self.sim.last_notification_id();
         let Some(seen) = self.presentation.ceremonies.news_seen.replace(newest) else {
             return;
         };
-        let news: Vec<u64> = self
-            .sim
-            .campaign_notifications_view()
+        let show_wonder_starts = self
+            .shell
+            .preferences
+            .is_on(crate::client::Toggle::WonderPopup);
+        let notifications = self.sim.campaign_notifications_view();
+        let razed_cities: Vec<String> = notifications
             .iter()
-            .filter(|notice| notice.id > seen && super::notices::is_news(notice))
-            .map(|notice| notice.id)
+            .filter(|notice| notice.id > seen)
+            .filter_map(|notice| {
+                let line = notice.script.as_ref()?;
+                super::notices::is_city_raze_tag(&line.tag).then(|| {
+                    line.values
+                        .iter()
+                        .find(|(k, _)| k == "$CITY1")
+                        .map(|(_, v)| v.clone())
+                })?
+            })
             .collect();
-        for id in news {
+
+        let mut urgent = Vec::new();
+        let mut normal = Vec::new();
+        for notice in notifications {
+            if notice.id <= seen {
+                continue;
+            }
+            let Some(line) = notice.script.as_ref() else {
+                continue;
+            };
+            if !super::notices::popup_enabled(&line.tag, show_wonder_starts) {
+                continue;
+            }
+            if super::notices::is_city_capture_tag(&line.tag)
+                && line
+                    .values
+                    .iter()
+                    .find(|(k, _)| k == "$CITY1")
+                    .is_some_and(|(_, name)| razed_cities.contains(name))
+            {
+                continue;
+            }
+            if super::notices::is_urgent_news_tag(&line.tag) {
+                urgent.push(notice.id);
+            } else {
+                normal.push(notice.id);
+            }
+        }
+        // Urgent military/diplomatic news goes to the front of the queue in
+        // chronological order, ahead of domestic production/research prompts.
+        for id in urgent.into_iter().rev() {
+            let prompt = Prompt::News { id };
+            if !self.presentation.ceremonies.prompts.contains(&prompt) {
+                self.presentation.ceremonies.prompts.push_front(prompt);
+            }
+        }
+        for id in normal {
             self.queue_prompt(Prompt::News { id });
         }
+    }
+
+    fn news_tag(&self, id: u64) -> Option<String> {
+        self.sim
+            .campaign_notifications_view()
+            .iter()
+            .find(|notice| notice.id == id)
+            .and_then(|notice| notice.script.as_ref())
+            .map(|line| line.tag.clone())
+    }
+
+    pub(in crate::client) fn has_urgent_news_prompt(&self) -> bool {
+        matches!(
+            self.presentation.ceremonies.prompts.front(),
+            Some(Prompt::News { id })
+                if self
+                    .news_tag(*id)
+                    .is_some_and(|tag| super::notices::is_urgent_news_tag(&tag))
+        )
+    }
+
+    pub(in crate::client) fn has_urgent_city_loss_news(&mut self) -> bool {
+        self.queue_news();
+        self.presentation.ceremonies.prompts.iter().any(|prompt| {
+            matches!(
+                prompt,
+                Prompt::News { id }
+                    if self
+                        .news_tag(*id)
+                        .is_some_and(|tag| super::notices::is_city_loss_tag(&tag))
+            )
+        })
+    }
+
+    pub(in crate::client) fn has_urgent_war_declaration_news(&mut self) -> bool {
+        self.queue_news();
+        matches!(
+            self.presentation.ceremonies.prompts.front(),
+            Some(Prompt::News { id })
+                if self
+                    .news_tag(*id)
+                    .is_some_and(|tag| super::notices::is_war_declaration_tag(&tag))
+        )
+    }
+
+    pub(in crate::client) fn has_immediate_feedback_news(&mut self) -> bool {
+        self.queue_news();
+        self.presentation.ceremonies.prompts.iter().any(|prompt| {
+            matches!(
+                prompt,
+                Prompt::News { id }
+                    if self
+                        .news_tag(*id)
+                        .is_some_and(|tag| super::notices::is_immediate_feedback_tag(&tag))
+            )
+        })
     }
 
     fn queue_gained_advances(&mut self) {
@@ -396,12 +502,16 @@ impl Game {
     /// Brings up the next question once nothing else holds the screen.
     pub(in crate::client) fn open_advisor_prompt(&mut self) {
         self.queue_gained_advances();
-        self.queue_news();
+        let urgent_city_loss = self.has_urgent_city_loss_news();
+        let urgent_war_declaration = self.has_urgent_war_declaration_news();
+        let urgent_news = self.has_urgent_news_prompt();
         if self.screens.overlay != Overlay::None
             || self.play.selection.city.is_some()
             || self.turn_busy()
-            || self.presentation.playback.pending()
-            || !self.presentation.ceremonies.city_notices.is_empty()
+            || (self.presentation.playback.pending()
+                && !(urgent_war_declaration && !self.presentation.playback.holding())
+                && (!urgent_city_loss || self.presentation.playback.has_pending_rival_capture()))
+            || (!urgent_news && !self.presentation.ceremonies.city_notices.is_empty())
         {
             return;
         }
@@ -552,8 +662,8 @@ impl Game {
                     .filter_map(|tech| {
                         let view = self.sim.technology_research_view(HUMAN, tech)?;
                         (!view.known && view.available).then(|| {
-                            let label =
-                                timed(tech.name(), view.target_cost - progress.points, rate);
+                            let turns = self.sim.research_turns_left(HUMAN, tech, rate);
+                            let label = timed(tech.name(), turns);
                             (PromptOption::Research(tech), label)
                         })
                     })
@@ -579,28 +689,19 @@ impl Game {
                 let Some(view) = self.sim.city_manager_view(*city) else {
                     return (Vec::new(), None);
                 };
-                let label =
-                    |name: &str, cost: i32| timed(name, cost - view.shields, view.shield_net);
-                let units = view
-                    .units
+                let label = |choice: &BuildChoice| {
+                    let (stored, rate) = view.progress_on(choice.production);
+                    timed(choice.name, build_turns(choice.cost - stored, rate))
+                };
+                let options: Vec<_> = view
+                    .build_choices()
                     .iter()
-                    .filter(|unit| unit.available && unit.can_change)
-                    .map(|unit| {
-                        let production = Production::Unit(unit.kind);
-                        (
-                            PromptOption::Build(production),
-                            label(unit.kind.name(), unit.cost),
-                        )
-                    });
-                let buildings = view
-                    .buildings
-                    .iter()
-                    .filter(|item| !item.built && item.blocker.is_none() && item.can_change)
-                    .map(|item| {
-                        let production = Production::Building(item.building);
-                        (PromptOption::Build(production), label(item.name, item.cost))
-                    });
-                let options: Vec<_> = buildings.chain(units).collect();
+                    .filter(|choice| choice.can_change)
+                    .map(|choice| {
+                        let option = PromptOption::Build(choice.production);
+                        (option, label(choice))
+                    })
+                    .collect();
                 let current =
                     options
                         .iter()
@@ -1230,9 +1331,10 @@ mod tests {
 
     #[test]
     fn turns_round_up_and_say_one_turn_alone() {
-        assert_eq!(timed("Pottery", 10, 4), "Pottery (3 turns)");
-        assert_eq!(timed("Pottery", 3, 4), "Pottery (1 turn)");
-        assert_eq!(timed("Pottery", 3, 0), "Pottery (-- turns)");
+        let label = |missing, rate| timed("Temple", build_turns(missing, rate));
+        assert_eq!(label(10, 4), "Temple (3 turns)");
+        assert_eq!(label(3, 4), "Temple (1 turn)");
+        assert_eq!(label(3, 0), "Temple (-- turns)");
     }
 
     #[test]

@@ -31,23 +31,16 @@ pub(super) const MAPS: Scenario = Scenario::new(
         setup: |map| setup(map, "useful_map"),
     },
 );
-pub(super) const RECOVERY: Scenario = Scenario::new(
-    "diplomatic-recovery",
-    2,
-    ScenarioKind::Runtime {
-        control: Control::AllAi,
-        world: RuntimeWorld::Custom,
-        setup: |map| setup(map, "war_recovery"),
-    },
-);
-
 fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn ScenarioRun>) {
-    let technologies: Vec<_> = Tech::all()
+    let mut technologies: Vec<_> = Tech::all()
         .filter(|tech| {
             tech.era() == crate::rules::TechEra::Ancient
                 && !matches!(tech.name(), "Monarchy" | "The Republic")
         })
         .collect();
+    if reason == "useful_map" {
+        technologies.push(Tech::NAVIGATION);
+    }
     let mut game = WorldBuilder::ocean_campaign(
         map,
         &[
@@ -76,7 +69,7 @@ fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn Scenar
         }
         let id = world.city(owner, (x, 12), 1);
         cities.push(id);
-        if reason == "war_recovery" || (reason == "ally_funding" && owner == 1) {
+        if reason == "ally_funding" && owner == 1 {
             for building in [
                 Building::LIBRARY,
                 Building::MARKETPLACE,
@@ -102,28 +95,13 @@ fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn Scenar
             world.unit(owner, UnitKind::Warrior, (x, 26));
         }
     }
-    let pact = match reason {
-        "ally_funding" => Pact::Peace,
-        "war_recovery" => Pact::War,
-        _ => Pact::Peace,
-    };
-    world.diplomacy(
-        0,
-        1,
-        pact,
-        1,
-        if pact == Pact::War {
-            [-6000; 2]
-        } else {
-            [6000; 2]
-        },
-    );
+    world.diplomacy(0, 1, Pact::Peace, 1, [-24; 2]);
     if reason == "ally_funding" {
         // Allies against the third nation, with which both are at war.
         world.military_alliance(0, 1, 2);
     }
     world.embassy(0, 1);
-    world.treasury(0, if reason == "war_recovery" { 20 } else { 2000 });
+    world.treasury(0, 2000);
     world.treasury(1, if reason == "useful_map" { 2000 } else { 20 });
     world.finish();
     let audit = Audit {
@@ -133,7 +111,6 @@ fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn Scenar
         proposed: 0,
         dropped: false,
         safe_donor: true,
-        accepted_pact: false,
     };
     (game, Box::new(audit))
 }
@@ -145,7 +122,6 @@ struct Audit {
     proposed: usize,
     dropped: bool,
     safe_donor: bool,
-    accepted_pact: bool,
 }
 impl ScenarioRun for Audit {
     fn trace_kinds(&self) -> &'static [&'static str] {
@@ -174,15 +150,13 @@ impl ScenarioRun for Audit {
         // state; the observer never drives advisors or advances a turn itself.
         self.safe_donor &= self.reason != "ally_funding"
             || game.players()[0].gold >= game.diplomatic_trade_reserve(0);
-        self.accepted_pact |= game.pact(0, 1) == Pact::Peace;
         json!({"reason":self.reason,"selected":selected,"executions":self.executed,
             "cities":self.cities,"gold":[game.players()[0].gold,game.players()[1].gold],"pact":game.pact(0,1)})
     }
     fn finish(self: Box<Self>, completed_turns: u32) -> Vec<Check> {
         let name = match self.reason {
             "ally_funding" => "diplomatic_aid_during_campaign",
-            "useful_map" => "diplomatic_map_during_campaign",
-            _ => "diplomatic_recovery_during_campaign",
+            _ => "diplomatic_map_during_campaign",
         };
         vec![Check {
             name,
@@ -190,8 +164,7 @@ impl ScenarioRun for Audit {
                 && !self.dropped
                 && self.proposed > 0
                 && self.executed > 0
-                && self.safe_donor
-                && (self.reason != "war_recovery" || self.accepted_pact),
+                && self.safe_donor,
             detail: format!(
                 "{}: {} selected needs-based proposals, {} completed treaties over {completed_turns} normal turns; donor reserve safe: {}.",
                 self.reason, self.proposed, self.executed, self.safe_donor
@@ -206,7 +179,7 @@ mod tests {
 
     #[test]
     fn diplomacy_campaigns_reach_their_outcomes_in_one_normal_turn() {
-        for reason in ["ally_funding", "useful_map", "war_recovery"] {
+        for reason in ["ally_funding", "useful_map"] {
             let (mut game, mut audit) = setup(crate::test_support::seeded_map(), reason);
             game.enable_all_civilizations_as_ai();
             game.set_trace(trace::Collector::enabled(["*".to_owned()].into(), 10000));

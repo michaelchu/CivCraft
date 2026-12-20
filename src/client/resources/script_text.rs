@@ -56,6 +56,41 @@ pub(in crate::client) fn read_optional(
 
 pub(in crate::client) type PediaSections = std::sync::Arc<HashMap<String, Vec<String>>>;
 
+/// Civilization ids and the `PediaIcons.txt` race each one is filed under.
+pub(in crate::client) const RACES: [(&str, &str); 31] = [
+    ("america", "AMERICAN"),
+    ("arabia", "ARABS"),
+    ("aztecs", "AZTECS"),
+    ("babylon", "BABYLON"),
+    ("byzantines", "BYZANTINES"),
+    ("carthage", "CARTHAGINIANS"),
+    ("celts", "CELTS"),
+    ("china", "CHINESE"),
+    ("egypt", "EGYPTIANS"),
+    ("england", "ENGLISH"),
+    ("france", "FRENCH"),
+    ("germany", "GERMANS"),
+    ("greece", "GREEKS"),
+    ("hittites", "HATTI"),
+    ("inca", "INCANS"),
+    ("india", "INDIAN"),
+    ("iroquois", "IROQUOIS"),
+    ("japan", "JAPANESE"),
+    ("korea", "KOREANS"),
+    ("maya", "MAYANS"),
+    ("mongols", "MONGOLS"),
+    ("netherlands", "DUTCH"),
+    ("ottomans", "OTTOMANS"),
+    ("persia", "PERSIAN"),
+    ("portugal", "PORTUGAL"),
+    ("rome", "ROMANS"),
+    ("russia", "RUSSIAN"),
+    ("scandinavia", "VIKINGS"),
+    ("spain", "SPANISH"),
+    ("sumeria", "SUMERIA"),
+    ("zululand", "ZULU"),
+];
+
 /// Parsed `PediaIcons.txt` sections keyed by uppercased `#TAG`, mapping each
 /// heading to its immediately following trimmed lines until the next `#` tag
 /// or blank line. Cached by canonical path so startup screens do O(1) lookups

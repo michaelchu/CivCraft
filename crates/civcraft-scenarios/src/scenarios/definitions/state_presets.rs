@@ -59,7 +59,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.city(REPUBLIC, capital, 1);
     world.city(MONARCHY, remote, 1);
     world.city(2, (31, 42), 1);
-    world.diplomacy(REPUBLIC, MONARCHY, Pact::Peace, 1, [7500, 7500]);
+    world.diplomacy(REPUBLIC, MONARCHY, Pact::Peace, 1, [-30, -30]);
     world.embassy(REPUBLIC, MONARCHY);
     world.finish();
 

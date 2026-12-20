@@ -32,6 +32,7 @@ impl Simulation {
             return false;
         }
         let unit = &mut self.units[index];
+        self.explorer_paths.remove(&id);
         unit.automated = false;
         unit.order = None;
         unit.clear_work();
@@ -79,6 +80,7 @@ impl Simulation {
             let Some(index) = self.unit_index_by_id(id) else {
                 continue;
             };
+            let before = self.turnless.as_ref().map(|_| self.units[index].clone());
             let original_moves = self.units[index].moves_left;
             self.units[index].moves_left = shared_moves;
             if self.issue_player_goto(id, x, y) {
@@ -86,6 +88,9 @@ impl Simulation {
                 if let Some(index) = self.unit_index_by_id(id) {
                     let spent = (shared_moves - self.units[index].moves_left).max(0);
                     self.units[index].moves_left = (original_moves - spent).max(0);
+                    if let Some(before) = before {
+                        self.schedule_after_order(&before);
+                    }
                 }
             } else if let Some(index) = self.unit_index_by_id(id) {
                 self.units[index].moves_left = original_moves;
@@ -203,18 +208,34 @@ impl Simulation {
         had_order
     }
 
-    fn continue_unit_orders(&mut self) {
+    fn continue_unit_orders(&mut self, seats: &[usize]) {
         let orders: Vec<_> = self
             .units
             .iter()
-            .filter(|unit| self.follows_standing_orders(unit.owner) && unit.order.is_some())
+            .filter(|unit| seats.contains(&unit.owner) && unit.order.is_some())
             .map(|unit| (unit.id, unit.order.unwrap()))
             .collect();
+        self.execute_standing_orders(orders);
+    }
+
+    pub(in crate::sim) fn continue_timed_order(&mut self, id: UnitId) {
+        if self.interrupt_human_unit(id) {
+            return;
+        }
+        if let Some((x, y)) = self.goto_orders.get(id) {
+            self.player_goto(id, x, y);
+        }
+        if let Some(order) = self.unit_by_id(id).and_then(|u| u.order) {
+            self.execute_standing_orders([(id, order)]);
+        }
+    }
+
+    fn execute_standing_orders(&mut self, orders: impl IntoIterator<Item = (UnitId, UnitOrder)>) {
         for (id, order) in orders {
             match order {
                 UnitOrder::AirSuperiority { x, y } => {
                     if self.unit_by_id(id).is_none_or(|unit| {
-                        (unit.x, unit.y) != (x, y) || !self.can_set_air_superiority(unit)
+                        (unit.x, unit.y) != (x, y) || !self.can_stay_on_patrol(unit)
                     }) {
                         self.cancel_unit_order(id);
                     }
@@ -349,14 +370,26 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn continue_player_gotos(&mut self) {
+    /// The seats whose standing orders a person gives (`person`), or a
+    /// computer. A person's units carry on as their turn ends, after the units
+    /// given orders by hand; a computer's carry on once it has planned its turn.
+    pub(in crate::sim) fn standing_order_seats(&self, person: bool) -> Vec<usize> {
+        (0..self.players.len())
+            .filter(|&owner| {
+                self.follows_standing_orders(owner) && self.brain(owner).is_none() == person
+            })
+            .collect()
+    }
+
+    /// Carries on the go-to and other standing orders of `seats`.
+    pub(in crate::sim) fn continue_orders_of(&mut self, seats: &[usize]) {
         // Units whose orders a newly seen combat unit stops wait this turn.
         self.interrupt_human_orders();
         let mut groups: BTreeMap<PlayerGotoGroupKey, Vec<UnitId>> = BTreeMap::new();
         for (id, goal) in self.goto_orders.iter() {
             let Some(unit) = self
                 .unit_by_id(id)
-                .filter(|unit| self.follows_standing_orders(unit.owner))
+                .filter(|unit| seats.contains(&unit.owner))
             else {
                 continue;
             };
@@ -414,7 +447,7 @@ impl Simulation {
         for id in finished {
             self.goto_orders.cancel(id);
         }
-        self.continue_unit_orders();
+        self.continue_unit_orders(seats);
     }
 
     /// Follows a path over Civ III's eight-direction grid.
@@ -428,7 +461,7 @@ impl Simulation {
         let defer_visibility = self
             .unit_by_id(unit_id)
             .is_some_and(|unit| !self.holds_live_sight(unit.owner));
-        let visibility_batch = self.visibility_refresh.begin_batch(defer_visibility);
+        let visibility_batch = self.begin_visibility_batch(defer_visibility);
         let mut moved = false;
         for (dx, dy) in path {
             let Some(direction) = EIGHT_WAY_DIRS.iter().position(|&step| step == (dx, dy)) else {
@@ -450,7 +483,7 @@ impl Simulation {
                 break;
             }
         }
-        if self.visibility_refresh.end_batch(visibility_batch) {
+        if self.end_visibility_batch(visibility_batch) {
             let _profile = self
                 .trace
                 .profiler()

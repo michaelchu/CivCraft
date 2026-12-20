@@ -3,12 +3,10 @@
 use super::super::{Simulation, Unit, UnitId, unit_rules};
 use super::{Building, Government, Production, Tech, TechEra, UnitKind};
 
-/// Research progress and goal for a single player.
+/// Research project and goal of a single player.
 pub struct ResearchProgressView {
     pub goal: Tech,
     pub researching: Tech,
-    pub points: i32,
-    pub target_cost: i32,
 }
 
 /// Advances known by a civilization and by each living rival it has met, for
@@ -38,6 +36,8 @@ pub struct TopBarView {
     pub gold_per_turn: i32,
     /// `None` while no city produces any research.
     pub research_turns: Option<i32>,
+    pub golden_age: bool,
+    pub anarchy: bool,
 }
 
 pub struct GovernmentView {
@@ -116,6 +116,12 @@ impl Simulation {
         })
     }
 
+    /// The age of the civilization whose Airfield or Outpost stands on (x, y).
+    pub fn structure_era(&self, x: i32, y: i32) -> Option<crate::rules::TechEra> {
+        self.structure_owner(x, y)
+            .map(|owner| self.research_era(owner))
+    }
+
     pub fn player_team_palette_view(&self, owner: usize) -> Option<u8> {
         crate::map_palette::resolve_team_palette_indices(
             self.players
@@ -164,8 +170,8 @@ impl Simulation {
                     .cities_owned_by(owner)
                     .filter(|city| !built && city.production == Production::Building(project))
                     .map(|city| {
-                        let shields = self.city_forecast(city).shield_surplus();
-                        (city.name.clone(), self.production_turns(city, shields))
+                        let forecast = self.city_forecast(city);
+                        (city.name.clone(), self.production_turns(city, &forecast))
                     })
                     .min_by_key(|(_, turns)| turns.unwrap_or(i32::MAX));
                 SpaceshipPartView {
@@ -218,11 +224,7 @@ impl Simulation {
         let in_anarchy = player.government == Government::during_revolution();
         Some(GovernmentView {
             era: self.research_era(owner).index(),
-            rates: if in_anarchy {
-                [0, 0, 100]
-            } else {
-                player.rates
-            },
+            rates: player.rates,
             max_rate: player.government.max_rate(),
             rates_locked: in_anarchy,
             can_revolt: self.can_revolt(owner),
@@ -243,22 +245,20 @@ impl Simulation {
             research_name: research.name(),
             spaceship_status: self.spaceship_status(owner),
             civ_name: player.name.clone(),
-            rates: if player.government == Government::during_revolution() {
-                [0, 0, 100]
-            } else {
-                player.rates
-            },
+            rates: player.rates,
             gold_per_turn: {
                 let domestic = self.domestic_view(owner);
                 domestic.city_income + domestic.interest
                     - domestic.maintenance
                     - domestic.unit_costs
             },
-            research_turns: {
-                let rate = self.research_rate_view(owner);
-                let missing = (self.target_cost(owner, research) - player.research).max(0);
-                (rate > 0).then(|| ((missing + rate - 1) / rate).max(1))
-            },
+            research_turns: self.research_turns_left(
+                owner,
+                research,
+                self.research_rate_view(owner),
+            ),
+            golden_age: self.in_golden_age(owner),
+            anarchy: player.government == Government::during_revolution(),
         })
     }
 
@@ -267,8 +267,6 @@ impl Simulation {
         Some(ResearchProgressView {
             goal: player.research_goal,
             researching: player.researching,
-            points: player.research,
-            target_cost: self.target_cost(owner, player.researching),
         })
     }
 
@@ -300,9 +298,11 @@ impl Simulation {
 
     /// Bulbs the civilization's cities currently add each turn.
     pub fn research_rate_view(&self, owner: usize) -> i32 {
-        self.cities_owned_by(owner)
+        let science = self
+            .cities_owned_by(owner)
             .map(|city| self.city_forecast(city).science)
-            .sum()
+            .sum();
+        self.with_age_of_science(owner, science)
     }
 
     /// Units this advance gives the owner's civilization, by display name.

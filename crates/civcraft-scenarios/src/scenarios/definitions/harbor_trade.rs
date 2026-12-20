@@ -1,7 +1,6 @@
 //! Civ III domestic trade: Harbors join coastal cities into one trade network
 //! (Conquests Civilopedia `GCON_Trade`, "Trade Route Connections"), so a
-//! resource held by one port is shared with the other. CivCraft has no
-//! per-city trade routes; none may form.
+//! resource held by one port is shared with the other.
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
 use crate::sim::CityId;
 
@@ -134,8 +133,6 @@ impl Side {
 struct State {
     england: Side,
     germany: Side,
-    route_count: usize,
-    route_income: i32,
 }
 
 impl State {
@@ -143,12 +140,6 @@ impl State {
         Self {
             england: Side::capture(game, england),
             germany: Side::capture(game, germany),
-            route_count: game.trade_routes().len(),
-            route_income: game
-                .cities()
-                .iter()
-                .map(|city| game.trade_route_income(city, None))
-                .sum(),
         }
     }
 }
@@ -176,13 +167,8 @@ impl ScenarioRun for HarborTrade {
         };
         let describe = |s: &State| {
             format!(
-                "England harbors {:?} shared {:?}; Germany harbors {:?} shared {:?}; {} route(s), route income {}",
-                s.england.harbors,
-                s.england.shared,
-                s.germany.harbors,
-                s.germany.shared,
-                s.route_count,
-                s.route_income,
+                "England harbors {:?} shared {:?}; Germany harbors {:?} shared {:?}",
+                s.england.harbors, s.england.shared, s.germany.harbors, s.germany.shared,
             )
         };
         let after = || {
@@ -217,15 +203,6 @@ impl ScenarioRun for HarborTrade {
                     s.germany.harbors[..2] == [true, true]
                         && s.germany.shared == [false, true, false]
                 }),
-                detail: after(),
-            },
-            Check {
-                name: "harbor_network_forms_no_city_trade_routes",
-                passed: [start]
-                    .into_iter()
-                    .chain(end)
-                    .all(|s| s.route_count == 0 && s.route_income == 0)
-                    && end.is_some(),
                 detail: after(),
             },
         ]

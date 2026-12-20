@@ -1,18 +1,18 @@
-//! Concrete military purchase needs, upkeep buffers and protected research.
+//! A computer nation's rates at war, and the cushion its trade protects.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
 use crate::sim::drive::Drive;
 use crate::{
     rules::Tech,
     sim::{
-        AiBuildChoice, Government, Pact, Production, Simulation, TradeShare, UnitKind,
+        Government, Pact, Production, Simulation, TradeShare, UnitKind,
         fixtures::{WorldBuilder, funding_campaign_fixture},
     },
     world::topology::offset_native_by_map,
 };
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "wartime-funding",
-    1,
+    3,
     ScenarioKind::Actions {
         control: Control::Human,
         execute,
@@ -21,7 +21,6 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
 
 fn execute(game: &mut Simulation, checks: &mut Checks) {
     funding_campaign_fixture(game);
-    let home = game.cities()[0].id;
     let original = game.clone();
     let before = game.encode_campaign().unwrap();
     let income = game.ai_projected_income_at_rates(1, [60, 40, 0]);
@@ -30,31 +29,8 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     peace.manage_ai_taxes(1);
     game.sign_pact(1, 2, Pact::War);
     game.manage_ai_taxes(1);
-    let funded_war = game.players()[1].rates == peace.players()[1].rates
-        && game.players()[1].rates[TradeShare::Science] > 0;
-    let mut preparation = original.clone();
-    WorldBuilder::new(&mut preparation).production_stock(
-        home,
-        Production::Unit(UnitKind::Warrior),
-        1,
-    );
-    let need = preparation.ai_military_funding_need(1, true);
-    let quoted = need.purchase();
-    let strategy = preparation.strategic_priorities(1);
-    let native = preparation.players()[1].rates;
-    let rich = preparation.ai_funding_decision(1, native, &strategy, need);
-    WorldBuilder::new(&mut preparation).treasury(1, 0);
-    let strategy = preparation.strategic_priorities(1);
-    let poor = preparation.ai_funding_decision(
-        1,
-        native,
-        &strategy,
-        preparation.ai_military_funding_need(1, true),
-    );
-    let purchase_funded = quoted > 0
-        && rich.rates == native
-        && poor.required_income > 0
-        && poor.rates[TradeShare::Tax] >= rich.rates[TradeShare::Tax];
+    let funded_war = peace.players()[1].rates[TradeShare::Science] == 100
+        && game.players()[1].rates[TradeShare::Science] == 100;
     let mut upkeep = original.clone();
     let home = upkeep.cities()[0].id;
     for _ in 0..7 {
@@ -76,8 +52,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         WorldBuilder::new(&mut emergency).unit(2, UnitKind::Warrior, threat);
     }
     WorldBuilder::new(&mut emergency).refresh_visibility();
-    let urgent = emergency.ai_military_funding_need(1, false);
-    let urgent_detected = urgent.urgent_purchase > 0;
+    let urgent_detected = emergency.ai_urgent_defense_price(1) > 0;
     let mut transition = original.clone();
     WorldBuilder::new(&mut transition).government_state(1, Government::FEUDALISM);
     WorldBuilder::new(&mut transition).known_technologies(
@@ -100,7 +75,6 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         let id = world.unit(1, UnitKind::Warrior, (10, 24));
         world.unit_home_city(id, home);
     }
-    let catapult = WorldBuilder::new(&mut transition).unit(1, UnitKind::Catapult, (10, 24));
     let buffer = transition.strategic_upkeep_buffer(1) + 1;
     WorldBuilder::new(&mut transition).treasury(1, buffer);
     WorldBuilder::new(&mut transition).production_stock(
@@ -108,46 +82,23 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         Production::Unit(UnitKind::Warrior),
         0,
     );
-    let upgrade_available = transition
-        .paid_upgrade(transition.unit_by_id(catapult).unwrap())
-        .is_some();
-    let mut choices = std::collections::BTreeMap::new();
-    choices.insert(
-        home,
-        AiBuildChoice {
-            production: transition.cities()[0].production,
-            want: 0.0,
-        },
-    );
-    transition.spend_ai_defense_gold_with_choices(1, &choices);
-    let upgrade_held =
-        upgrade_available && transition.unit_by_id(catapult).unwrap().kind == UnitKind::Catapult;
     let unit_count = transition.units().len();
     for government in [Government::ANARCHY, Government::DEMOCRACY] {
         WorldBuilder::new(&mut transition).government_state(1, government);
-        let paid = transition.national_unit_gold_upkeep(1).paid;
-        let gold = transition.players()[1].gold - paid.iter().map(|(_, cost)| cost).sum::<i32>();
-        WorldBuilder::new(&mut transition).treasury(1, gold);
-        transition.balance_unit_gold_upkeep(1, &paid);
+        transition.pay_unit_upkeep(1);
     }
     let transition_funded =
         transition.units().len() == unit_count && transition.players()[1].gold >= 0;
     checks.extend([
         (
             "transition_upkeep_buffer",
-            transition_funded && upgrade_held,
-            "Routine upgrades preserve cash for anarchy and the new government's support bill"
-                .into(),
+            transition_funded,
+            "The upkeep buffer covers the new government's support bill".into(),
         ),
         (
             "funded_war_keeps_science",
             funded_war,
-            "A rich scientific nation retains its peacetime funding during an ongoing war".into(),
-        ),
-        (
-            "actual_preparation_purchase",
-            purchase_funded,
-            "An unfunded concrete purchase raises the cash goal; a funded purchase does not".into(),
+            "A nation with nothing to pay puts all its commerce into science, at war too".into(),
         ),
         (
             "upkeep_is_funded",
@@ -157,13 +108,12 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         (
             "shared_upkeep_buffer",
             buffer_shared,
-            "Taxes and trade protect the same upkeep cushion".into(),
+            "Trade protects the upkeep cushion".into(),
         ),
         (
             "urgent_defense_purchase",
             urgent_detected,
-            "Nearby enemies create a concrete defense funding need without a preparation flag"
-                .into(),
+            "Nearby enemies give the price of a defender to ask friends for".into(),
         ),
         (
             "read_only_forecast",

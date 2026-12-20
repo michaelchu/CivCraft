@@ -48,3 +48,14 @@ impl TreatyMap {
         }
     }
 }
+
+/// How a leader feels about another nation, from its side of the
+/// relationship, in the buckets Civ III's diplomacy screen shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attitude {
+    Furious,
+    Annoyed,
+    Cautious,
+    Polite,
+    Gracious,
+}

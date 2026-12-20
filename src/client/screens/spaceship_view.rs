@@ -182,6 +182,24 @@ impl SpaceshipArt {
     }
 }
 
+/// Each component's line: its centre, height and the area to point at.
+fn part_rows(origin: Vec2) -> impl Iterator<Item = (usize, f32, f32, Rect)> {
+    GROUPS.iter().flat_map(move |(_, _, centre, top, parts)| {
+        parts.clone().enumerate().map(move |(row, part)| {
+            let y = top + 25.0 * (row + 1) as f32;
+            let hit = Rect::new(origin.x + centre - 215.0, origin.y + y - 18.0, 430.0, 25.0);
+            (part, *centre, y, hit)
+        })
+    })
+}
+
+/// The component whose line is under `mouse`.
+pub(in crate::client) fn part_at(mouse: Vec2) -> Option<usize> {
+    part_rows(screen_origin())
+        .find(|(.., hit)| hit.contains(mouse))
+        .map(|(part, ..)| part)
+}
+
 impl Game {
     pub(in crate::client) fn draw_spaceship(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = assets.spaceship();
@@ -201,22 +219,7 @@ impl Game {
             origin,
         );
 
-        // Where each component is written, to know which one is pointed at.
-        let rows: Vec<(usize, f32, f32, Rect)> = GROUPS
-            .iter()
-            .flat_map(|(_, _, centre, top, parts)| {
-                parts.clone().enumerate().map(move |(row, part)| {
-                    let y = top + 25.0 * (row + 1) as f32;
-                    let hit =
-                        Rect::new(origin.x + centre - 215.0, origin.y + y - 18.0, 430.0, 25.0);
-                    (part, *centre, y, hit)
-                })
-            })
-            .collect();
-        let pointed = rows
-            .iter()
-            .find(|(.., hit)| hit.contains(mouse))
-            .map(|(part, ..)| *part);
+        let pointed = part_at(mouse);
 
         let mut built = [false; 10];
         for (built, part) in built.iter_mut().zip(&view.parts) {
@@ -244,7 +247,7 @@ impl Game {
         for (word, ours, centre, top, _) in &GROUPS {
             centred(art.word(*word, ours), at(*centre, *top), TEXT, HEADING);
         }
-        for (part, centre, y, hit) in rows {
+        for (part, centre, y, hit) in part_rows(origin) {
             let Some(SpaceshipPartView {
                 name,
                 built,
@@ -278,8 +281,10 @@ impl Game {
                 sprite(&art.bar, Rect::new(0.0, 0.0, 140.0, 6.0), bar);
                 write(art.word(6, "COMPLETE"), centre + 84.0, y, DONE);
             } else {
-                draw_rectangle_lines(bar.x, bar.y - 1.0, 140.0, 8.0, 1.0, GRAY);
                 if let Some((city, turns)) = building {
+                    if let Some(fill) = self.spaceship_part_progress(city, name) {
+                        sprite(&art.bar, Rect::new(0.0, 0.0, fill, 6.0), bar);
+                    }
                     let when = match turns {
                         Some(1) => format!("{city} (1 turn)"),
                         Some(turns) => format!("{city} ({turns} turns)"),
@@ -287,6 +292,7 @@ impl Game {
                     };
                     write(&when, centre + 84.0, y, PART_LIT);
                 }
+                draw_rectangle_lines(bar.x, bar.y - 1.0, 140.0, 8.0, 1.0, GRAY);
             }
         }
 
@@ -311,9 +317,7 @@ impl Game {
             Rect::new(column, row, 151.0, 67.0),
             at(782.0, 468.0),
         );
-        if complete {
-            actions.push((launch, UiAction::LaunchSpaceship));
-        }
+        actions.push((launch, UiAction::LaunchSpaceship));
         centred(
             art.word(4, "LAUNCH"),
             at(857.0, 508.0),
@@ -354,6 +358,22 @@ impl Game {
 
         exit_box(&art.exit, origin, UiAction::ToggleSpaceship, &mut actions);
         actions
+    }
+
+    fn spaceship_part_progress(&self, city_name: &str, part_name: &str) -> Option<f32> {
+        let domestic = self.sim.domestic_view(HUMAN);
+        let city = domestic.cities.iter().find(|city| {
+            city.name == city_name
+                && city.producing.strip_prefix("SS ").unwrap_or(city.producing) == part_name
+        })?;
+        let manager = self.sim.city_manager_view(city.id)?;
+        if manager.production_cost <= 0 {
+            return None;
+        }
+        let (shields, _) = manager.progress_on(manager.production);
+        let fill =
+            (140.0 * shields.max(0) as f32 / manager.production_cost as f32).clamp(0.0, 140.0);
+        (fill > 0.0).then_some(fill)
     }
 
     /// Civ III brings the screen up as each component is finished.

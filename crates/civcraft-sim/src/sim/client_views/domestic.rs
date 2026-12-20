@@ -1,6 +1,7 @@
 //! The Domestic Advisor's city list and treasury summary.
 
-use super::super::{Building, City, CityId, Production, Simulation};
+use super::super::economy::CityForecast;
+use super::super::{City, CityId, Production, Simulation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Citizen {
@@ -25,6 +26,8 @@ pub struct CityListRow {
     pub gold: i32,
     pub science: i32,
     pub luxury: i32,
+    pub maintenance: i32,
+    pub happy_faces: usize,
     pub culture: i64,
     pub citizens: Vec<Citizen>,
     pub disorder: bool,
@@ -59,15 +62,20 @@ impl Simulation {
         }
     }
 
-    /// Turns until `city` finishes what it is making at `shields` a turn.
-    pub(in crate::sim) fn production_turns(&self, city: &City, shields: i32) -> Option<i32> {
+    /// Turns until `city` finishes what it is making.
+    pub(in crate::sim) fn production_turns(
+        &self,
+        city: &City,
+        forecast: &CityForecast,
+    ) -> Option<i32> {
         if matches!(city.production, Production::Building(building)
             if building.data().genus == crate::rules::Genus::Convert)
         {
             return None;
         }
+        let shields = forecast.build_rate(city, city.production);
         // Stored shields can finish a project with no new income.
-        let missing = self.production_cost(city.owner, city.production) - city.shields;
+        let missing = self.production_cost(city.owner, city.production) - city.build_progress();
         if missing <= shields.max(0) {
             Some(1)
         } else {
@@ -112,22 +120,19 @@ impl Simulation {
                 .into_iter()
                 .flat_map(|(kind, count)| std::iter::repeat_n(kind, count.max(0) as usize));
                 let citizens = resisters.chain(others).collect();
-                let shields = forecast.shield_surplus();
-                let converts = matches!(city.production, Production::Building(building)
-                    if building.data().genus == crate::rules::Genus::Convert);
-                // Coinage turns the stock and this turn's shields into gold.
-                if converts && self.can_produce(city, city.production) {
-                    city_income += (city.shields + shields).max(0);
-                }
-                let turns = self.production_turns(city, shields);
+                let shields = forecast.build_rate(city, city.production);
+                city_income += self.forecast_coinage(city, &forecast);
+                let turns = self.production_turns(city, &forecast);
                 CityListRow {
                     id: city.city_id(),
                     name: city.name.clone(),
-                    food: forecast.food_surplus(city.size, forecast.support.food),
+                    food: forecast.food_surplus(city),
                     shields,
                     gold: forecast.gold,
-                    science: forecast.science,
+                    science: self.with_age_of_science(owner, forecast.science),
                     luxury: forecast.luxury,
+                    maintenance: forecast.building_upkeep,
+                    happy_faces: happy.max(0) as usize,
                     culture: self.city_culture_per_turn(city),
                     citizens,
                     disorder: forecast.disorder,
@@ -142,30 +147,11 @@ impl Simulation {
             })
             .collect();
         let treasury = self.players[owner].gold;
-        let wall_street = self
-            .cities_owned_by(owner)
-            .filter(|city| city.has_building(Building::STOCK_EXCHANGE))
-            .count()
-            >= 5
-            && self
-                .cities_owned_by(owner)
-                .any(|city| city.has_building(Building::WALL_STREET));
-        let unit_costs: i32 = self
-            .national_unit_gold_upkeep(owner)
-            .paid
-            .iter()
-            .map(|&(_, cost)| cost)
-            .sum();
-        // Wall Street pays on the balance left after income and upkeep.
-        let balance = treasury + city_income - maintenance - unit_costs;
+        let unit_costs = self.national_unit_gold(owner);
         DomesticView {
             cities,
             city_income,
-            interest: if wall_street {
-                super::super::turn::wall_street_interest(balance)
-            } else {
-                0
-            },
+            interest: self.treasury_interest(owner),
             maintenance,
             unit_costs,
             treasury,

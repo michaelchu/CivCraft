@@ -24,16 +24,21 @@ pub enum Requirement {
     Tech(usize),
     Improvement(usize),
     River,
-    Lake,
+    FreshWater,
     Sea,
     Water,
     MinSize(i32),
-    OwnerCityCount(usize),
+    /// Half the map size's optimal number of cities.
+    OwnerHalfOptimalCities,
+    /// An index of the government catalogue.
+    Government(usize),
     OwnerArmyCount(usize),
     OwnerBuildingCount(usize, usize),
     Resource(usize),
-    /// The owner has at least one unit at the top level of its veteran system.
-    OwnerEliteUnit,
+    /// A source of the resource lies in the city radius.
+    ResourceInCityRadius(usize),
+    /// The owner has won a battle with an Army, attacking or defending.
+    OwnerArmyVictory,
 }
 
 #[derive(Clone)]
@@ -48,6 +53,11 @@ pub struct BuildingData {
     pub pollution: i32,
     /// BIQ BLDG flag `tradeInstallation` (Smith's Trading Company pays its upkeep).
     pub trade_installation: bool,
+    /// BIQ BLDG flag `touristAttraction`: it earns commerce with age.
+    pub tourist_attraction: bool,
+    /// BIQ BLDG `gainOnContinent`: the improvement this wonder gives its owner's
+    /// cities on its landmass.
+    pub gain_on_continent: Option<Building>,
     pub requirements: &'static [(Requirement, bool)],
     pub obsolete: &'static [(Requirement, bool)],
     /// Trait flags of the Conquests `BLDG` record.
@@ -158,6 +168,12 @@ impl Building {
         Self::all().find(|building| building.data().id == id)
     }
 
+    /// Whether bombardment can destroy it: a city improvement, but never an
+    /// Aqueduct or Hospital (nor a wonder, a small wonder or the Palace).
+    pub fn can_be_bombarded(self) -> bool {
+        self.data().genus == Genus::Improvement && self != Self::AQUEDUCT && self != Self::HOSPITAL
+    }
+
     pub fn data(self) -> &'static BuildingData {
         static DATA: OnceLock<Vec<BuildingData>> = OnceLock::new();
         DATA.get_or_init(|| {
@@ -182,6 +198,16 @@ fn native_building_data(rule: &crate::rules::native::NativeBuildingRule) -> Buil
         culture_per_turn: rule.culture_per_turn,
         pollution: rule.pollution,
         trade_installation: rule.trade_installation,
+        tourist_attraction: rule.tourist_attraction,
+        gain_on_continent: rule.gain_on_continent.as_ref().map(|id| {
+            Building(
+                crate::rules::native::buildings()
+                    .rules
+                    .iter()
+                    .position(|gained| &gained.id == id)
+                    .expect("native gain_on_continent targets are validated"),
+            )
+        }),
         requirements: Box::leak(
             rule.requirements
                 .iter()
@@ -210,11 +236,12 @@ fn native_building_requirement(
         Kind::Tech => Requirement::Tech(value),
         Kind::Improvement => Requirement::Improvement(value),
         Kind::River => Requirement::River,
-        Kind::Lake => Requirement::Lake,
+        Kind::FreshWater => Requirement::FreshWater,
         Kind::Sea => Requirement::Sea,
         Kind::Water => Requirement::Water,
         Kind::MinSize => Requirement::MinSize(requirement.value),
-        Kind::OwnerCityCount => Requirement::OwnerCityCount(value),
+        Kind::OwnerHalfOptimalCities => Requirement::OwnerHalfOptimalCities,
+        Kind::Government => Requirement::Government(value),
         Kind::OwnerArmyCount => Requirement::OwnerArmyCount(value),
         Kind::OwnerBuildingCount => Requirement::OwnerBuildingCount(
             value,
@@ -222,7 +249,8 @@ fn native_building_requirement(
                 .unwrap_or_else(|_| panic!("native building count is negative")),
         ),
         Kind::Resource => Requirement::Resource(value),
-        Kind::OwnerEliteUnit => Requirement::OwnerEliteUnit,
+        Kind::ResourceInCityRadius => Requirement::ResourceInCityRadius(value),
+        Kind::OwnerArmyVictory => Requirement::OwnerArmyVictory,
     };
     (parsed, requirement.present)
 }

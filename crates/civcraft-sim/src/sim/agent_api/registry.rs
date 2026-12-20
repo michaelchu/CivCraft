@@ -151,6 +151,8 @@ impl Simulation {
         player.control = ControlMode::Agent(id);
         player.research_goal = Tech::UNSET;
         for unit in self.units.iter_mut().filter(|unit| unit.owner == seat) {
+            self.explorer_paths.remove(&unit.id);
+            self.ai.memory.explorers.remove(&unit.id);
             unit.automated = false;
         }
         true
@@ -161,6 +163,25 @@ impl Simulation {
     pub fn seat_agent_name(&self, seat: usize) -> Option<&'static str> {
         let id = self.agent_id(seat)?;
         self.agents.get(id).map(|entry| entry.name)
+    }
+
+    /// Apply an optional profile to an agent seat and return its effective
+    /// settings. Keep the previous memory intact on any failure.
+    pub fn configure_agent_profile(
+        &mut self,
+        seat: usize,
+        source: Option<&str>,
+    ) -> Result<Option<serde_json::Value>, String> {
+        let agent = self
+            .seat_agent(seat)
+            .ok_or_else(|| format!("seat {seat} has no registered agent"))?;
+        let mut memory = self.players[seat].agent_memory.clone();
+        let settings = agent.configure_profile(&mut memory, source)?;
+        if memory.len() > super::MAX_MEMORY_BYTES {
+            return Err("profile exceeds the agent memory limit".into());
+        }
+        self.players[seat].agent_memory = memory;
+        Ok(settings)
     }
 
     /// The agent that plays `owner`, when it is an agent seat bound to a

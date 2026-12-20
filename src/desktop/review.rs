@@ -5,7 +5,7 @@
 //! feature (and in tests). Without it, `review_disabled` takes its place and
 //! the flags are refused.
 
-use crate::client::{self, AssetContext, Assets, Game, UiAction, UnitSoundPlayer, scenes};
+use crate::client::{self, AssetContext, Assets, EffectsPlayer, Game, UiAction, scenes};
 use crate::visual_test;
 use macroquad::prelude::{Rect, next_frame, screen_height, screen_width, vec2};
 use std::{path::Path, time::Instant};
@@ -120,12 +120,12 @@ impl ReviewRequest {
         self,
         game: &mut Game,
         assets: &Assets,
-        unit_sounds: &mut UnitSoundPlayer,
+        effects: &mut EffectsPlayer,
     ) -> Start {
         if let Some(scene) = self.watch {
             let sources = game.ui_review_sources();
             game.prepare_ui_review(scene, &sources);
-            watch_scene(game, assets, unit_sounds).await;
+            watch_scene(game, assets, effects).await;
             return Start::Watched;
         }
         let Some(options) = self.gallery else {
@@ -448,7 +448,7 @@ impl ReviewRun {
 }
 
 /// Plays the scene on screen until the window or the game is closed.
-async fn watch_scene(game: &mut Game, assets: &Assets, unit_sounds: &mut UnitSoundPlayer) {
+async fn watch_scene(game: &mut Game, assets: &Assets, effects: &mut EffectsPlayer) {
     // Give the scene the real mouse back.
     client::set_review_pointer(None);
     let mut buttons: Vec<(Rect, UiAction)> = Vec::new();
@@ -465,22 +465,7 @@ async fn watch_scene(game: &mut Game, assets: &Assets, unit_sounds: &mut UnitSou
         }
         game.update(assets);
         buttons = game.draw(assets);
-        let sounds = game
-            .take_unit_sound_requests()
-            .into_iter()
-            .filter_map(|request| {
-                assets
-                    .unit_sound_path(request.kind, request.dress, &request.action)
-                    .map(|path| (path, request.delay_seconds))
-            })
-            .collect::<Vec<_>>();
-        unit_sounds
-            .update(
-                sounds,
-                game.shell.preferences.effects().0,
-                game.shell.preferences.effects().1,
-            )
-            .await;
+        game.play_sounds(assets, effects);
         next_frame().await;
     }
 }

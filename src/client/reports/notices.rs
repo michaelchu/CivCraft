@@ -14,7 +14,7 @@ use crate::sim::{Notification, ScriptLine};
 /// The tagged sections that come up as a popup, as in Civ III; every other
 /// tagged section is a line among the turn's messages. The `GOODY_*`
 /// popups are an owner decision (AGENTS.md, "Village tribes").
-pub(in crate::client) const NEWS_TAGS: [&str; 63] = [
+pub(in crate::client) const NEWS_TAGS: [&str; 69] = [
     "REVOLUTION",
     "GOODY_MONEY",
     "GOODY_MAPS",
@@ -50,7 +50,13 @@ pub(in crate::client) const NEWS_TAGS: [&str; 63] = [
     "BARBARIAN_CAPTURE_CITY_PRODUCTION",
     "BARBARIAN_CAPTURE_CITY_POPULATION",
     "BARBARIAN_CAPTURE_CITY_GOLD",
+    "BARBARIAN_DESTROY_WALLS",
+    "THEY_CONVERT_CITY",
+    "THEY_CONVERT_CITY_WITH_WONDER",
+    "THEY_REFUSED_TO_CONVERT_CITY",
     "SUMMARY_END_GOLDEN_AGE",
+    "SUMMARY_SCIENCE_AGE",
+    "SUMMARY_END_SCIENCE_AGE",
     // Other nations' moves against us, and world events.
     "MILITARYALLIANCEAGAINSTUS",
     "MILITARYALLIANCEWARONUS",
@@ -89,7 +95,75 @@ pub(in crate::client) fn is_news(notice: &Notification) -> bool {
     notice
         .script
         .as_ref()
-        .is_some_and(|line| NEWS_TAGS.contains(&line.tag.as_str()))
+        .is_some_and(|line| popup_enabled(&line.tag, true))
+}
+
+pub(in crate::client) fn popup_enabled(tag: &str, show_wonder_starts: bool) -> bool {
+    NEWS_TAGS.contains(&tag) && (show_wonder_starts || tag != "SUMMARY_TRAVELERS_REPORT")
+}
+
+/// Tags for an enemy taking, razing, or converting one of our cities.
+pub(in crate::client) fn is_city_loss_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "THEY_CAPTURE_CITY_GOLD"
+            | "CITY_LOST_WITH_WONDER"
+            | "THEY_DESTROY_CITY_GOLD"
+            | "THEY_RAZE_CITY_GOLD"
+            | "CITY_RAZED_WITH_WONDER"
+            | "BARBARIAN_CAPTURE_CITY_PRODUCTION"
+            | "BARBARIAN_CAPTURE_CITY_POPULATION"
+            | "BARBARIAN_CAPTURE_CITY_GOLD"
+            | "THEY_CONVERT_CITY"
+            | "THEY_CONVERT_CITY_WITH_WONDER"
+    )
+}
+
+/// Tags for a razed city, which supersede a capture notice for the same city.
+pub(in crate::client) fn is_city_raze_tag(tag: &str) -> bool {
+    matches!(tag, "THEY_RAZE_CITY_GOLD" | "CITY_RAZED_WITH_WONDER")
+}
+
+/// Tags for a non-razed capture notice that a same-turn raze supersedes.
+pub(in crate::client) fn is_city_capture_tag(tag: &str) -> bool {
+    matches!(tag, "THEY_CAPTURE_CITY_GOLD" | "CITY_LOST_WITH_WONDER")
+}
+
+/// Immediate feedback to a player action (refused diplomacy or unit order).
+pub(in crate::client) fn is_immediate_feedback_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "NODIPLOMACY"
+            | "ALREADYMOVED"
+            | "NONCOMBATANT"
+            | "NOTAMPHIB"
+            | "COMBATCONQUER"
+            | "NOALLIANCE_AGGRESSION"
+            | "SETTLEMENTTOONEAR"
+    )
+}
+
+/// Tags for another civilization declaring war on us.
+pub(in crate::client) fn is_war_declaration_tag(tag: &str) -> bool {
+    matches!(
+        tag,
+        "SUMMARY_THEY_DECLARE_WAR_ON_US"
+            | "MILITARYALLIANCEWARONUS"
+            | "MUTUALPROTECTIONWARONUS"
+            | "MILITARYALLIANCEAGAINSTUS"
+    )
+}
+
+/// Urgent military and diplomatic news that should surface ahead of domestic
+/// popups such as celebrations, city notices, production, and research.
+pub(in crate::client) fn is_urgent_news_tag(tag: &str) -> bool {
+    is_city_loss_tag(tag)
+        || is_immediate_feedback_tag(tag)
+        || is_war_declaration_tag(tag)
+        || matches!(
+            tag,
+            "CIV_DESTROYED_BY_PLAYER" | "VERBOSE_CIV_DESTROYED" | "VERBOSE_CIV_DESTROYED_BY_CIV"
+        )
 }
 
 /// Picks each `$<#n:one:many>` by `$NUMn`, as in `$NUM0 $<#0:shield:shields>`.
@@ -219,6 +293,14 @@ pub(in crate::client) fn notice_words<'a>(
 mod tests {
     use super::*;
 
+    #[test]
+    fn hiding_wonder_starts_preserves_completions_and_forced_changes() {
+        assert!(popup_enabled("SUMMARY_TRAVELERS_REPORT", true));
+        assert!(!popup_enabled("SUMMARY_TRAVELERS_REPORT", false));
+        assert!(popup_enabled("WONDERPRODUCE", false));
+        assert!(popup_enabled("WONDERCHANGE", false));
+    }
+
     /// Whether an advisor speaks a line follows its `#advisor` flag in
     /// script.txt: a barbarian uprising does, a village ambush does not.
     #[test]
@@ -227,7 +309,7 @@ mod tests {
         assert!(!NEWS_TAGS.contains(&"BARBARIAN_ATTACK"));
     }
 
-    /// The two colony lines and both Golden Age lines carry an `#advisor`.
+    /// The colony lines and those of the Golden Age and Age of Science carry an `#advisor`.
     #[test]
     fn colony_and_golden_age_lines_are_advisor_popups() {
         for tag in [
@@ -240,9 +322,14 @@ mod tests {
             "BARBARIAN_CAPTURE_CITY_GOLD",
             "SUMMARY_GOLDEN_AGE",
             "SUMMARY_END_GOLDEN_AGE",
+            "SUMMARY_SCIENCE_AGE",
+            "SUMMARY_END_SCIENCE_AGE",
         ] {
             assert!(NEWS_TAGS.contains(&tag), "{tag}");
         }
+        // A new Leader is only a line among the messages.
+        assert!(!NEWS_TAGS.contains(&"NEWMILLEADER"));
+        assert!(!NEWS_TAGS.contains(&"NEWSCILEADER"));
     }
 
     #[test]

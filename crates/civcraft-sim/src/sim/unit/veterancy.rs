@@ -1,58 +1,10 @@
 //! Unit veteran levels and combat experience.
 
-use crate::rules::engine_rules::ActionId;
-use crate::rules::engine_rules::{VeteranLevel, VeteranSystem};
 use crate::sim::UnitId;
 use crate::sim::{ACTIVITY_FACTOR, Building, City, Simulation, Unit, UnitKind};
-use std::sync::OnceLock;
 
-fn selected_veteran_systems() -> &'static [(UnitKind, VeteranSystem)] {
-    static SYSTEMS: OnceLock<Vec<(UnitKind, VeteranSystem)>> = OnceLock::new();
-    SYSTEMS.get_or_init(|| {
-        UnitKind::all()
-            .map(|kind| {
-                let levels = crate::rules::native::experience()
-                    .levels
-                    .iter()
-                    .take(if kind.no_veteran() { 1 } else { 4 })
-                    .map(|rank| VeteranLevel {
-                        name: rank.name.clone(),
-                        base_raise_chance: rank.promotion_chance_per_mille / 10,
-                        work_raise_chance: 0,
-                        power_factor: 100,
-                        move_bonus: 0,
-                    })
-                    .collect();
-                (kind, VeteranSystem { levels })
-            })
-            .collect()
-    })
-}
-
-pub(in crate::sim) fn selected_veteran_system(kind: UnitKind) -> &'static VeteranSystem {
-    // Built from `UnitKind::all()`, so the row index is the kind index.
-    match selected_veteran_systems().get(kind.index()) {
-        Some((candidate, system)) if *candidate == kind => system,
-        _ => panic!("selected C2C3 veterancy has no explicit unit identity for {kind:?}"),
-    }
-}
-
-/// The veteran level of a unit of `kind` at Civ III experience `rank`
-/// (see [`UnitKind::veteran_level_for_rank`]).
 pub(in crate::sim) fn level_for_rank(kind: UnitKind, rank: usize) -> usize {
-    debug_assert_eq!(
-        kind.max_veteran_levels(),
-        selected_veteran_system(kind).levels.len()
-    );
     kind.veteran_level_for_rank(rank)
-}
-
-fn selected_veteran_level(unit: &Unit) -> &'static VeteranLevel {
-    let system = selected_veteran_system(unit.kind);
-    system
-        .level(unit.veteran_level)
-        .or_else(|| system.levels.last())
-        .expect("selected C2C3 veteran system has at least one level")
 }
 
 pub(in crate::sim) fn promotion_chance_denominator(
@@ -76,14 +28,7 @@ pub(in crate::sim) fn promotion_chance_denominator(
 
 impl Unit {
     pub(in crate::sim) fn activity_rate(&self) -> i32 {
-        ACTIVITY_FACTOR * self.kind.stats().moves.max(1) * self.veteran_power() / 100
-    }
-
-    #[cfg(test)]
-    #[allow(dead_code)]
-    pub(crate) fn work_turns_left(&self) -> i32 {
-        let rate = self.activity_rate();
-        (self.work_left + rate - 1) / rate
+        ACTIVITY_FACTOR * self.kind.stats().moves.max(1)
     }
 
     pub(crate) fn rank_name(&self) -> &'static str {
@@ -114,86 +59,31 @@ impl Unit {
         self.veteran_level = level_for_rank(self.kind, self.veteran);
     }
 
-    pub(in crate::sim) fn veteran_power(&self) -> i32 {
-        selected_veteran_level(self).power_factor
-    }
-
-    /// Attack strength in power units, scaled by veteran level. The base is
-    /// the strength real combat uses (`UnitKind::attack_strength`: PRTO
-    /// attack, or a Cruise Missile's bombard strength), so AI estimates and
-    /// combat agree.
+    // Conquests rank changes hit points, never the base strengths.
     pub(in crate::sim) fn veteran_attack_power(&self) -> i32 {
-        crate::sim::percent_of(
-            self.kind.attack_strength() * crate::sim::POWER_FACTOR,
-            self.veteran_power(),
-        )
+        self.kind.attack_strength() * crate::sim::POWER_FACTOR
     }
 
-    /// Bombard strength (PRTO `bombard_strength`) in power units, scaled by
-    /// veteran level like `veteran_attack_power`.
     pub(in crate::sim) fn veteran_bombard_power(&self) -> i32 {
-        crate::sim::percent_of(
-            self.kind.bombard_strength() * crate::sim::POWER_FACTOR,
-            self.veteran_power(),
-        )
+        self.kind.bombard_strength() * crate::sim::POWER_FACTOR
     }
 
-    /// Defense strength in power units, scaled by veteran level.
     pub(in crate::sim) fn veteran_defense_power(&self) -> i32 {
-        crate::sim::percent_of(
-            self.kind.stats().defense * crate::sim::POWER_FACTOR,
-            self.veteran_power(),
-        )
-    }
-
-    pub(in crate::sim) fn veteran_move_bonus(&self) -> i32 {
-        selected_veteran_level(self).move_bonus
+        self.kind.stats().defense * crate::sim::POWER_FACTOR
     }
 }
 
 impl Simulation {
-    pub(in crate::sim) fn promote_combat_veterans(
-        &mut self,
-        attacker_id: UnitId,
-        defender_id: UnitId,
-        powerless: bool,
-    ) {
-        let settings = super::combat_rules::selected();
-        if powerless && settings.only_real_fight_makes_veteran {
-            return;
-        }
-        let attacker = self.unit_by_id(attacker_id).cloned();
-        let defender = self.unit_by_id(defender_id).cloned();
-        let Some(attacker) = attacker else {
-            return;
-        };
-        let Some(defender) = defender else {
-            return;
-        };
-        if settings.only_killing_makes_veteran && attacker.hp > 0 && defender.hp > 0 {
-            return;
-        }
-        if attacker.hp > 0 {
-            self.promote_unit_after_combat(attacker.id, defender.owner == crate::sim::BARBARIANS);
-        }
-        if defender.hp > 0 {
-            self.promote_unit_after_combat(defender.id, attacker.owner == crate::sim::BARBARIANS);
-        }
-    }
-
-    fn promote_unit_after_combat(&mut self, id: UnitId, vs_barbarian: bool) {
+    /// The promotion roll of a unit that has just killed another. After a
+    /// failed roll its next win before its next turn promotes it outright.
+    pub(in crate::sim) fn promote_unit_after_combat(&mut self, id: UnitId, vs_barbarian: bool) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
         if unit.kind == UnitKind::Army {
             return;
         }
-        let system = selected_veteran_system(unit.kind);
-        if unit.veteran_level + 1 >= system.levels.len()
-            || !self
-                .action_available_for_unit(&unit, ActionId::GainVeterancy, (unit.x, unit.y))
-                .unwrap_or(false)
-        {
+        if unit.kind.no_veteran() || unit.veteran_level + 1 >= unit.kind.max_veteran_levels() {
             return;
         }
         let is_militaristic = self
@@ -204,13 +94,13 @@ impl Simulation {
         else {
             return;
         };
-        if self.rand_below(denom) != 0 {
-            return;
-        }
-
         let Some(index) = self.unit_index_by_id(id) else {
             return;
         };
+        if !unit.promotion_due && self.rand_below(denom) != 0 {
+            self.units[index].promotion_due = true;
+            return;
+        }
         let promoted = &mut self.units[index];
         let max_hp_before = promoted.max_hit_points();
         promoted.set_experience_rank(promoted.veteran + 1);
@@ -218,6 +108,9 @@ impl Simulation {
         // playback contract in presentation.rs expects (a promotion adds
         // exactly the new rank's HP to the surviving unit).
         promoted.hp += (promoted.max_hit_points() - max_hp_before).max(0);
+        if let Some(army) = unit.transport.filter(|_| self.is_army_member(&unit)) {
+            self.rebuild_army(army);
+        }
         // Name the promotion after the Civ III rank the unit panel shows
         // (`rank_name`), so the event and the panel agree.
         let promoted_name = crate::sim::unit_rules::experience_rank(self.units[index].veteran).name;
@@ -243,21 +136,24 @@ impl Simulation {
             )
     }
 
+    /// Conquests BLDG veteran flags by PRTO class, also used by paid upgrades.
+    pub(in crate::sim) fn has_training_facility(&self, city: &City, kind: UnitKind) -> bool {
+        match kind.conquests_rule().unit_type {
+            0 => self.active_barracks(city),
+            1 => city.has_building(Building::HARBOR),
+            2 => city.has_building(Building::AIRPORT),
+            _ => false,
+        }
+    }
+
     pub(in crate::sim) fn trained_rank(&self, city: &City, kind: UnitKind) -> usize {
         let default_rank = crate::sim::unit_rules::default_experience_rank();
         if kind.no_veteran() || kind.max_veteran_levels() <= 1 {
             return default_rank;
         }
-        // conquests.biq BLDG: Barracks `veteranUnits` (with Sun Tzu's, land),
-        // Harbor `veteranSeaUnits` and Airport `veteranAirUnits`, keyed on the
-        // PRTO unit class (0 land, 1 sea, 2 air).
         let trains_veterans = !kind.is_civilian()
-            && match kind.conquests_rule().unit_type {
-                0 => kind.unit_class().has_barracks() && self.active_barracks(city),
-                1 => city.has_building(Building::HARBOR),
-                2 => city.has_building(Building::AIRPORT),
-                _ => false,
-            };
+            && (kind.conquests_rule().unit_type != 0 || kind.unit_class().has_barracks())
+            && self.has_training_facility(city, kind);
         let rank = usize::from(trains_veterans);
         (default_rank + rank).min(kind.max_veteran_levels() - 1)
     }
@@ -267,6 +163,7 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::military::fight::round_odds;
     use crate::sim::{Command, Government, POWER_FACTOR, Production, Terrain};
 
     /// A captured unit keeps its rank, and its level follows that rank.
@@ -433,7 +330,20 @@ mod tests {
     }
 
     #[test]
-    fn elite_unit_does_not_promote_further_and_barbarian_halves_odds() {
+    fn ineligible_units_never_spend_a_promotion_draw() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        for kind in [UnitKind::Worker, UnitKind::Army] {
+            let id = game.spawn_unit(HUMAN, kind, 10, 24);
+            let rank = game.unit_by_id(id).unwrap().veteran_level;
+            let before = game.random_snapshot();
+            game.promote_unit_after_combat(id, false);
+            assert_eq!(game.unit_by_id(id).unwrap().veteran_level, rank);
+            assert_eq!(game.random_snapshot(), before);
+        }
+    }
+
+    #[test]
+    fn elite_unit_does_not_promote_further() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -444,9 +354,8 @@ mod tests {
             .find(|u| u.id == elite_id)
             .unwrap()
             .set_experience_rank(3);
-        let barb_id = game.spawn_unit(crate::sim::BARBARIANS, UnitKind::Warrior, 11, 24);
 
-        game.promote_combat_veterans(elite_id, barb_id, false);
+        game.promote_unit_after_combat(elite_id, true);
         assert_eq!(game.unit_by_id(elite_id).unwrap().veteran_level, 3);
     }
 
@@ -456,7 +365,7 @@ mod tests {
     /// the displayed rank and max HP follow the promotion. The new health
     /// block arrives filled (the presentation.rs combat playback contract).
     #[test]
-    fn a_real_combat_promotes_both_survivors_and_their_native_hp_rank() {
+    fn a_promotion_raises_the_rank_and_fills_its_native_hit_point() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -472,7 +381,8 @@ mod tests {
         let original_attacker = game.unit_by_id(attacker_id).unwrap().clone();
         let original_defender = game.unit_by_id(defender_id).unwrap().clone();
 
-        game.promote_combat_veterans(attacker_id, defender_id, false);
+        game.promote_unit_after_combat(attacker_id, false);
+        game.promote_unit_after_combat(defender_id, false);
 
         let attacker = game.unit_by_id(attacker_id).unwrap();
         let defender = game.unit_by_id(defender_id).unwrap();
@@ -522,7 +432,11 @@ mod tests {
         for kind in UnitKind::all() {
             assert_eq!(
                 kind.max_veteran_levels(),
-                selected_veteran_system(kind).levels.len(),
+                if kind.no_veteran() {
+                    1
+                } else {
+                    crate::rules::native::experience().levels.len()
+                },
                 "{kind:?}"
             );
             let unit = Unit::new(UnitId::new(3), HUMAN, kind, 0, 0);
@@ -570,7 +484,7 @@ mod tests {
     }
 
     #[test]
-    fn real_combat_rolls_veterancy_before_the_occupation_chance() {
+    fn real_combat_ends_random_draws_after_promotion() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -588,6 +502,8 @@ mod tests {
         game.players[HUMAN].civilization_id = Some("france".into()); // non-Militaristic
         game.players[HUMAN].government = crate::sim::Government::DESPOTISM;
         game.players[1].government = crate::sim::Government::DESPOTISM;
+        game.spawn_unit(HUMAN, UnitKind::Settler, 2, 2);
+        game.spawn_unit(1, UnitKind::Settler, 4, 2);
         game.sign_pact(HUMAN, 1, crate::sim::Pact::War);
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let defender_id = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
@@ -604,12 +520,8 @@ mod tests {
             promotion_chance_denominator(attacker.veteran_level, false, false)
                 .expect("Conscript promotes to Regular");
         assert_eq!(attacker_promotion_denom, 2);
-        assert_eq!(super::super::combat_rules::selected().occupychance, 100);
 
-        // common/unittools.c::unit_versus_unit consumes combat-round draws;
-        // combat_veterans then tests the surviving attacker; unithand.c draws
-        // Occupy_Chance only after those veteran checks. Select a seed where
-        // swapping the latter two draws would change the promotion result.
+        // The surviving attacker rolls for promotion after the final round.
         let expected = (1_u64..10_000)
             .find_map(|seed| {
                 let mut probe = game.clone();
@@ -618,7 +530,7 @@ mod tests {
                 let mut attacker_hp = attacker.hp;
                 let mut defender_hp = defender.hp;
                 while attacker_hp > 0 && defender_hp > 0 {
-                    if probe.rand_below(attack_power + defense_power) >= defense_power {
+                    if probe.rand_below(1024) >= round_odds(attack_power, defense_power) {
                         defender_hp -= 1;
                     } else {
                         attacker_hp -= 1;
@@ -628,15 +540,9 @@ mod tests {
                     return None;
                 }
                 let veteran_roll = probe.rand_below(attacker_promotion_denom);
-                let occupation_roll = probe.rand_below(100);
-                let promotion = veteran_roll == 0;
-                (promotion != (occupation_roll == 0)).then_some((
-                    seed,
-                    promotion,
-                    probe.random_snapshot(),
-                ))
+                Some((seed, veteran_roll == 0, probe.random_snapshot()))
             })
-            .expect("find an attacker win that distinguishes veteran and occupation draw order");
+            .expect("find an attacker win");
         let (seed, expected_promotion, expected_random) = expected;
         game.random.native = None;
         game.random.legacy = seed;
@@ -652,19 +558,43 @@ mod tests {
         );
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
+    #[test]
+    fn a_failed_promotion_roll_makes_the_next_win_certain_until_the_next_turn() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.players[HUMAN].civilization_id = Some("france".into()); // non-Militaristic
+        let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+        let unit = |game: &Simulation| game.unit_by_id(id).unwrap().clone();
+        while !unit(&game).promotion_due {
+            game.units[0].set_experience_rank(1);
+            game.promote_unit_after_combat(id, false);
+        }
+        assert_eq!(unit(&game).veteran, 1);
+        let mut rested = game.clone();
+        // The next win needs no roll, and the one after neither.
+        let before = game.random_snapshot();
+        game.promote_unit_after_combat(id, false);
+        game.promote_unit_after_combat(id, false);
+        assert_eq!(unit(&game).veteran, 3);
+        assert_eq!(game.random_snapshot(), before);
+        rested.restore_player_units(HUMAN);
+        assert!(!unit(&rested).promotion_due);
+    }
+
     #[test]
     fn powerless_fights_cannot_promote_under_selected_ruleset_setting() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
-        let defender_id = game.spawn_unit(1, UnitKind::Warrior, 11, 24);
-
-        game.promote_combat_veterans(attacker_id, defender_id, true);
-
+        let defender_id = game.spawn_unit(1, UnitKind::Worker, 11, 24);
+        game.spawn_unit(HUMAN, UnitKind::Settler, 2, 2);
+        game.spawn_unit(1, UnitKind::Settler, 4, 2);
+        game.units[0].promotion_due = true;
+        game.resolve_combat(attacker_id, defender_id, 11, 24, None);
+        assert!(game.unit_by_id(defender_id).is_none());
         let regular = crate::sim::unit_rules::default_experience_rank();
         assert_eq!(game.unit_by_id(attacker_id).unwrap().veteran, regular);
-        assert_eq!(game.unit_by_id(defender_id).unwrap().veteran, regular);
     }
 }

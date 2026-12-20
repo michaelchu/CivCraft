@@ -57,11 +57,11 @@ const ALLOWED: &[(&str, &[&str])] = &[
         &["analytics", "mapgen", "scenarios", "sim", "world_setup"],
     ),
     ("map_palette", &["rules", "world"]),
-    ("mapgen", &["random", "world"]),
+    ("mapgen", &["random", "rules", "world"]),
     ("paths", &[]),
     ("profile_schema", &[]),
     ("random", &[]),
-    ("rules", &["world"]),
+    ("rules", &["random", "world"]),
     ("scenarios", &["mapgen", "rules", "sim", "world"]),
     (
         "sim",
@@ -70,7 +70,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("tools", &["profile_schema"]),
     ("visual_test", &[]),
     ("world", &["random"]),
-    ("world_setup", &["mapgen", "world"]),
+    ("world_setup", &["mapgen", "rules", "world"]),
 ];
 
 fn workspace_roots() -> Vec<PathBuf> {
@@ -835,4 +835,31 @@ fn clippy_review_fixture_guard_paths_exist() {
     let _ = civcraft_sim::client::ClientSimulation::review_state;
     let _ = civcraft_sim::client::ClientSimulation::fork_for_review;
     let _ = civcraft_sim::client::ClientSimulation::review_simulation;
+}
+
+/// Raw capture flags remain part of the public command for compatibility.
+/// Production clients and agents must make the choice by name.
+#[test]
+fn workspace_callers_use_named_capture_responses() {
+    for root in workspace_roots() {
+        if crate_name(&root) == "civcraft-sim" {
+            continue;
+        }
+        let mut files = Vec::new();
+        rust_files(&root, &mut files);
+        for file in files {
+            if test_only_file(file.strip_prefix(&root).unwrap()) {
+                continue;
+            }
+            let source = fs::read_to_string(&file).unwrap();
+            if source.contains("AnswerCapture") {
+                let code: String = production_text(&source).split_whitespace().collect();
+                assert!(
+                    !code.contains("Command::AnswerCapture"),
+                    "{}: use Command::answer_capture with CaptureResponse",
+                    file.display()
+                );
+            }
+        }
+    }
 }

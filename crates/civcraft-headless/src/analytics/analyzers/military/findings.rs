@@ -14,8 +14,6 @@ pub(super) struct TurnFacts {
     pub owner: usize,
     pub idle_wartime: u64,
     pub total_military: usize,
-    pub objective_stalled: bool,
-    pub objective_evidence: Value,
 }
 
 /// Raises this turn's findings for one nation, after collection updated its counters.
@@ -29,12 +27,9 @@ pub(super) fn emit(
         owner,
         idle_wartime,
         total_military,
-        objective_stalled,
-        ref objective_evidence,
     } = *facts;
     let idle_streak = n.activity.idle_war_streak;
     let army_streak = n.activity.army_underutilized_streak;
-    let stalled_streak = n.coordinated.objective_stalled_streak;
     let mut unused_role_alerts: Vec<(String, u32)> = Vec::new();
     for &role in STRATEGIC_ROLES {
         let turns = n.force.unlocked_war_turns.get(role).copied().unwrap_or(0);
@@ -59,18 +54,6 @@ pub(super) fn emit(
             "idle_war_streak": idle_streak,
             "idle_wartime_military": idle_wartime,
             "total_military": total_military,
-        }),
-    );
-    out.check(
-        format!("war_objective_stalled:{owner}"),
-        "war_objective_stalled",
-        vec![Entity::Civilization(owner)],
-        objective_stalled,
-        "Coordinated war objective remained unready for an extended period",
-        json!({
-            "owner": owner,
-            "stalled_streak": stalled_streak,
-            "detail": objective_evidence,
         }),
     );
     out.check(

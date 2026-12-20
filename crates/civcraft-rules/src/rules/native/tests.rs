@@ -18,50 +18,41 @@ fn parse_buildings_and_units_reject_unknown_technology_ids() {
 use super::*;
 
 #[test]
-fn village_weights_preserve_original_rolls_and_reject_invalid_tables() {
+fn villages_match_the_twenty_draw_distributions() {
+    use crate::rules::game_rules::Difficulty;
+    use NativeVillageReward::*;
     let villages = &settlements().villages;
-    assert_eq!(villages.total_weight(), 14);
-    let labels: Vec<_> = (0..14)
-        .map(|roll| match villages.reward_at(roll) {
-            NativeVillageReward::Gold { amount } => format!("gold:{amount}"),
-            NativeVillageReward::Technology => "technology".into(),
-            NativeVillageReward::Reinforcements => "reinforcements".into(),
-            NativeVillageReward::Barbarians => "barbarians".into(),
-            NativeVillageReward::Settlement => "settlement".into(),
-            NativeVillageReward::Map => "map".into(),
-        })
-        .collect();
-    assert_eq!(
-        labels,
-        [
-            "gold:25",
-            "gold:50",
-            "gold:50",
-            "gold:50",
-            "gold:100",
-            "technology",
-            "technology",
-            "technology",
-            "reinforcements",
-            "reinforcements",
-            "barbarians",
-            "settlement",
-            "map",
-            "map"
-        ]
-    );
-    for weights in [vec![], vec![0], vec![-1], vec![i32::MAX, 1]] {
-        let invalid = NativeVillageRules {
-            map_reveal_radius_squared: 30,
-            outcomes: weights
-                .into_iter()
-                .map(|weight| NativeVillageOutcome {
-                    weight,
-                    reward: NativeVillageReward::Map,
-                })
-                .collect(),
-        };
-        assert!(invalid.validate().is_err());
+    let expected = [
+        [2, 7, 3, 3, 2, 2, 0, 1],
+        [2, 6, 3, 3, 2, 2, 2, 0],
+        [2, 5, 2, 2, 2, 2, 5, 0],
+        [1, 4, 2, 2, 2, 2, 7, 0],
+        [1, 3, 2, 2, 2, 2, 8, 0],
+        [1, 2, 1, 1, 1, 1, 13, 0],
+        [0, 1, 1, 1, 1, 1, 15, 0],
+        [0, 0, 1, 0, 1, 1, 17, 0],
+        [0, 0, 0, 0, 1, 1, 18, 0],
+    ];
+    for difficulty in Difficulty::ALL {
+        for expansionist in [true, false] {
+            let row = difficulty as usize + usize::from(!expansionist);
+            let actual = [
+                City,
+                Technology,
+                Gold,
+                Settler,
+                Map,
+                Reinforcements,
+                Barbarians,
+                Deserted,
+            ]
+            .map(|reward| {
+                (0..20)
+                    .filter(|&roll| villages.reward_at(difficulty, expansionist, roll) == reward)
+                    .count()
+            });
+            assert_eq!(actual, expected[row]);
+        }
     }
 }
 
@@ -111,7 +102,6 @@ fn native_catalogs_have_expected_schema_and_campaign_coverage() {
         governments().get("republic").unwrap().technology,
         Some(crate::rules::Tech::THE_REPUBLIC)
     );
-    assert_eq!(economy().resources.len(), 20);
     assert_eq!(experience().schema_version, 1);
     assert_eq!(experience().levels.len(), 4);
     assert_eq!(
@@ -214,7 +204,6 @@ fn unified_content_ruleset_loads_all_campaign_toml_files_from_directory() {
         civilizations().civilizations.len()
     );
     assert_eq!(loaded.experience.levels.len(), experience().levels.len());
-    assert_eq!(loaded.religion.faiths.len(), religion().faiths.len());
 }
 
 #[test]
@@ -295,24 +284,7 @@ const BIQ_BUILDING_NAMES: [(&str, &str); 28] = [
 const BIQ_BUILDINGS_WITHOUT_RULE: [&str; 0] = [];
 
 /// Runtime rules with no Civ III record. The catalog is an exact Civ III clone.
-const FREECIV_ONLY_BUILDINGS: [&str; 0] = [];
-
-/// Culture rates that differ from the BIQ BLDG `culture` field, as
-/// (BIQ name, BIQ value, catalog value). The catalog values were audited from
-/// the Civilization III Complete manual (p. 147), and AGENTS.md records the
-/// culture rates as an owner-authorized deviation, so they stay until the
-/// owner decides otherwise. Every other building must match the BIQ.
-const CULTURE_RATE_DEVIATIONS_FROM_BIQ: [(&str, i32, i32); 9] = [
-    ("The Great Library", 6, 5),
-    ("Sistine Chapel", 6, 4),
-    ("Shakespeare's Theater", 8, 5),
-    ("JS Bach's Cathedral", 6, 5),
-    ("Newton's University", 6, 5),
-    ("Hoover Dam", 2, 3),
-    ("Cure for Cancer", 3, 5),
-    ("Forbidden Palace", 2, 3),
-    ("Apollo Program", 2, 3),
-];
+const BUILDINGS_WITHOUT_BIQ_RECORD: [&str; 0] = [];
 
 #[test]
 fn matched_buildings_follow_the_civ3_biq_records() {
@@ -330,6 +302,8 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         culture: i32,
         /// BIQ BLDG `pollution`.
         pollution: i32,
+        gain_in_every_city: String,
+        gain_on_continent: String,
         flags: Vec<String>,
         traits: Vec<super::CivTrait>,
     }
@@ -424,19 +398,19 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                 if rule.name != "Wealth" {
                     assert_eq!(rule.cost, record.source_cost * 10, "{name} cost");
                 }
-                let expected_culture = match CULTURE_RATE_DEVIATIONS_FROM_BIQ
-                    .iter()
-                    .find(|(biq, _, _)| biq == name)
-                {
-                    Some(&(_, biq, catalog)) => {
-                        assert_eq!(biq, record.culture, "{name}: stale deviation entry");
-                        catalog
-                    }
-                    None => record.culture,
-                };
+                assert_eq!(rule.culture_per_turn, record.culture, "{name} culture");
                 assert_eq!(
-                    rule.culture_per_turn, expected_culture,
-                    "{name} culture per turn"
+                    rule.tourist_attraction,
+                    record.flags.iter().any(|flag| flag == "touristAttraction"),
+                    "{name} touristAttraction"
+                );
+                assert_eq!(
+                    present(NativeRequirementKind::ResourceInCityRadius).is_empty(),
+                    record
+                        .flags
+                        .iter()
+                        .all(|flag| flag != "goodsMustBeInCityRadius"),
+                    "{name} goodsMustBeInCityRadius"
                 );
                 assert_eq!(rule.pollution, record.pollution, "{name} pollution");
                 assert_eq!(rule.traits, record.traits, "{name} traits");
@@ -448,24 +422,27 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                         && rule.genus == crate::rules::Genus::Improvement,
                     "{name} tradeInstallation"
                 );
+                assert_eq!(record.gain_in_every_city, "", "{name} gainInEveryCity");
+                assert_eq!(
+                    rule.gain_on_continent
+                        .as_deref()
+                        .map(|id| normalize(&rule_name(id)))
+                        .unwrap_or_default(),
+                    normalize(&record.gain_on_continent),
+                    "{name} gainOnContinent"
+                );
             }
             None => without_rule.push(record.name.as_str()),
         }
     }
     assert_eq!(matched.len(), 83);
-    for (name, _, _) in CULTURE_RATE_DEVIATIONS_FROM_BIQ {
-        assert!(
-            records.iter().any(|record| record.name == name),
-            "culture deviation names no BIQ record: {name}"
-        );
-    }
     assert_eq!(without_rule, BIQ_BUILDINGS_WITHOUT_RULE);
-    let freeciv_only: Vec<_> = rules
+    let without_record: Vec<_> = rules
         .iter()
         .map(|rule| rule.name.as_str())
         .filter(|name| !matched.contains(name))
         .collect();
-    assert_eq!(freeciv_only, FREECIV_ONLY_BUILDINGS);
+    assert_eq!(without_record, BUILDINGS_WITHOUT_BIQ_RECORD);
 }
 
 fn rules_requirements(
@@ -505,11 +482,13 @@ fn governments_follow_the_civ3_biq_records() {
         assert_eq!(government.technology, expected_tech, "{name} prerequisite");
         assert_eq!(
             (
+                government.free_units,
                 government.town_free_units,
                 government.city_free_units,
                 government.metropolis_free_units,
             ),
             (
+                int("free_units"),
                 int("free_units_per_town"),
                 int("free_units_per_city"),
                 int("free_units_per_metropolis"),
@@ -522,7 +501,7 @@ fn governments_follow_the_civ3_biq_records() {
             "{name} unit cost"
         );
         assert_eq!(government.war_weariness, int("war_weariness"), "{name}");
-        // GOVT `commerce_bonus` feeds the celebration trade bonus through the
+        // GOVT `commerce_bonus` is represented by the
         // `CommerceBonus` government flag (only Republic and Democracy).
         assert_eq!(
             government.flags.iter().any(|flag| flag == "CommerceBonus"),
@@ -555,7 +534,8 @@ fn governments_follow_the_civ3_biq_records() {
     }
 }
 
-/// Each leader's gender follows conquests.biq RACE `leaderGender`
+/// Each leader's gender, favorite and shunned governments, and the names of a
+/// nation's Great Leaders, follow conquests.biq RACE `leaderGender`, `militaryLeaders` and `scientificLeaders`
 /// (tests/fixtures/civ3_civilization_records.json, written by
 /// scripts/civ3_biq_extract.py). Records pair by leader, as two nouns differ.
 #[test]
@@ -577,6 +557,22 @@ fn leader_genders_follow_the_civ3_biq_records() {
             _ => LeaderGender::Male,
         };
         assert_eq!(civilization.leader_gender, expected, "{leader}");
+        let aggression = crate::rules::civilizations::aggression(&civilization.id);
+        assert_eq!(record["aggression"], aggression, "{leader}");
+        let build_often = crate::rules::civilizations::build_often(&civilization.id);
+        assert_eq!(record["build_often"], build_often, "{leader}");
+        let (favorite, shunned) =
+            crate::rules::civilizations::favorite_and_shunned_governments(&civilization.id)
+                .unwrap();
+        assert_eq!(record["favorite_government"], favorite, "{leader}");
+        assert_eq!(record["shunned_government"], shunned, "{leader}");
+        assert!(governments().get(favorite).is_some() && governments().get(shunned).is_some());
+        let names = |field: &str| -> Vec<&str> {
+            let names = record[field].as_array().unwrap().iter();
+            names.map(|name| name.as_str().unwrap().trim()).collect()
+        };
+        assert_eq!(civilization.military_leaders, names("military_leaders"));
+        assert_eq!(civilization.scientific_leaders, names("scientific_leaders"));
     }
 }
 
@@ -636,11 +632,9 @@ fn city_economy_follows_the_civ3_biq_rule_record() {
     assert_eq!(city.food_cost, int("food_consumption_per_citizen"));
     // We Love the King Day needs the RULE minimum population.
     assert_eq!(city.celebrate_size_limit, int("wltkd_minimum_pop"));
-    // One granary entry per Town and City size plus the Metropolis entry; the
-    // food box steps up exactly when the city reaches a new size level.
     assert_eq!(
-        city.granary_food_initial.len() as i32,
-        city.city_max_size + 1
+        [1, 6, 7, 12, 13, 40].map(|n| city.granary_food(n)),
+        [20, 20, 40, 40, 60, 60]
     );
     let level = |size: i32| (size > city.town_max_size) as i32 + (size > city.city_max_size) as i32;
     for size in 2..=city.city_max_size + 2 {
@@ -652,4 +646,30 @@ fn city_economy_follows_the_civ3_biq_rule_record() {
     }
     assert_eq!(city.granary_food(0), 0);
     assert_eq!(city.granary_food(40), city.granary_food(13));
+}
+
+#[test]
+fn conquests_resource_permissions_and_bonuses() {
+    use crate::world::{Resource::*, Terrain};
+    // TERR possibleResources and GOOD records 18 and 16 in conquests.biq.
+    assert_eq!(Fish.bonus(), (2, 0, 1));
+    assert_eq!(Whales.bonus(), (1, 1, 2));
+    for terrain in Terrain::ALL {
+        let allowed = terrain.resource_options();
+        assert_eq!(
+            allowed.contains(&Fish),
+            matches!(
+                terrain,
+                Terrain::Marsh | Terrain::Coast | Terrain::Sea | Terrain::Lake
+            )
+        );
+        assert_eq!(allowed.contains(&Whales), terrain == Terrain::Sea);
+    }
+    assert!(Terrain::Grassland.resource_options().contains(&Wheat));
+    assert!(!Terrain::Plains.resource_options().contains(&Iron));
+    assert!(!Terrain::Plains.resource_options().contains(&Oil));
+    assert_eq!(
+        Terrain::Sea.yields_with_resource(Some(Whales), false),
+        (2, 1, 3)
+    );
 }

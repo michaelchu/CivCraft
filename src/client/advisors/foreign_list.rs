@@ -3,18 +3,18 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::new_game_art::RACES;
+use super::script_text::RACES;
 use super::script_text::{self, HAPPY};
 use super::{
-    Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE, YELLOW,
-    clear_background, draw_circle, draw_line, draw_rectangle, draw_text, draw_texture,
+    Assets, Color, DrawTextureParams, Game, HUMAN, Overlay, Rect, Texture2D, UiAction, Vec2, WHITE,
+    YELLOW, clear_background, draw_circle, draw_line, draw_rectangle, draw_text, draw_texture,
     draw_texture_ex, measure_cached, mouse_position, vec2,
 };
 use crate::client::reports::notices::advisor_says;
 use crate::client::ui::{
     INK, advisor_head, centred, exit_box, screen_origin, speech_bubble, sprite, wrap,
 };
-use crate::sim::{Command, ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
+use crate::sim::{Attitude, Command, ForeignLeader, ForeignView, Pact, TreatyKind, TreatyLink};
 
 /// The two a link joins.
 fn pair(link: &TreatyLink) -> (usize, usize) {
@@ -346,13 +346,28 @@ impl Game {
                     vec2(hit.x - 6.0, hit.y - 6.0),
                 );
             }
-            draw_portrait(art, leader, hit);
+            let attitude = (leader.owner != HUMAN)
+                .then(|| {
+                    self.sim
+                        .diplomacy_meeting_view(leader.owner, None)
+                        .map(|m| m.attitude)
+                })
+                .flatten();
+            draw_portrait(art, leader, attitude, hit);
             if leader.informed {
                 let dot = vec2(hit.x + 4.0, hit.y + 4.0);
                 draw_circle(dot.x, dot.y, 5.0, INK);
                 draw_circle(dot.x, dot.y, 3.5, YELLOW);
             }
-            let name = format!("{} of {}", leader.leader, leader.nation);
+            let name = match attitude {
+                Some(attitude) => format!(
+                    "{} of {} ({})",
+                    leader.leader,
+                    leader.nation,
+                    super::view_text::attitude(attitude)
+                ),
+                None => format!("{} of {}", leader.leader, leader.nation),
+            };
             // The names sit under each portrait, but above the bottom one.
             let top = if centre.y - origin.y > 600.0 {
                 hit.y - 24.0
@@ -424,9 +439,10 @@ impl Game {
                 .any(|rival| rival.owner == owner && rival.treaty_offer.is_some());
         if willing {
             self.perform_action(UiAction::OpenDiplomacyWith(owner));
-        } else {
+        } else if self.sim.apply(Command::RequestTalks(owner)) {
             // Civ III: the leader will not see our envoy.
-            self.sim.apply(Command::RequestTalks(owner));
+            self.screens.overlay = Overlay::None;
+            self.open_advisor_prompt();
         }
     }
 
@@ -683,16 +699,21 @@ fn swap_seat(seats: &mut [usize], rivals: &[usize], owner: usize) {
     }
 }
 
-fn draw_portrait(art: &ForeignArt, leader: &ForeignLeader, at: Rect) {
+fn draw_portrait(art: &ForeignArt, leader: &ForeignLeader, attitude: Option<Attitude>, at: Rect) {
     let head = leader
         .civilization_id
         .as_deref()
         .and_then(|id| art.heads.get(id));
     // Rows are happy, neutral and angry.
-    let mood = match leader.pact {
-        _ if leader.allied => 0.0,
-        Pact::War => 2.0,
-        Pact::Peace => 1.0,
+    let mood = match attitude {
+        Some(Attitude::Gracious | Attitude::Polite) => 0.0,
+        Some(Attitude::Cautious) => 1.0,
+        Some(Attitude::Annoyed | Attitude::Furious) => 2.0,
+        None => match leader.pact {
+            _ if leader.allied => 0.0,
+            Pact::War => 2.0,
+            Pact::Peace => 1.0,
+        },
     };
     match head {
         Some(head) => sprite(

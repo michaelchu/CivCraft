@@ -5,74 +5,11 @@ use crate::sim::UnitId;
 use crate::sim::{Government, HUMAN, Pact, Terrain, offset_native_by_map};
 
 #[test]
-fn native_defense_effects_and_static_research_match_independent_numeric_cases() {
+fn defensive_buildings_need_reachable_threats() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(
-        game.native_defensive_effects_test(),
-        (true, true, true, true)
-    );
+    assert_eq!(game.native_defensive_effects_test(), (true, true, true));
 }
 
-#[test]
-fn defense_effect_capital_and_ocean_city_preserve_native_integer_divisions() {
-    let mut context = DefenseEffectContext {
-        capital: false,
-        ocean_city: false,
-        coastal: false,
-        continent_threat: false,
-        ocean_threat: false,
-        invasions: false,
-    };
-    assert_eq!(
-        Simulation::native_defense_effect_value(&context, 100, true, false),
-        3.0
-    );
-    context.capital = true;
-    assert_eq!(
-        Simulation::native_defense_effect_value(&context, 100, false, false),
-        11.0
-    );
-    context.capital = false;
-    context.ocean_city = true;
-    assert_eq!(
-        Simulation::native_defense_effect_value(&context, 100, false, true),
-        7.0
-    );
-    context.ocean_threat = true;
-    assert_eq!(
-        Simulation::native_defense_effect_value(&context, 100, false, true),
-        19.0
-    );
-}
-
-#[test]
-fn static_defender_research_is_gated_by_real_production_need_and_keeps_police_value() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(
-        game.native_defensive_effects_test(),
-        (true, true, true, true)
-    );
-    game.units.clear();
-    assert_eq!(
-        game.production_defender_tech_want(&game.cities[0], Tech::BRONZE_WORKING),
-        0.0
-    );
-    game.cities[0].size = 3;
-    game.cities[0].specialists[2] = 1;
-    let police = game.production_defender_tech_want(&game.cities[0], Tech::BRONZE_WORKING);
-    assert!(police > 0.0);
-    assert_eq!(
-        UnitKind::Spearman.required_tech(),
-        Some(Tech::BRONZE_WORKING)
-    );
-    game.players[1].known.push(Tech::BRONZE_WORKING);
-    assert_eq!(
-        UnitKind::Spearman.required_tech(),
-        Some(Tech::BRONZE_WORKING)
-    );
-}
-
-/// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn city_defense_fixture_uses_selected_ruleset_treasury_support_allowance() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -81,42 +18,24 @@ fn city_defense_fixture_uses_selected_ruleset_treasury_support_allowance() {
     game.players[1].rates = [40, 60, 0];
     game.create_city(1, 10, 24);
     game.cities[0].buildings.push(Building::BARRACKS);
-    let city = game.cities[0].clone();
+    let city = game.cities[0].id;
     for _ in 0..20 {
         game.spawn_unit(1, UnitKind::Warrior, 10, 24);
-        game.units.last_mut().unwrap().home_city = Some(city.id);
+        game.units.last_mut().unwrap().home_city = Some(city);
     }
-    // Warriors have one shield upkeep and ShieldToGold. C2C3 Despotism
-    // converts that to one gold and grants two free units per city.
-    assert_eq!(game.city_gold_upkeep(&city).paid.len(), 16);
+    // Despotism supports four units free in a town.
+    assert_eq!(game.national_unit_gold(1), 16);
 }
 
 #[test]
-fn defense_baseline_counts_untrusted_armistice_and_trusted_ceasefire_cities() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(
-        game.native_defensive_effects_test(),
-        (true, true, true, true)
-    );
-    game.units.clear();
-    let other = offset_native_by_map(10, 24, 4, 0);
-    game.create_city(HUMAN, other.0, other.1);
-    game.sign_pact(1, HUMAN, Pact::Peace);
-    assert_eq!(game.pact(1, HUMAN), Pact::Peace);
-    assert!(game.advisor_player_dangerous(1, HUMAN));
+fn capital_status_alone_does_not_predict_an_attack() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.create_city(HUMAN, 22, 40);
+    game.sign_pact(1, HUMAN, Pact::War);
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        41.0
-    );
-    game.diplomacy_test_friendship();
-    // The reusable friendship setup also creates a disliked alternate
-    // rival. Isolate this baseline comparison to the treaty partner.
-    game.units.retain(|unit| unit.owner != 2);
-    game.cities.retain(|city| city.owner != 2);
-    assert!(!game.advisor_player_dangerous(1, HUMAN));
-    assert_eq!(
-        game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        1.0
+        0.0
     );
 }
 
@@ -130,41 +49,6 @@ fn city_defense_fixture_uses_imported_unit_classes() {
 }
 
 #[test]
-fn city_defense_percent_matches_literal_native_feedback_and_urgency() {
-    let assessment = |danger, defense, urgency| GuardCityAssessment {
-        danger,
-        defense,
-        urgency,
-        grave: 0,
-        defense_igwall: defense,
-    };
-    assert_eq!(
-        Simulation::native_city_defense_danger(assessment(10, 400, 3), 1),
-        25
-    );
-    assert_eq!(
-        Simulation::native_city_defense_danger(assessment(30, 400, 3), 1),
-        203
-    );
-    assert_eq!(
-        Simulation::native_city_defense_danger(assessment(30, 400, 0), 1),
-        100
-    );
-    assert_eq!(
-        Simulation::native_city_defense_danger(assessment(30, 0, 11), 0),
-        211
-    );
-    assert_eq!(
-        Simulation::native_city_defense_danger(assessment(30, 400, 3), 0),
-        0
-    );
-    assert_eq!(
-        Simulation::native_city_defense_danger(assessment(0, 0, 0), 1),
-        0
-    );
-}
-
-#[test]
 fn quiet_empty_city_has_no_defense_bid_but_entertainer_can_request_police() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -173,36 +57,43 @@ fn quiet_empty_city_has_no_defense_bid_but_entertainer_can_request_police() {
     game.players[1].known = vec![Tech::BRONZE_WORKING];
     game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 10, 24);
-    assert!(game.native_city_defense_choice(&game.cities[0]).0.is_none());
+    assert!(game.alarm_rush_price(&game.cities[0]).is_none());
     game.cities[0].size = 3;
     game.cities[0].specialists[2] = 1;
-    let (choice, martial) = game.native_city_defense_choice(&game.cities[0]);
-    assert_eq!(martial, 35.0);
-    assert_eq!(choice.unwrap().want, 35.0);
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 100.0 / 3.0);
+    assert_eq!(game.alarm_rush_price(&game.cities[0]), None);
     // Civ III martial law quells one citizen per unit under every
     // government that has it; only the unit cap (BIQ GOVT
     // `militaryPoliceLimit`) differs.
     game.players[1].government = Government::COMMUNISM;
-    assert_eq!(game.city_martial_law_want(&game.cities[0]), 35.0);
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 100.0 / 3.0);
     game.players[1].government = Government::REPUBLIC;
     assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
-    // Native unit_list_size counts civilians too for the maximum check:
-    // Despotism's limit is 2 and Communism's 4.
-    for _ in 0..2 {
-        game.spawn_unit(1, UnitKind::Worker, 10, 24);
+    // Civilians and zero-strength artillery do not use police slots.
+    for kind in [UnitKind::Worker, UnitKind::Catapult] {
+        game.spawn_unit(1, kind, 10, 24);
     }
     game.players[1].government = Government::DESPOTISM;
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 100.0 / 3.0);
+    game.cities[0].foreign_citizens = vec![(HUMAN, 1)];
+    game.cities[0].resisters = vec![(HUMAN, 1)];
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
+    game.cities[0].resisters.clear();
+    game.cities[0].foreign_citizens.clear();
+    for _ in 0..2 {
+        game.spawn_unit(1, UnitKind::Warrior, 10, 24);
+    }
     assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
     game.players[1].government = Government::COMMUNISM;
-    assert_eq!(game.city_martial_law_want(&game.cities[0]), 35.0);
+    assert_eq!(game.city_martial_law_want(&game.cities[0]), 100.0 / 3.0);
     for _ in 0..2 {
-        game.spawn_unit(1, UnitKind::Worker, 10, 24);
+        game.spawn_unit(1, UnitKind::Warrior, 10, 24);
     }
     assert_eq!(game.city_martial_law_want(&game.cities[0]), 0.0);
 }
 
 #[test]
-fn defense_building_uses_native_provider_order_and_counts_all_tile_units() {
+fn defense_building_uses_native_provider_order_with_civilians_present() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     assert_eq!(
         game.native_city_defense_advisor_test(),
@@ -227,81 +118,59 @@ fn defense_building_uses_native_provider_order_and_counts_all_tile_units() {
     let assessment = game.advisor_guard_city_assessment(city);
     assert!(assessment.urgency > 0);
     assert!(assessment.defense > 0);
-    let choice = game.native_city_defense_choice(city).0.unwrap();
-    assert_eq!(
-        choice.production,
-        Production::Building(Building::CITY_WALLS)
-    );
-    assert!(choice.want > 0.0);
-    // Walls have no size limit (BLDG Walls defence_bonus 50; effect_table
-    // `city_walls_0`), so they still answer the same Warrior in a city.
+    let saved = game
+        .defense_building_danger_reduced(city)
+        .into_iter()
+        .find(|(building, _)| *building == Building::CITY_WALLS)
+        .unwrap()
+        .1;
+    assert!(saved > 0);
+    assert_eq!(game.alarm_rush_price(city), None);
+    // Walls count in towns only, so they no longer answer the Warrior.
     game.cities[0].size = 7;
     let city = &game.cities[0];
-    assert_eq!(
-        game.defense_building_provider(city, None),
-        Some(Building::CITY_WALLS)
-    );
-    assert!(!game.defense_building_danger_reduced(city).is_empty());
+    assert!(game.defense_building_danger_reduced(city).is_empty());
 }
 
 #[test]
-fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
+fn defensive_building_want_counts_only_additional_protection() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].buildings.clear();
     game.cities[0].size = 3;
-    // A hostile city on the continent: daieffects.c's continent threat.
     game.create_city(HUMAN, 22, 40);
     game.sign_pact(1, HUMAN, Pact::War);
+    let near = offset_native_by_map(10, 24, -1, 0);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, near.0, near.1);
     let value = |game: &Simulation, building| {
         game.defensive_building_effect_want(&game.cities[0], building)
     };
-    let context = game.defense_effect_context(&game.cities[0]);
-    assert!(context.continent_threat);
-    // conquests.biq BLDG "Walls" defence_bonus 50, against land units only.
-    let walls = Simulation::native_defense_effect_value(&context, 50, true, false);
-    assert_eq!(walls, 41.0);
-    assert_eq!(value(&game, Building::CITY_WALLS), f64::from(walls));
-    // Walls keep their bonus when the town grows into a City.
+    // A regular Warrior contributes 300. Walls reduce it to 300 × 100 / 150 = 200.
+    let walls = 100.0 / 3.0;
+    assert_eq!(value(&game, Building::CITY_WALLS), walls);
+    // Walls lose their bonus when the town grows into a City.
     game.cities[0].size = 7;
-    assert_eq!(value(&game, Building::CITY_WALLS), f64::from(walls));
+    assert_eq!(value(&game, Building::CITY_WALLS), 0.0);
     // The Great Wall already acts as Walls in every city on its continent
     // (`great_wall`, which Walls switch off), so Walls add nothing there.
     game.cities[0].size = 3;
     game.create_city(1, 10, 30);
     game.cities[2].buildings.push(Building::GREAT_WALL);
     assert_eq!(value(&game, Building::CITY_WALLS), 0.0);
+    assert_eq!(value(&game, Building::CIVIL_DEFENSE), 0.0);
     game.cities[2].buildings.clear();
-    assert_eq!(value(&game, Building::CITY_WALLS), f64::from(walls));
+    assert_eq!(value(&game, Building::CITY_WALLS), walls);
 
-    // An inland city can never use Coastal Defense.
-    assert_eq!(value(&game, Building::COASTAL_DEFENSE), 0.0);
+    // Coastal Defense gives the units in the city nothing.
     let coast = offset_native_by_map(10, 24, 1, 0);
     game.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
-    let context = game.defense_effect_context(&game.cities[0]);
-    // Two +50 rows, Sea and Trireme (conquests.biq BLDG "Coastal Fortress"
-    // naval_defence_bonus 50): ships only, never the +100 of civ2civ3.
-    let coastal = Simulation::native_defense_effect_value(&context, 50, false, true);
-    assert_eq!(
-        value(&game, Building::COASTAL_DEFENSE),
-        f64::from(2.0 * coastal)
-    );
-    // The SAM Battery has no DefendBonus row; its anti-air shot (fires at
-    // half of all fixed-wing runs) is valued as one +100 Air row, a class
-    // that moves over land and sea alike. Helicopters are not fired upon.
-    assert_eq!(Simulation::sam_battery_defend_equivalent(), 100);
-    let sam = Simulation::native_defense_effect_value(&context, 100, true, true);
-    assert!(sam > 0.0);
-    assert_eq!(value(&game, Building::SAM_BATTERY), f64::from(sam));
+    assert_eq!(value(&game, Building::COASTAL_DEFENSE), 0.0);
+    assert_eq!(value(&game, Building::SAM_BATTERY), 0.0);
 }
 
-/// Civil Defense: one +50 DefendBonus row (`civil_defense`; conquests.biq
-/// BLDG "Civil Defense" defence_bonus 50, naval_defence_bonus 0; Civilopedia
-/// BLDG_Civil_Defense, "any size settlement") against Ground attackers only
-/// (owner decision 2026-12-11) and with no size requirement, so
-/// daieffects.c counts it for land attackers in a city of any size.
+/// Civil Defense protects every settlement size against land and sea attacks.
 #[test]
-fn civil_defense_want_follows_its_ground_row_at_every_city_size() {
+fn civil_defense_want_follows_combat_at_every_city_size() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].buildings.clear();
@@ -310,45 +179,19 @@ fn civil_defense_want_follows_its_ground_row_at_every_city_size() {
     let value = |game: &Simulation, building| {
         game.defensive_building_effect_want(&game.cities[0], building)
     };
-    let rows: Vec<_> = crate::rules::engine_rules::RulesetData::campaign_default()
-        .effects
-        .of_kind(crate::sim::EffectKind::DefendBonus)
-        .filter(|effect| effect.rule_name == "civil_defense")
-        .map(|effect| (effect.value, effect.requirements.len()))
-        .collect();
-    assert_eq!(
-        rows,
-        [(50, 2)],
-        "one +50 row: the building and Ground attackers"
-    );
+    let near = offset_native_by_map(10, 24, 1, 0);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, near.0, near.1);
     for size in [3, 7, 13] {
         game.cities[0].size = size;
-        let context = game.defense_effect_context(&game.cities[0]);
-        assert!(context.continent_threat);
-        let civil = Simulation::native_defense_effect_value(&context, 50, true, false);
+        let civil = value(&game, Building::CIVIL_DEFENSE);
         assert!(civil > 0.0);
-        assert_eq!(value(&game, Building::CIVIL_DEFENSE), f64::from(civil));
-        // Same amount and reach as Walls, at every size.
-        assert_eq!(value(&game, Building::CITY_WALLS), f64::from(civil));
+        assert_eq!(
+            value(&game, Building::CITY_WALLS),
+            if size <= 6 { civil } else { 0.0 }
+        );
     }
-    // A coastal city gains no sea reach from it: ships are not Ground.
-    let coast = offset_native_by_map(10, 24, 1, 0);
-    game.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
-    let context = game.defense_effect_context(&game.cities[0]);
-    assert_eq!(
-        value(&game, Building::CIVIL_DEFENSE),
-        f64::from(Simulation::native_defense_effect_value(
-            &context, 50, true, false
-        ))
-    );
 }
 
-/// dai_find_source_building keeps the greatest-value Defend_Bonus source,
-/// a tie staying with the earlier row (`city_walls_0`, `civil_defense`,
-/// `coastal_defense`). Civil Defense's row reaches Ground attackers only,
-/// so it answers land attackers as Walls do;
-/// ships go to Coastal Defense and fixed-wing aircraft to the SAM Battery's
-/// shot, and nothing here answers helicopters.
 #[test]
 fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -375,59 +218,27 @@ fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
     );
     let provider =
         |game: &Simulation, kind| game.defense_building_provider(&game.cities[0], Some(kind));
-    // A town: Walls come first against land; nothing here helps against
-    // ships (no coast, so no Coastal Defense) or helicopters; the SAM
-    // against bombers.
-    assert_eq!(
-        provider(&game, UnitKind::Warrior),
-        Some(Building::CITY_WALLS)
-    );
-    assert_eq!(provider(&game, UnitKind::Ironclad), None);
-    assert_eq!(provider(&game, UnitKind::Helicopter), None);
-    assert_eq!(
-        provider(&game, UnitKind::Bomber),
-        Some(Building::SAM_BATTERY)
-    );
-    // Past size 6 Walls still add +50 and, a tie, come first; with Walls
-    // standing, Civil Defense still adds its own +50.
-    game.cities[0].size = 7;
-    assert_eq!(
-        provider(&game, UnitKind::Warrior),
-        Some(Building::CITY_WALLS)
-    );
+    // A town: Walls come first against land units and ships, and the SAM helps
+    // against aircraft.
+    for kind in [UnitKind::Warrior, UnitKind::Ironclad] {
+        assert_eq!(provider(&game, kind), Some(Building::CITY_WALLS));
+    }
+    for kind in [UnitKind::Bomber, UnitKind::Helicopter] {
+        assert_eq!(provider(&game, kind), Some(Building::SAM_BATTERY));
+    }
+    // With Walls standing Civil Defense adds nothing to a town, but it does
+    // past size 6, where the Walls stop counting.
     game.cities[0].buildings.push(Building::CITY_WALLS);
-    assert_eq!(
-        provider(&game, UnitKind::Warrior),
-        Some(Building::CIVIL_DEFENSE)
-    );
-    game.cities[0].buildings.pop();
+    assert_eq!(provider(&game, UnitKind::Warrior), None);
+    game.cities[0].size = 7;
+    for kind in [UnitKind::Warrior, UnitKind::Ironclad] {
+        assert_eq!(provider(&game, kind), Some(Building::CIVIL_DEFENSE));
+    }
     let (x, y) = (game.cities[0].x, game.cities[0].y);
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, Some(Building::CIVIL_DEFENSE))
             - game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
         50
-    );
-    // A coastal city: ships go to Coastal Defense, whether or not Civil
-    // Defense stands.
-    let coast = offset_native_by_map(10, 24, 1, 0);
-    game.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
-    assert_eq!(
-        game.building_blocker(&game.cities[0], Building::COASTAL_DEFENSE),
-        None
-    );
-    assert_eq!(
-        provider(&game, UnitKind::Ironclad),
-        Some(Building::COASTAL_DEFENSE)
-    );
-    game.cities[0].buildings.push(Building::CIVIL_DEFENSE);
-    assert_eq!(
-        provider(&game, UnitKind::Ironclad),
-        Some(Building::COASTAL_DEFENSE)
-    );
-    // Walls (+50 at every size) are still unbuilt and still help.
-    assert_eq!(
-        provider(&game, UnitKind::Warrior),
-        Some(Building::CITY_WALLS)
     );
     // Without Barracks (Civilopedia BLDG_Civil_Defense) it is not offered.
     game.cities[0].buildings = vec![Building::CITY_WALLS];
@@ -445,7 +256,7 @@ fn danger_path_offers_civil_defense_beside_standing_walls() {
     game.players[1]
         .known
         .extend([Tech::MASONRY, Tech::ELECTRONICS]);
-    // Walls (+50 at every size) already stand, so only Civil Defense adds more.
+    // Walls count for nothing at this size, so only Civil Defense helps.
     game.cities[0].buildings = vec![Building::BARRACKS, Building::CITY_WALLS];
     game.spawn_unit(1, UnitKind::Spearman, 10, 24);
     for _ in 0..11 {
@@ -459,16 +270,11 @@ fn danger_path_offers_civil_defense_beside_standing_walls() {
     assert_eq!(reduced.len(), 1, "{reduced:?}");
     assert_eq!(reduced[0].0, Building::CIVIL_DEFENSE);
     assert!(reduced[0].1 > 0);
-    let choice = game.native_city_defense_choice(&city).0.unwrap();
-    assert_eq!(
-        choice.production,
-        Production::Building(Building::CIVIL_DEFENSE)
-    );
-    assert!(choice.want > 0.0);
+    assert!(game.defensive_building_effect_want(&city, Building::CIVIL_DEFENSE) > 0.0);
 }
 
 #[test]
-fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
+fn defense_building_provider_checks_the_attacker() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.players[1].known.push(Tech::MASONRY);
@@ -478,19 +284,17 @@ fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
         game.defense_building_provider(&city, Some(UnitKind::Warrior)),
         Some(Building::CITY_WALLS)
     );
-    // An inland city cannot build Coastal Defense, and Walls do nothing
-    // against ships, so nothing answers a naval attacker.
+    // Walls answer a ship as they do a land unit.
     assert_eq!(
         game.defense_building_provider(&city, Some(UnitKind::Ironclad)),
-        None
+        Some(Building::CITY_WALLS)
     );
-    // effect_table `city_walls_0`: Walls add +50% at every size (BLDG Walls
-    // defence_bonus 50), on top of the city-size bonus.
+    // Walls count up to size 6 only.
     game.cities[0].size = 7;
     let city = game.cities[0].clone();
     assert_eq!(
         game.defense_building_provider(&city, Some(UnitKind::Warrior)),
-        Some(Building::CITY_WALLS)
+        None
     );
     // A NULL attacker still skips class requirements (native FIXME).
     assert_eq!(
@@ -505,17 +309,15 @@ fn defender_choice_counts_any_certain_city_defense_effect_as_walls() {
     game.create_city(1, 10, 24);
     game.cities[0].size = 3;
     assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));
-    // Freeciv's city_got_defense_effect(pcity, NULL) counts only rows with
-    // no unit requirement. Civil Defense, like City Walls, needs a Ground
-    // attacker (owner decision 2026-12-11), so neither counts here.
+    // Both improvements contribute to general defense in a town.
     game.cities[0].buildings.push(Building::CIVIL_DEFENSE);
-    assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));
-    game.cities[0].buildings.push(Building::CITY_WALLS);
-    assert!(!game.advisor_city_has_defense_effect(&game.cities[0]));
+    assert!(game.advisor_city_has_defense_effect(&game.cities[0]));
+    game.cities[0].buildings = vec![Building::CITY_WALLS];
+    assert!(game.advisor_city_has_defense_effect(&game.cities[0]));
 }
 
 #[test]
-fn big_land_city_defense_does_not_receive_terrain_defense() {
+fn big_land_city_defense_receives_terrain_defense() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -534,8 +336,8 @@ fn big_land_city_defense_does_not_receive_terrain_defense() {
         game.tile_mut(10, 24).terrain = Terrain::Hills;
         assert_eq!(
             game.defense_power_against(&unit, 10, 24, UnitKind::Warrior),
-            plain,
-            "BigLand omits the terrain defense modifier even when the advisor does not select it as a defender"
+            plain + kind.stats().defense * (50 - 10),
+            "Hills' 50 for Grassland's 10"
         );
     }
 }
@@ -579,13 +381,13 @@ fn direct_attack_forecasts_use_attack_stats_and_sam_excludes_missiles() {
 /// Expected values come from conquests.biq RULE town/city/metropolis defence
 /// 0/50/100 (sizes <=6, <=12, >=13), BLDG Walls `defenceBonus` 50 (towns
 /// only, Civilopedia BLDG_Walls), Civil Defense 50 (Civilopedia
-/// BLDG_Civil_Defense), Coastal Fortress `navalDefenceBonus` 50, The Great
-/// Wall `gainOnContinent` Walls, and the effect table's base/SAM/SDI rows.
+/// BLDG_Civil_Defense), The Great Wall `gainOnContinent` Walls, and the
+/// native defense modifiers.
 /// Each case also checks the estimate against the defense power combat
 /// computes for a defender in the city, so the two cannot drift apart again.
 #[test]
 fn advisor_city_defense_estimate_matches_combat_defense() {
-    use crate::sim::{Base, apply_percent_bonus};
+    use crate::sim::Base;
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -615,33 +417,33 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
                 (UnitKind::Bomber, 0),
             ],
         },
-        // Walls +50 against land units (BLDG Walls defence_bonus 50).
+        // Walls +50 against everything (BLDG Walls defence_bonus 50).
         Case {
             size: 3,
             buildings: &[Building::CITY_WALLS],
             base: None,
             expected: &[
                 (UnitKind::Swordsman, 50),
-                (UnitKind::Frigate, 0),
-                (UnitKind::Bomber, 0),
+                (UnitKind::Frigate, 50),
+                (UnitKind::Bomber, 50),
             ],
         },
-        // Walls and Civil Defense add up in a town.
+        // Of Walls and Civil Defense only one counts in a town.
         Case {
             size: 3,
             buildings: &[Building::CITY_WALLS, Building::CIVIL_DEFENSE],
             base: None,
-            expected: &[(UnitKind::Swordsman, 100)],
+            expected: &[(UnitKind::Swordsman, 50)],
         },
-        // City: RULE cityDefenceBonus 50, plus Walls' 50 against land units.
+        // City: RULE cityDefenceBonus 50, its Walls no longer counting.
         Case {
             size: 8,
             buildings: &[Building::CITY_WALLS],
             base: None,
             expected: &[
-                (UnitKind::Swordsman, 100),
+                (UnitKind::Swordsman, 50),
                 (UnitKind::Frigate, 50),
-                (UnitKind::Bomber, 0),
+                (UnitKind::Bomber, 50),
             ],
         },
         // Metropolis: RULE metropolisDefenceBonus 100.
@@ -649,17 +451,17 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             size: 13,
             buildings: &[],
             base: None,
-            expected: &[(UnitKind::Swordsman, 100), (UnitKind::Bomber, 0)],
+            expected: &[(UnitKind::Swordsman, 100), (UnitKind::Bomber, 100)],
         },
-        // Coastal Fortress +50 against ships only.
+        // A Coastal Fortress is no help to the units in the city.
         Case {
             size: 3,
             buildings: &[Building::COASTAL_DEFENSE],
             base: None,
             expected: &[
                 (UnitKind::Swordsman, 0),
-                (UnitKind::Frigate, 50),
-                (UnitKind::Galley, 50),
+                (UnitKind::Frigate, 0),
+                (UnitKind::Galley, 0),
             ],
         },
         // The Great Wall acts as Walls in its continent's cities, never twice.
@@ -667,7 +469,7 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             size: 3,
             buildings: &[Building::GREAT_WALL],
             base: None,
-            expected: &[(UnitKind::Swordsman, 50), (UnitKind::Frigate, 0)],
+            expected: &[(UnitKind::Swordsman, 50), (UnitKind::Frigate, 50)],
         },
         Case {
             size: 3,
@@ -675,8 +477,8 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             base: None,
             expected: &[(UnitKind::Swordsman, 50)],
         },
-        // SDI against missiles. The SAM Battery gives no DefendBonus (AGENTS.md
-        // aircraft exception, Civ III); only its anti-air shot remains.
+        // SDI stops nuclear weapons only, and a SAM Battery has only its
+        // anti-air shot: neither gives a DefendBonus.
         Case {
             size: 3,
             buildings: &[Building::SAM_BATTERY, Building::SDI_DEFENSE],
@@ -684,16 +486,16 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             expected: &[
                 (UnitKind::Bomber, 0),
                 (UnitKind::Helicopter, 0),
-                (UnitKind::CruiseMissile, 100),
+                (UnitKind::CruiseMissile, 0),
                 (UnitKind::Swordsman, 0),
             ],
         },
-        // Effect table airbase_defense (all) and airstrip_defense (Aerial).
+        // An Airfield defends nobody.
         Case {
             size: 3,
             buildings: &[],
-            base: Some(Base::Airbase),
-            expected: &[(UnitKind::Swordsman, 50), (UnitKind::Bomber, 100)],
+            base: Some(Base::Airfield),
+            expected: &[(UnitKind::Swordsman, 0), (UnitKind::Bomber, 0)],
         },
     ];
 
@@ -726,17 +528,14 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             let estimate = game.advisor_city_defend_bonus(&city, attacker);
             assert_eq!(
                 game.defense_power_against(&defender, x, y, attacker),
-                apply_percent_bonus(undefended, estimate),
+                undefended + defender.kind.stats().defense * estimate,
                 "case {index}: combat and the advisor disagree against {attacker:?}"
             );
         }
     }
 }
 
-/// R1: the garrison rating is Freeciv's `get_fortified_defense_power(NULL,
-/// unit)`, the combat defense with no attacker, fortified. Terrain (TERR
-/// Hills 50), river (RULE riverDefensiveBonus 25) and fortification (RULE
-/// fortificationsDefenceBonus 25) come from combat's own ruleset reads.
+/// Forecasts use fortified combat strength without a river crossing.
 #[test]
 fn garrison_rating_uses_the_combat_fortified_defense() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -759,26 +558,16 @@ fn garrison_rating_uses_the_combat_fortified_defense() {
         let combat = game.virtual_defense_power(1, kind, x, y);
         let fortified_power = game.fortified_defense_power_without_attacker(&unit, x, y);
         assert!(fortified_power >= combat, "{kind:?}");
-        let stats = kind.stats();
-        let mut expected = fortified_power * unit.hp;
-        if kind.has_flag(UnitFlag::BadCityDefender) {
-            expected = expected * stats.firepower.min(1) / 2;
-        } else {
-            expected *= stats.firepower;
-        }
+        let expected = fortified_power * unit.hp;
         assert_eq!(
             game.advisor_garrison_defense_rating(&city, &unit),
-            expected / crate::sim::combat_rules::AI_POWER_DIVIDER,
+            expected,
             "{kind:?}"
         );
     }
-    // A fortified Spearman on Hills with a river: +50% Hills, then +25%
-    // river, then +25% fortified, each an integer stage as in combat.
+    // A fortified Spearman on Hills: 50 and 25 in one sum.
     let spearman = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Spearman, x, y);
-    let base = spearman.veteran_defense_power();
-    let expected = base * 150 / 100;
-    let expected = expected + expected * 25 / 100;
-    let expected = expected * 125 / 100;
+    let expected = spearman.kind.stats().defense * 175;
     assert_eq!(
         game.fortified_defense_power_without_attacker(&spearman, x, y),
         expected
@@ -809,4 +598,22 @@ fn defense_estimates_hold_no_private_defend_bonus_copy() {
     assert!(!bases.contains("fn defense_bonus("));
     let rules = include_str!("../../../unit/combat_rules.rs");
     assert!(!rules.contains("CITY_DEFEND_BONUS") && !rules.contains("FORTIFY_DEFENSE_BONUS"));
+}
+
+#[test]
+fn defensive_rush_requires_the_actual_price_and_a_legal_order() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 24);
+    game.players[1].government = Government::MONARCHY;
+    game.players[1].known.push(Tech::MASONRY);
+    let mut proposed = game.cities[0].clone();
+    proposed.production = Production::Building(Building::CITY_WALLS);
+    let price = game.rush_cost(&proposed).unwrap();
+    game.players[1].gold = price - 1;
+    assert!(!game.defense_ready_next_turn(&game.cities[0], proposed.production));
+    game.players[1].gold = price;
+    assert!(game.defense_ready_next_turn(&game.cities[0], proposed.production));
+    game.cities[0].foreign_citizens = vec![(HUMAN, 1)];
+    game.cities[0].resisters = vec![(HUMAN, 1)];
+    assert!(!game.defense_ready_next_turn(&game.cities[0], proposed.production));
 }

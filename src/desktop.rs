@@ -9,7 +9,8 @@
 //! Keep mode validation and shared initialization here. Gameplay rules belong
 //! in `sim`, while rendering and user interaction belong in `client`.
 
-use crate::{client, mapgen, paths::ensure_parent, sim, visual_test, world_setup::WorldSetup};
+use crate::world_setup::WorldSetup;
+use crate::{client, mapgen, paths::ensure_parent, sim, visual_test};
 
 #[cfg(any(test, feature = "ui-review"))]
 mod review;
@@ -18,7 +19,7 @@ mod review_disabled;
 #[cfg(not(any(test, feature = "ui-review")))]
 use review_disabled as review;
 
-use crate::client::{Assets, Game, MusicPlayer, UiAction, UnitSoundPlayer};
+use crate::client::{Assets, EffectsPlayer, Game, Mixer, MusicPlayer, UiAction};
 use macroquad::prelude::*;
 use std::{env, path::Path};
 
@@ -34,11 +35,21 @@ fn parsed_argument(args: &[String], flag: &str) -> Result<Option<String>, String
         .ok_or_else(|| format!("{flag} requires a value"))
 }
 
-/// Keeps what Play Last World starts again.
-fn remember_world(chosen: &client::NewGame) {
+/// Starts the game chosen in the menus, and keeps what Play Last World starts
+/// again.
+fn new_campaign(chosen: &client::NewGame) -> Game {
     if let Err(error) = chosen.save(Path::new(crate::paths::LAST_WORLD_PATH)) {
         eprintln!("Could not remember this world. {error}");
     }
+    let rules = chosen.rules;
+    let map = chosen
+        .world
+        .generate_for(chosen.seed, &chosen.roster, rules.barbarians);
+    Game::from_client_simulation(sim::ClientSimulation::new_chosen(
+        map,
+        &chosen.roster,
+        rules,
+    ))
 }
 
 fn parsed_autosave(args: &[String]) -> Result<bool, String> {
@@ -75,17 +86,16 @@ pub async fn run_desktop() {
         eprintln!("{error}");
         std::process::exit(2);
     });
-    let world = WorldSetup::parse(mapgen::MapSize::Small, |flag| parsed_argument(&args, flag))
-        .unwrap_or_else(|error| {
-            eprintln!("{error}");
-            std::process::exit(2);
-        });
     let load = argument_value("--load");
-    if load.is_some() && world.specified {
-        eprintln!("world setup options require a newly generated world");
-        std::process::exit(2);
-    }
     let tileset_name = argument_value("--tileset").unwrap_or_else(|| "civ3".to_owned());
+    let map_generator = argument_value("--map-generator").map(|value| {
+        value
+            .parse::<mapgen::MapGenerator>()
+            .unwrap_or_else(|error| {
+                eprintln!("{error}");
+                std::process::exit(2);
+            })
+    });
     let smoke_test = env::args().any(|arg| arg == "--smoke-test");
     let smoke_turns = argument_value("--smoke-turns")
         .map(|value| {
@@ -103,6 +113,7 @@ pub async fn run_desktop() {
         eprintln!("--smoke-turns requires --smoke-test");
         std::process::exit(2);
     }
+    let profile_path = argument_value("--desktop-profile");
     let screenshot_path = argument_value("--screenshot");
     if smoke_test && screenshot_path.is_some() {
         eprintln!("--smoke-test cannot be combined with --screenshot or --ui-review");
@@ -132,23 +143,18 @@ pub async fn run_desktop() {
             eprintln!("{error}");
             std::process::exit(2);
         });
-    let seed = if let Some(index) = args.iter().position(|arg| arg == "--seed") {
-        args.get(index + 1)
-            .and_then(|arg| arg.parse::<u64>().ok())
-            .unwrap_or_else(|| {
-                eprintln!("--seed requires a nonnegative 64-bit integer");
-                std::process::exit(1);
-            })
-    } else {
-        mapgen::random_seed()
-    };
     let assets = Assets::new(&tileset, &asset_context).unwrap_or_else(|error| {
         eprintln!("Could not load {} tileset. {error}", tileset.name());
         std::process::exit(2);
     });
-    // Naming a world on the command line skips the setup screens.
-    let named_world = load.is_some() || world.specified || args.iter().any(|arg| arg == "--seed");
-    let mut world = world;
+    let mut world = WorldSetup::default_for(if smoke_test {
+        mapgen::MapSize::Tiny
+    } else {
+        mapgen::MapSize::Small
+    });
+    if let Some(generator) = map_generator {
+        world.generator = generator;
+    }
     // Review runs neither read nor write what the player has set.
     let preferences_path = Path::new(crate::paths::PREFERENCES_PATH);
     let mut preferences = if automated {
@@ -159,6 +165,9 @@ pub async fn run_desktop() {
     if args.iter().any(|arg| arg == "--autosave") {
         preferences.autosave = autosave && !automated;
     }
+    let mut mixer = Mixer::open(&asset_context);
+    let mut music = MusicPlayer::new(&asset_context, &mut mixer);
+    let mut effects = EffectsPlayer::new(&asset_context, &mut mixer);
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation =
@@ -167,15 +176,21 @@ pub async fn run_desktop() {
                 std::process::exit(1);
             });
         Game::from_client_simulation(simulation)
-    } else if automated || named_world {
-        Game::from_client_simulation(sim::ClientSimulation::new(world.generate(seed)))
+    } else if automated {
+        Game::from_client_simulation(sim::ClientSimulation::new(world.generate(42)))
     } else {
-        let choice = client::title_screen(&asset_context, seed, &mut preferences)
-            .await
-            .unwrap_or_else(|error| {
-                eprintln!("Could not load the title screen. {error}");
-                std::process::exit(2);
-            });
+        let choice = client::title_screen(
+            &asset_context,
+            mapgen::random_seed(),
+            &mut preferences,
+            &mut music,
+            &mut effects,
+        )
+        .await
+        .unwrap_or_else(|error| {
+            eprintln!("Could not load the title screen. {error}");
+            std::process::exit(2);
+        });
         match choice {
             client::TitleChoice::Exit => return,
             client::TitleChoice::Load(simulation) => {
@@ -183,14 +198,8 @@ pub async fn run_desktop() {
                 Game::from_client_simulation(*simulation)
             }
             client::TitleChoice::New(chosen) => {
-                remember_world(&chosen);
                 world = chosen.world;
-                let map = world.generate(chosen.seed);
-                Game::from_client_simulation(sim::ClientSimulation::new_chosen(
-                    map,
-                    &chosen.roster,
-                    chosen.rules,
-                ))
+                new_campaign(&chosen)
             }
         }
     };
@@ -213,13 +222,18 @@ pub async fn run_desktop() {
         game.map_wrap(),
         tileset.name()
     );
+    // Declared before autosaves so the writer drains first at shutdown.
+    let mut profile = profile_path.map(|path| {
+        client::performance::Session::start(Path::new(&path)).unwrap_or_else(|error| {
+            eprintln!("Could not start desktop profile at {path}. {error}");
+            std::process::exit(2);
+        })
+    });
     // Started at the first save, since Preferences can turn auto-save on.
     let mut autosaves: Option<client::AutosaveWriter> = None;
-    let mut music = MusicPlayer::new(&asset_context);
-    let mut unit_sounds = UnitSoundPlayer::new(&asset_context);
     let mut buttons: Vec<(Rect, UiAction)> = Vec::new();
     let mut frame = 0_u32;
-    let mut review = match review.start(&mut game, &assets, &mut unit_sounds).await {
+    let mut review = match review.start(&mut game, &assets, &mut effects).await {
         review::Start::Play => None,
         review::Start::Watched => return,
         review::Start::Gallery(run) => Some(run),
@@ -229,6 +243,9 @@ pub async fn run_desktop() {
     let mut smoke_final_frame_pending = false;
 
     loop {
+        if let Some(profile) = &mut profile {
+            profile.frame(&mut game);
+        }
         let was_processing_turn = game.turn_busy();
         let completed_turn = match game.poll_background_turn(&assets) {
             Ok(completed) => completed,
@@ -264,7 +281,9 @@ pub async fn run_desktop() {
                 }
             }
             let result = match autosaves.as_mut() {
-                Some(writer) => writer.enqueue(game.autosave_path(), payload),
+                Some(writer) => {
+                    writer.enqueue(game.autosave_path(), payload, game.autosave_timing())
+                }
                 None => Err("autosave writer is unavailable".to_owned()),
             };
             if let Err(error) = result {
@@ -291,14 +310,20 @@ pub async fn run_desktop() {
         match game.shell.app_request.take() {
             Some(client::AppRequest::Quit) => return,
             Some(client::AppRequest::NewGame) => {
-                match client::choose_new_game(&asset_context, mapgen::random_seed()).await {
+                if let Some(profile) = &mut profile {
+                    profile.pause();
+                }
+                match client::choose_new_game(
+                    &asset_context,
+                    mapgen::random_seed(),
+                    &mut music,
+                    &mut effects,
+                    &game.shell.preferences,
+                )
+                .await
+                {
                     Ok(Some(chosen)) => {
-                        remember_world(&chosen);
-                        let map = chosen.world.generate(chosen.seed);
-                        let simulation =
-                            sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        let next = Game::from_client_simulation(simulation);
-                        game.replace_campaign(next);
+                        game.replace_campaign(new_campaign(&chosen));
                         buttons.clear();
                     }
                     // Backing out of the setup screens keeps this game.
@@ -310,20 +335,25 @@ pub async fn run_desktop() {
             }
             // The finished game stays if the title screen cannot be shown.
             Some(client::AppRequest::MainMenu) => {
+                if let Some(profile) = &mut profile {
+                    profile.pause();
+                }
                 let seed = mapgen::random_seed();
-                match client::title_screen(&asset_context, seed, &mut game.shell.preferences).await
+                match client::title_screen(
+                    &asset_context,
+                    seed,
+                    &mut game.shell.preferences,
+                    &mut music,
+                    &mut effects,
+                )
+                .await
                 {
                     Ok(client::TitleChoice::Exit) => return,
                     Ok(client::TitleChoice::Load(simulation)) => {
                         game.replace_campaign(Game::from_client_simulation(*simulation));
                     }
                     Ok(client::TitleChoice::New(chosen)) => {
-                        remember_world(&chosen);
-                        let map = chosen.world.generate(chosen.seed);
-                        let simulation =
-                            sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        let next = Game::from_client_simulation(simulation);
-                        game.replace_campaign(next);
+                        game.replace_campaign(new_campaign(&chosen));
                     }
                     Err(error) => {
                         game.notify_important(format!("Could not open the main menu. {error}"));
@@ -336,17 +366,9 @@ pub async fn run_desktop() {
         }
 
         let music_cue = game
-            .sim
-            .music_cue_view(sim::HUMAN)
+            .music_cue(sim::HUMAN)
             .expect("human player has a music cue");
-        music
-            .update(
-                music_cue.era,
-                music_cue.culture_group,
-                game.shell.preferences.music().0,
-                game.shell.preferences.music().1,
-            )
-            .await;
+        music.update(music_cue, game.talks_cue(), game.shell.preferences.music());
 
         if let Some(review) = review.as_mut() {
             review.before_draw(frame, &mut game, &buttons, &assets);
@@ -363,22 +385,7 @@ pub async fn run_desktop() {
                 }
             }
         }
-        let sound_requests = game
-            .take_unit_sound_requests()
-            .into_iter()
-            .filter_map(|request| {
-                assets
-                    .unit_sound_path(request.kind, request.dress, &request.action)
-                    .map(|path| (path, request.delay_seconds))
-            })
-            .collect::<Vec<_>>();
-        unit_sounds
-            .update(
-                sound_requests,
-                game.shell.preferences.effects().0,
-                game.shell.preferences.effects().1,
-            )
-            .await;
+        game.play_sounds(&assets, &mut effects);
         if let Some(review) = review.as_mut() {
             review.after_draw(&game, &buttons, &assets);
         }
@@ -439,7 +446,7 @@ mod argument_tests {
         }
         for values in [
             vec!["game", "--autosave"],
-            vec!["game", "--autosave", "--seed", "42"],
+            vec!["game", "--autosave", "--tileset", "civ3"],
             vec!["game", "--autosave", "yes"],
         ] {
             let args: Vec<String> = values.into_iter().map(str::to_owned).collect();
@@ -451,11 +458,11 @@ mod argument_tests {
     #[test]
     fn map_size_argument_matches_native_presets_and_validates_custom_dimensions() {
         for (name, dimensions) in [
-            ("tiny", (60, 60)),
-            ("small", (80, 80)),
-            ("standard", (100, 100)),
-            ("large", (130, 130)),
-            ("huge", (160, 160)),
+            ("tiny", (30, 60)),
+            ("small", (40, 80)),
+            ("standard", (50, 100)),
+            ("large", (65, 130)),
+            ("huge", (80, 160)),
         ] {
             let wrap = name.parse::<mapgen::MapSize>().unwrap().topology().unwrap();
             assert_eq!((wrap.width(), wrap.height()), dimensions);
@@ -469,7 +476,7 @@ mod argument_tests {
                 .tile_count(),
             4800
         );
-        for invalid in ["80", "81x60", "8x60", "513x60", "80xno", "giant"] {
+        for invalid in ["80", "80x61", "8x60", "513x60", "80xno", "giant"] {
             assert!(
                 invalid.parse::<mapgen::MapSize>().is_err(),
                 "accepted {invalid}"
@@ -481,7 +488,7 @@ mod argument_tests {
     fn automation_flags_cannot_silently_fall_back_to_interactive_play() {
         for values in [
             vec!["game", "--ui-review"],
-            vec!["game", "--ui-review", "--seed", "42"],
+            vec!["game", "--ui-review", "--tileset", "civ3"],
         ] {
             let args: Vec<String> = values.into_iter().map(str::to_owned).collect();
             assert!(parsed_argument(&args, "--ui-review").is_err());

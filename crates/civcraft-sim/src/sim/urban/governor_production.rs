@@ -322,7 +322,7 @@ fn serves(building: Building, kind: ProductionKind) -> bool {
 }
 
 /// The kind a unit is, and how good it is at that.
-fn unit_role(kind: UnitKind) -> Option<(ProductionKind, i32)> {
+pub(in crate::sim) fn unit_role(kind: UnitKind) -> Option<(ProductionKind, i32)> {
     if kind == UnitKind::Army || kind.is_nuclear_weapon() || kind.is_missile() {
         return None;
     }
@@ -494,9 +494,7 @@ impl Simulation {
         let units: Vec<_> = self
             .buildable_units(city, UnitKind::all())
             .into_iter()
-            .filter(|&kind| {
-                self.can_produce(city, Production::Unit(kind)) && city.size > kind.stats().pop_cost
-            })
+            .filter(|&kind| city.size > kind.stats().pop_cost)
             .filter_map(|kind| unit_role(kind).map(|role| (kind, role)))
             .collect();
         let buildings: Vec<_> = Building::all()
@@ -696,8 +694,8 @@ mod tests {
             game.human_build_preferences.repeat_units = repeat;
             assert!(game.apply(Command::EndTurn));
             let production = game.cities.iter().find(|c| c.id == id).unwrap().production;
-            assert_eq!(game.built_units_for_human.len(), 1);
-            assert_eq!(game.built_units_for_human[0].city, id);
+            assert_eq!(game.human_notifications.built_units.len(), 1);
+            assert_eq!(game.human_notifications.built_units[0].city, id);
             outcomes.push(production);
         }
         assert_ne!(outcomes[0], Production::Unit(UnitKind::Warrior));
@@ -741,6 +739,27 @@ mod tests {
         assert!(!orders.allows(Building::WALL_STREET));
         assert!(orders.allows(Building::LIBRARY));
         assert!(ProductionOrders::default().allows(Building::PYRAMIDS));
+    }
+
+    #[test]
+    fn governor_requires_population_to_survive_a_settler_build() {
+        let (mut game, id) = world();
+        order(
+            &mut game,
+            id,
+            &only(&[(K::Settlers, 1)]),
+            Scope::City,
+            false,
+        );
+        let settler = UnitKind::Settler;
+        game.cities[0].size = settler.stats().pop_cost;
+        assert!(game.unit_buildable(&game.cities[0], settler));
+        assert_eq!(game.take_governor_choice(id), None);
+        game.cities[0].size += 1;
+        assert_eq!(
+            game.take_governor_choice(id),
+            Some(Production::Unit(settler))
+        );
     }
 
     #[test]

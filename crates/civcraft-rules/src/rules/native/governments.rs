@@ -28,8 +28,7 @@ pub enum HurryMethod {
 
 /// BIQ GOVT `corruption` (`scripts/civ3_biq_extract.py` `CORRUPTION_LEVELS`):
 /// 0 Minimal, 1 Nuisance, 2 Problematic, 3 Rampant, 4 Catastrophic,
-/// 5 Communal. The numbers built on a class are provisional; see
-/// `super::waste`.
+/// 5 Communal. `super::waste` holds the formula built on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CorruptionClass {
     Minimal,
@@ -61,8 +60,9 @@ pub struct NativeGovernment {
     pub government: String,
     pub name: String,
     pub technology: Option<crate::rules::Tech>,
-    pub preferred_government: Option<String>,
     pub flags: Vec<String>,
+    /// Units free whatever the cities: BIQ GOVT `freeUnits`. -1 frees every unit.
+    pub free_units: i32,
     pub town_free_units: i32,
     pub city_free_units: i32,
     pub metropolis_free_units: i32,
@@ -96,8 +96,8 @@ struct GovernmentSpec {
     government: &'static str,
     name: &'static str,
     technology: Option<crate::rules::Tech>,
-    preferred_government: Option<&'static str>,
     flags: &'static [&'static str],
+    free_units: i32,
     town_free_units: i32,
     city_free_units: i32,
     metropolis_free_units: i32,
@@ -118,8 +118,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         government: "anarchy",
         name: "Anarchy",
         technology: None,
-        preferred_government: None,
         flags: &[],
+        free_units: -1,
         town_free_units: 0,
         city_free_units: 0,
         metropolis_free_units: 0,
@@ -137,8 +137,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         government: "despotism",
         name: "Despotism",
         technology: None,
-        preferred_government: Some("monarchy"),
-        flags: &["ShieldToGold"],
+        flags: &[],
+        free_units: 0,
         town_free_units: 4,
         city_free_units: 4,
         metropolis_free_units: 4,
@@ -156,8 +156,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         government: "monarchy",
         name: "Monarchy",
         technology: Some(crate::rules::Tech::MONARCHY),
-        preferred_government: None,
-        flags: &["ShieldToGold"],
+        flags: &[],
+        free_units: 0,
         town_free_units: 2,
         city_free_units: 4,
         metropolis_free_units: 8,
@@ -175,8 +175,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         government: "communism",
         name: "Communism",
         technology: Some(crate::rules::Tech::COMMUNISM),
-        preferred_government: None,
         flags: &[],
+        free_units: 0,
         town_free_units: 6,
         city_free_units: 6,
         metropolis_free_units: 6,
@@ -194,8 +194,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         government: "republic",
         name: "Republic",
         technology: Some(crate::rules::Tech::THE_REPUBLIC),
-        preferred_government: None,
         flags: &["CommerceBonus"],
+        free_units: 0,
         town_free_units: 1,
         city_free_units: 3,
         metropolis_free_units: 4,
@@ -213,8 +213,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         government: "democracy",
         name: "Democracy",
         technology: Some(crate::rules::Tech::DEMOCRACY),
-        preferred_government: None,
-        flags: &["ShieldToGold", "CommerceBonus"],
+        flags: &["CommerceBonus"],
+        free_units: 0,
         town_free_units: 0,
         city_free_units: 0,
         metropolis_free_units: 0,
@@ -232,8 +232,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         government: "fascism",
         name: "Fascism",
         technology: Some(crate::rules::Tech::FASCISM),
-        preferred_government: None,
         flags: &[],
+        free_units: 0,
         town_free_units: 4,
         city_free_units: 7,
         metropolis_free_units: 10,
@@ -251,8 +251,8 @@ const GOVERNMENTS: &[GovernmentSpec] = &[
         government: "feudalism",
         name: "Feudalism",
         technology: Some(crate::rules::Tech::FEUDALISM),
-        preferred_government: None,
         flags: &[],
+        free_units: 0,
         town_free_units: 5,
         city_free_units: 2,
         metropolis_free_units: 1,
@@ -274,8 +274,8 @@ impl From<&GovernmentSpec> for NativeGovernment {
             government: spec.government.to_owned(),
             name: spec.name.to_owned(),
             technology: spec.technology,
-            preferred_government: spec.preferred_government.map(str::to_owned),
             flags: spec.flags.iter().map(|flag| (*flag).to_owned()).collect(),
+            free_units: spec.free_units,
             town_free_units: spec.town_free_units,
             city_free_units: spec.city_free_units,
             metropolis_free_units: spec.metropolis_free_units,
@@ -299,36 +299,6 @@ pub fn governments() -> &'static GovernmentCatalog {
     })
 }
 
-/// A government's BIQ GOVT `militaryPoliceLimit` by display name, readable in
-/// `const` context so the effect table's `MartialLawMax` rows take their value
-/// from [`GOVERNMENTS`]. Unknown names have no military police.
-pub(crate) const fn military_police_limit_of(name: &str) -> i64 {
-    let mut index = 0;
-    while index < GOVERNMENTS.len() {
-        let spec = &GOVERNMENTS[index];
-        if const_str_eq(spec.name, name) {
-            return spec.military_police_limit as i64;
-        }
-        index += 1;
-    }
-    0
-}
-
-const fn const_str_eq(left: &str, right: &str) -> bool {
-    let (left, right) = (left.as_bytes(), right.as_bytes());
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut index = 0;
-    while index < left.len() {
-        if left[index] != right[index] {
-            return false;
-        }
-        index += 1;
-    }
-    true
-}
-
 /// Government-independent hurry and draft numbers. Every field is a
 /// `conquests.biq` RULE value (`tests/fixtures/civ3_rule_records.json`) except
 /// `draft_minimum_size`, which is the Conquests Civilopedia `GCON_Draft`
@@ -346,6 +316,9 @@ pub struct LaborRules {
     pub turn_penalty_for_whip: i32,
     /// Turns a drafted citizen stays unhappy: RULE `draftTurnPenalty`.
     pub draft_turn_penalty: i32,
+    /// Percent chance a turn that a mob destroys a building during lasting
+    /// disorder: RULE `chanceOfRioting`.
+    pub chance_of_rioting: i32,
     /// Smallest city that can draft: Civilopedia `GCON_Draft`.
     pub draft_minimum_size: i32,
 }
@@ -356,6 +329,7 @@ pub const LABOR_RULES: LaborRules = LaborRules {
     citizen_value_in_shields: 20,
     turn_penalty_for_whip: 20,
     draft_turn_penalty: 20,
+    chance_of_rioting: 20,
     draft_minimum_size: 7,
 };
 
@@ -393,11 +367,6 @@ mod tests {
                 int("military_police_limit"),
                 "{name}"
             );
-            assert_eq!(
-                military_police_limit_of(&government.name),
-                i64::from(government.military_police_limit),
-                "{name}"
-            );
             let corruption = match record["corruption"].as_str().unwrap() {
                 "Minimal" => CorruptionClass::Minimal,
                 "Nuisance" => CorruptionClass::Nuisance,
@@ -409,7 +378,6 @@ mod tests {
             };
             assert_eq!(government.corruption, corruption, "{name} corruption");
         }
-        assert_eq!(military_police_limit_of("Tribal"), 0);
     }
 
     /// The hurry and draft constants follow the conquests.biq RULE record.
@@ -430,6 +398,7 @@ mod tests {
             int("turn_penalty_for_whip")
         );
         assert_eq!(LABOR_RULES.draft_turn_penalty, int("draft_turn_penalty"));
+        assert_eq!(LABOR_RULES.chance_of_rioting, int("chance_of_rioting"));
         // Civilopedia.txt lines 657-658 (GCON_Draft).
         assert_eq!(LABOR_RULES.draft_minimum_size, 7);
     }

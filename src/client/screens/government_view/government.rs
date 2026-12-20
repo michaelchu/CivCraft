@@ -19,9 +19,14 @@ fn revolution_tag(choice_due: bool, in_anarchy: bool, can_revolt: bool) -> &'sta
     }
 }
 
-/// A script line up to its first `^`, which starts a further paragraph.
-fn spoken(words: &str) -> &str {
-    words.split('^').next().unwrap_or_default().trim()
+/// Splits `^`-separated paragraphs and substitutes `$TITLE0` with the ruler title.
+fn format_words(words: &str, ruler_title: &str) -> Vec<String> {
+    words
+        .split('^')
+        .map(str::trim)
+        .filter(|paragraph| !paragraph.is_empty())
+        .map(|paragraph| paragraph.replace("$TITLE0", ruler_title))
+        .collect()
 }
 
 impl Game {
@@ -44,13 +49,19 @@ impl Game {
         // The advisor speaks the question and the refusals.
         let advisor = picked.is_none();
         let text_width = if advisor { WIDTH - 170.0 } else { WIDTH - 24.0 };
-        let lines = wrap(spoken(&popup.words), 16, text_width);
+        let ruler = self.ruler_title();
+        let paragraphs = format_words(&popup.words, &ruler);
+        let mut lines = Vec::new();
+        for paragraph in &paragraphs {
+            lines.extend(wrap(paragraph, 16, text_width));
+        }
         let rows: Vec<&str> = match picked {
             Some(_) => choices.iter().map(|option| option.name).collect(),
             None if asking => popup.items.iter().map(String::as_str).collect(),
             None => Vec::new(),
         };
-        let top = if advisor { 126.0 } else { 78.0 };
+        let top =
+            (if advisor { 126.0_f32 } else { 78.0 }).max(56.0 + lines.len() as f32 * 19.0 + 8.0);
         let height = top + choices_height(rows.len()) + 40.0;
         let art = &assets.menu;
         let (panel, mut actions) = popup_panel(art, vec2(WIDTH, height));
@@ -67,11 +78,13 @@ impl Game {
         centred(title, vec2(title_x, panel.y + 30.0), 24, INK);
         popup_text(panel, &lines);
         if advisor {
-            assets.domestic.draw_head(
-                view.era,
-                crate::client::script_text::HAPPY,
-                panel.point() + vec2(WIDTH - 156.0, 6.0),
-            );
+            let mood = popup
+                .speaker
+                .as_ref()
+                .map_or(crate::client::script_text::HAPPY, |speaker| speaker.mood);
+            assets
+                .domestic
+                .draw_head(view.era, mood, panel.point() + vec2(WIDTH - 156.0, 6.0));
         }
         let action = |index| match picked {
             Some(_) => UiAction::GovernmentChoice(index),
@@ -114,7 +127,10 @@ mod tests {
     }
 
     #[test]
-    fn asides_after_a_caret_are_left_out() {
-        assert_eq!(spoken("We are revolting! ^ ^An aside"), "We are revolting!");
+    fn paragraphs_after_carets_are_kept_and_title_is_substituted() {
+        assert_eq!(
+            format_words("$TITLE0, we are revolting! ^ ^An aside", "Caesar"),
+            vec!["Caesar, we are revolting!", "An aside"]
+        );
     }
 }

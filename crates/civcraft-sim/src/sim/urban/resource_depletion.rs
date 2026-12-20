@@ -1,12 +1,8 @@
-//! Strategic resources run out: each turn a resource tile that some city
+//! Strategic resources run out: every fifth turn a resource tile that some city
 //! draws on has a one in N chance of being exhausted, N being the editor's
 //! Disappearance Probability (`Resource::disappearance_odds`: Iron 800, Coal
-//! 400, Oil 200, Uranium 100; Horses and Rubber never). The source then turns
-//! up on another tile that could carry it. Players' tests (CivFanatics, "When
-//! do resources deplete?") found that a road alone, or a tile no city can
-//! use, never depletes, and that a colony's resource does. The odds apply to
-//! each tile alone. Where a new source appears is not documented; it is drawn
-//! from every tile that could carry the resource.
+//! 400, Oil 200, Uranium 100; Horses and Rubber never). The colony disappears
+//! immediately. Replacement prefers worked land in one living nation's territory.
 //!
 //! The rolls come from a hash of the turn and tile, not the game's random
 //! stream, so adding them leaves every other draw as it was.
@@ -30,6 +26,10 @@ impl Simulation {
 
     /// At the end of a turn: exhausts resources, and gives each a new source.
     pub(in crate::sim) fn deplete_resources(&mut self) {
+        // Conquests 0x4fe000, checked before the turn counter advances.
+        if self.turn % 5 != 0 {
+            return;
+        }
         let mut used: BTreeSet<(i32, i32)> = BTreeSet::new();
         let mut viewer_used: BTreeSet<(i32, i32)> = BTreeSet::new();
         let viewer = self.viewer();
@@ -79,6 +79,7 @@ impl Simulation {
         viewer_used: bool,
     ) {
         self.tile_mut(x, y).resource = None;
+        self.colonies.retain(|c| (c.x, c.y) != (x, y));
         if viewer_used {
             let name = resource.name();
             self.add_event(format!("This source of {name} has been exhausted!"));
@@ -87,27 +88,67 @@ impl Simulation {
         self.resource_appears(resource, (x, y));
     }
 
-    /// Puts a new source of `resource` on some other tile that could carry
-    /// it, and tells the viewer if it can see where.
-    fn resource_appears(&mut self, resource: Resource, from: (i32, i32)) {
-        let candidates: Vec<(i32, i32)> = (0..self.map_wrap.tile_count())
-            .map(|index| self.map_wrap.position(index))
-            .filter(|&(x, y)| {
-                (x, y) != from
-                    && self.tile(x, y).resource.is_none()
-                    && self
-                        .tile(x, y)
-                        .terrain
-                        .resource_options()
-                        .contains(&resource)
-                    && self.city_at(x, y).is_none()
-            })
+    // Conquests 0x5e5282–0x5e56e0. Randomize once within each priority.
+    fn replacement_site(
+        &self,
+        resource: Resource,
+        from: (i32, i32),
+        preferred: Option<usize>,
+    ) -> Option<(i32, i32)> {
+        let worked: BTreeSet<_> = self
+            .cities
+            .iter()
+            .flat_map(|city| city.worked_tiles.iter().copied().chain([(city.x, city.y)]))
             .collect();
-        if candidates.is_empty() {
-            return;
+        let seed = self.depletion_roll(from.0, from.1, 2);
+        let mut sites = Vec::new();
+        for (index, tile) in self.tiles.iter().enumerate() {
+            if tile.resource.is_some() || !tile.terrain.resource_options().contains(&resource) {
+                continue;
+            }
+            let pos = self.map_wrap.position(index);
+            let priority = if preferred.is_none() || tile.owner != preferred {
+                2
+            } else if worked.contains(&pos) {
+                0
+            } else {
+                1
+            };
+            sites.push((priority, mix(seed ^ index as u64), pos));
         }
-        let pick = self.depletion_roll(from.0, from.1, 2) as usize % candidates.len();
-        let (x, y) = candidates[pick];
+        sites.sort_unstable();
+        // 0x6032f4: Civ III measures width in staggered half-columns.
+        let radius = 2 + ((self.map_wrap.width() * 2 + self.map_wrap.height()) / 100).min(4);
+        let land = self.continent_labels();
+        sites.into_iter().map(|(_, _, pos)| pos).find(|&(x, y)| {
+            let continent = land[self.map_wrap.index(x, y)];
+            for dx in -radius..=radius {
+                for dy in -radius..=radius {
+                    let Some((nx, ny)) = self.map_wrap.offset(x, y, dx, dy) else {
+                        continue;
+                    };
+                    if let Some(other) = self.tile(nx, ny).resource
+                        && (other == resource || dx.abs().max(dy.abs()) <= 1)
+                        && land[self.map_wrap.index(nx, ny)] == continent
+                    {
+                        return false;
+                    }
+                }
+            }
+            true
+        })
+    }
+
+    fn resource_appears(&mut self, resource: Resource, from: (i32, i32)) {
+        let living: Vec<_> = (0..self.civilization_count)
+            .filter(|&p| self.player_alive(p))
+            .collect();
+        let preferred = living
+            .get(self.depletion_roll(from.0, from.1, 3) as usize % living.len().max(1))
+            .copied();
+        let Some((x, y)) = self.replacement_site(resource, from, preferred) else {
+            return;
+        };
         self.tile_mut(x, y).resource = Some(resource);
         self.ai.advisor_cache.memos().clear_connected_resources();
         // A resource shows only once its reveal technology is known, so the
@@ -174,6 +215,30 @@ mod tests {
     }
 
     #[test]
+    fn even_a_winning_depletion_roll_requires_a_fifth_turn() {
+        let mut game = game();
+        for eligible in [false, true] {
+            game.turn = (1..100_000)
+                .find(|&turn| {
+                    game.turn = turn;
+                    (turn % 5 == 0) == eligible
+                        && game.depletion_roll(SITE.0, SITE.1, 1).is_multiple_of(800)
+                })
+                .unwrap();
+            game.deplete_resources();
+            // Replacement may select the exhausted site again. The
+            // depletion notification is independent of replacement.
+            let exhausted = game.notifications.iter().any(|notice| {
+                notice
+                    .script
+                    .as_ref()
+                    .is_some_and(|line| line.tag == "GOODDISAPPEARED")
+            });
+            assert_eq!(exhausted, eligible);
+        }
+    }
+
+    #[test]
     fn the_editors_odds_are_the_ones_in_conquests() {
         let odds = |resource: Resource| resource.disappearance_odds();
         assert_eq!(
@@ -229,6 +294,9 @@ mod tests {
         };
         let mut game = game();
         for tile in &mut game.tiles {
+            // Make room for two independent, well-spaced deposits.
+            tile.terrain = Terrain::Desert;
+            tile.resource = None;
             tile.known_by.set(HUMAN, true);
         }
         game.players[HUMAN].known.clear();
@@ -245,6 +313,10 @@ mod tests {
         let mut game = game();
         game.tile_mut(SITE.0, SITE.1).resource = Some(Resource::Oil);
         game.tile_mut(SITE.0, SITE.1).terrain = Terrain::Desert;
+        // An adjacent resource prevents immediate replacement at SITE.
+        let (nx, ny) = game.map_wrap.offset(SITE.0, SITE.1, 1, 0).unwrap();
+        game.tile_mut(nx, ny).terrain = Terrain::Hills;
+        game.tile_mut(nx, ny).resource = Some(Resource::Horses);
         game.players[HUMAN].known.clear();
         assert!(!game.resource_visible_to(HUMAN, Resource::Oil));
         assert!(!run_until(&mut game, 20_000, |game| {
@@ -278,6 +350,38 @@ mod tests {
     }
 
     #[test]
+    fn replacements_prefer_worked_then_owned_then_any_compatible_site() {
+        let mut game = game();
+        for tile in &mut game.tiles {
+            tile.terrain = Terrain::Grassland;
+            tile.owner = None;
+            tile.resource = None;
+        }
+        let sites = [(11, 20), (13, 20), (14, 20)];
+        for (i, (x, y)) in sites.into_iter().enumerate() {
+            let tile = game.tile_mut(x, y);
+            tile.terrain = Terrain::Hills;
+            tile.owner = (i < 2).then_some(HUMAN);
+        }
+        game.cities[0].worked_tiles = vec![sites[0]];
+        let pick = |g: &Simulation| g.replacement_site(Resource::Iron, SITE, Some(HUMAN));
+        assert_eq!(pick(&game), Some(sites[0]));
+        game.tile_mut(11, 20).terrain = Terrain::Grassland;
+        assert_eq!(pick(&game), Some(sites[1]));
+        game.tile_mut(13, 20).terrain = Terrain::Grassland;
+        assert_eq!(pick(&game), Some(sites[2]));
+        let (x, y) = game.map_wrap.offset(14, 20, 1, 0).unwrap();
+        game.tile_mut(x, y).resource = Some(Resource::Horses);
+        assert_eq!(pick(&game), None);
+        game.tile_mut(x, y).resource = None;
+        let (x, y) = game.map_wrap.offset(14, 20, 2, 0).unwrap();
+        game.tile_mut(x, y).resource = Some(Resource::Iron);
+        assert_eq!(pick(&game), None);
+        game.tile_mut(x, y).resource = Some(Resource::Horses);
+        assert_eq!(pick(&game), Some(sites[2]));
+    }
+
+    #[test]
     fn a_colonys_resource_runs_out_too() {
         let mut game = game();
         game.tile_mut(SITE.0, SITE.1).owner = None;
@@ -289,5 +393,6 @@ mod tests {
         assert!(run_until(&mut game, 20_000, |game| {
             game.tile(SITE.0, SITE.1).resource.is_none()
         }));
+        assert!(!game.has_colony_at(SITE.0, SITE.1));
     }
 }

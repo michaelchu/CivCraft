@@ -28,7 +28,10 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         .expect("fixture has a common available advance");
     WorldBuilder::new(game).research_project(0, tech, 0);
     let science = game.target_cost(0, tech);
-    game.resolve_research_turn(0, science);
+    // An advance takes at least four turns of science.
+    for _ in 0..4 {
+        game.resolve_research_turn(0, science);
+    }
     let traded = game.transfer_treaty_technology(0, 1, tech);
     game.reconcile_research_observation();
     let s = game.observe_research();

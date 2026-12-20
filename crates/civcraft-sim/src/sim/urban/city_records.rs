@@ -52,17 +52,8 @@ impl CityRecords {
             .all(|(&city, &turns)| turns >= 0 && exists(city))
     }
 
-    pub(in crate::sim) fn founder(&self, city: CityId) -> Option<usize> {
-        self.founders.get(&city).copied()
-    }
-
     pub(in crate::sim) fn record_founder(&mut self, city: CityId, owner: usize) {
         self.founders.insert(city, owner);
-    }
-
-    /// Consecutive celebrating turns, zero when the city is not celebrating.
-    pub(in crate::sim) fn rapture_turns(&self, city: CityId) -> i32 {
-        self.rapture.get(&city).copied().unwrap_or(0)
     }
 
     pub(in crate::sim) fn is_celebrating(&self, city: CityId) -> bool {

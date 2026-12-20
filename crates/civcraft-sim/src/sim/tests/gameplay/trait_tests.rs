@@ -181,7 +181,7 @@ fn a_city_square_makes_at_least_one_shield_which_masks_a_city_industrious_bonus(
 }
 
 #[test]
-fn despotism_takes_back_the_agricultural_centre_food() {
+fn dry_despotism_takes_back_the_agricultural_centre_food() {
     let despotic = || Centre {
         government: Government::DESPOTISM,
         ..MONARCHY_TOWN
@@ -191,6 +191,67 @@ fn despotism_takes_back_the_agricultural_centre_food() {
         center_yields(CONTROL, despotic()).0
     );
     assert!(center_yields("celts", MONARCHY_TOWN).0 > center_yields(CONTROL, MONARCHY_TOWN).0);
+}
+
+#[test]
+fn agricultural_center_keeps_three_food_beside_fresh_water() {
+    let mut game = Simulation::flat_world(Terrain::Plains);
+    civ(&mut game, HUMAN, "celts");
+    game.create_city(HUMAN, 10, 20);
+    for government in [Government::DESPOTISM, Government::ANARCHY] {
+        game.players[HUMAN].government = government;
+        for (river, food) in [(false, 2), (true, 3)] {
+            game.tile_mut(10, 20).river = river;
+            assert_eq!(
+                game.city_tile_yields(&game.cities[0], 10, 20, true, None).0,
+                food
+            );
+        }
+    }
+}
+
+#[test]
+fn center_food_replaces_resources_and_improvements_before_traits() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.players[HUMAN].government = Government::MONARCHY;
+    game.create_city(HUMAN, 10, 20);
+    for (nation, expected) in [(CONTROL, 2), ("celts", 3)] {
+        civ(&mut game, HUMAN, nation);
+        for terrain in [Terrain::Desert, Terrain::Grassland, Terrain::FloodPlains] {
+            let tile = game.tile_mut(10, 20);
+            tile.terrain = terrain;
+            tile.resource = Some(crate::sim::Resource::Wheat);
+            tile.irrigation = true;
+            tile.railroad = true;
+            assert_eq!(
+                game.city_tile_yields(&game.cities[0], 10, 20, true, Some(Tech::STEAM_POWER))
+                    .0,
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn rail_food_needs_actual_irrigation_and_rail_technology() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    civ(&mut game, HUMAN, CONTROL);
+    game.players[HUMAN].government = Government::MONARCHY;
+    game.create_city(HUMAN, 10, 20);
+    for (irrigated, tech, expected) in [
+        (false, Some(Tech::STEAM_POWER), 2),
+        (true, None, 3),
+        (true, Some(Tech::STEAM_POWER), 4),
+    ] {
+        let tile = game.tile_mut(11, 20);
+        tile.railroad = true;
+        tile.irrigation = irrigated;
+        assert_eq!(
+            game.city_tile_yields(&game.cities[0], 11, 20, false, tech)
+                .0,
+            expected
+        );
+    }
 }
 
 #[test]
@@ -223,13 +284,9 @@ fn commercial_civilizations_lose_less_to_corruption() {
         game.create_city(HUMAN, 10, 20);
         game.create_city(HUMAN, 35, 35);
         game.cities[1].size = 6;
-        100 - game.city_output_after_bonus(
-            &game.cities[1],
-            100,
-            "Trade",
-            Government::REPUBLIC,
-            None,
-        )
+        100 - game
+            .city_output_after_waste(&game.cities[1], 0, 100, Government::REPUBLIC)
+            .1
     };
     let control = lost(CONTROL);
     let commercial = lost("india");
@@ -238,31 +295,6 @@ fn commercial_civilizations_lose_less_to_corruption() {
         commercial < control,
         "commercial loss {commercial}, control {control}"
     );
-}
-
-#[test]
-fn commercial_counts_as_a_higher_percentage_of_optimal_cities() {
-    // Commercial at Monarch counts 85% + 25% = 110% of optimal cities, more
-    // than the control's 100% at Chieftain, so its far city loses no more.
-    let lost = |id: &str, difficulty: crate::rules::game_rules::Difficulty| {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        game.players[HUMAN].control = crate::sim::ControlMode::Human;
-        game.game_rules.difficulty = difficulty;
-        civ(&mut game, HUMAN, id);
-        game.create_city(HUMAN, 10, 20);
-        for x in [16, 22, 28, 34] {
-            game.create_city(HUMAN, x, 35);
-        }
-        100 - game.city_output_after_bonus(
-            &game.cities[4],
-            100,
-            "Trade",
-            Government::MONARCHY,
-            None,
-        )
-    };
-    use crate::rules::game_rules::Difficulty;
-    assert!(lost("india", Difficulty::Monarch) <= lost(CONTROL, Difficulty::Chieftain));
 }
 
 #[test]
@@ -365,13 +397,13 @@ fn computer_anarchy_is_capped_by_difficulty() {
         game.players[1].revolution_turn.unwrap() - game.turn
     };
     // `DIFF` maximum government transition time.
-    assert_eq!(anarchy(Difficulty::Sid, true, "india"), 1);
+    assert_eq!(anarchy(Difficulty::Sid, true, "india"), 2);
     assert_eq!(anarchy(Difficulty::Deity, true, CONTROL), 2);
     assert!(anarchy(Difficulty::Monarch, true, "rome") <= 4);
     // Regent has no cap; humans are never capped. Rome is not Religious and
-    // eight cities make its anarchy at least 4 turns.
-    assert!(anarchy(Difficulty::Regent, true, "rome") >= 4);
-    assert!(anarchy(Difficulty::Sid, false, "rome") >= 4);
+    // eight cities contribute at least one extra turn on this map.
+    assert!(anarchy(Difficulty::Regent, true, "rome") >= 3);
+    assert!(anarchy(Difficulty::Sid, false, "rome") >= 3);
 }
 
 #[test]

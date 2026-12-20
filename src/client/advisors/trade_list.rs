@@ -2,7 +2,7 @@
 //! capital, and what each known civilization could sell us.
 
 use super::asset_error::AssetResult;
-use super::list_state::{last_first_row, step_scroll, visible_page};
+use super::list_state::{highlight_hovered_row, last_first_row, step_scroll, visible_page};
 use super::media::MediaResolver;
 use super::script_text::{self, Line};
 use super::{
@@ -179,8 +179,22 @@ impl Game {
         let art = &assets.trade;
         let view = self.sim.trade_view(HUMAN);
         let origin = screen_origin();
+        let mouse = Vec2::from(mouse_position());
         let at = |x: f32, y: f32| origin + vec2(x, y);
         let mut actions = Vec::new();
+        let domestic = self.sim.domestic_view(HUMAN);
+        let city_ids: HashMap<&str, crate::sim::CityId> = domestic
+            .cities
+            .iter()
+            .map(|city| (city.name.as_str(), city.id))
+            .collect();
+        let foreign = self.sim.foreign_view(HUMAN);
+        let partner_owners: HashMap<&str, usize> = foreign
+            .leaders
+            .iter()
+            .filter(|leader| leader.owner != HUMAN)
+            .map(|leader| (leader.nation.as_str(), leader.owner))
+            .collect();
         let write = |text: &str, x: f32, y: f32, color: Color| {
             let place = at(x, y);
             draw_text(text, place.x, place.y, 15.0, color);
@@ -211,7 +225,18 @@ impl Game {
             CITY_ROWS,
         );
         for (row, city) in shown {
-            write(city, COLUMNS[0], 376.0 + row as f32 * 16.0, GREEN_INK);
+            let y = 376.0 + row as f32 * 16.0;
+            if let Some(&city_id) = city_ids.get(city.as_str()) {
+                let hit = Rect::new(
+                    origin.x + COLUMNS[0] - 4.0,
+                    origin.y + y - 12.0,
+                    128.0,
+                    16.0,
+                );
+                highlight_hovered_row(hit, mouse);
+                actions.push((hit, UiAction::OpenListedCity(city_id)));
+            }
+            write(city, COLUMNS[0], y, GREEN_INK);
         }
         scrollbar(art, origin, 0, first, count, CITY_ROWS, &mut actions);
 
@@ -225,6 +250,16 @@ impl Game {
         );
         for (row, (city, stranded)) in shown {
             let y = 385.0 + row as f32 * 44.0;
+            if let Some(&city_id) = city_ids.get(city.as_str()) {
+                let hit = Rect::new(
+                    origin.x + COLUMNS[1] - 4.0,
+                    origin.y + y - 14.0,
+                    195.0,
+                    42.0,
+                );
+                highlight_hovered_row(hit, mouse);
+                actions.push((hit, UiAction::OpenListedCity(city_id)));
+            }
             write(city, COLUMNS[1], y + 4.0, RED_INK);
             goods(assets, stranded, at(404.0, y), 90.0);
         }
@@ -242,6 +277,16 @@ impl Game {
         for (row, partner) in page {
             let y = 385.0 + row as f32 * 44.0;
             if let Some(partner) = partner {
+                if let Some(&owner) = partner_owners.get(partner.name.as_str()) {
+                    let hit = Rect::new(
+                        origin.x + COLUMNS[2] - 4.0,
+                        origin.y + y - 14.0,
+                        360.0,
+                        42.0,
+                    );
+                    highlight_hovered_row(hit, mouse);
+                    actions.push((hit, UiAction::OpenDiplomacyWith(owner)));
+                }
                 write(&partner.name, COLUMNS[2], y + 4.0, INK);
                 goods(assets, &partner.offers, at(700.0, y), 240.0);
             } else {

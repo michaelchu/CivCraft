@@ -33,7 +33,7 @@ fn setup(game: &mut Simulation) -> Tech {
     game.make_diplomatic_contact(1, 2);
     game.sign_pact(1, 2, Pact::Peace);
     let mut world = WorldBuilder::new(game);
-    world.diplomatic_state(1, 2, Pact::Peace, [6000; 2]);
+    world.diplomatic_state(1, 2, Pact::Peace, [-24; 2]);
     // Allies against the first civilization, absent and at war with both.
     world.military_alliance(1, 2, 0);
     writing
@@ -69,10 +69,13 @@ pub(super) fn execute(game: &mut Simulation, checks: &mut Checks) {
         ],
     );
     WorldBuilder::new(&mut risk).end_deals(1, 2);
-    WorldBuilder::new(&mut risk).diplomatic_state(1, 2, Pact::Peace, [6000, 0]);
+    WorldBuilder::new(&mut risk).diplomatic_state(1, 2, Pact::Peace, [-24, 0]);
+    WorldBuilder::new(&mut risk).attitude(2, 1, 0);
     let security = risk.diplomatic_technology_value(2, 1, Tech::IRON_WORKING, true)
         == Err("military_security");
     game.advance_diplomatic_offers_for(1);
+    let deferred = !game.has_tech(1, writing) && game.players()[1].gold == 5000;
+    game.run_interturn_trades();
     let purchased =
         game.has_tech(1, writing) && game.players()[1].gold < 5000 && game.players()[2].gold > 0;
     let conserved = game.players()[1].gold + game.players()[2].gold == 5000;
@@ -80,6 +83,11 @@ pub(super) fn execute(game: &mut Simulation, checks: &mut Checks) {
     game.advance_proactive_trades_for(1);
     let no_duplicate = game.players()[1].gold == after;
     checks.extend([
+        (
+            "deferred_until_interturn",
+            deferred,
+            "Computer allies wait for the interturn trade pass".into(),
+        ),
         (
             "allied_cash_purchase",
             purchased,

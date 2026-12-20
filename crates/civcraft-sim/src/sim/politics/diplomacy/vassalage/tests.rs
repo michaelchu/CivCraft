@@ -11,7 +11,7 @@ fn fixture() -> Simulation {
     game.players[HUMAN].gold = 1000;
     game.players[1].control = crate::sim::ControlMode::Ai;
     for (a, b) in [(0, 1), (0, 2), (1, 2)] {
-        game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [6000, 6000]);
+        game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [-24, -24]);
         game.make_diplomatic_contact(a, b);
     }
     game.spawn_unit(1, UnitKind::Warrior, 12, 24);
@@ -62,7 +62,7 @@ fn attacks_and_peace_expand_to_both_groups() {
     game.create_city(3, 24, 24);
     game.players[2].known.push(Tech::FEUDALISM);
     game.players[3].control = crate::sim::ControlMode::Ai;
-    game.set_scenario_diplomacy(2, 3, Pact::Peace, 1, [6000, 6000]);
+    game.set_scenario_diplomacy(2, 3, Pact::Peace, 1, [-24, -24]);
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     bind(&mut game, 2, 3, VassalKind::Voluntary);
     assert!(game.cancel_pact(2, 1));
@@ -299,12 +299,51 @@ fn independent_ai_master_can_accept_the_same_capitulation_terms() {
 }
 
 #[test]
+fn independence_returns_foreign_garrisons_to_their_own_cities() {
+    let mut game = fixture();
+    bind(&mut game, HUMAN, 1, VassalKind::Voluntary);
+    let mut guests = Vec::new();
+    for (owner, host) in [(1, HUMAN), (HUMAN, 1)] {
+        let city = game.cities_owned_by(host).next().unwrap();
+        let (x, y) = (city.x, city.y);
+        guests.push((owner, game.spawn_unit(owner, UnitKind::Warrior, x, y)));
+    }
+    assert!(game.release_vassal(HUMAN, 1));
+    for (owner, id) in guests {
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!(unit.owner, owner);
+        assert_eq!(unit.moves_left, 0);
+        assert!(
+            game.cities_owned_by(owner)
+                .any(|c| (c.x, c.y) == (unit.x, unit.y))
+        );
+    }
+    assert_eq!(game.vassal_master(1), None);
+    assert!(game.valid_vassalage());
+}
+
+#[test]
+fn independence_moves_the_former_master_on_a_distance_tie() {
+    let mut game = fixture();
+    bind(&mut game, HUMAN, 1, VassalKind::Voluntary);
+    // Halfway between the capitals at (8, 20) and (12, 24).
+    game.tile_mut(10, 22).terrain = Terrain::Grassland;
+    let master = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 22);
+    let vassal = game.spawn_unit(1, UnitKind::Warrior, 10, 22);
+    assert!(game.release_vassal(HUMAN, 1));
+    let master = game.unit_by_id(master).unwrap();
+    let vassal = game.unit_by_id(vassal).unwrap();
+    assert_eq!((master.x, master.y), (8, 20));
+    assert_eq!((vassal.x, vassal.y), (10, 22));
+}
+
+#[test]
 fn independence_gives_every_former_group_member_the_same_withdrawal_period() {
     let mut game = fixture();
     game.tile_mut(24, 24).terrain = Terrain::Grassland;
     game.create_city(3, 24, 24);
     game.players[3].control = crate::sim::ControlMode::Ai;
-    game.set_scenario_diplomacy(0, 3, Pact::Peace, 1, [6000, 6000]);
+    game.set_scenario_diplomacy(0, 3, Pact::Peace, 1, [-24, -24]);
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     bind(&mut game, 0, 3, VassalKind::Voluntary);
     assert!(game.release_vassal(0, 1));
@@ -344,7 +383,7 @@ fn subjects_remain_available_for_diplomacy_after_physical_contact_lapses() {
 }
 
 #[test]
-fn peace_with_a_master_also_sends_subject_garrisons_home() {
+fn peace_with_a_master_also_covers_its_subjects_and_moves_nobody() {
     let mut game = fixture();
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     game.sign_pact(0, 2, Pact::War);
@@ -353,8 +392,7 @@ fn peace_with_a_master_also_sends_subject_garrisons_home() {
     game.sign_pact(0, 2, Pact::Peace);
     assert_eq!(game.pact(1, 2), Pact::Peace);
     let unit = game.unit_by_id(unit).unwrap();
-    assert_ne!((unit.x, unit.y), (18, 30));
-    assert_eq!(game.city_at(unit.x, unit.y).map(|city| city.owner), Some(1));
+    assert_eq!((unit.x, unit.y), (18, 30));
 }
 
 #[test]
@@ -362,12 +400,6 @@ fn ai_conqueror_requests_capitulation_before_a_routine_ceasefire() {
     let mut game = fixture();
     game.players[0].control = crate::sim::ControlMode::Ai;
     game.sign_pact(0, 1, Pact::War);
-    game.ai
-        .memory
-        .diplomatic_memory
-        .entry((0, 1))
-        .or_default()
-        .spam = 0;
     game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
     game.advance_diplomatic_offers_for(0);
     assert_eq!(game.vassal_master(1), Some(0));
@@ -378,4 +410,33 @@ fn ai_conqueror_requests_capitulation_before_a_routine_ceasefire() {
             .any(|event| event.payload["action"] == "offer_proposed"
                 && event.payload["reason"] == "capitulation_request")
     );
+}
+
+#[test]
+fn voluntary_war_access_and_release_cooldown_survive_campaign_reload() {
+    let mut game = fixture();
+    game.sign_pact(1, 2, Pact::War);
+    bind(&mut game, HUMAN, 1, VassalKind::Voluntary);
+    let path = crate::sim::save::tests::temporary_save("voluntary-vassal");
+    game.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(
+        loaded.diplomacy.vassalage.agreements,
+        game.diplomacy.vassalage.agreements
+    );
+    assert!(loaded.at_war(HUMAN, 2) && loaded.at_war(1, 2));
+    assert!(loaded.diplomacy.military_access(HUMAN, 1));
+    assert!(loaded.diplomacy.vision_recipients(1).contains(&HUMAN));
+    assert!(loaded.apply(Command::ReleaseVassal(1)));
+    let cooldown = loaded.diplomacy.vassalage.offer_after[&(HUMAN, 1)];
+    assert!(cooldown > loaded.turn);
+    loaded.save_campaign(&path).unwrap();
+    let released = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(
+        released.diplomacy.vassalage.offer_after[&(HUMAN, 1)],
+        cooldown
+    );
+    assert!(!released.diplomacy.military_access(HUMAN, 1));
+    assert!(!released.diplomacy.vision_recipients(1).contains(&HUMAN));
 }

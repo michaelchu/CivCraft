@@ -28,6 +28,12 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
     assert!(!game.apply(Command::Work(worker.unit_id(), WorkKind::Railroad)));
     game.discover(HUMAN, Tech::STEAM_POWER);
     assert!(game.tile(nx, ny).railroad);
+    assert!(!game.apply(Command::Work(worker.unit_id(), WorkKind::Railroad)));
+    for (cx, good) in [(16, Resource::Iron), (22, Resource::Coal)] {
+        game.tile_mut(cx, 20).terrain = Terrain::Hills;
+        game.tile_mut(cx, 20).resource = Some(good);
+        game.create_city(HUMAN, cx, 20);
+    }
     assert!(game.apply(Command::Work(worker.unit_id(), WorkKind::Railroad)));
     for _ in 0..11 {
         game.update_activities_and_restore();
@@ -43,7 +49,7 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
 }
 
 use super::*;
-use crate::world::topology::{MAP_LINEAR_SCALE, MAP_TARGET_TILES, wrapped_map_vector};
+use crate::world::topology::{MAP_LINEAR_SCALE, MAP_TARGET_TILES};
 
 /// Mirrors Civ III behavior.
 #[test]
@@ -139,31 +145,25 @@ fn native_and_map_coordinates_round_trip() {
     }
 }
 
-/// Mirrors Freeciv and Civ III behavior.
 #[test]
-fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
+fn new_game_draws_for_research_and_keeps_native_assignments() {
     let map = crate::test_support::seeded_map();
     let starts = map.starts.clone();
-    let mut expected_starts = starts.clone();
-    let expected_roster = crate::rules::civilizations::select_roster(map.seed, MAX_CIVILIZATIONS);
     let civilization_count = map.civilization_count;
     let mut expected_random = map.game_random.clone();
 
-    // srv_main.c::shuffle_players() calls array_shuffle() for all 512 slots.
-    for bound in (2..=PLAYER_SLOTS).rev() {
-        expected_random.draw(bound as u32);
-    }
-    // techtools.c::init_tech selects an initial research target for each
-    // player without a goal by reservoir-sampling its currently available
-    // advances. Only players assigned to starts are active. fc_rand() does
-    // not draw for a bound of one. Freeciv does this before init_new_game().
-    for civilization in expected_roster.iter().take(civilization_count) {
-        let known = civilization.starting_techs;
+    let game = Simulation::new(map);
+    let nation = |owner: usize| {
+        let id = game.players[owner].civilization_id.as_deref().unwrap();
+        crate::rules::civilizations::by_id(id).unwrap()
+    };
+    for owner in 0..civilization_count {
+        let known = nation(owner).starting_techs;
         let mut available_count = 0;
         for tech in Tech::all().filter(|tech| tech.is_researchable_advance()) {
             // Fresh campaign players start in the Ancient era. Mirror
             // tech_available()'s era gate as well as its known/prerequisite
-            // checks so the expected reservoir-sampling draws stay aligned.
+            // checks so the candidate count stays aligned.
             if tech.era() > crate::rules::TechEra::Ancient || known.contains(&tech) {
                 continue;
             }
@@ -173,64 +173,61 @@ fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
                 .all(|required| known.contains(required))
             {
                 available_count += 1;
-                if available_count > 1 {
-                    expected_random.draw(available_count as u32);
-                }
             }
         }
+        expected_random.draw(available_count as u32);
     }
-    // gamehand.c::init_new_game() generates a 32-character identifier from
-    // the 64-character base64url alphabet before shuffling flexible starts.
-    for _ in 0..32 {
-        expected_random.draw(64);
-    }
-    // All starts are unrestricted; Freeciv Fisher-Yates shuffles the whole
-    // list. CivCraft's deterministic generated order is the adapted input.
-    for index in 0..expected_starts.len().saturating_sub(1) {
-        let bound = expected_starts.len() - index;
-        let swap_index = index + expected_random.draw(bound as u32) as usize;
-        expected_starts.swap(index, swap_index);
-    }
-    assert_ne!(
-        expected_starts, starts,
-        "seed 42 should exercise a start swap"
-    );
-
-    let game = Simulation::new(map);
-
     assert_eq!(game.random.native.as_ref(), Some(&expected_random));
     assert_eq!(starts.len(), game.civilization_count);
-    for (owner, civilization) in expected_roster.iter().enumerate() {
-        assert_eq!(
-            game.players[owner].civilization_id.as_deref(),
-            Some(civilization.id.as_str())
-        );
-    }
+    assert_eq!(nation(HUMAN).id, "rome");
     let mut assigned_starts = Vec::with_capacity(game.civilization_count);
-    for (owner, &(start_x, start_y)) in expected_starts.iter().enumerate() {
-        let starting_units: Vec<_> = game
-            .units
-            .iter()
-            .filter(|unit| unit.owner == owner)
-            .collect();
-        let assigned_start = starting_units
-            .first()
-            .map(|unit| (unit.x, unit.y))
-            .unwrap_or_else(|| panic!("player {owner} has no start units"));
-        assert_eq!(assigned_start, (start_x, start_y));
-        assert!(
-            starting_units
-                .iter()
-                .all(|unit| (unit.x, unit.y) == assigned_start)
-        );
-        assigned_starts.push(assigned_start);
+    for owner in 0..starts.len() {
+        let mut places: Vec<_> = game.units_owned_by(owner).map(|u| (u.x, u.y)).collect();
+        places.dedup();
+        assert_eq!(places.len(), 1, "player {owner} starts on one tile");
+        assigned_starts.push(places[0]);
     }
-    assert_eq!(assigned_starts, expected_starts);
     let mut original_start_set = starts;
-    let mut assigned_start_set = assigned_starts;
     original_start_set.sort_unstable();
-    assigned_start_set.sort_unstable();
-    assert_eq!(assigned_start_set, original_start_set);
+    assigned_starts.sort_unstable();
+    assert_eq!(assigned_starts, original_start_set);
+}
+
+/// MAP-03: the generator's starts, then the nations that fit them.
+#[test]
+fn rivals_share_the_landmass_of_their_culture_group() {
+    use crate::mapgen::{MapSize, generate_for_map_size};
+    let mut linked = 0;
+    for seed in 1..=10 {
+        let game = Simulation::new(generate_for_map_size(seed, MapSize::Standard));
+        let continents = game.continent_labels();
+        let nation = |owner: usize| {
+            let start = game.units_owned_by(owner).next().unwrap();
+            let id = game.players[owner].civilization_id.as_deref().unwrap();
+            let group = crate::rules::civilizations::by_id(id)
+                .unwrap()
+                .culture_group_index;
+            (continents[game.map_wrap.index(start.x, start.y)], group)
+        };
+        for owner in 1..game.civilization_count {
+            linked += usize::from((0..owner).any(|other| nation(other) == nation(owner)));
+        }
+    }
+    // By chance about one rival in three would have such a neighbour.
+    assert!(linked > 45, "{linked} of 70 rivals");
+}
+
+/// MAP-03: a nation without a place is not in the game.
+#[test]
+fn a_nation_without_a_place_is_left_out() {
+    let mut map = crate::test_support::seeded_map();
+    map.starts.truncate(3);
+    map.civilization_count = 3;
+    let game = Simulation::new(map);
+    assert_eq!(game.civilization_count, 3);
+    assert!((0..3).all(|owner| game.player_alive(owner)));
+    assert!(!game.player_alive(3));
+    assert_eq!(game.score_standings().len(), 3);
 }
 
 #[test]
@@ -248,7 +245,8 @@ fn civilization_ai_plans_after_begin_phase_restores_movement_points() {
     for index in 0..game.tiles.len() {
         game.set_viewer_visible(index, false);
     }
-    game.spawn_unit(HUMAN, UnitKind::Warrior, 0, 0);
+    game.spawn_unit(HUMAN, UnitKind::Settler, 0, 0);
+    game.spawn_unit(1, UnitKind::Settler, 2, 2);
     let explorer = game.spawn_unit(1, UnitKind::Explorer, 10, 20);
     game.units
         .iter_mut()
@@ -260,32 +258,6 @@ fn civilization_ai_plans_after_begin_phase_restores_movement_points() {
 
     let explorer = game.unit_by_id(explorer).expect("AI explorer survives");
     assert_ne!((explorer.x, explorer.y), (10, 20));
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn isohex_neighbors_and_wrapping_match_reference_distance() {
-    for &(start_x, start_y) in &[
-        (0, 0),
-        (MAP_W - 1, MAP_H - 1),
-        crate::test_support::seeded_map().starts[0],
-    ] {
-        let mut neighbors = Vec::new();
-        for (dx, dy) in ISOHEX_DIRS {
-            let neighbor = offset_native_by_map(start_x, start_y, dx, dy);
-            assert_eq!(
-                isohex_vector_distance(
-                    wrapped_map_vector(start_x, start_y, neighbor.0, neighbor.1).0,
-                    wrapped_map_vector(start_x, start_y, neighbor.0, neighbor.1).1,
-                ),
-                1
-            );
-            neighbors.push(neighbor);
-        }
-        neighbors.sort_unstable();
-        neighbors.dedup();
-        assert_eq!(neighbors.len(), 6);
-    }
 }
 
 #[test]
@@ -355,7 +327,7 @@ fn healing_uses_city_minimum_and_fortified_regeneration() {
     unit.state = UnitState::Idle;
     assert_eq!(unit.max_hit_points(), 5);
     // The imported Conquests rank table gives an Elite 5 HP. Civ III healing
-    // restores 1 HP on neutral ground and 2 HP in a city without Barracks;
+    // restores 1 HP in the field and 2 HP in a city without Barracks;
     // fortifying does not add extra regeneration.
     assert_eq!(game.unit_hitpoint_gain_at(&unit, x, y), 1);
     game.create_city(HUMAN, x, y);
@@ -382,10 +354,11 @@ fn player_restore_wires_selected_aircraft_recovery_and_fuel_sites() {
     let airport = (11, 20);
     let ordinary_city = (14, 20);
     let carrier_tile = (17, 20);
-    for (position, base) in [(airstrip, Base::Airstrip), (airbase, Base::Airbase)] {
-        let tile = game.tile_mut(position.0, position.1);
-        tile.base = Some(base);
-        tile.known_by.set(HUMAN, true);
+    for position in [airstrip, airbase] {
+        game.place_structure(Base::Airfield, HUMAN, position);
+        game.tile_mut(position.0, position.1)
+            .known_by
+            .set(HUMAN, true);
     }
     game.create_city(HUMAN, airport.0, airport.1);
     let airport_city = game.city_index_at(airport.0, airport.1).unwrap();
@@ -437,7 +410,6 @@ fn player_restore_wires_selected_aircraft_recovery_and_fuel_sites() {
     }
 }
 
-/// Mirrors the civ2civ3 ruleset and Civ III behavior.
 #[test]
 fn defense_stages_and_research_costs_match_ruleset() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -449,15 +421,13 @@ fn defense_stages_and_research_costs_match_ruleset() {
     defender.hp = 10;
     defender.moves_left = MOVE_FRAGMENTS;
 
-    // Forest first: 10 * 125% = 12. Field fortification is a later
-    // stage: 12 * 125% = 15 (Civ III +25% fortify bonus).
-    assert_eq!(game.defense_power(&defender, x, y), 12);
+    // Every bonus is added into one percentage: Forest 25, fortified 25.
+    assert_eq!(game.defense_power(&defender, x, y), 125);
     defender.state = UnitState::Fortified;
-    assert_eq!(game.defense_power(&defender, x, y), 15);
+    assert_eq!(game.defense_power(&defender, x, y), 150);
 
     // A Town (size <= 6) adds no city defense bonus and no automatic
-    // fortification bonus. A City (size 7..=12) adds +50% Defend_Bonus:
-    // 12 * 150% = 18, and fortifying adds +25%: 18 * 125% = 22.
+    // fortification bonus. A City (size 7..=12) adds 50 to the sum.
     defender.state = UnitState::Idle;
     game.cities.push(City::new(
         CityId::new(999),
@@ -467,11 +437,11 @@ fn defense_stages_and_research_costs_match_ruleset() {
         "Test".to_owned(),
         game.turn,
     ));
-    assert_eq!(game.defense_power(&defender, x, y), 12);
+    assert_eq!(game.defense_power(&defender, x, y), 125);
     game.cities.last_mut().unwrap().size = 7;
-    assert_eq!(game.defense_power(&defender, x, y), 18);
+    assert_eq!(game.defense_power(&defender, x, y), 175);
     defender.state = UnitState::Fortified;
-    assert_eq!(game.defense_power(&defender, x, y), 22);
+    assert_eq!(game.defense_power(&defender, x, y), 200);
 
     // Conquests costs: map_tech_rate * tech.cost() / 10 (Tiny = 160).
     game.players[HUMAN].known.clear();
@@ -480,10 +450,7 @@ fn defense_stages_and_research_costs_match_ruleset() {
 }
 
 #[test]
-fn combat_odds_and_defender_selection_match_native_rules() {
-    let even_fight = combat_win_chance(10, 10, 10, 10);
-    assert!((even_fight - 0.5).abs() < 1.0e-12);
-
+fn defender_selection_matches_native_rules() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -498,45 +465,10 @@ fn combat_odds_and_defender_selection_match_native_rules() {
     let mut healthy_defender = fragile_defender.clone();
     healthy_defender.id = UnitId::new(3);
     healthy_defender.hp = 10;
-    game.units = vec![attacker.clone(), fragile_defender, healthy_defender];
+    game.units = vec![attacker.clone(), fragile_defender, healthy_defender].into();
     game.tile_mut(1, 0).terrain = Terrain::Grassland;
 
     assert_eq!(game.best_defender_id(&attacker, 1, 0), Some(UnitId::new(3)));
-}
-
-#[test]
-fn combat_win_chance_matches_civ3_binomial_vectors() {
-    for line in include_str!("../../../../tests/fixtures/freeciv_combat_vectors.tsv").lines() {
-        if line.starts_with('#') || line.trim().is_empty() {
-            continue;
-        }
-        let fields = line.split('\t').collect::<Vec<_>>();
-        assert_eq!(fields.len(), 8, "invalid vector row: {line}");
-        let integer = |index: usize| {
-            fields[index]
-                .parse::<i32>()
-                .unwrap_or_else(|error| panic!("invalid vector input on row {line:?}: {error}"))
-        };
-        if integer(3) != 1 || integer(6) != 1 {
-            continue;
-        }
-        let expected = fields[7]
-            .parse::<f64>()
-            .unwrap_or_else(|error| panic!("invalid vector output on row {line:?}: {error}"));
-        let actual = combat_win_chance(integer(1), integer(2), integer(4), integer(5));
-        let relative_error = (actual - expected).abs() / expected.abs().max(f64::MIN_POSITIVE);
-        assert!(
-            relative_error <= 5.0e-14,
-            "Civ III win_chance vector {} differs: expected {expected:.17e}, got {actual:.17e} (relative error {relative_error:.3e})",
-            fields[0]
-        );
-    }
-
-    // Direct 1-HP-per-hit Civ III checks:
-    // A=2, D=1, 1 HP each => 2/3.
-    assert!((combat_win_chance(2, 1, 1, 1) - 2.0 / 3.0).abs() < 1.0e-12);
-    // A=1, D=1, 2 HP vs 1 HP => 1 - (1/2)^2 = 3/4.
-    assert!((combat_win_chance(1, 2, 1, 1) - 0.75).abs() < 1.0e-12);
 }
 
 #[test]
@@ -597,7 +529,10 @@ fn irrigation_uses_ruleset_water_enablers_and_conflicts_with_mines() {
     let worker_id = game.units[worker_index].id;
     assert!(!game.work_action_available_fail_closed(worker_id, WorkKind::Irrigation, (x, y)));
     let (water_x, water_y) = adjacent[0];
+    // Salt water is no source; a lake is.
     game.tile_mut(water_x, water_y).terrain = Terrain::Sea;
+    assert!(!game.work_action_available_fail_closed(worker_id, WorkKind::Irrigation, (x, y)));
+    game.tile_mut(water_x, water_y).terrain = Terrain::Lake;
     assert!(game.work_action_available_fail_closed(worker_id, WorkKind::Irrigation, (x, y)));
     game.units[worker_index].work_kind = Some(WorkKind::Irrigation);
     game.units[worker_index].work_left = 1;
@@ -618,7 +553,7 @@ fn a_chosen_civilization_plays_the_human_seat() {
     let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let game = Simulation::new_chosen(
         map,
-        &crate::rules::civilizations::RosterChoice {
+        &crate::rules::seating::RosterChoice {
             human: Some("japan"),
             rivals: vec![Some("rome")],
         },
@@ -648,8 +583,9 @@ fn difficulty_helps_the_computer_and_leaves_the_human_alone() {
     let sid = campaign_at(Difficulty::Sid);
     let units =
         |game: &Simulation, owner| game.units.iter().filter(|unit| unit.owner == owner).count();
-    assert_eq!(units(&sid, HUMAN), units(&regent, HUMAN));
-    assert_eq!(units(&sid, 1), units(&regent, 1) + 12 + 6 + 2 + 4);
+    for owner in [HUMAN, 1] {
+        assert_eq!(units(&sid, owner), units(&regent, owner));
+    }
 
     let warrior = Production::Unit(UnitKind::Warrior);
     assert_eq!(sid.production_cost(HUMAN, warrior), warrior.cost());
@@ -657,7 +593,42 @@ fn difficulty_helps_the_computer_and_leaves_the_human_alone() {
     let tech = Tech::all()
         .find(|&tech| tech.is_researchable_advance() && !regent.has_tech(1, tech))
         .unwrap();
-    assert!(sid.target_cost(1, tech) < regent.target_cost(1, tech));
+    // Research has no computer discount: the human pays more instead.
+    assert_eq!(sid.target_cost(1, tech), regent.target_cost(1, tech));
+    assert!(sid.target_cost(HUMAN, Tech::FUTURE) > regent.target_cost(HUMAN, Tech::FUTURE));
+}
+
+/// MAP-03: the difficulty's units come when a nation owns exactly one city.
+#[test]
+fn a_computer_nation_gets_its_extra_units_with_its_first_city() {
+    use crate::rules::game_rules::Difficulty;
+    let mut sid = campaign_at(Difficulty::Sid);
+    let settle = |game: &mut Simulation, owner| {
+        let settler = game
+            .units_owned_by(owner)
+            .find(|unit| unit.kind == UnitKind::Settler)
+            .map(|unit| unit.id)
+            .unwrap();
+        let before = game.units_owned_by(owner).count();
+        assert!(game.found_city(settler));
+        game.units_owned_by(owner).count() + 1 - before
+    };
+    assert_eq!(settle(&mut sid, HUMAN), 0);
+    assert_eq!(settle(&mut sid, 1), 12 + 6 + 2 + 4);
+    let city = sid.cities_owned_by(1).next().unwrap();
+    let here = |kind| {
+        let here = |unit: &&Unit| unit.kind == kind && (unit.x, unit.y) == (city.x, city.y);
+        sid.units_owned_by(1).filter(here).count()
+    };
+    assert_eq!((here(UnitKind::Settler), here(UnitKind::Worker)), (2, 5));
+    // A second city brings none.
+    let before = sid.units_owned_by(1).count();
+    let at = (0..sid.tiles.len())
+        .map(|tile| sid.map_wrap.position(tile))
+        .find(|&(x, y)| sid.can_found_at(x, y))
+        .unwrap();
+    sid.create_city(1, at.0, at.1);
+    assert_eq!(sid.units_owned_by(1).count(), before);
 }
 
 #[test]
@@ -672,6 +643,7 @@ fn the_chosen_rules_survive_a_save() {
             culture: false,
             ..Default::default()
         },
+        cultural_conversions: false,
     };
     let game = Simulation::new_chosen(map, &Default::default(), rules);
     let path = std::env::temp_dir().join(format!("civcraft-rules-{}.sav", std::process::id()));
@@ -698,10 +670,6 @@ fn turning_off_the_space_race_removes_its_pull_on_the_computer() {
     assert_eq!(game.ai_space_race_leader(), None);
     game.create_city(1, 10, 24);
     let city = game.cities.last().unwrap();
-    assert_eq!(
-        game.space_production_want(city, Building::APOLLO_PROGRAM),
-        0.0
-    );
     assert!(!game.can_produce(city, Production::Building(Building::APOLLO_PROGRAM)));
 }
 
@@ -748,10 +716,16 @@ fn the_city_list_keeps_specialists_and_counts_coinage() {
         row.citizens
             .contains(&crate::sim::client::Citizen::Scientist)
     );
+
+    // Wealth pays for this turn's shields only, not for those in the box.
+    game.cities[0].confused_citizens = 0;
+    game.cities[0].size = 1;
+    game.cities[0].specialists = [0; 3];
     let forecast = game.city_forecast(&game.cities[0]);
+    assert!(forecast.shield_surplus() > 0);
     assert_eq!(
-        view.city_income,
-        forecast.gold + (9 + forecast.shield_surplus()).max(0)
+        game.domestic_view(HUMAN).city_income,
+        forecast.gold + game.wealth_gold(HUMAN, forecast.shield_surplus())
     );
 }
 
@@ -793,7 +767,7 @@ fn the_culture_list_splits_each_rating_into_its_sources() {
         city.wonders,
         i64::from(Building::COLOSSUS.data().culture_per_turn)
     );
-    assert_eq!(city.per_turn, city.improvements + city.wonders + city.faith);
+    assert_eq!(city.per_turn, city.improvements + city.wonders);
 
     // Captured buildings stay listed, though they no longer give culture.
     for record in &mut game.cities.last_mut().unwrap().culture_buildings {

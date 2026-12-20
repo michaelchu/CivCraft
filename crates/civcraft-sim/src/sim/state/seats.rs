@@ -84,7 +84,8 @@ impl Simulation {
     }
 
     fn control(&self, owner: usize) -> Option<ControlMode> {
-        self.players.get(owner).map(|player| player.control)
+        let slot = self.player_slot(owner)?;
+        Some(self.players[slot.index()].control)
     }
 
     /// Whether a person decides for `owner`. False for computer and inert
@@ -165,6 +166,15 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use crate::sim::{AgentId, BARBARIANS, ControlMode, HUMAN, Simulation, TreatyOffer};
+
+    #[test]
+    fn player_slots_are_checked_against_the_live_roster() {
+        let sim = Simulation::new(crate::test_support::seeded_map());
+        let last = sim.players.len() - 1;
+        assert_eq!(sim.player_slot(last).unwrap().index(), last);
+        assert!(sim.player_slot(sim.players.len()).is_none());
+        assert!(sim.player_slot(usize::MAX).is_none());
+    }
 
     #[test]
     fn new_game_viewer_is_interactive() {
@@ -344,7 +354,7 @@ mod tests {
         sim.players[seat].control = ControlMode::Ai;
         let classic = costs(&sim);
         assert_ne!(classic.0, human.0, "the factor applies to production");
-        assert_ne!(classic.1, human.1, "the factor applies to research");
+        assert_ne!(classic.1, human.1, "only the human pays the surcharge");
         sim.players[seat].control = ControlMode::Agent(AgentId(7));
         assert_eq!(costs(&sim), classic);
     }

@@ -10,6 +10,8 @@ use crate::rules::TechEra;
 
 // Each screen's view types live beside the code that builds them; these
 // re-exports keep their `client_views::X` paths.
+#[cfg(feature = "desktop")]
+mod build_order;
 mod city;
 mod culture;
 mod demographics;
@@ -23,6 +25,8 @@ mod panels;
 mod standings;
 mod trade;
 mod units;
+#[cfg(feature = "desktop")]
+pub use build_order::{BuildChoice, BuildSection};
 #[cfg(feature = "desktop")]
 pub use city::CityManagerView;
 #[cfg(feature = "desktop")]
@@ -224,7 +228,7 @@ mod tests {
 
         sim.players[HUMAN].government = Government::during_revolution();
         let view = sim.government_view(HUMAN).unwrap();
-        assert_eq!(view.rates, [0, 0, 100]);
+        assert_eq!(view.rates, sim.players[HUMAN].rates);
         assert!(view.rates_locked);
     }
 
@@ -338,10 +342,7 @@ mod tests {
         assert_eq!(view.shields, city.shields);
         assert_eq!(view.production_name, city.production.name());
         assert_eq!(view.production_cost, city.production.cost());
-        assert_eq!(
-            view.food_net,
-            forecast.food_surplus(city.size, forecast.support.food)
-        );
+        assert_eq!(view.food_net, forecast.food_surplus(city));
         assert_eq!(view.shield_net, forecast.shield_surplus());
         assert_eq!(view.growth_box, Simulation::growth_box(city.size));
         assert_eq!(view.growth_limited, city.size >= sim.city_size_limit(city));
@@ -485,6 +486,31 @@ mod tests {
     }
 
     #[test]
+    fn founding_clears_trees_and_pillaging_at_peace_is_war() {
+        use crate::sim::{PillageTarget, Terrain, WorkKind};
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        sim.units.clear();
+        sim.cities.clear();
+        sim.tile_mut(20, 24).terrain = Terrain::Jungle;
+        let settler = sim.spawn_unit(HUMAN, UnitKind::Settler, 20, 24);
+        assert!(sim.apply(Command::FoundCity(settler)));
+        assert_eq!(sim.tile(20, 24).terrain, Terrain::Grassland);
+
+        let theirs = sim.tile_mut(5, 9);
+        theirs.terrain = Terrain::Grassland;
+        theirs.road = true;
+        theirs.owner = Some(1);
+        let warrior = sim.spawn_unit(HUMAN, UnitKind::Warrior, 5, 9);
+        sim.spawn_unit(1, UnitKind::Settler, 30, 30);
+        sim.sign_pact(HUMAN, 1, Pact::Peace);
+        let pillage = Command::Work(warrior, WorkKind::Pillage(PillageTarget::Road));
+        assert_eq!(sim.peace_broken_on_land(&sim.units[0]), Some(1));
+        assert!(sim.apply(pillage));
+        assert_eq!(sim.pact(HUMAN, 1), Pact::War);
+        assert!(!sim.tile(5, 9).road);
+    }
+
+    #[test]
     fn found_city_button_and_command_share_movement_and_treaty_checks() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
@@ -496,14 +522,14 @@ mod tests {
         assert!(!sim.apply(Command::FoundCity(id)));
 
         sim.units[0].moves_left = moves;
+        // Founding on another's land at peace is open to a person, and is
+        // war.
+        sim.spawn_unit(1, UnitKind::Settler, 5, 9);
         sim.sign_pact(HUMAN, 1, Pact::Peace);
         sim.tile_mut(20, 24).owner = Some(1);
-        assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(false));
-        assert!(!sim.apply(Command::FoundCity(id)));
-
-        sim.tile_mut(20, 24).owner = None;
         assert_eq!(sim.unit_action_view(id).unwrap().found_city, Some(true));
         assert!(sim.apply(Command::FoundCity(id)));
+        assert_eq!(sim.pact(HUMAN, 1), Pact::War);
     }
 
     #[test]
@@ -551,7 +577,7 @@ mod tests {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[HUMAN].known.clear();
         let tile = sim.tile_mut(20, 20);
-        tile.terrain = Terrain::Plains;
+        tile.terrain = Terrain::Hills;
         tile.resource = Some(Resource::Iron);
         tile.road = true;
         sim.set_viewer_view_at(20, 20, true, true);
@@ -559,7 +585,7 @@ mod tests {
         let hidden = sim.render_tile_view(20, 20);
         assert_eq!(hidden.resource, None);
         assert!(hidden.road);
-        assert_eq!(hidden.terrain, Terrain::Plains);
+        assert_eq!(hidden.terrain, Terrain::Hills);
 
         sim.players[HUMAN].known.push(Tech::IRON_WORKING);
         assert_eq!(sim.render_tile_view(20, 20).resource, Some(Resource::Iron));

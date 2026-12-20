@@ -27,9 +27,18 @@ impl Simulation {
             panic!("despotism_upkeep_test: no match for `Some(city)`");
         };
         let (city_id, x, y) = (city.id, city.x, city.y);
+        // Equalize the workable land so reassignment cannot change tax income.
+        for (_, _, tx, ty) in self.map_city_radius_at(x, y) {
+            let tile = self.tile_mut(tx, ty);
+            tile.terrain = crate::sim::Terrain::Grassland;
+            tile.resource = None;
+            tile.river = false;
+            tile.river_edges = 0;
+            tile.road = true;
+        }
         // Isolate the unit-support check from the opening UI city's current
         // population and specialist mix; a size-four city can represent the
-        // C2C3 military-content rules without falling into disorder.
+        // military police rules without falling into disorder.
         if let Some(city) = self.cities.iter_mut().find(|city| city.id == city_id) {
             city.size = 4;
             city.specialists = [0; 3];
@@ -52,16 +61,16 @@ impl Simulation {
         self.reconcile_city_workers();
 
         let city = self.cities.iter().find(|city| city.id == city_id).unwrap();
-        let upkeep = self.city_unit_upkeep(city);
+        let upkeep = self.national_unit_gold(HUMAN);
         let (_, _, trade) = self.city_yields(city);
         let [_, gold, luxury] = self.city_trade(city, trade);
         let disorder = self.city_in_disorder(city, luxury);
-        assert_eq!((upkeep.gold, upkeep.shields), (1, 0));
+        assert_eq!(upkeep, 1);
         assert!(!disorder);
 
         let revenue = if disorder { 0 } else { gold };
         let expected_treasury =
-            self.players[HUMAN].gold + revenue - self.building_upkeep(city) - upkeep.gold;
+            self.players[HUMAN].gold + revenue - self.building_upkeep(city) - upkeep;
         assert!(self.apply(super::Command::EndTurn));
         assert_eq!(self.players[HUMAN].gold, expected_treasury);
         assert!(self.cities.iter().any(|city| city.id == city_id));

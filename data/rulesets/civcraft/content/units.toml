@@ -293,7 +293,7 @@ required_technology = "TECH_Motorized_Transportation"
 required_resources = ["Oil", "Rubber"]
 upgrade_to = "modern_armor"
 zone_of_control = 1
-capabilities = ["Fortify", "Embark", "Airlift"]
+capabilities = ["Fortify", "Embark", "Airlift", "Blitz"]
 ai_roles = ["Offense"]
 domain = "Land"
 
@@ -323,7 +323,7 @@ moves = 3
 required_technology = "TECH_Synthetic_Fibers"
 required_resources = ["Oil", "Rubber", "Aluminum"]
 zone_of_control = 1
-capabilities = ["Fortify", "Embark", "Airlift"]
+capabilities = ["Fortify", "Embark", "Airlift", "Blitz"]
 ai_roles = ["Offense"]
 domain = "Land"
 
@@ -347,6 +347,7 @@ domain = "Land"
 [[units]]
 id = "cannon"
 name = "Cannon"
+creates_craters = true
 category = "standard"
 cost_shields = 40
 attack = 0
@@ -365,6 +366,7 @@ domain = "Land"
 [[units]]
 id = "artillery"
 name = "Artillery"
+creates_craters = true
 category = "standard"
 cost_shields = 80
 attack = 0
@@ -382,6 +384,7 @@ domain = "Land"
 [[units]]
 id = "radar_artillery"
 name = "Radar Artillery"
+creates_craters = true
 category = "standard"
 cost_shields = 120
 attack = 0
@@ -400,6 +403,7 @@ domain = "Land"
 [[units]]
 id = "cruise_missile"
 name = "Cruise Missile"
+creates_craters = true
 category = "standard"
 cost_shields = 60
 attack = 0
@@ -476,6 +480,7 @@ domain = "Sea"
 [[units]]
 id = "frigate"
 name = "Frigate"
+creates_craters = true
 category = "standard"
 cost_shields = 60
 attack = 2
@@ -508,6 +513,7 @@ domain = "Sea"
 [[units]]
 id = "ironclad"
 name = "Ironclad"
+creates_craters = true
 category = "standard"
 cost_shields = 90
 attack = 5
@@ -571,6 +577,7 @@ domain = "Sea"
 [[units]]
 id = "destroyer"
 name = "Destroyer"
+creates_craters = true
 category = "standard"
 cost_shields = 120
 attack = 12
@@ -589,6 +596,7 @@ domain = "Sea"
 [[units]]
 id = "battleship"
 name = "Battleship"
+creates_craters = true
 category = "standard"
 cost_shields = 200
 attack = 18
@@ -607,6 +615,7 @@ domain = "Sea"
 [[units]]
 id = "aegis_cruiser"
 name = "AEGIS Cruiser"
+creates_craters = true
 category = "standard"
 cost_shields = 160
 attack = 15
@@ -641,6 +650,7 @@ domain = "Sea"
 [[units]]
 id = "fighter"
 name = "Fighter"
+creates_craters = true
 category = "standard"
 cost_shields = 80
 attack = 4
@@ -659,6 +669,7 @@ domain = "Air"
 [[units]]
 id = "bomber"
 name = "Bomber"
+creates_craters = true
 category = "standard"
 cost_shields = 100
 attack = 0
@@ -692,6 +703,7 @@ domain = "Air"
 [[units]]
 id = "jet_fighter"
 name = "Jet Fighter"
+creates_craters = true
 category = "standard"
 cost_shields = 100
 attack = 8
@@ -710,6 +722,7 @@ domain = "Air"
 [[units]]
 id = "stealth_fighter"
 name = "Stealth Fighter"
+creates_craters = true
 category = "standard"
 cost_shields = 120
 attack = 8
@@ -727,6 +740,7 @@ domain = "Air"
 [[units]]
 id = "stealth_bomber"
 name = "Stealth Bomber"
+creates_craters = true
 category = "standard"
 cost_shields = 240
 attack = 0
@@ -763,7 +777,7 @@ defense = 0
 moves = 1
 capacity = 3
 zone_of_control = 1
-capabilities = ["Radar", "Army", "Fortify", "Embark"]
+capabilities = ["Radar", "Army", "Fortify", "Embark", "Blitz"]
 ai_roles = ["Army"]
 domain = "Land"
 
@@ -984,7 +998,7 @@ required_resources = ["Horses", "Saltpeter"]
 unique_civilization = "Russians"
 replaces = "cavalry"
 zone_of_control = 1
-capabilities = ["Fortify", "Embark", "Airlift"]
+capabilities = ["Fortify", "Embark", "Airlift", "Blitz"]
 ai_roles = ["Offense"]
 domain = "Land"
 
@@ -1002,7 +1016,7 @@ upgrade_to = "modern_armor"
 unique_civilization = "Germans"
 replaces = "tank"
 zone_of_control = 1
-capabilities = ["Fortify", "Embark", "Airlift"]
+capabilities = ["Fortify", "Embark", "Airlift", "Blitz"]
 ai_roles = ["Offense"]
 domain = "Land"
 
@@ -1010,6 +1024,7 @@ domain = "Land"
 id = "man_o_war"
 enslave_result = "man_o_war"
 name = "Man-O-War"
+creates_craters = true
 category = "unique"
 cost_shields = 65
 attack = 4
@@ -1029,6 +1044,7 @@ domain = "Sea"
 [[units]]
 id = "f_15"
 name = "F-15"
+creates_craters = true
 category = "unique"
 cost_shields = 100
 attack = 8
@@ -1184,6 +1200,7 @@ domain = "Land"
 [[units]]
 id = "hwach_a"
 name = "Hwach'a"
+creates_craters = true
 category = "unique"
 cost_shields = 40
 attack = 0
@@ -1371,6 +1388,7 @@ domain = "Sea"
 [[units]]
 id = "cruiser"
 name = "Cruiser"
+creates_craters = true
 category = "standard"
 cost_shields = 160
 attack = 15
@@ -1391,8 +1409,6 @@ domain = "Sea"
 id = "crusader"
 name = "Crusader"
 category = "wonder_created"
-# Knights Templar gift: supported for free (owner decision 2026-12-12).
-require_support = 0
 cost_shields = 70
 attack = 5
 defense = 3
@@ -1406,8 +1422,6 @@ domain = "Land"
 id = "ancient_cavalry"
 name = "Ancient Cavalry"
 category = "wonder_created"
-# Statue of Zeus gift: supported for free (owner decision 2026-12-11).
-require_support = 0
 cost_shields = 40
 attack = 3
 defense = 2

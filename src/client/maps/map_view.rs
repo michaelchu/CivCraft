@@ -1,51 +1,30 @@
 //! Horizontal map scrolling and visual ocean padding at bounded polar edges.
-use super::{BLACK, Color, MAP_W, MapWrap, TILE_H, native_to_map};
+use super::{BLACK, Color, MapWrap, TILE_H};
 
-// data/misc/colors.tilespec: mapview_unknown = (0,0,0).
 pub(in crate::client) const MAP_UNKNOWN: Color = BLACK;
 
 // Visual rows only: these never enter the simulation or save data.
-pub(in crate::client) const EDGE_WATER_ROWS: i32 = 2;
+pub(in crate::client) const EDGE_WATER_ROWS: i32 = 1;
+// Stop camera scrolling half a row past the playable polar boundary.
+const EDGE_SCROLL_ROWS: f32 = 0.0;
 
 pub(in crate::client) fn shortest_wrapped_delta(delta: f32, period: f32) -> f32 {
     (delta + period * 0.5).rem_euclid(period) - period * 0.5
 }
 
-pub(in crate::client) fn vertical_scroll_bounds(
-    wrap: MapWrap,
-    view_height: f32,
-    zoom: f32,
-) -> (f32, f32) {
-    let (mx, my) = native_to_map(0, 0);
-    let mut min = (mx + my) as f32 * TILE_H * 0.5 * zoom;
-    let (mx, my) = native_to_map(wrap.width() - 1, wrap.height() - 1);
-    let mut max = (mx + my) as f32 * TILE_H * 0.5 * zoom + TILE_H * zoom;
-    let extension = (EDGE_WATER_ROWS - 1) as f32 * TILE_H * 0.5 * zoom - 1.0;
-    min -= extension;
-    max += extension;
-    // Native uses an integer diff and splits the expansion with integer division.
-    let diff = (view_height - (max - min)) as i32;
-    if diff > 0 {
-        min -= (diff / 2) as f32;
-        max += ((diff + 1) / 2) as f32;
-    }
-    (min, max - view_height)
-}
-
+/// Camera coordinates measure row centers. Leave a pixel of ocean beyond
+/// either edge to cover sampling at fractional zoom. Center short maps.
 pub(in crate::client) fn normalize_camera_y(
     wrap: MapWrap,
     center_y: f32,
     view_height: f32,
     zoom: f32,
 ) -> f32 {
-    let step = TILE_H * 0.5 * zoom;
-    // Convert our center-in-native-row coordinates to the reference GUI origin.
-    let first = MAP_W as f32 * TILE_H * 0.5 * zoom;
-    let origin = first + center_y * TILE_H * 0.5 * zoom + TILE_H * zoom * 0.5 - view_height * 0.5;
-    let (min, max) = vertical_scroll_bounds(wrap, view_height, zoom);
-    // CLIP is MAX(min, MIN(value,max)), including subpixel oversized maps.
-    let origin = origin.min(max).max(min);
-    (origin - first + view_height * 0.5 - TILE_H * zoom * 0.5) / step
+    let pixels_per_row = TILE_H * 0.5 * zoom;
+    let midpoint = (wrap.height() - 1) as f32 * 0.5;
+    let visible_half = (view_height * 0.5 + 1.0) / pixels_per_row;
+    let travel = (midpoint + EDGE_SCROLL_ROWS - visible_half).max(0.0);
+    center_y.clamp(midpoint - travel, midpoint + travel)
 }
 
 #[cfg(test)]
@@ -53,42 +32,27 @@ mod tests {
     use super::super::{MAX_ZOOM, START_ZOOM, ZOOMED_IN, ZOOMED_OUT};
     use super::*;
 
-    // Literal translation of native get_mapview_scroll_window, using absolute
-    // map_to_gui_pos(NATIVE_TO_MAP_POS(...)) rather than the production helper.
-    fn reference_scroll_origin(y: f32, view: f32, zoom: f32, wrap: MapWrap) -> f32 {
-        let (mx, my) = native_to_map(0, 0);
-        let first = (mx + my) as f32 * 24.0 * zoom;
-        let (mx, my) = native_to_map(wrap.width() - 1, wrap.height() - 1);
-        let mut last = (mx + my) as f32 * 24.0 * zoom + 48.0 * zoom;
-        let mut min = first;
-        let extension = (EDGE_WATER_ROWS - 1) as f32 * 24.0 * zoom - 1.0;
-        min -= extension;
-        last += extension;
-        let origin = first + y * 24.0 * zoom + 24.0 * zoom - view / 2.0;
-        let diff = (view - (last - min)) as i32;
-        if diff > 0 {
-            min -= (diff / 2) as f32;
-            last += ((diff + 1) / 2) as f32;
-        }
-        origin.min(last - view).max(min)
-    }
-
     #[test]
-    fn horizontal_map_scroll_matches_native_absolute_gui_bounds_at_all_sizes_and_zooms() {
-        for view in [426.0, 550.0, 726.0, 1560.0, 1700.0, 2800.0] {
+    fn camera_covers_the_view_or_centers_the_whole_world() {
+        for map in [MapWrap::X, MapWrap::with_dimensions(32, 24).unwrap()] {
+            let last = (map.height() - 1) as f32;
             for zoom in [ZOOMED_OUT, START_ZOOM, ZOOMED_IN, MAX_ZOOM, 2.0] {
-                for y in [-1000.25, -0.2, 0.0, 23.4, 63.0, 64.3, 1000.25] {
-                    let wrap = MapWrap::X;
-                    let result = normalize_camera_y(wrap, y, view, zoom);
-                    let actual = MAP_W as f32 * 24.0 * zoom + result * 24.0 * zoom + 24.0 * zoom
-                        - view / 2.0;
-                    let expected = reference_scroll_origin(y, view, zoom, wrap);
-                    // Large virtual origins differ slightly from absolute native
-                    // f32 math through cancellation; require < 1/50 pixel.
-                    assert!(
-                        (actual - expected).abs() < 0.02,
-                        "{wrap} view={view} zoom={zoom} y={y}: {actual} vs {expected}"
-                    );
+                let row = TILE_H * zoom / 2.0;
+                for view in [426.25, 726.0, 1701.0, 8000.5] {
+                    let top = normalize_camera_y(map, -10000.0, view, zoom);
+                    let bottom = normalize_camera_y(map, 10000.0, view, zoom);
+                    assert!((top + bottom - last).abs() < 0.001);
+                    let extent = (last + 2.0 * EDGE_SCROLL_ROWS) * row;
+                    if view + 2.0 >= extent {
+                        assert_eq!(top, last / 2.0);
+                        assert_eq!(bottom, top);
+                    } else {
+                        let ocean = (top + EDGE_SCROLL_ROWS) * row - view / 2.0;
+                        assert!((ocean - 1.0).abs() < 0.01);
+                        assert!(top < bottom);
+                        let interior = top + (bottom - top) * 0.25;
+                        assert_eq!(normalize_camera_y(map, interior, view, zoom), interior);
+                    }
                 }
             }
         }

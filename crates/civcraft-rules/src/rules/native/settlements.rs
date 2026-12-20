@@ -1,4 +1,4 @@
-//! Settlement AI, Great Leader, village, barbarian and citizen rules.
+//! Settlement AI, Great Leader, village and barbarian rules.
 
 use super::{OnceLock, units};
 
@@ -7,7 +7,6 @@ pub struct SettlementCatalog {
     pub ai: NativeSettlementAi,
     pub great_leader: NativeGreatLeaderRules,
     pub villages: NativeVillageRules,
-    pub citizens: NativeCitizenRules,
 }
 
 pub struct NativeBarbarianUnits {
@@ -16,36 +15,9 @@ pub struct NativeBarbarianUnits {
     pub sea_unit: String,
 }
 
-pub struct NativeCitizenRules {
-    pub partisan_unit: String,
-    pub nationality: bool,
-    pub partisans_pct: i32,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NativeSettlementAi {
-    pub food_priority: i32,
-    pub shield_priority: i32,
-    pub trade_priority: i32,
-    pub research_priority_percent: i32,
-    pub no_research_priority: i32,
-    pub growth_priority: i32,
-    pub growth_potential_deemphasis: i32,
-    pub preferred_land_tiles_per_city: i32,
-    pub expansion_cost_priority: i32,
-    pub free_expansion_cities: i32,
-    pub growth_food_threshold: i32,
-    pub perfection: i32,
-    pub good_enough: i32,
-    pub discount_period: i32,
-    pub defense_emphasis: i32,
-    pub naval_emphasis: i32,
     pub wonder_city_min_cities: i32,
-    pub wonder_city_pop_founder_divisor: i32,
-    pub wonder_city_other_founder_divisor: i32,
-    pub expansionist_trait_baseline: i32,
-    pub ferry_cost_divisor: i32,
-    pub ferry_tech_want: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,9 +27,6 @@ pub struct NativeGreatLeaderRules {
     pub attack_heroic_epic_denominator: i32,
     pub defense_denominator: i32,
     pub defense_heroic_epic_denominator: i32,
-    /// A kill only counts toward a Leader when the loser's strength is at least
-    /// this percentage of the winner's, so weak units cannot be farmed.
-    pub min_victory_strength_percent: i32,
     /// Chance per first-in-the-world technology of a Scientific Great Leader,
     /// and the higher chance for a civilization with the scientific trait.
     /// Community-documented (forum posts), not from official documentation.
@@ -66,56 +35,39 @@ pub struct NativeGreatLeaderRules {
 }
 
 pub struct NativeVillageRules {
-    pub outcomes: Vec<NativeVillageOutcome>,
-    pub map_reveal_radius_squared: i32,
+    // Cumulative upper bounds. Each row divides twenty equiprobable draws.
+    thresholds: [[i32; 6]; 9],
 }
 
-pub struct NativeVillageOutcome {
-    pub weight: i32,
-    pub reward: NativeVillageReward,
-}
-
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeVillageReward {
-    Gold { amount: i32 },
+    City,
     Technology,
+    Gold,
+    Settler,
+    Map,
     Reinforcements,
     Barbarians,
-    Settlement,
-    Map,
+    Deserted,
 }
 
 impl NativeVillageRules {
-    pub fn total_weight(&self) -> i32 {
-        self.outcomes.iter().map(|outcome| outcome.weight).sum()
-    }
-
-    pub fn reward_at(&self, mut roll: i32) -> &NativeVillageReward {
-        for outcome in &self.outcomes {
-            if roll < outcome.weight {
-                return &outcome.reward;
-            }
-            roll -= outcome.weight;
-        }
-        unreachable!("village roll must be below the validated total weight")
-    }
-
-    pub(super) fn validate(&self) -> Result<(), &'static str> {
-        if self.outcomes.is_empty() || self.map_reveal_radius_squared < 0 {
-            return Err("village outcomes need rewards and a nonnegative reveal radius");
-        }
-        let mut total = 0_i32;
-        for outcome in &self.outcomes {
-            if outcome.weight <= 0 {
-                return Err("village outcome weights must be positive");
-            }
-            total = total
-                .checked_add(outcome.weight)
-                .ok_or("village weight total overflows")?;
-            if matches!(outcome.reward, NativeVillageReward::Gold { amount } if amount < 0) {
-                return Err("village gold must be nonnegative");
-            }
-        }
-        Ok(())
+    /// Conquests 0x567740. Ineligible results are drawn again by the caller.
+    pub fn reward_at(
+        &self,
+        difficulty: crate::rules::game_rules::Difficulty,
+        expansionist: bool,
+        roll: i32,
+    ) -> NativeVillageReward {
+        use NativeVillageReward::*;
+        assert!((0..20).contains(&roll));
+        let row = difficulty as usize + usize::from(!expansionist);
+        let rewards = [City, Technology, Gold, Settler, Map, Reinforcements];
+        self.thresholds[row]
+            .iter()
+            .position(|&upper| roll < upper)
+            .map(|i| rewards[i])
+            .unwrap_or(if row == 0 { Deserted } else { Barbarians })
     }
 }
 
@@ -129,28 +81,7 @@ pub fn settlements() -> &'static SettlementCatalog {
                 sea_unit: "galley".to_owned(),
             },
             ai: NativeSettlementAi {
-                food_priority: 30,
-                shield_priority: 17,
-                trade_priority: 18,
-                research_priority_percent: 120,
-                no_research_priority: 1,
-                growth_priority: 45,
-                growth_potential_deemphasis: 4,
-                preferred_land_tiles_per_city: 14,
-                expansion_cost_priority: 400,
-                free_expansion_cities: 3,
-                growth_food_threshold: 2,
-                perfection: 3,
-                good_enough: 250,
-                discount_period: 24,
-                defense_emphasis: 20,
-                naval_emphasis: 20,
                 wonder_city_min_cities: 3,
-                wonder_city_pop_founder_divisor: 5,
-                wonder_city_other_founder_divisor: 2,
-                expansionist_trait_baseline: 50,
-                ferry_cost_divisor: 3,
-                ferry_tech_want: 500,
             },
             great_leader: NativeGreatLeaderRules {
                 cities_per_army: 4,
@@ -158,62 +89,28 @@ pub fn settlements() -> &'static SettlementCatalog {
                 attack_heroic_epic_denominator: 12,
                 defense_denominator: 32,
                 defense_heroic_epic_denominator: 24,
-                min_victory_strength_percent: 50,
                 scientific_leader_percent: 3,
                 scientific_leader_trait_percent: 5,
             },
             villages: NativeVillageRules {
-                map_reveal_radius_squared: 30,
-                outcomes: vec![
-                    NativeVillageOutcome {
-                        weight: 1,
-                        reward: NativeVillageReward::Gold { amount: 25 },
-                    },
-                    NativeVillageOutcome {
-                        weight: 3,
-                        reward: NativeVillageReward::Gold { amount: 50 },
-                    },
-                    NativeVillageOutcome {
-                        weight: 1,
-                        reward: NativeVillageReward::Gold { amount: 100 },
-                    },
-                    NativeVillageOutcome {
-                        weight: 3,
-                        reward: NativeVillageReward::Technology,
-                    },
-                    NativeVillageOutcome {
-                        weight: 2,
-                        reward: NativeVillageReward::Reinforcements,
-                    },
-                    NativeVillageOutcome {
-                        weight: 1,
-                        reward: NativeVillageReward::Barbarians,
-                    },
-                    NativeVillageOutcome {
-                        weight: 1,
-                        reward: NativeVillageReward::Settlement,
-                    },
-                    NativeVillageOutcome {
-                        weight: 2,
-                        reward: NativeVillageReward::Map,
-                    },
+                // 0x7497b8–0x749890, transposed into difficulty rows.
+                thresholds: [
+                    [2, 9, 12, 15, 17, 19],
+                    [2, 8, 11, 14, 16, 18],
+                    [2, 7, 9, 11, 13, 15],
+                    [1, 5, 7, 9, 11, 13],
+                    [1, 4, 6, 8, 10, 12],
+                    [1, 3, 4, 5, 6, 7],
+                    [0, 1, 2, 3, 4, 5],
+                    [0, 0, 1, 1, 2, 3],
+                    [0, 0, 0, 0, 1, 2],
                 ],
             },
-            citizens: NativeCitizenRules {
-                partisan_unit: "guerilla".to_owned(),
-                nationality: true,
-                partisans_pct: 75,
-            },
         };
-        catalog
-            .villages
-            .validate()
-            .expect("native village outcomes must be valid");
         for id in [
             &catalog.barbarians.basic_unit,
             &catalog.barbarians.advanced_unit,
             &catalog.barbarians.sea_unit,
-            &catalog.citizens.partisan_unit,
         ] {
             assert!(
                 units().units.iter().any(|unit| unit.id == *id),
@@ -222,4 +119,20 @@ pub fn settlements() -> &'static SettlementCatalog {
         }
         catalog
     })
+}
+
+/// Conquests RULE settlement tiers and BLDG defense. Only the strongest
+/// building counts. The Great Wall provides the same coverage as Walls.
+pub fn settlement_defense(size: i32, walls: bool, civil_defense: bool) -> i32 {
+    let population = match size {
+        ..=6 => 0,
+        7..=12 => 50,
+        _ => 100,
+    };
+    population
+        + if civil_defense || (size <= 6 && walls) {
+            50
+        } else {
+            0
+        }
 }

@@ -1,25 +1,19 @@
 //! Village discovery outcomes and rewards.
 
 use crate::rules::TechEra;
+use crate::rules::game_rules::{Barbarians, Difficulty};
 use crate::rules::native::{CivTrait, NativeVillageReward};
 use crate::sim::UnitId;
-use crate::sim::environment::camps::Camp;
 use crate::sim::{
-    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Tech, UnitKind, VisualEvent,
-    lifecycle, research_observation,
+    BARBARIANS, EIGHT_WAY_DIRS, Production, Simulation, Tech, Terrain, UnitKind, VisualEvent,
+    research_observation,
 };
-
-// Freeciv common/game.h::GAME_DEFAULT_ONSETBARBARIAN. C2C3 does not override
-// the engine setting, so uprisings start on turn 60. Villages have no onset
-// turn (owner decision 2026-12-11).
-pub(in crate::sim) const BARBARIAN_ONSET: i32 = 60;
 
 impl Simulation {
     pub(in crate::sim) fn enter_village(&mut self, unit_id: UnitId, x: i32, y: i32) {
         if !self.tile(x, y).hut {
             return;
         }
-        self.tile_mut(x, y).hut = false;
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return;
         };
@@ -27,35 +21,47 @@ impl Simulation {
         if owner == BARBARIANS {
             return;
         }
-        self.publish_visual_event(VisualEvent::EnterHut { unit });
-
+        self.tile_mut(x, y).hut = false;
         let villages = &crate::rules::native::settlements().villages;
-        let eligible: Vec<_> = villages
-            .outcomes
-            .iter()
-            .filter(|outcome| self.village_reward_eligible(owner, x, y, &outcome.reward))
-            .collect();
-        let total_weight: i32 = eligible.iter().map(|outcome| outcome.weight).sum();
-        let mut roll = self.rand_below(total_weight);
-        let reward = eligible
-            .iter()
-            .find_map(|outcome| {
-                if roll < outcome.weight {
-                    Some(&outcome.reward)
-                } else {
-                    roll -= outcome.weight;
-                    None
-                }
-            })
-            .expect("eligible village roll must be below total eligible weight");
-        // The barbarians that came out of the village: its camp, until all die.
-        let mut camp_units: Vec<UnitId> = Vec::new();
+        let expansionist = self
+            .ai_civilization(owner)
+            .is_some_and(|civ| civ.has_trait(CivTrait::Expansionist));
+        let difficulty = if self.is_computer_controlled(owner) {
+            Difficulty::Regent
+        } else {
+            self.game_rules.difficulty
+        };
+        // The map outcome is always eligible and has at least one draw per row.
+        let (reward, mercenary) = loop {
+            let reward = villages.reward_at(difficulty, expansionist, self.rand_below(20));
+            if !self.village_reward_eligible(owner, x, y, unit.kind, reward) {
+                continue;
+            }
+            if reward == NativeVillageReward::Barbarians && !self.village_barbarians(x, y) {
+                continue;
+            }
+            let mercenary = if reward == NativeVillageReward::Reinforcements {
+                let start = self.rand_below(141);
+                let Some(kind) = self.village_mercenary(owner, x, y, start) else {
+                    continue;
+                };
+                Some(kind)
+            } else {
+                None
+            };
+            break (reward, mercenary);
+        };
+        let gold = reward == NativeVillageReward::Gold;
+        self.publish_visual_event(VisualEvent::EnterHut { unit, gold });
         let (message, tag, values): (String, &str, Vec<(&str, String)>) = match reward {
-            NativeVillageReward::Gold { amount } => (
-                self.village_gold(owner, *amount),
-                "GOODY_MONEY",
-                vec![("$NUM0", amount.to_string())],
-            ),
+            NativeVillageReward::Gold => {
+                let amount = if self.turn < 50 { 25 } else { 50 };
+                (
+                    self.village_gold(owner, amount),
+                    "GOODY_MONEY",
+                    vec![("$NUM0", amount.to_string())],
+                )
+            }
             NativeVillageReward::Technology => {
                 let tech = self.village_tech(owner);
                 (
@@ -65,34 +71,23 @@ impl Simulation {
                 )
             }
             NativeVillageReward::Reinforcements => {
-                let kind = if self.has_tech(owner, Tech::CHIVALRY) {
-                    UnitKind::Knight
-                } else if self.has_tech(owner, Tech::GUNPOWDER) {
-                    UnitKind::Musketman
-                } else {
-                    UnitKind::Archer
-                };
-                self.spawn_unit(owner, kind, x, y);
+                let kind = mercenary.expect("mercenary chosen before accepting the reward");
+                self.spawn_conscript(owner, kind, x, y);
                 (
                     format!("Friendly {} joined your expedition.", kind.name()),
                     "GOODY_MERCENARIES",
                     vec![("$UNIT1", kind.name().to_owned())],
                 )
             }
-            NativeVillageReward::Barbarians => match self.village_barbarians(x, y) {
-                (message, VillageBarbarians::Raiders(raider, ids)) => {
-                    camp_units = ids;
-                    (
-                        message,
-                        "GOODY_BARBARIANS",
-                        vec![("$UNIT1", raider.name().to_owned())],
-                    )
-                }
-                (message, VillageBarbarians::Deserted) => (message, "GOODY_NOTHING", vec![]),
-                // No raider is left to name: Civ III's ambush by the tribe.
-                (message, VillageBarbarians::Ambush) => (message, "BARBARIAN_ATTACK", vec![]),
-            },
-            NativeVillageReward::Settlement if self.can_found_at(x, y) => {
+            NativeVillageReward::Barbarians => (
+                "The village unleashed a horde of barbarians!".into(),
+                "GOODY_BARBARIANS",
+                vec![("$UNIT1", UnitKind::Warrior.name().to_owned())],
+            ),
+            NativeVillageReward::Deserted => {
+                ("The village was abandoned.".into(), "GOODY_NOTHING", vec![])
+            }
+            NativeVillageReward::City => {
                 let city_id = self.create_city(owner, x, y);
                 let name = self
                     .city_by_id(city_id)
@@ -105,7 +100,7 @@ impl Simulation {
                     vec![],
                 )
             }
-            NativeVillageReward::Settlement => {
+            NativeVillageReward::Settler => {
                 self.spawn_unit(owner, UnitKind::Settler, x, y);
                 (
                     "Friendly nomads joined your expedition as Settlers.".into(),
@@ -120,7 +115,7 @@ impl Simulation {
                 )
             }
             NativeVillageReward::Map => {
-                self.reveal_map_circle(owner, x, y, villages.map_reveal_radius_squared);
+                self.reveal_village_map(owner, x, y);
                 (
                     "The village shared a map of the surrounding terrain.".into(),
                     "GOODY_MAPS",
@@ -128,26 +123,16 @@ impl Simulation {
                 )
             }
         };
-        // Civ III says which tribe a village belongs to ($BARBARIAN0). Drawn
-        // after the reward so the reward's own draws are unchanged.
-        let tribe = self.village_tribe();
-        if !camp_units.is_empty() {
-            self.camps.push(Camp {
-                tribe: tribe.clone(),
-                units: camp_units,
-            });
-        }
+        let tribe = if reward == NativeVillageReward::Barbarians {
+            self.hostile_village_tribe(owner)
+        } else {
+            self.village_tribe()
+        };
         if self.is_viewer(owner) {
             self.add_event(message);
             let mut values = values;
-            if !tag.is_empty() {
-                values.insert(0, ("$BARBARIAN0", tribe));
-                self.in_script_words(tag, &values);
-                // The map goes to the tile where the raiders sprang out.
-                if tag == "BARBARIAN_ATTACK" {
-                    self.caption_last_notice_at(x, y);
-                }
-            }
+            values.insert(0, ("$BARBARIAN0", tribe));
+            self.in_script_words(tag, &values);
         }
         self.check_game_over();
     }
@@ -157,38 +142,48 @@ impl Simulation {
         owner: usize,
         x: i32,
         y: i32,
-        reward: &NativeVillageReward,
+        entrant: UnitKind,
+        reward: NativeVillageReward,
     ) -> bool {
         let is_expansionist = self
             .ai_civilization(owner)
             .is_some_and(|civ| civ.has_trait(CivTrait::Expansionist));
         match reward {
-            NativeVillageReward::Gold { .. } => self
-                .tile(x, y)
-                .active_resource()
-                .is_none_or(|resource| resource.is_strategic()),
-            NativeVillageReward::Technology => self.research_era(owner) == TechEra::Ancient,
-            NativeVillageReward::Settlement => {
-                let has_active_settler = self
-                    .units
-                    .iter()
-                    .any(|unit| unit.owner == owner && unit.kind == UnitKind::Settler);
-                let has_settler_in_production = self.cities.iter().any(|city| {
-                    city.owner == owner && city.production == Production::Unit(UnitKind::Settler)
-                });
-                let active_players = (0..self.civilization_count)
+            NativeVillageReward::Gold => self.tile(x, y).resource.is_none(),
+            NativeVillageReward::Technology => {
+                self.research_era(owner) == TechEra::Ancient
+                    && Tech::all().any(|tech| self.village_advance_eligible(owner, tech))
+            }
+            NativeVillageReward::Settler | NativeVillageReward::City => {
+                let active = (0..self.civilization_count)
                     .filter(|&player| self.player_alive(player))
                     .count()
                     .max(1);
-                let player_cities = self
+                let own = self
                     .cities
                     .iter()
                     .filter(|city| city.owner == owner)
                     .count();
-                let total_cities = self.cities.len();
-                !has_active_settler
-                    && !has_settler_in_production
-                    && player_cities < total_cities / active_players
+                if own > self.cities.len() / active {
+                    return false;
+                }
+                if reward == NativeVillageReward::City {
+                    return is_expansionist
+                        && own > 0
+                        && self.can_found_at(x, y)
+                        && self
+                            .cities
+                            .iter()
+                            .all(|city| self.civ3_distance(x, y, city.x, city.y) > 3);
+                }
+                !self
+                    .units
+                    .iter()
+                    .any(|unit| unit.owner == owner && unit.kind == UnitKind::Settler)
+                    && !self.cities.iter().any(|city| {
+                        city.owner == owner
+                            && city.production == Production::Unit(UnitKind::Settler)
+                    })
             }
             NativeVillageReward::Barbarians => {
                 let has_city = self.cities.iter().any(|city| city.owner == owner);
@@ -200,10 +195,58 @@ impl Simulation {
                     .cities
                     .iter()
                     .any(|city| self.map_distance(x, y, city.x, city.y) <= 1);
-                !is_expansionist && has_city && has_military && !city_within_one
+                self.game_rules.barbarians != Barbarians::None
+                    && !matches!(entrant, UnitKind::Explorer | UnitKind::Conquistador)
+                    && !is_expansionist
+                    && has_city
+                    && has_military
+                    && !city_within_one
             }
-            NativeVillageReward::Reinforcements | NativeVillageReward::Map => true,
+            NativeVillageReward::Reinforcements
+            | NativeVillageReward::Map
+            | NativeVillageReward::Deserted => true,
         }
+    }
+
+    // 0x56b840. Of 141 PRTO records only Warrior (6) and Horseman (11)
+    // have Available_To bit zero. Both are Ancient, land and non-wheeled.
+    fn village_mercenary(&self, owner: usize, x: i32, y: i32, start: i32) -> Option<UnitKind> {
+        if self.tile(x, y).terrain.is_water() || self.research_era(owner) != TechEra::Ancient {
+            return None;
+        }
+        let noun = self.ai_civilization(owner)?.noun.as_str();
+        let mut candidates = [
+            (6, UnitKind::Warrior, "Sumerians"),
+            (11, UnitKind::Horseman, "Iroquois"),
+        ];
+        // The 141-entry roster uses stride one and wraps at the end.
+        candidates.sort_by_key(|(index, _, _)| (*index - start).rem_euclid(141));
+        let living: Vec<_> = (0..self.civilization_count)
+            .filter(|&p| self.player_alive(p))
+            .collect();
+        if living.is_empty() {
+            return None;
+        }
+        candidates.into_iter().find_map(|(_, kind, excluded)| {
+            if noun == excluded {
+                return None;
+            }
+            let mut total = 0;
+            for &player in &living {
+                let count = self
+                    .units
+                    .iter()
+                    .filter(|unit| unit.owner == player && unit.kind == kind)
+                    .count();
+                total += if count > 0 {
+                    count
+                } else {
+                    // 0x576c60 checks the nation, independent of city resources.
+                    usize::from(self.unit_available(player, kind))
+                };
+            }
+            (total >= living.len()).then_some(kind)
+        })
     }
 
     fn village_gold(&mut self, owner: usize, gold: i32) -> String {
@@ -211,26 +254,34 @@ impl Simulation {
         format!("The village gave your expedition {gold} gold.")
     }
 
+    fn village_advance_eligible(&self, owner: usize, tech: Tech) -> bool {
+        // 0x56d780 counts the advance itself and all ancestors, even known ones.
+        fn fits(tech: Tech, levels: u8) -> bool {
+            levels > 0
+                && tech
+                    .prerequisites()
+                    .iter()
+                    .all(|&pre| fits(pre, levels - 1))
+        }
+        tech.is_researchable_advance()
+            && self.tech_available(owner, tech)
+            && (tech == self.players[owner].researching || fits(tech, 4))
+    }
+
     fn village_tech(&mut self, owner: usize) -> Tech {
-        // Civ2Civ3 grants the cheapest available advance, breaking ties
-        // randomly. Existing bulbs carry over because freecost is zero.
-        let mut tech = Tech::FUTURE;
-        let mut cheapest = i32::MAX;
-        let mut ties = 0;
-        for candidate in Tech::all() {
-            if !self.tech_available(owner, candidate) {
+        // 0x568294–568332. Strict minimum in TECH order, current project last.
+        let mut tech = self.players[owner].researching;
+        let mut best = i32::MAX;
+        for candidate in Self::biq_advances() {
+            if candidate == self.players[owner].researching
+                || !self.village_advance_eligible(owner, candidate)
+            {
                 continue;
             }
-            let cost = self.target_cost(owner, candidate);
-            if cost < cheapest {
-                cheapest = cost;
-                ties = 1;
+            let score = self.advance_value(owner, candidate) + self.rand_below(100);
+            if score < best {
+                best = score;
                 tech = candidate;
-            } else if cost == cheapest {
-                ties += 1;
-                if self.rand_below(ties) == 0 {
-                    tech = candidate;
-                }
             }
         }
         let was_researching = self.players[owner].researching == tech;
@@ -240,10 +291,9 @@ impl Simulation {
             research_observation::TechnologySource::Village,
             None,
         );
-        if was_researching && !self.is_classic(owner) {
-            let free = self.players[owner].research;
+        if was_researching {
             let next = self.next_research_target(owner);
-            self.choose_research_tech(owner, next, free);
+            self.choose_research_tech(owner, next);
         }
         tech
     }
@@ -259,150 +309,87 @@ impl Simulation {
         tribes[self.rand_below(tribes.len() as i32) as usize].clone()
     }
 
-    /// What became of the expedition at a village of angry barbarians.
-    fn village_barbarians(&mut self, x: i32, y: i32) -> (String, VillageBarbarians) {
-        if self
-            .cities
-            .iter()
-            .any(|city| self.map_distance(x, y, city.x, city.y) <= 1)
-        {
-            return (
-                "The village was abandoned.".into(),
-                VillageBarbarians::Deserted,
-            );
-        }
-        if self.game_rules.barbarians == crate::rules::game_rules::Barbarians::None {
-            return (
-                "The village was abandoned.".into(),
-                VillageBarbarians::Deserted,
-            );
-        }
-
-        // No onset turn: a village's barbarians appear from turn one (owner
-        // decision 2026-12-11; uprisings keep BARBARIAN_ONSET).
-        let first: Option<UnitKind>;
-        let mut camp_ids: Vec<UnitId> = Vec::new();
-        {
-            let (land, water): (Vec<_>, Vec<_>) = self
-                .map_wrap
-                .eight_way_neighbors(x, y)
-                .filter(|&(nx, ny)| {
-                    self.units
-                        .iter()
-                        .all(|unit| (unit.x, unit.y) != (nx, ny) || unit.owner == BARBARIANS)
-                })
-                .partition(|&(nx, ny)| !self.tile(nx, ny).terrain.is_water());
-
-            // Advanced roles replace the basic roster once at least three
-            // civilizations can build them. Each raider is drawn separately.
-            let advanced: Vec<_> = [
-                (UnitKind::Musketman, Tech::GUNPOWDER),
-                (UnitKind::Guerilla, Tech::NATIONALISM),
-                (UnitKind::Knight, Tech::CHIVALRY),
-                (UnitKind::Cannon, Tech::METALLURGY),
-            ]
-            .into_iter()
-            .filter_map(|(kind, tech)| {
-                (self
-                    .players
-                    .iter()
-                    .enumerate()
-                    .filter(|(owner, _)| self.has_tech(*owner, tech))
-                    .count()
-                    >= 3)
-                    .then_some(kind)
-            })
-            .collect();
-            let roster = if advanced.is_empty() {
-                &[UnitKind::Horseman][..]
-            } else {
-                &advanced
-            };
-            let count = 3 + self.rand_below(4);
-            let raiders: Vec<(UnitId, UnitKind)> = (0..count)
-                .map(|_| {
-                    let kind = roster[self.rand_below(roster.len() as i32) as usize];
-                    (self.spawn_unit(BARBARIANS, kind, x, y), kind)
-                })
-                .collect();
-            first = raiders.first().map(|&(_, kind)| kind);
-            camp_ids.extend(raiders.iter().map(|&(id, _)| id));
-
-            let boat = if land.len() < 3 && !water.is_empty() {
-                let (nx, ny) = water[self.rand_below(water.len() as i32) as usize];
-                let kind = [UnitKind::Caravel, UnitKind::Galleon][self.rand_below(2) as usize];
-                Some((self.spawn_unit(BARBARIANS, kind, nx, ny), kind, nx, ny))
-            } else {
-                None
-            };
-            camp_ids.extend(boat.map(|(boat_id, ..)| boat_id));
-            let mut loaded = 0;
-            let mut stayed = false;
-            for (id, _) in raiders {
-                let raider = self.unit_by_id(id).unwrap();
-                if let Some((boat_id, kind, nx, ny)) = boat
-                    && loaded < kind.transport_capacity()
-                    && kind.can_carry(raider.kind)
-                {
-                    let raider = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
-                    raider.transport = Some(boat_id);
-                    raider.x = nx;
-                    raider.y = ny;
-                    raider.moves_left = 0;
-                    loaded += 1;
-                    continue;
-                }
-
-                let mut exits = land.clone();
-                let mut escaped = false;
-                while !exits.is_empty() {
-                    let direction = self.rand_below(exits.len() as i32) as usize;
-                    let (nx, ny) = exits.remove(direction);
-                    let direction = EIGHT_WAY_DIRS.iter().position(|&(dx, dy)| {
-                        self.map_wrap.eight_way_offset(x, y, dx, dy) == Some((nx, ny))
-                    });
-                    if direction.is_some_and(|direction| {
-                        self.try_move_unit(id, direction) == MoveResult::Moved
-                    }) {
-                        escaped = true;
-                        break;
-                    }
-                }
-                stayed |= !escaped;
-            }
-            if !stayed {
-                let message = if loaded > 0 {
-                    "The village unleashed barbarians, some aboard a transport!"
-                } else {
-                    "The village unleashed a horde of barbarians!"
-                };
-                let raider = first.expect("an uprising draws at least three raiders");
-                return (message.into(), VillageBarbarians::Raiders(raider, camp_ids));
-            }
-            first
+    fn hostile_village_tribe(&mut self, owner: usize) -> String {
+        let Some(civ) = self.ai_civilization(owner) else {
+            return self.village_tribe();
         };
-        let losses = self
-            .units
-            .iter()
-            .filter(|unit| (unit.x, unit.y) == (x, y) && unit.owner != BARBARIANS)
-            .map(|unit| unit.id)
-            .collect();
-        self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::HutBarbarians);
-        let outcome = first.map_or(VillageBarbarians::Ambush, |kind| {
-            VillageBarbarians::Raiders(kind, camp_ids)
-        });
-        ("Barbarians killed your expedition.".into(), outcome)
+        let base = civ.culture_group_index as usize * 15;
+        let tribes = &crate::rules::native::civilizations().barbarian_tribes;
+        let Some(group) = tribes.get(base..base + 15) else {
+            return self.village_tribe();
+        };
+        let first = self.rand_below(15) as usize;
+        (0..15)
+            .map(|i| &group[(first + i) % 15])
+            .find(|tribe| !self.camps.iter().any(|camp| &camp.tribe == *tribe))
+            .unwrap_or(&group[first])
+            .clone()
+    }
+
+    fn village_barbarians(&mut self, x: i32, y: i32) -> bool {
+        let mut spawned = 0;
+        // 0x568531. Original direction 1 is NE. Our direction 0 is N.
+        for i in 1..=8 {
+            let dir = (self.turn + i + 1).rem_euclid(8) as usize;
+            let (dx, dy) = EIGHT_WAY_DIRS[dir];
+            let Some((nx, ny)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
+                continue;
+            };
+            if self.tile(nx, ny).terrain.is_water()
+                || self.city_at(nx, ny).is_some()
+                || self.units.iter().any(|u| (u.x, u.y) == (nx, ny))
+            {
+                continue;
+            }
+            if self.rand_below(4 - spawned) != 0 {
+                self.spawn_conscript(BARBARIANS, UnitKind::Warrior, nx, ny);
+                spawned += 1;
+                if spawned == 3 {
+                    break;
+                }
+            }
+        }
+        spawned > 0
+    }
+
+    fn reveal_village_map(&mut self, owner: usize, x: i32, y: i32) {
+        let labels = self.continent_labels();
+        let home = labels[self.map_wrap.index(x, y)];
+        let mut indices = Vec::new();
+        for (dx, dy) in village_map_offsets() {
+            let Some((nx, ny)) = self.map_wrap.offset(x, y, dx, dy) else {
+                continue;
+            };
+            let index = self.map_wrap.index(nx, ny);
+            if (labels[index] == home
+                || matches!(self.tile(nx, ny).terrain, Terrain::Coast | Terrain::Lake))
+                && self.rand_below(4) != 0
+            {
+                indices.push(index);
+            }
+        }
+        self.reveal_map_indices(owner, indices);
     }
 }
 
-/// How a village of angry barbarians turned out.
-enum VillageBarbarians {
-    /// Nobody was home (a city stands close, or barbarians are off).
-    Deserted,
-    /// Raiders of this kind came out, among these units.
-    Raiders(UnitKind, Vec<UnitId>),
-    /// The expedition was lost before raiders could be drawn.
-    Ambush,
+/// Offsets 1 through 76 in Conquests order (0x5f66a0). One clockwise
+/// circuit, then the sides of each square before its four corners.
+fn village_map_offsets() -> Vec<(i32, i32)> {
+    let mut offsets = Vec::with_capacity(76);
+    for r in 1..=4 {
+        for side in 0..4 {
+            for t in 1 - r..r {
+                offsets.push([(t, -r), (r, t), (-t, r), (-r, -t)][side]);
+            }
+            if r == 1 {
+                offsets.push([(r, -r), (r, r), (-r, r), (-r, -r)][side]);
+            }
+        }
+        if r == 2 || r == 3 {
+            offsets.extend([(-r, -r), (r, -r), (r, r), (-r, r)]);
+        }
+    }
+    offsets
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
 //! Tile visibility and map-layer drawing for the rendered world.
 
-use super::super::{Assets, Base, Game, Terrain, TileGeometry, fog, map_view};
+use super::super::{Assets, Game, Terrain, TileGeometry, fog, map_view};
 use super::{TILE_H, TILE_W, Vec2, render_neighbor, vec2};
 
 fn should_draw_territory_edge(owner: usize, neighbor: Option<Option<usize>>) -> bool {
-    neighbor != Some(Some(owner))
+    matches!(neighbor, Some(other) if other != Some(owner))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -14,30 +14,50 @@ pub(super) struct Border {
 }
 
 impl Game {
-    pub(super) fn border(&self, x: i32, y: i32) -> Option<Border> {
-        let owner = if self.sim.render_tile_view(x, y).seen {
-            self.sim.territory_border_owner_view(x, y)
-        } else {
-            self.sim.territory_geometry_owner_view(x, y)
-        }?;
-        let hill_terrain = |terrain| matches!(terrain, Terrain::Hills | Terrain::Mountains);
-        let current_hilly = hill_terrain(self.sim.render_tile_view(x, y).terrain);
+    pub(super) fn border(&self, x: i32, y: i32, playback: bool) -> Option<Border> {
+        let index = self.sim.map_wrap().index(x, y);
+        let owner = self
+            .presentation
+            .playback
+            .border_owner(index)
+            .filter(|_| playback)
+            .unwrap_or_else(|| {
+                if self.sim.render_tile_view(x, y).seen {
+                    self.sim.territory_border_owner_view(x, y)
+                } else {
+                    self.sim.territory_geometry_owner_view(x, y)
+                }
+            })?;
         let mut edges = [None; 4];
+        let wrap = self.sim.map_wrap();
+        let here = self.sim.render_tile_view(x, y).terrain;
+
         // Source rows are NW, NE, SW, SE; tile edges are traversed clockwise
         // from the top-right edge, matching Civ III's staggered neighbors.
         for (dx, dy, row) in [(0, -1, 1), (1, 0, 3), (0, 1, 2), (-1, 0, 0)] {
             let neighbor = render_neighbor(self.sim.map_wrap(), x, y, dx, dy);
-            let neighbor_owner =
-                neighbor.map(|(nx, ny)| self.sim.territory_geometry_owner_view(nx, ny));
+            let neighbor_owner = neighbor.map(|(nx, ny)| {
+                self.presentation
+                    .playback
+                    .border_owner(wrap.index(nx, ny))
+                    .filter(|_| playback)
+                    .unwrap_or_else(|| self.sim.territory_geometry_owner_view(nx, ny))
+            });
             // Continue real contours beneath the fog fringe; the fog atlas
             // clips them at the same boundary as terrain.
             if !should_draw_territory_edge(owner, neighbor_owner) {
                 continue;
             }
-            let hilly = current_hilly
-                && neighbor.is_some_and(|(nx, ny)| {
-                    hill_terrain(self.sim.render_tile_view(nx, ny).terrain)
-                });
+            let hilly = neighbor.is_some_and(|(nx, ny)| {
+                // Rows 1 and 2 are the rising edges, NE and SW.
+                let linked = super::super::tileset::edge_linked(
+                    wrap,
+                    wrap.index(x, y),
+                    wrap.index(nx, ny),
+                    matches!(row, 1 | 2),
+                );
+                raised_border(here, self.sim.render_tile_view(nx, ny).terrain, linked)
+            });
             edges[row] = Some(hilly);
         }
         Some(Border { owner, edges })
@@ -91,12 +111,13 @@ impl Game {
         h: f32,
     ) {
         let tile = self.sim.render_tile_view(x, y);
-        if tile.visible && matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
-            assets.art_tileset.draw_terrain_building(
-                super::super::tileset::TerrainBuilding::Fortress,
-                center,
-                vec2(w, h),
-            );
+        if tile.visible
+            && let Some(defense) =
+                super::super::tileset::TerrainBuilding::defense(tile.base, self.human_era())
+        {
+            assets
+                .art_tileset
+                .draw_terrain_building(defense, center, vec2(w, h));
         }
     }
 
@@ -124,15 +145,41 @@ impl Game {
     }
 }
 
+/// Whether a border climbs between two tiles. As in Civ III Conquests, both
+/// must be high ground and their sprites must join. Where a range breaks, the
+/// border runs flat.
+fn raised_border(here: Terrain, there: Terrain, linked: bool) -> bool {
+    let high = |terrain| {
+        matches!(
+            terrain,
+            Terrain::Hills | Terrain::Mountains | Terrain::Volcano
+        )
+    };
+    linked && high(here) && high(there)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::should_draw_territory_edge;
+    use super::{Terrain, raised_border, should_draw_territory_edge};
+
+    #[test]
+    fn borders_climb_only_between_joined_high_ground() {
+        use Terrain::{Grassland, Hills, Mountains, Volcano};
+        for here in [Hills, Mountains, Volcano] {
+            for there in [Hills, Mountains, Volcano] {
+                assert!(raised_border(here, there, true));
+                assert!(!raised_border(here, there, false));
+            }
+            assert!(!raised_border(here, Grassland, true));
+            assert!(!raised_border(Grassland, here, true));
+        }
+    }
 
     #[test]
     fn territory_edges_follow_ownership_beneath_the_fog_mask() {
         assert!(should_draw_territory_edge(1, Some(Some(2))));
         assert!(!should_draw_territory_edge(1, Some(Some(1))));
         assert!(should_draw_territory_edge(1, Some(None)));
-        assert!(should_draw_territory_edge(1, None));
+        assert!(!should_draw_territory_edge(1, None));
     }
 }

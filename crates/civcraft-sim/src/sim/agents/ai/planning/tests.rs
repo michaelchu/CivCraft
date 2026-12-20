@@ -16,7 +16,7 @@ fn spatial_queries_refresh_outside_planning_and_between_players() {
             .is_empty()
     );
     game.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
-    game.tile_mut(point.0, point.1).base = Some(Base::Airstrip);
+    game.place_structure(Base::Airfield, HUMAN, point);
     assert_ne!(game.continent_labels()[index], 0);
     assert_eq!(
         &*game.ai.planning.airfields(&game.tiles, game.map_wrap),

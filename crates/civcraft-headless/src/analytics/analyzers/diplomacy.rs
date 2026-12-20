@@ -14,8 +14,6 @@ pub struct Diplomacy {
     recent_activity: VecDeque<Value>,
     trade_counts: BTreeMap<String, u64>,
     recent_trades: VecDeque<Value>,
-    memory_counts: BTreeMap<String, u64>,
-    recent_memories: VecDeque<Value>,
     negotiation_counts: BTreeMap<String, u64>,
     recent_negotiations: VecDeque<Value>,
 }
@@ -23,11 +21,10 @@ impl Analyzer for Diplomacy {
     fn descriptor(&self) -> Descriptor {
         Descriptor {
             id: "diplomacy",
-            version: 7,
+            version: 8,
             events: vec![
                 "diplomacy.transition",
                 "diplomacy.trade_decision",
-                "diplomacy.relationship_memory",
                 "diplomacy.negotiation_decision",
             ],
             providers: vec!["diplomacy"],
@@ -45,13 +42,6 @@ impl Analyzer for Diplomacy {
                 "decision",
                 "negotiation_decisions",
                 "recent_negotiation_decisions",
-            )),
-            "diplomacy.relationship_memory" => Some((
-                &mut self.memory_counts,
-                &mut self.recent_memories,
-                "memory",
-                "relationship_memories",
-                "recent_relationship_memories",
             )),
             "diplomacy.trade_decision" => Some((
                 &mut self.trade_counts,
@@ -99,7 +89,7 @@ impl Analyzer for Diplomacy {
                         .filter(|p| p.first_contact.is_some())
                         .map(
                             |p| json!({"players":p.players,"names":p.names,"alive":p.alive,
-                    "pact":p.pact,"vassalage":p.vassalage,"independence_reason":p.independence_reason,"trust":p.trust,"relationship_memory":p.relationship_memory,"war_plans":p.war_plans,
+                    "pact":p.pact,"vassalage":p.vassalage,"independence_reason":p.independence_reason,"attitude":p.attitude,"attitude_word":p.attitude_word,"war_plans":p.war_plans,
                     "pending_offer":p.offer,"evidence":{"snapshot_turn":snapshot.turn}})
                         )
                         .collect::<Vec<_>>()
@@ -118,9 +108,8 @@ impl Analyzer for Diplomacy {
                             && p.alive.iter().all(|&alive| alive)
                             && p.pact.is_some_and(|pact| pact != Pact::War)
                     })
-                    .flat_map(|p| p.war_plans.iter())
-                    .flatten()
-                    .filter(|plan| plan.countdown >= 0)
+                    .flat_map(|p| p.war_plans)
+                    .filter(|&planned| planned)
                     .count(),
             );
         }
@@ -142,7 +131,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn relationship_incidents_have_separate_counts_and_bounded_evidence() {
+    fn negotiation_decisions_have_separate_counts_and_bounded_evidence() {
         let mut analyzer = Diplomacy::default();
         let mut out = AnalysisOutput::default();
         out.context("diplomacy", 1, None, Some((3, true)));
@@ -153,28 +142,28 @@ mod tests {
                     sequence: turn as u64,
                     phase: Phase::AiPlanning,
                     source: "diplomacy".into(),
-                    kind: "diplomacy.relationship_memory".into(),
+                    kind: "diplomacy.negotiation_decision".into(),
                     schema_version: 1,
                     cause: None,
                     entities: Vec::new(),
-                    payload: json!({"reason":"completed_trade","observer":1,"other":2}),
+                    payload: json!({"reason":"ally_funding","observer":1,"other":2}),
                 },
                 &mut out,
             );
         }
         assert_eq!(
-            out.metrics["diplomacy.relationship_memories"]["completed_trade"],
+            out.metrics["diplomacy.negotiation_decisions"]["ally_funding"],
             12
         );
         assert_eq!(
-            out.metrics["diplomacy.recent_relationship_memories"]
+            out.metrics["diplomacy.recent_negotiation_decisions"]
                 .as_array()
                 .unwrap()
                 .len(),
             8
         );
         assert_eq!(
-            out.metrics["diplomacy.recent_relationship_memories"][0]["turn"],
+            out.metrics["diplomacy.recent_negotiation_decisions"][0]["turn"],
             5
         );
         assert!(analyzer.counts.is_empty());
@@ -241,61 +230,45 @@ mod tests {
     }
 
     #[test]
-    fn active_war_plan_metric_excludes_cooldowns_and_existing_wars() {
+    fn active_war_plan_metric_counts_the_living_at_peace() {
         use crate::sim::{
-            Pact, Simulation,
-            observation::{DiplomacySnapshot, Snapshot, WarPlanSnapshot},
+            Pact,
+            observation::{DiplomacySnapshot, Snapshot},
         };
 
         let mut analyzer = Diplomacy::default();
         let mut out = AnalysisOutput::default();
         out.context("diplomacy", 30, None, None);
-        let game = Simulation::new(crate::mapgen::seeded_map());
-        for (contact, alive, pact, countdowns, expected) in [
-            (Some(1), [true, true], Some(Pact::Peace), [3, 0], 2),
-            (Some(1), [true, true], Some(Pact::Peace), [0, -20], 1),
-            (Some(1), [true, true], Some(Pact::Peace), [-20, -1], 0),
-            // Both stale zero and still-positive timers can outlive a treaty.
-            (Some(1), [true, true], Some(Pact::War), [0, 3], 0),
-            (Some(1), [false, true], Some(Pact::Peace), [3, 0], 0),
-            (Some(1), [true, false], Some(Pact::Peace), [3, 0], 0),
-            (None, [true, true], None, [3, 0], 0),
+        for (contact, alive, pact, war_plans, expected) in [
+            (Some(1), [true, true], Some(Pact::Peace), [true, true], 2),
+            (Some(1), [true, true], Some(Pact::Peace), [true, false], 1),
+            (Some(1), [true, true], Some(Pact::Peace), [false, false], 0),
+            (Some(1), [true, true], Some(Pact::War), [false, true], 0),
+            (Some(1), [false, true], Some(Pact::Peace), [true, false], 0),
+            (Some(1), [true, false], Some(Pact::Peace), [true, false], 0),
+            (None, [true, true], None, [true, false], 0),
         ] {
             let pair = DiplomacySnapshot {
                 players: [0, 1],
-                religion_attitude: [0, 0],
                 names: ["Romans".into(), "Inca".into()],
                 alive,
                 first_contact: contact,
                 pact,
                 vassalage: None,
                 independence_reason: None,
-                trust: [0, 0],
+                attitude: [0, 0],
+                attitude_word: ["Cautious".into(), "Cautious".into()],
                 embassy: [false, false],
                 offer: None,
-                relationship_memory: std::array::from_fn(|_| game.observe_relationship(0, 1)),
-                war_plans: countdowns.map(|countdown| {
-                    Some(WarPlanSnapshot {
-                        countdown,
-                        reason: "hatred".into(),
-                        objective: None,
-                    })
-                }),
+                war_plans,
             };
             let mut snapshot = Snapshot::new(30, Phase::TurnEnd, 2);
             snapshot.insert("diplomacy", vec![pair]);
             analyzer.on_boundary(&snapshot, &mut out);
             assert_eq!(
                 out.metrics["diplomacy.active_war_plans"], expected,
-                "contact={contact:?}, alive={alive:?}, pact={pact:?}, timers={countdowns:?}"
+                "contact={contact:?}, alive={alive:?}, pact={pact:?}, plans={war_plans:?}"
             );
-            if contact.is_some() {
-                // Filtering the summary must not remove diagnostic memory.
-                assert_eq!(
-                    out.metrics["diplomacy.relationships"][0]["war_plans"][0]["countdown"],
-                    countdowns[0]
-                );
-            }
         }
     }
 }

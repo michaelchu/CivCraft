@@ -3,6 +3,23 @@ use super::{
     Assets, BLACK, Color, Game, HUMAN, RenderedUnitView, UnitState, Vec2, WHITE, draw_rectangle,
     draw_rectangle_lines, vec2,
 };
+use crate::sim::UnitKind;
+
+const MAX_HP_SEGMENTS: i32 = 20;
+
+fn hp_segment_height(max_hp: i32) -> f32 {
+    if max_hp <= 8 {
+        4.0
+    } else if max_hp <= 16 {
+        2.0
+    } else {
+        1.0
+    }
+}
+
+fn hp_bar_y_shift(kind: UnitKind) -> f32 {
+    if kind == UnitKind::Leader { 4.0 } else { 0.0 }
+}
 
 /// A unit's remaining hit points as a column rising from `foot`, coloured by
 /// how many are left.
@@ -21,7 +38,7 @@ pub(in crate::client) fn draw_health_segments(
     } else {
         Color::from_rgba(255, 0, 0, 255)
     };
-    for index in 0..hp {
+    for index in 0..hp.min(MAX_HP_SEGMENTS) {
         let y = foot.y - segment.y - index as f32 * (segment.y + gap);
         draw_rectangle(foot.x, y, segment.x, segment.y, color);
     }
@@ -58,23 +75,19 @@ impl Game {
     ) {
         let camera_zoom = zoom.clamp(0.5, 1.0);
         let max_hp = unit.max_hp.max(1);
+        let shown_max_hp = max_hp.min(MAX_HP_SEGMENTS);
         let current_hp = unit.hp.clamp(0, max_hp);
         let has_health_bar = Self::unit_has_health_bar(unit);
-        let segment_height = (if max_hp <= 6 {
-            4.0
-        } else if max_hp <= 12 {
-            2.0
-        } else {
-            1.0
-        }) / camera_zoom;
+        let segment_height = hp_segment_height(max_hp) / camera_zoom;
         let width = 2.0 / camera_zoom;
         let gap = 1.0 / camera_zoom;
-        let total_height = segment_height * max_hp as f32 + gap * (max_hp - 1) as f32;
+        let total_height = segment_height * shown_max_hp as f32 + gap * (shown_max_hp - 1) as f32;
         let x = center.x - 26.0;
+        let y_shift = hp_bar_y_shift(unit.kind) / camera_zoom;
         let y = if has_health_bar {
-            center.y - 8.0 - total_height
+            center.y - 8.0 - total_height - y_shift
         } else {
-            center.y - 26.0
+            center.y - 26.0 - y_shift
         };
 
         if has_health_bar {
@@ -84,7 +97,13 @@ impl Game {
             let foot = vec2(x, y + total_height);
             draw_health_segments(foot, segment, gap, current_hp, max_hp);
 
-            if unit.state == UnitState::Fortified {
+            let fortified = unit.state == UnitState::Fortified
+                || unit.transport.is_some_and(|transport_id| {
+                    self.sim.unit_fidget_view(transport_id).is_some_and(|t| {
+                        t.kind == UnitKind::Army && t.state == UnitState::Fortified
+                    })
+                });
+            if fortified {
                 draw_rectangle_lines(
                     x - 0.5,
                     y - 0.5,
@@ -107,9 +126,9 @@ impl Game {
     }
 }
 
-/// A lone unit has no marks; a stack has one per unit, up to six.
+/// A lone unit has no marks; a stack has one per unit, up to eight.
 fn stack_marks(units: usize) -> usize {
-    if units > 1 { units.min(6) } else { 0 }
+    if units > 1 { units.min(8) } else { 0 }
 }
 
 #[cfg(test)]
@@ -140,17 +159,30 @@ mod tests {
             transport: None,
             is_transporter: false,
             work_kind: None,
+            clearing: None,
             visible: true,
             context: None,
         }
     }
 
     #[test]
-    fn stacked_units_get_one_mark_each_up_to_six() {
+    fn stacked_units_get_one_mark_each_up_to_eight() {
         assert_eq!(stack_marks(1), 0);
         assert_eq!(stack_marks(2), 2);
         assert_eq!(stack_marks(5), 5);
-        assert_eq!(stack_marks(40), 6);
+        assert_eq!(stack_marks(8), 8);
+        assert_eq!(stack_marks(40), 8);
+    }
+
+    #[test]
+    fn hp_segment_height_and_leader_y_shift_match_civ3_thresholds() {
+        assert_eq!(hp_segment_height(4), 4.0);
+        assert_eq!(hp_segment_height(8), 4.0);
+        assert_eq!(hp_segment_height(9), 2.0);
+        assert_eq!(hp_segment_height(16), 2.0);
+        assert_eq!(hp_segment_height(17), 1.0);
+        assert_eq!(hp_bar_y_shift(UnitKind::Leader), 4.0);
+        assert_eq!(hp_bar_y_shift(UnitKind::Warrior), 0.0);
     }
 
     #[test]

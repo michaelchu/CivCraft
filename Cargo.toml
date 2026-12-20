@@ -20,7 +20,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 
 [package]
 name = "civcraft"
-version = "0.6.0"
+version = "1.0.0"
 edition = "2024"
 
 [[bin]]
@@ -49,8 +49,8 @@ serde_json = { workspace = true, optional = true }
 macroquad = { version = "0.4.14", default-features = false, optional = true }
 serde = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }
-symphonia = { version = "0.5.5", optional = true, default-features = false, features = ["mp3"] }
-lewton = { version = "0.9.4", optional = true }
+# Keep the decoders to the formats `audio.toml` documents.
+kira = { version = "0.12.6", optional = true, default-features = false, features = ["cpal", "mp3", "ogg", "vorbis", "wav", "pcm"] }
 image = { workspace = true, optional = true }
 image-compare = { version = "0.5", optional = true }
 
@@ -84,7 +84,7 @@ desktop = [
 # fixtures (they are compiled with `desktop`, and `clippy.toml` rejects any
 # call outside this feature and tests).
 ui-review = ["desktop"]
-desktop-audio = ["desktop", "macroquad/audio", "dep:symphonia", "dep:lewton"]
+desktop-audio = ["desktop", "dep:kira"]
 
 [dev-dependencies]
 assert_cmd = "2.2"

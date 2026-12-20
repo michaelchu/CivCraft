@@ -27,6 +27,8 @@ struct Log {
     applied: Vec<bool>,
     /// Commands the scripted agent sends on its next turn.
     script: Vec<Command>,
+    /// The seat's diplomatic news at the start of each turn.
+    news: Vec<Vec<DiplomaticNews>>,
 }
 
 thread_local! {
@@ -45,12 +47,18 @@ struct TestAgent {
 
 impl SeatAgent for TestAgent {
     fn take_turn(&self, turn: &mut SeatTurn<'_>) {
-        let (seat, number, pending) = {
+        let (seat, number, pending, news) = {
             let view = turn.view();
-            (view.seat(), view.turn(), view.pending())
+            (
+                view.seat(),
+                view.turn(),
+                view.pending(),
+                view.diplomatic_news().to_vec(),
+            )
         };
         log(|log| {
             log.turns.push((seat, number));
+            log.news.push(news);
             log.in_turn = Some(seat);
             log.pending.push(pending);
         });
@@ -79,6 +87,31 @@ fn read_everything(view: &SeatView<'_>) {
         let _ = view.worker_jobs(unit.id);
         let _ = view.move_path(unit.id, unit.x + 1, unit.y);
         let _ = (view.tile(unit.x, unit.y), view.can_found_at(unit.x, unit.y));
+        let _ = (
+            view.tile_yield(unit.x, unit.y),
+            view.travel_turns(unit.id, 0, 0),
+        );
+        for seen in view.seen_units() {
+            let _ = view.combat_odds(unit.id, seen.id);
+            let _ = view.combat_odds(seen.id, unit.id);
+            let _ = view.bombard_odds(unit.id, seen.id);
+            let _ = view.travel_turns(seen.id, unit.x, unit.y);
+        }
+    }
+    for city in view.cities() {
+        let _ = view.city_details(city.id);
+    }
+    let _ = (view.map_size(), view.known_tiles().count(), view.rates());
+    let _ = (
+        view.mood_forecast(view.rates()),
+        view.government_estimates(),
+    );
+    let _ = (view.relations(), view.deals(), view.diplomatic_news().len());
+    for rival in view.rivals_met() {
+        let _ = (
+            view.civilization(rival),
+            view.pact_between(view.seat(), rival),
+        );
     }
     let _ = view.pending();
 }
@@ -274,6 +307,29 @@ fn take_turn_is_called_once_per_turn_for_each_agent_seat() {
 }
 
 #[test]
+fn city_menus_are_fresh_after_each_command_and_owned_by_the_caller() {
+    let mut sim = empty_world(FOLLOWS_SCRIPT);
+    let settler = sim.spawn_unit(SEAT, UnitKind::Settler, 10, 20);
+    let mut turn = SeatTurn::open(&mut sim, SEAT, vec![]);
+    assert!(turn.view().cities().is_empty());
+    assert!(turn.apply(Command::FoundCity(settler)));
+    let mut cities = turn.view().cities();
+    let city = &mut cities[0];
+    let choice = city
+        .build_choices
+        .iter()
+        .copied()
+        .find(|&p| p != city.production)
+        .unwrap();
+    city.build_choices.clear();
+    assert!(turn.view().cities()[0].build_choices.contains(&choice));
+    assert!(turn.apply(Command::Produce(city.id, choice)));
+    assert_eq!(turn.view().cities()[0].production, choice);
+    turn.close();
+    assert_eq!(SeatView::new(&sim, SEAT).cities()[0].production, choice);
+}
+
+#[test]
 fn refused_commands_count_toward_the_limit() {
     let mut sim = empty_world(FOLLOWS_SCRIPT);
     trace_agent_events(&mut sim);
@@ -383,7 +439,10 @@ fn an_answer_of_the_wrong_kind_takes_the_default_and_is_traced() {
     assert!(!brain.consents(&mut sim, SEAT, RIVAL, &TreatyOffer::default()));
     assert!(!brain.hold_election(&mut sim, SEAT));
     assert_eq!(brain.vote(&mut sim, SEAT, &[HUMAN, RIVAL]), None);
-    assert!(!brain.raze_captured(&mut sim, SEAT, city), "kept");
+    assert_eq!(
+        brain.capture_response(&mut sim, SEAT, city),
+        CaptureResponse::Keep
+    );
 
     // Anarchy over with no government chosen: the first it may adopt.
     sim.players[SEAT].known.push(Tech::MONARCHY);
@@ -403,6 +462,9 @@ fn an_answer_of_the_wrong_kind_takes_the_default_and_is_traced() {
         .iter()
         .min_by_key(|&&tech| sim.target_cost(SEAT, tech))
         .unwrap();
+    // Keep the free advance from completing the current research target
+    // and triggering an unrelated second research prompt.
+    sim.players[SEAT].researching = choices.iter().copied().find(|&t| t != cheapest).unwrap();
     brain.choose_free_advance(&mut sim, SEAT);
     assert!(sim.players[SEAT].pending_free_advance.is_none());
     assert!(sim.has_tech(SEAT, cheapest));
@@ -494,24 +556,6 @@ fn a_dead_agent_seat_gets_no_turns_or_prompts() {
     assert_eq!(brain.vote(&mut sim, SEAT, &[HUMAN, RIVAL]), None);
     let (turns, prompts) = log(|log| (log.turns.len(), log.prompts.len()));
     assert_eq!((turns, prompts), (0, 0));
-}
-
-#[test]
-fn a_civil_war_rebel_is_classic() {
-    let mut sim = empty_world(RECORDING);
-    let capital = sim.create_city(SEAT, 10, 20);
-    let index = sim.city_index_by_id(capital).unwrap();
-    sim.cities[index].buildings.push(Building::PALACE);
-    for x in [20, 30, 40] {
-        sim.create_city(SEAT, x, 30);
-    }
-    let seats = sim.players.len();
-    sim.split_civil_war(SEAT);
-    assert_eq!(sim.players.len(), seats + 1, "the nation split");
-    let rebel = seats;
-    assert!(sim.is_classic(rebel));
-    assert!(!sim.is_agent(rebel) && sim.seat_agent(rebel).is_none());
-    assert!(sim.is_agent(SEAT));
 }
 
 #[test]
@@ -822,4 +866,139 @@ fn a_save_with_oversized_memory_is_rejected() {
         .expect("refused");
     std::fs::remove_file(path).unwrap();
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+}
+
+#[test]
+fn an_agents_self_report_is_traced_for_its_seat_clipped_and_capped() {
+    let mut sim = empty_world(FOLLOWS_SCRIPT);
+    // Nothing listens: the report is dropped and the game is unchanged.
+    let gold = sim.players[SEAT].gold;
+    let mut turn = SeatTurn::open(&mut sim, SEAT, AgentMemory::new());
+    turn.trace("fault_unassigned_unit", "warrior 7");
+    turn.close();
+    assert!(sim.trace().pending_events().is_empty());
+    assert_eq!(sim.players[SEAT].gold, gold);
+
+    trace_agent_events(&mut sim);
+    let long = "é".repeat(MAX_TRACE_DETAIL_BYTES);
+    let mut turn = SeatTurn::open(&mut sim, SEAT, AgentMemory::new());
+    turn.trace("fault_campaign_expired", "campaign 3 past turn 40");
+    turn.trace(&"k".repeat(100), &long);
+    for _ in 2..MAX_TRACES_PER_TURN + 5 {
+        turn.trace("note", "");
+    }
+    turn.close();
+    let events = agent_events(&sim, "agent.trace");
+    assert_eq!(events.len(), MAX_TRACES_PER_TURN);
+    assert_eq!(
+        events[0],
+        serde_json::json!({
+            "seat": SEAT,
+            "kind": "fault_campaign_expired",
+            "detail": "campaign 3 past turn 40",
+        })
+    );
+    assert_eq!(
+        events[1]["kind"].as_str().unwrap().len(),
+        MAX_TRACE_KIND_BYTES
+    );
+    let detail = events[1]["detail"].as_str().unwrap();
+    assert!(detail.len() <= MAX_TRACE_DETAIL_BYTES && detail.chars().all(|c| c == 'é'));
+    assert_eq!(agent_events(&sim, "agent.trace_limit").len(), 1);
+    let event = sim
+        .trace()
+        .pending_events()
+        .iter()
+        .find(|event| event.kind == "agent.trace")
+        .unwrap();
+    assert_eq!(event.entities, vec![trace::Entity::Civilization(SEAT)]);
+}
+
+#[test]
+fn diplomatic_news_survives_save_and_load_and_clears_after_the_turn() {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, RECORDING));
+    let news = DiplomaticNews::ProposalRefused { by: RIVAL };
+    sim.players[SEAT].diplomatic_news = vec![news];
+    let path = temporary_save("agent-news");
+    sim.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign_with_agents(&path, agents()).unwrap();
+    assert_eq!(SeatView::new(&loaded, SEAT).diplomatic_news(), &[news]);
+    let brain = loaded.brain(SEAT).unwrap();
+    assert!(!brain.plan_turn(&mut loaded, SEAT));
+    assert!(SeatView::new(&loaded, SEAT).diplomatic_news().is_empty());
+    // A save holding more than the limit is refused.
+    sim.players[SEAT].diplomatic_news = vec![news; MAX_DIPLOMATIC_NEWS + 1];
+    sim.save_campaign(&path).unwrap();
+    let error = Simulation::load_campaign_with_agents(&path, agents())
+        .err()
+        .expect("refused");
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+}
+
+/// Review finding 5: the answer to a deal the agent proposes on its own turn
+/// arrives during that turn. It must reach the agent at the start of its
+/// next turn, after a save and load too, and only then.
+fn own_turn_answer_is_read_once(offer: TreatyOffer, answer: DiplomaticNews, accepted: bool) {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, FOLLOWS_SCRIPT));
+    sim.set_scenario_diplomacy(SEAT, RIVAL, Pact::Peace, 0, [0, 0]);
+    sim.players[SEAT].gold = 100;
+    sim.players[RIVAL].gold = 100;
+    log(|log| log.script = vec![Command::ProposeTreaty(RIVAL, offer)]);
+    let brain = sim.brain(SEAT).unwrap();
+    brain.plan_turn(&mut sim, SEAT);
+    assert_eq!(log(|log| log.applied.clone()), vec![accepted]);
+    // Told during its turn, it is kept past the turn's end.
+    assert_eq!(SeatView::new(&sim, SEAT).diplomatic_news(), &[answer]);
+    let path = temporary_save("agent-own-turn-news");
+    sim.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign_with_agents(&path, agents()).unwrap();
+    std::fs::remove_file(path).unwrap();
+    for game in [&mut sim, &mut loaded] {
+        log(|log| log.news.clear());
+        for _ in 0..2 {
+            let brain = game.brain(SEAT).unwrap();
+            brain.plan_turn(game, SEAT);
+        }
+        // Shown at the start of the next turn, then never again.
+        assert_eq!(log(|log| log.news.clone()), vec![vec![answer], vec![]]);
+        assert!(SeatView::new(game, SEAT).diplomatic_news().is_empty());
+    }
+}
+
+#[test]
+fn a_refused_proposal_of_its_own_turn_is_read_once_on_its_next() {
+    // Seat 1 asks Rome for 50 gold for nothing.
+    let mut offer = TreatyOffer::default();
+    offer.terms[1].gold = 50;
+    own_turn_answer_is_read_once(offer, DiplomaticNews::ProposalRefused { by: RIVAL }, false);
+}
+
+#[test]
+fn a_deal_made_on_its_own_turn_is_read_once_on_its_next() {
+    // Seat 1 gives Rome 10 gold.
+    let mut offer = TreatyOffer::default();
+    offer.terms[0].gold = 10;
+    own_turn_answer_is_read_once(offer, DiplomaticNews::DealMade { with: RIVAL }, true);
+}
+
+#[test]
+fn news_from_before_the_turn_is_cleared_and_news_from_it_kept() {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, FOLLOWS_SCRIPT));
+    sim.set_scenario_diplomacy(SEAT, RIVAL, Pact::Peace, 0, [0, 0]);
+    let before = DiplomaticNews::WarPrepared { by: RIVAL };
+    sim.players[SEAT].diplomatic_news = vec![before];
+    let mut offer = TreatyOffer::default();
+    offer.terms[1].gold = 50;
+    log(|log| log.script = vec![Command::ProposeTreaty(RIVAL, offer)]);
+    let brain = sim.brain(SEAT).unwrap();
+    brain.plan_turn(&mut sim, SEAT);
+    assert_eq!(log(|log| log.news.clone()), vec![vec![before]]);
+    assert_eq!(
+        SeatView::new(&sim, SEAT).diplomatic_news(),
+        &[DiplomaticNews::ProposalRefused { by: RIVAL }]
+    );
 }

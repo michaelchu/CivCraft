@@ -4,6 +4,7 @@ use super::{
     Command, HUMAN, Pact, ReviewFixture, Terrain, UnitKind, VisualEvent, offset_native_by_map,
 };
 use crate::sim::UnitId;
+use crate::world::topology::TilePos;
 
 impl ReviewFixture<'_> {
     pub fn clear_animation_events(&mut self) {
@@ -73,6 +74,22 @@ impl ReviewFixture<'_> {
         sim.units.retain(|unit| unit.id != id);
         let id = sim.spawn_unit(HUMAN, UnitKind::Worker, 20, 24);
         sim.sign_pact(HUMAN, 1, Pact::War);
+        (id, target)
+    }
+
+    /// At war, our Submarine beside a rival's Transport and its Destroyer.
+    pub fn submarine_beside_ships(&mut self) -> (UnitId, (i32, i32)) {
+        let (id, target) = self.peaceful_neighbour();
+        let sim = &mut *self.0;
+        sim.units
+            .retain(|unit| unit.id != id && (unit.x, unit.y) != target);
+        sim.tile_mut(20, 24).terrain = crate::sim::Terrain::Ocean;
+        sim.tile_mut(target.0, target.1).terrain = crate::sim::Terrain::Ocean;
+        let id = sim.spawn_unit(HUMAN, UnitKind::Submarine, 20, 24);
+        sim.spawn_unit(1, UnitKind::Transport, target.0, target.1);
+        sim.spawn_unit(1, UnitKind::Destroyer, target.0, target.1);
+        sim.sign_pact(HUMAN, 1, Pact::War);
+        sim.refresh_visibility();
         (id, target)
     }
 
@@ -147,7 +164,7 @@ impl ReviewFixture<'_> {
                 let mut probe = sim.clone();
                 probe.random.legacy = seed;
                 probe.enable_visual_events();
-                let _ = probe.apply(Command::Bombard(bomber, target.0, target.1));
+                let _ = probe.apply(Command::Bombard(bomber, TilePos::new(target.0, target.1)));
                 if probe.take_visual_events().into_iter().any(|event| {
                     matches!(
                         event,

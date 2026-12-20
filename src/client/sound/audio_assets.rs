@@ -1,7 +1,8 @@
-//! Key-based audio lookup and shared decoding. Playback volume belongs to players.
+//! Key-based audio lookup and shared decoding. Playback volume belongs to the mixer.
 use super::asset_error::{AssetError, AssetResult};
+use super::game_sounds::GameSound;
 use super::media::MediaResolver;
-use macroquad::audio::{Sound, load_sound_from_bytes};
+use kira::sound::static_sound::StaticSoundData;
 use serde::Deserialize;
 use std::sync::Arc;
 use std::{
@@ -22,13 +23,17 @@ pub(in crate::client) enum AudioBus {
 #[serde(deny_unknown_fields)]
 pub(in crate::client) struct AudioCue {
     pub path: String,
+    /// Part of the catalog format. Each player still picks its own bus.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub bus: AudioBus,
     pub looped: bool,
     #[serde(default)]
     pub required: bool,
 }
-// Built-in campaign mappings are code; only optional scenario/package overrides use TOML.
-const CAMPAIGN_AUDIO: &[(&str, &str)] = &[
+// Built-in music mappings are code; only optional scenario/package overrides use TOML.
+const MUSIC_AUDIO: &[(&str, &str)] = &[
+    // The *Conquests* version wins under the media precedence.
+    ("menu.main", "Sounds/Menu/Menu1.mp3"),
     ("campaign.ancient.NA", "Sounds/build/ancient/AncNAfull.mp3"),
     ("campaign.ancient.EC", "Sounds/build/ancient/AncECfull.mp3"),
     ("campaign.ancient.GR", "Sounds/build/ancient/AncGRfull.mp3"),
@@ -54,9 +59,11 @@ const CAMPAIGN_AUDIO: &[(&str, &str)] = &[
         "campaign.middle.OR",
         "Sounds/build/Middle Ages/MidORFull.mp3",
     ),
+    // The two later eras follow the track table in `Conquests/Civ3Conquests.exe`.
+    // American leaders share the Middle Eastern Industrial track.
     (
         "campaign.industrial.NA",
-        "Sounds/build/IndModern/IndNAFull.mp3",
+        "Sounds/build/IndModern/IndMEFull.mp3",
     ),
     (
         "campaign.industrial.EC",
@@ -74,17 +81,93 @@ const CAMPAIGN_AUDIO: &[(&str, &str)] = &[
         "campaign.industrial.OR",
         "Sounds/build/IndModern/IndORFull.mp3",
     ),
-    ("campaign.modern.0", "Sounds/build/IndModern/SmashFull.mp3"),
-    ("campaign.modern.1", "Sounds/build/IndModern/StarsFull.mp3"),
     (
-        "campaign.modern.2",
+        "campaign.modern.NA",
         "Sounds/build/IndModern/Techno MixFull.mp3",
     ),
+    (
+        "campaign.modern.EC",
+        "Sounds/build/Misc/NightengaleFull.mp3",
+    ),
+    ("campaign.modern.GR", "Sounds/build/IndModern/StarsFull.mp3"),
+    ("campaign.modern.ME", "Sounds/build/Misc/ModernFull.mp3"),
+    ("campaign.modern.OR", "Sounds/build/IndModern/SmashFull.mp3"),
+    (
+        "diplomacy.early.NA.peace",
+        "Sounds/Diplomusic/DipNAEarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.NA.war",
+        "Sounds/Diplomusic/DipNAEarlyWar.mp3",
+    ),
+    (
+        "diplomacy.early.EC.peace",
+        "Sounds/Diplomusic/DipECEarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.EC.war",
+        "Sounds/Diplomusic/DipECEarlyWar.mp3",
+    ),
+    (
+        "diplomacy.early.GR.peace",
+        "Sounds/Diplomusic/DipGREarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.GR.war",
+        "Sounds/Diplomusic/DipGREarlyWar.mp3",
+    ),
+    (
+        "diplomacy.early.ME.peace",
+        "Sounds/Diplomusic/DipMEEarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.ME.war",
+        "Sounds/Diplomusic/DipMEEarlyWar.mp3",
+    ),
+    (
+        "diplomacy.early.OR.peace",
+        "Sounds/Diplomusic/DipASEarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.OR.war",
+        "Sounds/Diplomusic/DipASEarlyWar.mp3",
+    ),
+    (
+        "diplomacy.late.NA.peace",
+        "Sounds/Diplomusic/DipNALatePeace.mp3",
+    ),
+    (
+        "diplomacy.late.NA.war",
+        "Sounds/Diplomusic/DipNALateWar.mp3",
+    ),
+    (
+        "diplomacy.late.EC.peace",
+        "Sounds/Diplomusic/DipEuLatePeace.mp3",
+    ),
+    (
+        "diplomacy.late.EC.war",
+        "Sounds/Diplomusic/DipEuLateWar.mp3",
+    ),
+    (
+        "diplomacy.late.ME.peace",
+        "Sounds/Diplomusic/DipMELatePeace.mp3",
+    ),
+    (
+        "diplomacy.late.ME.war",
+        "Sounds/Diplomusic/DipMELateWar.mp3",
+    ),
+    (
+        "diplomacy.late.OR.peace",
+        "Sounds/Diplomusic/DipASLatePeace-2.mp3",
+    ),
+    (
+        "diplomacy.late.OR.war",
+        "Sounds/Diplomusic/DipASLateWar.mp3",
+    ),
 ];
-const SFX_AUDIO: &[(&str, &str)] = &[("hut", "Sounds/Hut.wav")];
 
 fn default_cues() -> HashMap<String, AudioCue> {
-    CAMPAIGN_AUDIO
+    MUSIC_AUDIO
         .iter()
         .map(|&(key, path)| {
             (
@@ -97,12 +180,17 @@ fn default_cues() -> HashMap<String, AudioCue> {
                 },
             )
         })
-        .chain(SFX_AUDIO.iter().map(|&(key, path)| {
+        .chain(GameSound::ALL.iter().map(|sound| {
+            let (key, path) = sound.source();
             (
                 key.to_owned(),
                 AudioCue {
                     path: path.to_owned(),
-                    bus: AudioBus::Sfx,
+                    bus: match key.split_once('.') {
+                        Some(("ui", _)) => AudioBus::Ui,
+                        Some(("ambience", _)) => AudioBus::Ambience,
+                        _ => AudioBus::Sfx,
+                    },
                     looped: false,
                     required: false,
                 },
@@ -120,15 +208,10 @@ struct Catalog {
 pub(in crate::client) struct AudioLibrary {
     pub media: Arc<MediaResolver>,
     cues: HashMap<String, AudioCue>,
-    defaults: HashMap<String, String>,
 }
 impl AudioLibrary {
     pub fn new(media: Arc<MediaResolver>) -> AssetResult<Self> {
         let mut cues = default_cues();
-        let paths = cues
-            .iter()
-            .map(|(key, cue)| (cue.path.clone(), key.clone()))
-            .collect();
         // Lowest precedence first so the first configured root wins by key.
         let roots: Vec<_> = media.catalog_roots().collect();
         for root in roots.into_iter().rev() {
@@ -144,11 +227,7 @@ impl AudioLibrary {
                 cues.extend(catalog.cues);
             }
         }
-        Ok(Self {
-            media,
-            cues,
-            defaults: paths,
-        })
+        Ok(Self { media, cues })
     }
     pub fn cue(&self, key: &str) -> AssetResult<&AudioCue> {
         self.cues.get(key).ok_or_else(|| AssetError::UnknownCue {
@@ -170,82 +249,11 @@ impl AudioLibrary {
             None => Ok(None),
         }
     }
-    pub fn resolve_default(&self, path: &str) -> AssetResult<Option<PathBuf>> {
-        if let Some(key) = self.defaults.get(path) {
-            self.resolve_key(key)
-        } else {
-            Ok(self
-                .media
-                .lookup(path)
-                .map_err(|e| e.context(format!("Audio '{path}'")))?
-                .map(|p| p.path))
-        }
-    }
-    pub fn default_looped(&self, path: &str) -> bool {
-        self.defaults
-            .get(path)
-            .and_then(|key| self.cues.get(key))
-            .is_some_and(|cue| cue.looped)
-    }
 }
 
-pub(in crate::client) struct AudioAssetLoader {
-    pub library: Arc<AudioLibrary>,
-    decoded: HashMap<PathBuf, Sound>,
-}
-impl AudioAssetLoader {
-    pub fn new(library: Arc<AudioLibrary>) -> Self {
-        Self {
-            library,
-            decoded: HashMap::new(),
-        }
-    }
-    /// Key metadata is returned so the caller selects its bus and loop policy.
-    #[allow(dead_code)] // UI and ambience callers can use the same catalog without new player policy.
-    pub async fn load(&mut self, key: &str) -> AssetResult<Option<(Sound, AudioBus, bool)>> {
-        let cue = self.library.cue(key)?.clone();
-        let Some(path) = self.library.resolve_key(key)? else {
-            return Ok(None);
-        };
-        let sound = self
-            .load_path(&path)
-            .await
-            .map_err(|e| e.context(format!("Audio '{key}'")))?;
-        Ok(Some((sound, cue.bus, cue.looped)))
-    }
-    pub fn cached_sound(&self, path: &Path) -> Option<&Sound> {
-        self.decoded.get(path)
-    }
-
-    /// Register already decoded, boundary-validated worker output on the device thread.
-    pub async fn register_prepared(&mut self, path: &Path, wav: &[u8]) -> AssetResult<()> {
-        if !self.decoded.contains_key(path) {
-            let sound = load_sound_from_bytes(wav)
-                .await
-                .map_err(|error| AssetError::decode(path, error))?;
-            self.decoded.insert(path.to_owned(), sound);
-        }
-        Ok(())
-    }
-
-    pub async fn load_path(&mut self, path: &Path) -> AssetResult<Sound> {
-        // Resolved media paths have already passed boundary validation. Cached
-        // sounds need no filesystem access on subsequent playback.
-        if let Some(sound) = self.decoded.get(path) {
-            return Ok(sound.clone());
-        }
-        let path = self.library.media.existing(path)?;
-        if let Some(sound) = self.decoded.get(&path) {
-            return Ok(sound.clone());
-        }
-        let bytes = fs::read(&path).map_err(|e| AssetError::io("read audio", &path, e))?;
-        let wav = super::audio_codecs::decode_to_wav(&path, &bytes)?;
-        let result = load_sound_from_bytes(&wav)
-            .await
-            .map_err(|e| AssetError::decode(&path, e))?;
-        self.decoded.insert(path, result.clone());
-        Ok(result)
-    }
+/// Decodes a whole WAV, MP3 or Ogg Vorbis file.
+pub(in crate::client) fn decode(path: &Path) -> AssetResult<StaticSoundData> {
+    StaticSoundData::from_file(path).map_err(|error| AssetError::decode(path, error))
 }
 
 #[cfg(test)]
@@ -288,13 +296,10 @@ required=true
         })))
         .unwrap();
         assert_eq!(
-            library
-                .resolve_default("Sounds/build/ancient/AncGRfull.mp3")
-                .unwrap()
-                .unwrap(),
+            library.resolve_key("campaign.ancient.GR").unwrap().unwrap(),
             scenario.join("scenario.ogg").canonicalize().unwrap()
         );
-        assert!(!library.default_looped("Sounds/build/ancient/AncGRfull.mp3"));
+        assert!(!library.cue("campaign.ancient.GR").unwrap().looped);
         assert_eq!(library.cue("hut").unwrap().path, "Sounds/Hut.wav");
         assert_eq!(library.cue("hut").unwrap().bus, AudioBus::Sfx);
         assert!(!library.cue("hut").unwrap().looped);
@@ -320,5 +325,18 @@ required=true
             Err(AssetError::Configuration { .. })
         ));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn decode_supported_formats_and_reject_malformed_audio() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/audio");
+        for name in ["tone.mp3", "tone.ogg"] {
+            assert!(decode(&fixtures.join(name)).unwrap().num_frames() > 0);
+        }
+        let bad =
+            std::env::temp_dir().join(format!("civcraft-malformed-{}.wav", std::process::id()));
+        fs::write(&bad, b"malformed").unwrap();
+        assert!(matches!(decode(&bad), Err(AssetError::Decode { path, .. }) if path == bad));
+        fs::remove_file(bad).unwrap();
     }
 }

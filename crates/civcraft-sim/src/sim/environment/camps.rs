@@ -1,79 +1,42 @@
-//! Barbarian camps. A village of angry barbarians is the camp: the units
-//! that come out of it are its camp, and when our units kill the last of
-//! them the encampment is dispersed, for 25 gold and Civ III's
-//! `CAPTURE_BARBARIAN` line. Only fights count; units lost any other way
-//! just leave the camp. Owner decision in AGENTS.md.
+//! Persistent barbarian camps and rewards for dispersing them.
 
-use crate::sim::{BARBARIANS, Simulation, UnitId};
+use crate::sim::{BARBARIANS, Simulation};
+use serde::{Deserialize, Serialize};
 
 /// Gold for dispersing a camp, as `CAPTURE_BARBARIAN` says.
 pub(in crate::sim) const CAMP_GOLD: i32 = 25;
 
-/// The barbarians that came out of one village. Saved.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// A standing camp. Saved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Camp {
     pub tribe: String,
-    pub units: Vec<UnitId>,
+    pub at: (i32, i32),
 }
 
 impl Simulation {
-    /// Every unit of every camp that still stands.
-    pub(in crate::sim) fn camp_units_alive(&self) -> Vec<UnitId> {
-        self.camps
-            .iter()
-            .flat_map(|camp| camp.units.iter().copied())
-            .filter(|&id| self.unit_by_id(id).is_some())
-            .collect()
-    }
-
-    /// After a fight in which `winner` killed some units: a camp that lost
-    /// units to it and has none left is dispersed, paying the winner.
-    pub(in crate::sim) fn disperse_camps(
-        &mut self,
-        alive_before: &[UnitId],
-        winner: usize,
-        at: (i32, i32),
-    ) {
-        if self.camps.is_empty() {
+    /// `owner` has moved a unit onto (x, y): a camp there is dispersed.
+    pub(in crate::sim) fn enter_camp(&mut self, owner: usize, x: i32, y: i32) {
+        if owner == BARBARIANS {
             return;
         }
-        let killed: Vec<UnitId> = alive_before
-            .iter()
-            .copied()
-            .filter(|&id| self.unit_by_id(id).is_none())
-            .collect();
-        let mut camps = std::mem::take(&mut self.camps);
-        let mut dispersed = Vec::new();
-        camps.retain(|camp| {
-            let any_alive = camp.units.iter().any(|&id| self.unit_by_id(id).is_some());
-            if any_alive {
-                return true;
-            }
-            if camp.units.iter().any(|id| killed.contains(id)) {
-                dispersed.push(camp.tribe.clone());
-            }
-            false
-        });
-        self.camps = camps;
-        if winner == BARBARIANS {
+        let Some(index) = self.camps.iter().position(|camp| camp.at == (x, y)) else {
             return;
-        }
-        for tribe in dispersed {
-            self.players[winner].gold += CAMP_GOLD;
-            if self.is_viewer(winner) {
-                self.add_event(format!(
-                    "We dispersed a {tribe} encampment and took {CAMP_GOLD} gold!"
-                ));
-                self.in_script_words("CAPTURE_BARBARIAN", &[("$BARBARIAN0", tribe)]);
-                self.caption_last_notice_at(at.0, at.1);
-            }
+        };
+        let tribe = self.camps.remove(index).tribe;
+        self.players[owner].gold += CAMP_GOLD;
+        if self.is_viewer(owner) {
+            self.add_event(format!(
+                "We dispersed a {tribe} encampment and took {CAMP_GOLD} gold!"
+            ));
+            self.in_script_words("CAPTURE_BARBARIAN", &[("$BARBARIAN0", tribe)]);
+            self.caption_last_notice_at(x, y);
         }
     }
 
-    /// At the end of a turn: camps with nobody left are forgotten.
-    pub(in crate::sim) fn forget_empty_camps(&mut self) {
+    /// At the end of a turn: a camp a city was founded on is gone.
+    pub(in crate::sim) fn forget_settled_camps(&mut self) {
         let mut camps = std::mem::take(&mut self.camps);
-        camps.retain(|camp| camp.units.iter().any(|&id| self.unit_by_id(id).is_some()));
+        camps.retain(|camp| self.city_at(camp.at.0, camp.at.1).is_none());
         self.camps = camps;
     }
 }
@@ -81,7 +44,9 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{HUMAN, UnitKind, lifecycle};
+    use crate::sim::{HUMAN, UnitId, UnitKind};
+
+    const CAMP_AT: (i32, i32) = (12, 20);
 
     fn tags(game: &Simulation) -> Vec<String> {
         game.notifications
@@ -90,63 +55,57 @@ mod tests {
             .collect()
     }
 
-    /// A camp of two barbarians, and the means to kill one or both.
-    fn camp() -> (Simulation, [UnitId; 2]) {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        let units = [
-            game.spawn_unit(BARBARIANS, UnitKind::Horseman, 10, 20),
-            game.spawn_unit(BARBARIANS, UnitKind::Horseman, 11, 20),
-        ];
+    /// A camp two tiles east of a unit of `owner`.
+    fn camp(owner: usize) -> (Simulation, UnitId) {
+        let mut game = Simulation::empty_grassland_world();
+        let unit = game.spawn_unit(owner, UnitKind::Warrior, 10, 20);
         game.camps.push(Camp {
             tribe: "Goth".into(),
-            units: units.to_vec(),
+            at: CAMP_AT,
         });
-        (game, units)
+        (game, unit)
     }
 
-    fn kill(game: &mut Simulation, units: &[UnitId], winner: usize) {
-        let before = game.camp_units_alive();
-        game.remove_units_with_cargo_because(units.to_vec(), lifecycle::UnitRemoval::Combat);
-        game.disperse_camps(&before, winner, (0, 0));
+    fn enter(game: &mut Simulation, unit: UnitId) {
+        assert!(game.enter_tile(unit, CAMP_AT.0, CAMP_AT.1, 0, None));
     }
 
     #[test]
-    fn killing_the_last_of_a_camp_pays_25_gold_in_civ_iii_words() {
-        let (mut game, units) = camp();
+    fn entering_a_camp_pays_25_gold_once_in_civ_iii_words() {
+        let (mut game, unit) = camp(HUMAN);
         let gold = game.players[HUMAN].gold;
-        kill(&mut game, &units[..1], HUMAN);
-        assert_eq!(game.players[HUMAN].gold, gold, "one is still alive");
-        assert_eq!(game.camps.len(), 1);
-        kill(&mut game, &units[1..], HUMAN);
+        enter(&mut game, unit);
         assert_eq!(game.players[HUMAN].gold, gold + 25);
         assert!(game.camps.is_empty());
         assert_eq!(tags(&game), ["CAPTURE_BARBARIAN"]);
         let text = &game.notifications.last().unwrap().text;
         assert_eq!(text, "We dispersed a Goth encampment and took 25 gold!");
+        assert!(game.enter_tile(unit, 10, 20, 0, None));
+        enter(&mut game, unit);
+        assert_eq!(game.players[HUMAN].gold, gold + 25);
     }
 
     #[test]
-    fn only_a_fight_pays_and_only_to_the_winner() {
-        // Lost any other way, a camp just ends.
-        let (mut game, units) = camp();
+    fn killing_barbarians_elsewhere_pays_nothing() {
+        let (mut game, unit) = camp(HUMAN);
+        let raider = game.spawn_unit(BARBARIANS, UnitKind::Warrior, 11, 21);
         let gold = game.players[HUMAN].gold;
-        game.remove_units_with_cargo_because(units.to_vec(), lifecycle::UnitRemoval::Attrition);
-        game.forget_empty_camps();
-        assert!(game.camps.is_empty());
+        game.units.iter_mut().find(|u| u.id == raider).unwrap().hp = 0;
+        game.resolve_combat(unit, raider, 11, 21, None);
+        assert!(game.unit_by_id(raider).is_none());
         assert_eq!(game.players[HUMAN].gold, gold);
-        // Barbarians winning a fight pay nobody.
-        let (mut game, units) = camp();
-        kill(&mut game, &units, BARBARIANS);
-        assert!(game.camps.is_empty());
-        assert!(tags(&game).is_empty());
+        assert_eq!(game.camps.len(), 1);
     }
 
     #[test]
-    fn a_rival_who_makes_the_kill_is_paid_but_we_are_not_told() {
-        let (mut game, units) = camp();
+    fn a_rival_is_paid_without_our_being_told_and_barbarians_leave_it_standing() {
+        let (mut game, unit) = camp(BARBARIANS);
+        enter(&mut game, unit);
+        assert_eq!(game.camps.len(), 1);
+        game.units.clear();
         let gold = game.players[1].gold;
-        kill(&mut game, &units, 1);
+        let rival = game.spawn_unit(1, UnitKind::Warrior, 10, 20);
+        enter(&mut game, rival);
         assert_eq!(game.players[1].gold, gold + 25);
         assert!(tags(&game).is_empty());
     }

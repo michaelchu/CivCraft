@@ -21,8 +21,6 @@ pub(super) struct Force {
 #[derive(Default)]
 pub(super) struct Production {
     pub selected_by_role: BTreeMap<String, u64>,
-    pub stage_wins: BTreeMap<String, u64>,
-    pub suppressed_by_reason: BTreeMap<String, u64>,
     pub dispatch_unit_turns: BTreeMap<String, u64>,
     pub idle_wartime_unit_turns: u64,
 }
@@ -66,7 +64,6 @@ pub(super) struct AirMissile {
     pub interception_kills: u64,
     pub paradrops: u64,
     pub paradrops_succeeded: u64,
-    pub cruise_missile_launches: u64,
     pub cruise_missiles_expended: u64,
     pub nuclear_strikes: u64,
     pub nuclear_sdi_intercepts: u64,
@@ -128,16 +125,6 @@ pub(super) struct Armies {
     pub losses: u64,
 }
 
-/// Coordinated war objectives and amphibious logistics.
-#[derive(Default)]
-pub(super) struct CoordinatedWar {
-    pub objective_turns: u32,
-    pub objective_ready_turns: u32,
-    pub objective_stalled_streak: u32,
-    pub objective_max_stalled_streak: u32,
-    pub assault_transports_dispatched: u64,
-}
-
 /// Recency and streak state that drives idle/underuse findings.
 #[derive(Default)]
 pub(super) struct Activity {
@@ -158,7 +145,6 @@ pub(super) struct NationMilitary {
     pub air: AirMissile,
     pub leaders: Leaders,
     pub armies: Armies,
-    pub coordinated: CoordinatedWar,
     pub activity: Activity,
 }
 

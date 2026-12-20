@@ -99,11 +99,15 @@ impl Game {
         clear_background(Color::from_rgba(23, 19, 13, 255));
         draw_texture(&art.screen, origin.x, origin.y, WHITE);
         centred("CULTURAL ADVISOR", at(470.0, 43.0), 30, INK);
+        let shown = self.shown_culture_city(&view);
         self.draw_dot_map(
             view.cities.iter().map(|city| (city.x, city.y)),
             at(80.0, 91.0),
             vec2(298.0, 142.0),
         );
+        if let Some(city) = shown {
+            self.draw_dot_map_highlight((city.x, city.y), at(80.0, 91.0), vec2(298.0, 142.0));
+        }
         centred("Our Total Culture Value:", at(586.0, 126.0), 15, INK);
         centred(&view.total.to_string(), at(586.0, 146.0), 15, INK);
         let date = format!("Current Date: {}", year_label(view.year));
@@ -138,13 +142,6 @@ impl Game {
         centred("Rating", at(404.0, 281.0), 15, CHOSEN);
         centred("Improvements", at(501.0, 272.0), 15, IMPROVEMENT);
         centred("Wonders", at(594.0, 272.0), 15, WONDER);
-        // Faith is not in Civ III, so it appears only where it counts.
-        let any_faith = view.cities.iter().any(|city| city.faith != 0);
-        if any_faith {
-            centred("Faith", at(652.0, 272.0), 15, INK);
-        }
-
-        let shown = self.shown_culture_city(&view);
         let (first, page) = visible_page(&view.cities, self.screens.lists.culture_scroll[0], ROWS);
         for (row, city) in page {
             let y = FIRST_ROW + row as f32 * ROW_HEIGHT;
@@ -174,17 +171,13 @@ impl Game {
             centred(&improvements, at(501.0, y + 5.0), 15, IMPROVEMENT);
             centred("+", at(548.0, y + 5.0), 15, INK);
             centred(&city.wonders.to_string(), at(594.0, y + 5.0), 15, WONDER);
-            if city.faith != 0 {
-                centred("+", at(627.0, y + 5.0), 15, INK);
-                centred(&city.faith.to_string(), at(652.0, y + 5.0), 15, INK);
-            }
             actions.push((hit, UiAction::ShowCityCulture(city.id)));
         }
         if view.cities.len() > ROWS {
             let range = format!(
                 "Cities {}-{} of {}  (mouse wheel)",
                 first + 1,
-                first + ROWS,
+                (first + ROWS).min(view.cities.len()),
                 view.cities.len()
             );
             draw_text(&range, origin.x + 124.0, origin.y + 706.0, 14.0, INK);
@@ -194,12 +187,6 @@ impl Game {
         }
 
         exit_box(&art.exit, origin, UiAction::ToggleCultureList, &mut actions);
-        super::main_menu::draw_screen_link(
-            "Religion",
-            origin + vec2(70.0, 728.0),
-            UiAction::ToggleReligion,
-            &mut actions,
-        );
         actions
     }
 

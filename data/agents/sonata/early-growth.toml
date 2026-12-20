@@ -1,0 +1,6 @@
+# Start protecting young cities when the second city is founded.
+version = 1
+name = "early-growth"
+
+[expansion]
+settler_leaves_from = 2

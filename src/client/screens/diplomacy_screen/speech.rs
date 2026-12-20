@@ -56,8 +56,13 @@ pub(crate) struct Speaker {
     pub(crate) mood: usize,
     /// Chooses among the variations; the same value gives the same line.
     pub(crate) pick: usize,
-    /// What `$GIVE` names.
+    /// What `$GIVE` names, and `$GET`.
     pub(crate) give: String,
+    pub(crate) get: String,
+    /// What `$CITY` names.
+    pub(crate) city: String,
+    /// Nation named in slot 5 of the three informed refusals.
+    pub(crate) witness: Option<String>,
 }
 
 #[derive(Default)]
@@ -170,6 +175,11 @@ fn fill(line: &str, slots: &HashMap<u32, String>, speaker: &Speaker) -> Option<S
             "AI" | "LEADER" | "LEADERNAME" => speaker.them.leader.as_str(),
             "PLAYER" | "PLAYERNAME" => speaker.us.leader.as_str(),
             "GIVE" => speaker.give.as_str(),
+            "GET" if !speaker.get.is_empty() => speaker.get.as_str(),
+            "CITY" => speaker.city.as_str(),
+            "CIVNAME" if number == "5" && speaker.witness.is_some() => {
+                speaker.witness.as_deref()?
+            }
             "CIVNAME" | "CIVADJ" | "CIVNOUN" => {
                 let meaning = slots.get(&number.parse().ok()?)?.to_ascii_lowercase();
                 let nation = if meaning.starts_with("player") {
@@ -246,11 +256,24 @@ mod tests {
                 leader: "Caesar".to_owned(),
                 ..Nation::default()
             },
+            city: String::new(),
+            witness: None,
+            get: String::new(),
             power: 1,
             mood,
             pick,
             give: String::new(),
         }
+    }
+
+    #[test]
+    fn informed_refusal_names_the_wronged_nation() {
+        let mut who = speaker(0, 0);
+        who.witness = Some("Persia".to_owned());
+        assert_eq!(
+            fill("Ask $CIVNAME5.", &HashMap::new(), &who).as_deref(),
+            Some("Ask Persia.")
+        );
     }
 
     #[test]

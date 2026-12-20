@@ -1,5 +1,5 @@
 use super::*;
-use crate::sim::{Building, Terrain, UnitKind, trace};
+use crate::sim::{Building, Terrain, UnitKind};
 
 fn peaceful_fixture() -> Simulation {
     let mut game = war_planning_game();
@@ -7,80 +7,29 @@ fn peaceful_fixture() -> Simulation {
     game
 }
 
-/// Peace sends military units home at once and leaves civilians, which
-/// Freeciv srv_main.c also exempts.
+/// Use the Conquests information price even during war.
 #[test]
-fn peace_sends_soldiers_home_and_leaves_civilians() {
-    let mut game = peaceful_fixture();
-    game.tile_mut(12, 23).terrain = Terrain::Grassland;
-    let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 12, 23);
-    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
-    assert!(game.unit_by_id(worker).unwrap().kind.is_civilian());
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.tile_mut(12, 23).owner = Some(1);
-    game.events.clear();
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    let at = |id| game.unit_by_id(id).map(|unit| (unit.x, unit.y));
-    assert_eq!(at(warrior), Some((8, 20)), "home to the nearest city");
-    assert_eq!(at(worker), Some((12, 23)));
-    assert!(
-        game.events
-            .iter()
-            .any(|event| event.contains("returned home"))
-    );
-}
-
-#[test]
-fn right_of_passage_lets_soldiers_stay_after_peace() {
-    let mut game = peaceful_fixture();
-    game.tile_mut(12, 23).terrain = Terrain::Grassland;
-    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
-    game.tile_mut(12, 23).owner = Some(1);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.add_deal(super::deals::Deal {
-        parties: (HUMAN, 1),
-        passage: [false, true],
-        started: game.turn,
-        ..Default::default()
-    });
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    let unit = game.unit_by_id(warrior).unwrap();
-    assert_eq!((unit.x, unit.y), (12, 23));
-}
-
-#[test]
-fn a_soldier_with_no_city_to_go_home_to_is_disbanded() {
-    let mut game = peaceful_fixture();
-    game.tile_mut(12, 23).terrain = Terrain::Grassland;
-    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
-    game.cities.retain(|city| city.owner != HUMAN);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.tile_mut(12, 23).owner = Some(1);
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    assert!(game.unit_by_id(warrior).is_none());
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn audit_reference_worldmap_cost_doubles_at_war() {
+fn worldmap_price_in_war_counts_the_same_information_once() {
     let mut game = peaceful_fixture();
     game.sign_pact(HUMAN, 1, Pact::War);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
     let give = Concessions::default().set_map(Some(TreatyMap::World));
     let actual = game
         .ai_treaty_clause_balance(1, HUMAN, &give, &Concessions::default(), Pact::War)
         .unwrap()
         .0;
-    let giver_cities = game.cities.iter().filter(|c| c.owner == 1).count().max(1) as i64;
+    let price = game.map_price(1, HUMAN, TreatyMap::World);
+    assert!(price > 0);
+    assert_eq!(actual, -price);
+    let both = give.set_map(Some(TreatyMap::Territory));
+    assert_eq!(both.maps().count(), 2);
     assert_eq!(
-        actual,
-        -80 * giver_cities,
-        "Freeciv pplayers_in_peace excludes war"
+        game.ai_treaty_clause_balance(1, HUMAN, &both, &Concessions::default(), Pact::War)
+            .unwrap()
+            .0,
+        actual
     );
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
 fn audit_reference_city_offer_can_reveal_an_unknown_owned_city() {
     let mut game = peaceful_fixture();
@@ -95,7 +44,7 @@ fn audit_reference_city_offer_can_reveal_an_unknown_owned_city() {
     game.tile_mut(city.x, city.y).known_by.set(1, false);
     assert!(
         game.treaty_trade_cities(HUMAN, 1).contains(&city.id),
-        "Freeciv permits offering an unknown owned city and shares its city map"
+        "The seller can offer a city the buyer has not seen"
     );
 }
 
@@ -119,9 +68,12 @@ fn ending_an_alliance_deal_keeps_the_peace() {
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.ally_for_test(HUMAN, 1);
     let id = game.deals_between(HUMAN, 1).next().unwrap().id;
-    assert!(!game.cancel_deal(HUMAN, id), "not before its term is over");
+    assert!(
+        !game.cancel_deal_for(game.player_slot(HUMAN).unwrap(), id),
+        "not before its term is over"
+    );
     game.turn += super::deals::DEAL_TURNS;
-    assert!(game.cancel_deal(HUMAN, id));
+    assert!(game.cancel_deal_for(game.player_slot(HUMAN).unwrap(), id));
     assert!(!game.allied(HUMAN, 1));
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
 }
@@ -184,85 +136,16 @@ fn technology_clauses_append_remove_and_execute_atomically() {
     assert_eq!(serde_json::from_value::<TreatyOffer>(json).unwrap(), offer);
 }
 
+/// Civ III moves nobody when peace is signed (`0x50c230`); the nation may
+/// ask them to leave later.
 #[test]
-fn treaty_expiry_and_ai_diplomacy_run_at_separate_boundaries() {
-    let mut game = war_planning_game();
-    game.ai.memory.war_plans.insert(
-        (1, HUMAN),
-        WarPlan {
-            countdown: 0,
-            reason: WarReason::Behavior,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
-    game.advance_diplomacy();
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert_eq!(game.ai_war_countdown(1, HUMAN), 0);
-    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 10000);
-    let ending_turn = game.turn;
-    game.simulate_turn();
-    let events = game.trace.drain();
-    let declaration = events
-        .iter()
-        .find(|event| event.payload["action"] == "war_declared")
-        .unwrap();
-    assert_eq!(declaration.turn, ending_turn + 1);
-    assert_eq!(declaration.phase, trace::Phase::AiPlanning);
-}
-
-#[test]
-fn each_ai_negotiates_before_the_next_ai_declares_war() {
+fn peace_leaves_every_unit_where_it_stands() {
     let mut game = peaceful_fixture();
-    game.players[2].control = crate::sim::ControlMode::Ai;
-    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
-    game.players[1].control = crate::sim::ControlMode::Ai;
+    game.tile_mut(12, 23).terrain = Terrain::Grassland;
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    game.tile_mut(12, 23).owner = Some(1);
     game.sign_pact(HUMAN, 1, Pact::Peace);
-    game.ally_for_test(HUMAN, 1);
-    game.sign_pact(HUMAN, 2, Pact::Peace);
-    game.sign_pact(1, 2, Pact::Peace);
-    for pair in [(HUMAN, 1), (HUMAN, 2), (1, 2)] {
-        let relation = game.diplomacy.relations.get_mut(&pair).unwrap();
-        relation.first_contact = Some(game.turn);
-        relation.pact = Pact::Peace;
-        relation.trust = [3000; 2];
-    }
-    game.ai
-        .memory
-        .diplomatic_memory
-        .entry((HUMAN, 2))
-        .or_default()
-        .spam = 0;
-    game.make_diplomatic_contact(HUMAN, 2);
-    game.make_diplomatic_contact(1, 2);
-    game.ai.memory.war_plans.insert(
-        (1, 2),
-        WarPlan {
-            countdown: 0,
-            reason: WarReason::Behavior,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
-    game.refresh_diplomatic_intelligence();
-    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 10000);
-    game.run_begin_phase_diplomacy();
-    let events = game.trace.drain();
-    let agreement = events
-        .iter()
-        .find(|event| {
-            event.payload["action"] == "offer_accepted"
-                && event.payload["actor"] == HUMAN
-                && event.payload["other"] == 2
-        })
-        .unwrap();
-    let war = events
-        .iter()
-        .find(|event| {
-            event.payload["action"] == "war_declared"
-                && event.payload["actor"] == 1
-                && event.payload["other"] == 2
-        })
-        .unwrap();
-    assert!(agreement.sequence < war.sequence);
+    let unit = game.unit_by_id(warrior).unwrap();
+    assert_eq!((unit.x, unit.y), (12, 23));
 }

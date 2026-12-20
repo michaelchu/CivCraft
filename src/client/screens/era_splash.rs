@@ -4,13 +4,11 @@ use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::ui::{INK, choice_rows, choices_height, choosing, popup_panel, wrap};
 use super::{
-    Assets, Game, HUMAN, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text, screen_height,
-    screen_width, vec2,
+    Assets, Game, GameSound, HUMAN, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text,
+    screen_height, screen_width, vec2,
 };
 use crate::rules::TechEra;
 use macroquad::prelude::{DrawTextureParams, WHITE, draw_texture_ex, get_time};
-
-pub(in crate::client) const ERA_FANFARE: &str = "Sounds/Era Change.wav";
 
 /// The choices, in Civ III's order.
 const BIG_PICTURE: usize = 0;
@@ -55,14 +53,9 @@ pub(in crate::client) struct Splash {
     pub(in crate::client) from: TechEra,
     pub(in crate::client) to: TechEra,
     pub(in crate::client) picked: usize,
+    pub(in crate::client) line: usize,
     /// When it came on screen.
     pub(in crate::client) opened_at: f64,
-}
-
-/// The historians' words for the first and third advance, the wise men's for
-/// the second.
-fn line_index(to: TechEra) -> usize {
-    usize::from(to == TechEra::Industrial)
 }
 
 fn words(line: &str, ruler: &str) -> String {
@@ -104,15 +97,18 @@ impl Game {
         if era <= self.presentation.ceremonies.seen_era {
             return;
         }
+        let line = (self.popup_roll() % 2) as usize;
         self.presentation.ceremonies.era_splash = Some(Splash {
             from: self.presentation.ceremonies.seen_era,
             to: era,
             picked: PLAY,
+            line,
             opened_at: now,
         });
         self.presentation.ceremonies.seen_era = era;
         self.screens.overlay = Overlay::EraSplash;
-        self.presentation.ceremonies.era_sound_due = true;
+        self.play_sound(GameSound::EraChange);
+        self.play_sound(GameSound::Wonder);
         self.roll_ruler_title();
     }
 
@@ -147,10 +143,7 @@ impl Game {
         let Some(splash) = self.presentation.ceremonies.era_splash else {
             return vec![];
         };
-        let line = words(
-            &assets.era().lines[line_index(splash.to)],
-            &self.ruler_title(),
-        );
+        let line = words(&assets.era().lines[splash.line.min(1)], &self.ruler_title());
         let labels = [
             assets.standings().label(177, "What's the big picture?"),
             assets.standings().label(176, "Great, let's play the game."),
@@ -307,26 +300,6 @@ mod tests {
         assert_eq!(
             words("$TITLE0, our $WISEMEN1, $RULER_TITLE0!", "Caesar"),
             "Sir, our wise men, Caesar!"
-        );
-        assert_eq!(
-            [TechEra::MiddleAges, TechEra::Industrial, TechEra::Modern].map(line_index),
-            [0, 1, 0]
-        );
-    }
-
-    #[cfg(feature = "desktop-audio")]
-    #[test]
-    fn the_installed_fanfare_resolves_and_decodes_when_source_is_configured() {
-        let Some(root) = std::env::var_os("CIVCRAFT_SOURCE_DIR") else {
-            return;
-        };
-        let media = MediaResolver::installation(std::path::Path::new(&root));
-        let path = media.lookup(ERA_FANFARE).unwrap().unwrap().path;
-        let bytes = std::fs::read(&path).unwrap();
-        assert!(
-            !super::super::audio_codecs::decode_to_wav(&path, &bytes)
-                .unwrap()
-                .is_empty()
         );
     }
 }

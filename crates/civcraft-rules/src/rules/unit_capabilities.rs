@@ -81,6 +81,8 @@ flag_vocabulary! {
     LethalLandBombard,
     LethalSeaBombard,
     GameLoss,
+    // BIQ PRTO `blitz`: may attack more than once in a turn.
+    Blitz,
     Fortify,
     Embark,
     Disembark,
@@ -124,11 +126,8 @@ flag_vocabulary! {
         ZOC,
         DoesntOccupyTile,
         AttackNonNative,
-        KillCitizen,
-        HutFrighten,
         NonNatBombardTgt,
-        // Flags the campaign defines itself (Freeciv's custom class flags).
-        Airliftable,
+        // Additional campaign class flags.
         AttFromNonNative,
         Missile,
         CanPillage,
@@ -140,7 +139,7 @@ flag_vocabulary! {
 }
 
 impl UnitClassFlag {
-    /// Requirement names match case-insensitively, as Freeciv's do.
+    /// Requirement names match case-insensitively.
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL
             .iter()

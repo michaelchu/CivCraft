@@ -5,8 +5,10 @@
 //! from the real game with things removed: the seat's own state in full;
 //! tiles as its view shows them (live in sight, remembered elsewhere, a
 //! resource it cannot see yet left out), and [`Assumptions`] where it knows
-//! nothing; rival cities as it knows them (position, name, size, owner) and
-//! rival units it sees now (position, kind, hit points), both inert. Every
+//! nothing; rival cities as it knows them (position, name, size, owner, and
+//! the buildings shown on the map and great wonders, live in sight or as last
+//! seen) and rival units it sees now (position, kind, hit points, rank and
+//! fortification), both inert. Every
 //! `Simulation` field is named in [`imagined_world`]'s literal, so a new
 //! field does not compile until someone decides how to fill it.
 //!
@@ -29,7 +31,7 @@
 //! the seat (trust, offers, grievance clocks, its embassy and spy, military
 //! plans); rivals' research, treasury, government and spaceship (the space
 //! race starts empty); rivals' trade routes, governors, colonies and wonder
-//! clocks; a rival religion's founder and holy city; the seat's governors
+//! clocks; the seat's governors
 //! and automation (an agent seat uses neither); when the next United
 //! Nations vote is due (diplomatic victory is off, so none is held);
 //! barbarian camps, outbreaks, volcano clocks, climate and notifications.
@@ -94,9 +96,6 @@ pub struct Assumptions {
     /// Great wonders taken as built, beyond those the seat's build menus
     /// already rule out.
     pub wonders_built_elsewhere: Vec<Building>,
-    /// Faiths (religion catalog ids) taken as founded, beyond those its
-    /// Religion screen shows.
-    pub religions_founded_elsewhere: Vec<u32>,
 }
 
 impl Default for Assumptions {
@@ -106,7 +105,6 @@ impl Default for Assumptions {
             seed: 0,
             advances_known_elsewhere: Vec::new(),
             wonders_built_elsewhere: Vec::new(),
-            religions_founded_elsewhere: Vec::new(),
         }
     }
 }
@@ -286,8 +284,10 @@ impl ImaginedGame {
         if !self.budget.spend_game() {
             return None;
         }
+        let sim = self.sim.clone();
+        sim.ai.advisor_cache.finish_memos();
         Some(Self {
-            sim: self.sim.clone(),
+            sim,
             seat: self.seat,
             budget: Rc::clone(&self.budget),
             profiler: self.profiler.clone(),
@@ -375,14 +375,14 @@ fn unseen_tile(terrain: Terrain) -> Tile {
         road: false,
         railroad: false,
         irrigation: false,
-        farmland: false,
+        retired_farmland: false,
         pollution: false,
         fallout: false,
         craters: false,
         base: None,
         mine: false,
-        oil_well: false,
-        oil_platform: false,
+        retired_oil_well: false,
+        retired_oil_platform: false,
         owner: None,
         border_city: None,
         known_by: [false; PLAYER_SLOTS].into(),
@@ -426,8 +426,8 @@ fn assumed_rival(real: &Player, owner: usize, met: bool) -> Player {
         had_golden_age: false,
         known: starting,
         researching: Tech::UNSET,
-        researching_saved: None,
-        research_saved: 0,
+        retired_researching_saved: None,
+        research_turns: 0,
         research_goal: Tech::UNSET,
         future_techs: 0,
         pending_free_advance: None,
@@ -435,6 +435,8 @@ fn assumed_rival(real: &Player, owner: usize, met: bool) -> Player {
         last_science: 0,
         control: ControlMode::Inert,
         agent_memory: Vec::new(),
+        diplomatic_news: Vec::new(),
+        leadership: Default::default(),
     }
 }
 
@@ -506,13 +508,30 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
             continue;
         }
         let name = known_city_name(real, seat, seen.id, seen.in_sight);
-        let mut city = City::new(seen.id, seen.owner, seen.x, seen.y, name, 0);
+        // Nobody told the seat when it was founded, and the older city wins a
+        // contested tile: ids follow age, so date it by the seat's own.
+        let founded = cities
+            .iter()
+            .filter(|own| own.owner == seat && own.id < seen.id)
+            .map(|own| own.founded_turn)
+            .max()
+            .unwrap_or(0);
+        let mut city = City::new(seen.id, seen.owner, seen.x, seen.y, name, founded);
         city.size = seen.size;
+        // The buildings a person sees in it (Walls, a Harbor, a Palace, its
+        // great wonders...), as the seat's combat forecast reads them.
+        city.buildings = view.known_buildings(seen.id);
         cities.push(city);
     }
     for seen in view.seen_units() {
         let mut unit = Unit::new(seen.id, seen.owner, seen.kind, seen.x, seen.y);
         unit.hp = seen.hp;
+        // Its rank and whether it is fortified show on the map, and the
+        // seat's combat forecast reads them.
+        if let Some(real) = real.unit_by_id(seen.id) {
+            unit.set_experience_rank(real.veteran);
+            unit.state = real.state;
+        }
         units.push(unit);
     }
     let present: BTreeSet<UnitId> = units.iter().map(|unit| unit.id).collect();
@@ -548,6 +567,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
                 // matches one taken between turns.
                 let mut own = player.clone();
                 own.agent_memory = Vec::new();
+                own.diplomatic_news = Vec::new();
                 own
             } else {
                 assumed_rival(player, owner, met(owner))
@@ -558,10 +578,16 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     // Diplomacy: the seat's own contacted pairs, public fields only, its
     // own deals and vassal links, and the last United Nations vote.
     let mut diplomacy = crate::sim::diplomacy::DiplomacyState {
-        relations: BTreeMap::new(),
+        relations: BTreeMap::new().into(),
         deals: real.diplomacy.deals.known_to(seat),
         vassalage: real.diplomacy.vassalage.known_to(seat),
         united_nations: real.diplomacy.united_nations.public(),
+        weariness: real.diplomacy.weariness.known_to(seat),
+        // Only a person and a computer count each other's trespassers.
+        trespasses: BTreeMap::new(),
+        records: real.diplomacy.records_known_to(seat),
+        // Only computers keep these.
+        dealings: Default::default(),
     };
     for (&(a, b), relation) in &real.diplomacy.relations {
         if (a == seat || b == seat) && relation.first_contact.is_some() {
@@ -573,7 +599,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     }
 
     // World-wide facts: what the seat knows, plus what it assumes. An
-    // assumed advance, wonder or faith outside the catalogs is ignored.
+    // assumed advance or wonder outside the catalogs is ignored.
     let mut global_advances: Vec<Tech> = Vec::new();
     let assumed_advances = assumptions
         .advances_known_elsewhere
@@ -599,19 +625,8 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
             completed_wonders.push(wonder);
         }
     }
-    let religion =
-        real.religion
-            .known_to(seat, &own_cities, &assumptions.religions_founded_elsewhere);
 
     // The seat's own records.
-    let trade_routes = real
-        .trade_routes
-        .iter()
-        .filter(|route| {
-            own_cities.contains(&route.from_city_id) && own_cities.contains(&route.to_city_id)
-        })
-        .cloned()
-        .collect();
     let goto_orders: BTreeMap<_, _> = real
         .goto_orders
         .iter()
@@ -635,17 +650,29 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
             .iter()
             .any(|city| city.owner == seat && city.has_building(wonder))
     };
-    let zeus_completed_turn = real
-        .zeus_completed_turn
-        .filter(|_| owns(Building::STATUE_OF_ZEUS));
-    let templar_completed_turn = real
-        .templar_completed_turn
-        .filter(|_| owns(Building::KNIGHTS_TEMPLAR));
+    let wonder_gifts = real.wonder_gifts.known_to(owns);
     let colonies = real
         .colonies
         .iter()
         .filter(|colony| colony.owner == seat)
         .cloned()
+        .collect();
+    let structures = real
+        .structures
+        .iter()
+        .filter(|&(&(x, y), &owner)| {
+            owner == seat
+                || real
+                    .known_tile_for(seat, x, y)
+                    .is_some_and(|tile| tile.base.is_some() && tile.base == real.tile(x, y).base)
+        })
+        .map(|(&at, &owner)| (at, owner))
+        .collect();
+    let airfields_used = real
+        .airfields_used
+        .iter()
+        .copied()
+        .filter(|at| real.structures.get(at) == Some(&seat))
         .collect();
     let conquests = real.conquests.waiting_for(&own_cities);
 
@@ -662,6 +689,8 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
 
     let game_rules = crate::rules::game_rules::GameRules {
         barbarians: Barbarians::None,
+        // It does not know the rivals' culture, which decides a conversion.
+        cultural_conversions: false,
         victories: Victories {
             space_race: false,
             culture: false,
@@ -681,18 +710,13 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         civilization_count: real.civilization_count,
         game_rules,
         map_wrap,
-        tiles,
-        units,
-        cities,
+        tiles: tiles.into(),
+        units: units.into(),
+        cities: cities.into(),
         caches: Default::default(),
         research_cache: Default::default(),
-        trade_routes,
         completed_wonders,
-        built_units_for_human: Vec::new(),
-        built_wonders_for_human: Vec::new(),
-        built_improvements_for_human: Vec::new(),
-        population_limits_for_human: Vec::new(),
-        advances_gained_for_human: Vec::new(),
+        human_notifications: Default::default(),
         order_threats: Default::default(),
         human_build_preferences: Default::default(),
         space_race: SpaceRace::new(player_count),
@@ -703,7 +727,6 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         government_adoptions: vec![0; Government::count()],
         turn: real.turn,
         year: real.year,
-        year_0_hack: real.year_0_hack,
         ids: crate::sim::ids::Ids::restore(UnitId::new(next_unit), CityId::new(next_city), 1),
         random: crate::sim::random_state::RandomState {
             legacy: seed | 1,
@@ -712,19 +735,22 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         #[cfg(test)]
         events: Vec::new(),
         notifications: Vec::new(),
-        religion,
         visual_events: Default::default(),
         game_over: None,
         game_result: None,
         conquests,
+        conversions: Default::default(),
         outbreaks: Default::default(),
-        zeus_completed_turn,
-        templar_completed_turn,
-        climate: ClimateState::new(tile_count),
+        wonder_gifts,
+        climate: ClimateState::default(),
         observed_map: Default::default(),
         viewer: seat,
         play_seconds: 0,
         colonies,
+        // Historical cuts are not part of the seat observation.
+        forests: Default::default(),
+        structures,
+        airfields_used,
         camps: Vec::new(),
         seat_views: Default::default(),
         city_records: crate::sim::city_records::CityRecords::restore(founders, rapture),
@@ -733,7 +759,8 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         volcanoes: Default::default(),
         goto_orders: crate::sim::goto_orders::GotoOrders::restore(goto_orders),
         list_order: Default::default(),
-        founder_phase: false,
+        explorer_paths: Default::default(),
+        turnless: None,
         ai: Default::default(),
         visibility_refresh: Default::default(),
         brains: &IMAGINED_BRAINS,
@@ -763,6 +790,5 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     game.rebuild_observed_city_index();
     game.clear_query_caches();
     game.refresh_visibility();
-    game.refresh_score_snapshot();
     game
 }

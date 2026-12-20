@@ -10,49 +10,36 @@ pub(in crate::sim) enum UnitClass {
     Sea,
     Trireme,
     Air,
-    Helicopter,
     Missile,
 }
 
+#[cfg(test)]
 impl UnitClass {
     /// Every class paired with its ruleset name.
-    pub(in crate::sim) const RULE_NAMES: [(UnitClass, &'static str); 8] = [
+    pub(in crate::sim) const RULE_NAMES: [(UnitClass, &'static str); 7] = [
         (UnitClass::Land, "Land"),
         (UnitClass::SmallLand, "Small Land"),
         (UnitClass::BigLand, "Big Land"),
         (UnitClass::Sea, "Sea"),
         (UnitClass::Trireme, "Trireme"),
         (UnitClass::Air, "Air"),
-        (UnitClass::Helicopter, "Helicopter"),
         (UnitClass::Missile, "Missile"),
     ];
-
-    /// Finds a class by its ruleset name, ignoring case.
-    pub(in crate::sim) fn from_rule_name(name: &str) -> Option<Self> {
-        Self::RULE_NAMES
-            .into_iter()
-            .find_map(|(class, rule)| rule.eq_ignore_ascii_case(name).then_some(class))
-    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)] // Preserve source unit flags even when their gameplay is not implemented yet.
 pub(in crate::sim) enum UnitFlag {
     AddToCity,
     AirAttacker,
-    BadCityDefender,
     Bombarder,
     CantFortify,
     Capturable,
     Capturer,
     Cities,
-    CityBuster,
-    EvacuateFirst,
-    FieldUnit,
     Fortress,
     GameLoss,
     HasNoZOC,
     IgTer,
-    IgZOC,
     Marines,
     NoBuild,
     NoHome,
@@ -63,7 +50,6 @@ pub(in crate::sim) enum UnitFlag {
     OnlyNativeAttack,
     Paratroopers,
     Provoking,
-    ShieldToGold,
     Submarine,
     Unbribable,
     Unique,
@@ -115,16 +101,15 @@ impl UnitClass {
         matches!(self, Self::Land | Self::SmallLand | Self::BigLand)
     }
     /// Production location: such units can be built in any city, inland too.
-    /// Distinct from the movement table's `build_anywhere` (native-terrain
-    /// nativity for a unit standing in a city).
     pub(in crate::sim) fn buildable_in_any_city(self) -> bool {
         matches!(
             self,
             Self::Land | Self::SmallLand | Self::BigLand | Self::Missile
         )
     }
+    #[cfg(test)]
     pub(in crate::sim) fn is_unreachable(self) -> bool {
-        matches!(self, Self::Missile | Self::Helicopter | Self::Air)
+        matches!(self, Self::Missile | Self::Air)
     }
 }
 struct RuntimeUnit {
@@ -150,6 +135,11 @@ impl UnitKind {
                 })
                 .collect()
         })[self.index()]
+    }
+
+    /// Whether this unit uses a national support slot.
+    pub fn requires_support(self) -> bool {
+        self.conquests_rule().require_support != 0
     }
 
     pub(in crate::sim) fn conquests_rule(self) -> &'static super::unit_rules::UnitRule {

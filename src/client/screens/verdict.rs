@@ -2,11 +2,11 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::new_game_art::RACES;
 use super::script_text;
+use super::script_text::RACES;
 use super::{
-    Assets, DrawTextureParams, Game, Rect, Texture2D, UiAction, Vec2, WHITE, draw_text,
-    draw_texture, draw_texture_ex, ui_pointer, vec2,
+    Assets, Color, DrawTextureParams, Game, Rect, Texture2D, UiAction, Vec2, draw_text,
+    draw_texture, draw_texture_ex, get_time, ui_pointer, vec2,
 };
 use crate::client::ui::{DARK_INK, SCREEN_SIZE, exit_box, screen_origin, sprite, wrap};
 use crate::sim::VictoryKind;
@@ -19,6 +19,8 @@ const TAUNTS: std::ops::RangeInclusive<usize> = 623..=638;
 /// The lines meant for a player who gave up.
 const RETIRING: [usize; 4] = [633, 639, 640, 642];
 const BUBBLE_LINE: f32 = 16.0;
+const SPEAK_CYCLE: f64 = 5.0;
+const BUBBLE_FADE_IN: f64 = 0.4;
 
 fn backdrop(won: bool, kind: VictoryKind) -> &'static str {
     use VictoryKind::*;
@@ -176,28 +178,30 @@ impl VerdictArt {
     }
 
     /// A bubble whose tail points down at `tip`.
-    fn say(&self, words: &str, tip: Vec2, origin: Vec2) {
+    fn say(&self, words: &str, tip: Vec2, origin: Vec2, alpha: f32) {
         let lines = wrap(words, 14, 180.0);
         let [top, middle, bottom] = &self.bubble;
         let body = (lines.len() as f32 - 1.0).max(0.0) * BUBBLE_LINE;
         let height = top.height() + body + bottom.height();
         let left = (tip.x - 122.0).clamp(0.0, SCREEN_SIZE.x - top.width());
         let at = (origin + vec2(left, (tip.y - height).max(0.0))).floor();
-        draw_texture(top, at.x, at.y, WHITE);
+        let tint = Color::new(1.0, 1.0, 1.0, alpha);
+        let ink = Color::new(DARK_INK.r, DARK_INK.g, DARK_INK.b, DARK_INK.a * alpha);
+        draw_texture(top, at.x, at.y, tint);
         draw_texture_ex(
             middle,
             at.x,
             at.y + top.height(),
-            WHITE,
+            tint,
             DrawTextureParams {
                 dest_size: Some(vec2(middle.width(), body)),
                 ..Default::default()
             },
         );
-        draw_texture(bottom, at.x, at.y + top.height() + body, WHITE);
+        draw_texture(bottom, at.x, at.y + top.height() + body, tint);
         for (row, line) in lines.iter().enumerate() {
             let baseline = at.y + top.height() + 6.0 + row as f32 * BUBBLE_LINE;
-            draw_text(line, at.x + 11.0, baseline, 14.0, DARK_INK);
+            draw_text(line, at.x + 11.0, baseline, 14.0, ink);
         }
     }
 }
@@ -221,33 +225,44 @@ impl Game {
             sprite(portrait, whole(LARGE), origin + leader_at);
         }
         let pointer = ui_pointer() - origin;
+        let now = get_time();
+        let cycle = (now / SPEAK_CYCLE).floor() as usize;
+        let chosen_owner = self.verdict_speaker(&verdict, cycle);
         let mut speaker = None;
+        let mut hovered_speaker = false;
         let slots = rival_slots(won, verdict.rivals.len());
         for (rival, at) in verdict.rivals.iter().zip(slots) {
             let mood = rival_mood(won, kind, rival.eliminated);
             if let Some(portrait) = art.portrait(mood, rival.civilization_id.as_deref()) {
                 sprite(portrait, whole(SMALL), origin + at);
             }
-            // One taunts unasked; pointing at another hears them instead.
-            let gloats = !won && !rival.eliminated;
+            // One speaks unasked; pointing at another hears them instead.
+            let speaks = !rival.eliminated;
             let hovered = Rect::new(at.x, at.y, SMALL.x, SMALL.y).contains(pointer);
-            let chosen = rival.owner == self.verdict_speaker(&verdict);
-            if gloats && (hovered || (chosen && speaker.is_none())) {
+            let chosen = rival.owner == chosen_owner;
+            if speaks && (hovered || (chosen && speaker.is_none())) {
                 speaker = Some((rival.owner, at));
+                hovered_speaker = hovered;
             }
         }
         if let Some((owner, at)) = speaker {
             let line = taunt_line(kind, self.world_seed() as usize % 1000, owner);
             if let Some(words) = art.labels.get(line) {
-                art.say(words, at + vec2(23.0, 30.0), origin);
+                let age = now.rem_euclid(SPEAK_CYCLE);
+                let alpha = if hovered_speaker {
+                    1.0
+                } else {
+                    (age / BUBBLE_FADE_IN).clamp(0.0, 1.0) as f32
+                };
+                art.say(words, at + vec2(23.0, 30.0), origin, alpha);
             }
         }
         exit_box(&art.exit, origin, UiAction::CloseVerdict, &mut actions);
         actions
     }
 
-    /// The rival who speaks first.
-    fn verdict_speaker(&self, verdict: &crate::sim::VerdictView) -> usize {
+    /// The rival who speaks for `cycle`.
+    fn verdict_speaker(&self, verdict: &crate::sim::VerdictView, cycle: usize) -> usize {
         let living: Vec<usize> = verdict
             .rivals
             .iter()
@@ -256,7 +271,7 @@ impl Game {
             .map(|rival| rival.owner)
             .collect();
         living
-            .get(self.world_seed() as usize % living.len().max(1))
+            .get((self.world_seed() as usize + cycle) % living.len().max(1))
             .copied()
             .unwrap_or_default()
     }

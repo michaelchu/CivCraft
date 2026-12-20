@@ -9,7 +9,7 @@ use super::{
     draw_rectangle, draw_rectangle_lines, draw_text, is_key_pressed, is_mouse_button_down,
     measure_cached, screen_height, screen_width, ui_pointer, vec2,
 };
-use crate::client::ui::{INK, button_state, centred, popup_panel, screen_origin, sprite};
+use crate::client::ui::{INK, button_state, centred, popup_panel, screen_origin, sprite, wrap};
 use macroquad::prelude::{DrawTextureParams, WHITE, draw_texture_ex};
 
 /// What the menu asks of the program around the game.
@@ -260,12 +260,26 @@ impl Game {
         .filter(|(popup, answers)| !popup.caption.is_empty() && answers.len() == 2);
         let title = civ3.map_or(title, |(popup, _)| popup.caption.as_str());
         centred(title, vec2(panel.center().x, panel.y + 36.0), 28, INK);
-        if let Some((popup, _)) = civ3 {
-            draw_text(&popup.words, panel.x + 32.0, panel.y + 80.0, 20.0, INK);
+        let words_lines = civ3
+            .map(|(popup, _)| wrap(&popup.words, 18, panel.w - 64.0))
+            .unwrap_or_default();
+        for (index, line) in words_lines.iter().enumerate() {
+            draw_text(
+                line,
+                panel.x + 32.0,
+                panel.y + 76.0 + index as f32 * 22.0,
+                18.0,
+                INK,
+            );
         }
+        let base_y = if words_lines.is_empty() {
+            panel.y + 80.0
+        } else {
+            (panel.y + 80.0).max(panel.y + 76.0 + words_lines.len() as f32 * 22.0 + 16.0 - ROW)
+        };
 
         let mut entry = |row: usize, label: &str, shortcut: &str, action: Option<UiAction>| {
-            let at = vec2(panel.x + 44.0, panel.y + 80.0 + row as f32 * ROW);
+            let at = vec2(panel.x + 44.0, base_y + row as f32 * ROW);
             let hit = Rect::new(at.x - 12.0, at.y - 13.0, panel.w - 70.0, 26.0);
             let lit = action.is_some() && hit.contains(mouse);
             art.orb(at, lit);
@@ -390,22 +404,22 @@ impl Game {
 
     /// Keys while the menu is open.
     pub(in crate::client) fn handle_menu_keys(&mut self) {
-        if self.shell.menu_page == MenuPage::Preferences {
-            if is_key_pressed(KeyCode::Escape) {
-                self.perform_action(UiAction::ClosePreferences(false));
-            } else if is_key_pressed(KeyCode::Enter) {
-                self.perform_action(UiAction::ClosePreferences(true));
+        let (escape, enter) = (
+            is_key_pressed(KeyCode::Escape),
+            is_key_pressed(KeyCode::Enter),
+        );
+        let action = match (self.shell.menu_page, escape, enter) {
+            (MenuPage::Preferences, true, _) => Some(UiAction::ClosePreferences(false)),
+            (MenuPage::Preferences, false, true) => Some(UiAction::ClosePreferences(true)),
+            (MenuPage::Main, true, _) => {
+                Some(UiAction::MenuPage(MenuPage::Confirm(AppRequest::Quit)))
             }
-        } else if is_key_pressed(KeyCode::Escape) {
-            let back = match self.shell.menu_page {
-                MenuPage::Main => MenuPage::Confirm(AppRequest::Quit),
-                MenuPage::Preferences | MenuPage::Confirm(_) => MenuPage::Main,
-            };
-            self.perform_action(UiAction::MenuPage(back));
-        } else if is_key_pressed(KeyCode::Enter)
-            && let MenuPage::Confirm(request) = self.shell.menu_page
-        {
-            self.perform_action(UiAction::Confirmed(request));
+            (MenuPage::Confirm(_), true, _) => Some(UiAction::MenuPage(MenuPage::Main)),
+            (MenuPage::Confirm(request), false, true) => Some(UiAction::Confirmed(request)),
+            _ => None,
+        };
+        if let Some(action) = action {
+            self.perform_action(action);
         }
     }
 }

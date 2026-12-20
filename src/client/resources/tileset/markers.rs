@@ -109,11 +109,40 @@ pub(super) fn load_marker_art(theme: &Theme, media: &MediaResolver) -> AssetResu
         (300, 300),
         false,
     )?;
-    let resources = resources.map(|mut image| {
-        let present = prepare_resource_sheet(&mut image, shadows.as_ref());
+    let resources = if let Some(mut image) = resources {
+        let mut present = prepare_resource_sheet(&mut image, shadows.as_ref());
+        if (0..26).any(|i| !present[i / 6][i % 6]) {
+            let stock = Theme::read_images_only(&locate_default_art(media)?, media)?;
+            if let Some(mut fallback) =
+                stock.image("resources", "resources.png", (300, 300), false)?
+            {
+                let shadow = stock.image(
+                    "resource-shadows",
+                    "resources_shadows.png",
+                    (300, 300),
+                    false,
+                )?;
+                let available = prepare_resource_sheet(&mut fallback, shadow.as_ref());
+                for i in 0..26 {
+                    let (row, col) = (i / 6, i % 6);
+                    if present[row][col] || !available[row][col] {
+                        continue;
+                    }
+                    for y in row * 50..row * 50 + 50 {
+                        let to = y * image.width() + col * 50;
+                        let from = y * fallback.width() + col * 50;
+                        image.get_image_data_mut()[to..to + 50]
+                            .copy_from_slice(&fallback.get_image_data()[from..from + 50]);
+                    }
+                    present[row][col] = true;
+                }
+            }
+        }
         let texture = nearest_texture(&image);
-        ResourceArt { texture, present }
-    });
+        Some(ResourceArt { texture, present })
+    } else {
+        None
+    };
     Ok(MarkerArt {
         movement_indicators,
         city_icons,

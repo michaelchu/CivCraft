@@ -54,6 +54,25 @@ fn rejects_conflicting_scenario_inputs() {
 }
 
 #[test]
+fn a_completed_game_reports_the_winning_seat_and_victory_condition() {
+    let directory = report_directory("victory");
+    let report = directory.join("report.json");
+    headless()
+        .args([
+            "--scenario",
+            "culture-empire-victory",
+            "--report",
+            report.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let result = read_report(&report);
+    assert_eq!(result["run"]["game_result"]["kind"], "Culture");
+    assert_eq!(result["run"]["game_result"]["winner"], 1);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn runs_a_named_scenario_and_publishes_its_checks() {
     let directory = report_directory("passing");
     let report = directory.join("report.json");
@@ -62,7 +81,7 @@ fn runs_a_named_scenario_and_publishes_its_checks() {
             "--scenario",
             "settlement-ferry",
             "--turns",
-            "16",
+            "80",
             "--report",
             report.to_str().unwrap(),
         ])
@@ -74,11 +93,12 @@ fn runs_a_named_scenario_and_publishes_its_checks() {
         String::from_utf8_lossy(&output.stderr)
     );
     let report_json = read_report(&report);
-    assert_eq!(report_json["run"]["scenario"]["version"], 2);
+    assert!(report_json["run"]["game_result"].is_null());
+    assert_eq!(report_json["run"]["scenario"]["version"], 4);
     assert!(
         report_json["run"]["scenario"]["observations"]
             .as_array()
-            .is_some_and(|rows| rows.len() == 16)
+            .is_some_and(|rows| rows.len() == 80)
     );
     assert!(
         report_json["timeline"]
@@ -348,14 +368,25 @@ fn minimap_exports_only_one_final_image_without_map_history() {
 }
 
 #[test]
+fn retired_generators_are_rejected() {
+    for name in ["fractal", "opensimplex"] {
+        let output = headless()
+            .args(["--turns", "1", "--map-generator", name])
+            .assert()
+            .failure();
+        let err = String::from_utf8_lossy(&output.get_output().stderr);
+        assert!(err.contains("expected genesis or civ3"), "{err}");
+    }
+}
+
+#[test]
 fn world_options_validate_against_the_generator_and_report_the_effective_inputs() {
     let directory = report_directory("world");
     let mut streams = Vec::new();
     for (generator, ocean, climate, age, landform, temperature) in [
-        ("fractal", "60", "arid", "3", "archipelago", "cool"),
-        ("fractal", "80", "wet", "5", "pangaea", "warm"),
-        ("opensimplex", "60", "arid", "3", "archipelago", "cool"),
-        ("opensimplex", "80", "wet", "5", "pangaea", "warm"),
+        ("genesis", "60", "arid", "3", "archipelago", "cool"),
+        ("genesis", "80", "wet", "5", "pangaea", "warm"),
+        ("civ3", "70", "normal", "4", "continents", "temperate"),
     ] {
         let report = directory.join(format!("{generator}-{ocean}.json"));
         let run = headless()
@@ -363,7 +394,7 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
                 "--seed",
                 "42",
                 "--turns",
-                "1",
+                "3",
                 "--map-generator",
                 generator,
                 "--ocean-coverage",
@@ -405,7 +436,6 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
         streams.push(std::fs::read(directory.join(file)).unwrap());
     }
     assert_ne!(streams[0], streams[1]);
-    assert_ne!(streams[2], streams[3]);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -480,13 +510,10 @@ fn research_snapshots_have_compact_ids_and_survive_disabled_events() {
 }
 
 #[test]
-fn rejects_civcraft_only_options_in_freeciv_mode() {
-    let output = headless()
-        .args(["--scenario", "city-healing", "--engine", "freeciv"])
-        .output()
-        .unwrap();
+fn rejects_external_engine_selection() {
+    let output = headless().args(["--engine", "external"]).output().unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown option --scenario"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown option --engine"));
 }
 
 #[test]
@@ -582,7 +609,7 @@ fn compact_events_preserve_analytics_and_snapshots_with_full_audit_opt_in() {
     assert!(compact["evidence"]["changes"]["records"].as_u64().unwrap() > 0);
     assert_eq!(full["evidence"]["changes"]["records"], 0);
     assert!(
-        compact["coverage"]["events_compacted_by_kind"]["government.decision"]
+        compact["coverage"]["events_compacted_by_kind"]["economy.funding_decision"]
             .as_u64()
             .unwrap()
             > 0
@@ -606,8 +633,9 @@ fn compact_events_preserve_analytics_and_snapshots_with_full_audit_opt_in() {
 fn report_reader_expands_verbose_events_and_filters_full_snapshots() {
     let directory = report_directory("verbose-reader");
     let report = directory.join("report.json");
+    // Allow the government advice to recur so the reader must expand shared values.
     headless()
-        .args(["--turns", "10", "--report-detail", "verbose", "--report"])
+        .args(["--turns", "30", "--report-detail", "verbose", "--report"])
         .arg(&report)
         .assert()
         .success();
@@ -1047,6 +1075,118 @@ fn a_seat_given_twice_fails() {
     );
 }
 
+#[test]
+fn profiles_belong_to_their_seats_and_resume_without_the_source_files() {
+    let dir = report_directory("agent-profiles");
+    let file = dir.join("test=profile.toml");
+    let second = dir.join("second.toml");
+    std::fs::write(&file, "version = 1\n[economy]\nscience_floor = 50").unwrap();
+    std::fs::write(&second, "version = 1\n[campaign]\nsiege_imagining = false").unwrap();
+    let report = dir.join("report.json");
+    let save = dir.join("campaign.save");
+    let run = |args: &[&str]| {
+        headless()
+            .args(args)
+            .args(["--turns", "2", "--report", report.to_str().unwrap()])
+            .assert()
+            .success();
+        read_report(&report)
+    };
+    let start = run(&[
+        "--agent-profile",
+        &format!("1={}", file.display()),
+        "--seat-agent",
+        "1=sonata",
+        "--seat-agent",
+        "2=sonata",
+        "--agent-profile",
+        &format!("2={}", second.display()),
+        "--seat-agent",
+        "3=sonata",
+        "--save-campaign",
+        save.to_str().unwrap(),
+    ]);
+    let profiles = &start["run"]["scenario"]["agent_profiles"];
+    assert_eq!(profiles["1"]["derived"]["build_tax_cap"], 50);
+    assert_eq!(
+        profiles["1"]["settings"]["campaign"]["siege_imagining"],
+        true
+    );
+    assert_eq!(profiles["2"]["settings"]["economy"]["science_floor"], 40);
+    assert_eq!(
+        profiles["2"]["settings"]["campaign"]["siege_imagining"],
+        false
+    );
+    assert_eq!(profiles["3"]["settings"]["name"], "baseline");
+    assert_eq!(profiles["1"]["budgets"], profiles["3"]["budgets"]);
+    std::fs::remove_file(&file).unwrap();
+    std::fs::remove_file(&second).unwrap();
+    let loaded = run(&["--load-campaign", save.to_str().unwrap()]);
+    assert_eq!(&loaded["run"]["scenario"]["agent_profiles"], profiles);
+    let replaced = run(&[
+        "--load-campaign",
+        save.to_str().unwrap(),
+        "--agent-profile",
+        "1=data/agents/sonata/baseline.toml",
+    ]);
+    let changed = &replaced["run"]["scenario"]["agent_profiles"];
+    assert_eq!(changed["1"], profiles["3"]);
+    assert_eq!(changed["2"], profiles["2"]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_scenario_can_supply_the_seat_for_a_profile() {
+    let dir = report_directory("scenario-profile");
+    let report = dir.join("report.json");
+    let path = "data/agents/sonata/science-50.toml";
+    headless()
+        .args([
+            "--scenario",
+            "sonata-government",
+            "--seed",
+            "42",
+            "--agent-profile",
+            &format!("1={path}"),
+            "--report",
+            report.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let data = read_report(&report);
+    let run = &data["run"];
+    assert_eq!(run["configuration"]["agent_profile_files"]["1"], path);
+    assert_eq!(run["scenario"]["agents"]["1"], "sonata");
+    assert_eq!(
+        run["scenario"]["agent_profiles"]["1"]["settings"]["name"],
+        "science-50"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn invalid_agent_profiles_are_refused_before_reports_are_created() {
+    let profile = "1=data/agents/sonata/baseline.toml";
+    let dir = report_directory("oversize-profile");
+    let file = dir.join("too-big.toml");
+    std::fs::write(&file, format!("version=1\n#{}", "x".repeat(64 * 1024))).unwrap();
+    let too_big = format!("1={}", file.display());
+    for (agent, source, expected) in [
+        ("0=sonata", profile, "requires an agent on seat 1"),
+        ("1=scripted", profile, "does not support"),
+        ("1=sonata", "1=absent-policy.toml", "cannot read profile"),
+        ("1=sonata", "1=Cargo.toml", "unknown field"),
+        ("1=sonata", too_big.as_str(), "exceeds 65536 bytes"),
+    ] {
+        let error = rejected(
+            "bad-profile",
+            &["--seat-agent", agent, "--agent-profile", source],
+        );
+        assert!(error.contains(expected), "{error}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Runs the binary with `args` and detailed agent profiling, and returns the
 /// report and whether any agent imagined a game.
 fn run_profiling_agents(directory: &Path, label: &str, args: &[&str]) -> (serde_json::Value, bool) {
@@ -1070,7 +1210,7 @@ fn run_profiling_agents(directory: &Path, label: &str, args: &[&str]) -> (serde_
 #[test]
 fn no_imagine_switches_imagining_off_and_the_report_says_so() {
     let directory = report_directory("no-imagine");
-    let scenario = ["--scenario", "scripted-seat-survives", "--seed", "42"];
+    let scenario = ["--scenario", "scripted-seat-survives", "--seed", "2"];
     let (report, imagined) = run_profiling_agents(&directory, "on", &scenario);
     assert!(imagined);
     let configuration = report["run"]["configuration"].as_object().unwrap();
@@ -1120,4 +1260,68 @@ fn no_imagine_takes_no_value() {
     assert!(stderr.contains("unknown option yes"), "{stderr}");
     let stderr = rejected("no-imagine-twice", &["--no-imagine", "--no-imagine"]);
     assert!(stderr.contains("duplicate option --no-imagine"), "{stderr}");
+}
+
+#[test]
+fn seats_analyzer_publishes_a_record_for_every_seat() {
+    let list = headless().arg("--list-analyzers").output().unwrap();
+    assert!(
+        String::from_utf8_lossy(&list.stdout)
+            .lines()
+            .any(|line| line == "seats")
+    );
+
+    let directory = report_directory("seats-analyzer");
+    let path = directory.join("report.json");
+    headless()
+        .args([
+            "--seed",
+            "42",
+            "--turns",
+            "3",
+            "--seat-agent",
+            "1=scripted",
+            "--analytics",
+            "seats",
+            "--report",
+            path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let report = read_report(&path);
+    let civilizations = report["analytics"]["metrics"]["seats.civilizations"]
+        .as_array()
+        .unwrap();
+    let civilization_count = report["summary"]["civilizations"].as_array().unwrap().len();
+    assert_eq!(civilizations.len(), civilization_count);
+    for civ in civilizations {
+        for field in [
+            "forced_upkeep_losses",
+            "longest_disorder_streak",
+            "research_stalled_turns",
+            "science",
+            "growth_cities",
+            "aged_cities",
+            "cities_lost",
+            "agent_traces",
+            "score",
+            "cities",
+            "techs",
+        ] {
+            assert!(!civ[field].is_null(), "{field} missing from {civ}");
+        }
+        let science = &civ["science"];
+        let observed = science["observed_turns"].as_u64().unwrap();
+        let zero = science["zero_turns"].as_u64().unwrap();
+        let longest = science["longest_zero_streak"].as_u64().unwrap();
+        assert!(longest <= zero && zero <= observed && observed <= 3);
+        assert_eq!(science["longest_zero_start"].is_null(), longest == 0);
+        assert!(science["total"].is_number());
+    }
+    assert!(civilizations.iter().any(|c| {
+        c["science"]["observed_turns"]
+            .as_u64()
+            .is_some_and(|n| n > 0)
+    }));
+    std::fs::remove_dir_all(directory).unwrap();
 }

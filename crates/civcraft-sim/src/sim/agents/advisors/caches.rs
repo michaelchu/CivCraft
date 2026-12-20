@@ -3,10 +3,7 @@
 use super::advisor_threats::ThreatCaches;
 use crate::sim::{City, Simulation, Unit, list_order::ListOrder};
 use crate::world::topology::MapWrap;
-use std::{
-    cell::{Cell, RefCell},
-    sync::Arc,
-};
+use std::cell::{Cell, RefCell};
 
 mod memos;
 mod spatial;
@@ -14,14 +11,66 @@ mod spatial;
 #[derive(Clone, Default)]
 pub(in crate::sim) struct AdvisorCaches {
     active: Cell<bool>,
+    memos_only: Cell<bool>,
     spatial: RefCell<spatial::SpatialSnapshot>,
     memos: memos::AdvisorMemos,
     threats: ThreatCaches,
+    /// For each owner, the water its trade could cross when its Harbor links
+    /// were last labelled, and those labels. Outlives advisor passes: a reader
+    /// reuses the labels only after checking that the water is the same.
+    pub(in crate::sim) trade_water: RefCell<Vec<Option<TradeWater>>>,
+    /// For each owner, the trade network walks made from its present links
+    /// (`urban/trade_walk.rs`), checked the same way.
+    pub(in crate::sim) trade_walks: RefCell<Vec<Option<crate::sim::urban::trade_walk::OwnerWalks>>>,
 }
+
+pub(in crate::sim) use crate::sim::environment::harbor_network::TradeWater;
 
 impl AdvisorCaches {
     pub(in crate::sim) fn active(&self) -> bool {
         self.active.get()
+    }
+
+    pub(in crate::sim) fn memos_active(&self) -> bool {
+        self.active.get() || self.memos_only.get()
+    }
+
+    /// Whether memos are on for readers only: no advisor pass, which moves
+    /// units, shares the scope, so the game is as it was when it opened.
+    pub(in crate::sim) fn read_only_scope(&self) -> bool {
+        self.memos_only.get() && !self.active.get()
+    }
+
+    pub(in crate::sim) fn begin_memos(&self) -> bool {
+        if self.memos_active() {
+            false
+        } else {
+            self.memos_only.set(true);
+            true
+        }
+    }
+
+    pub(in crate::sim) fn finish_memos(&self) {
+        self.memos_only.set(false);
+        self.memos.clear();
+    }
+
+    /// Runs `read` with memos on, for a caller that only reads the game: the
+    /// game cannot change under a shared borrow, so what one question works
+    /// out holds for the next. Inside a scope already open this adds nothing.
+    pub(in crate::sim) fn with_memos<R>(&self, read: impl FnOnce() -> R) -> R {
+        struct Scope<'a>(&'a AdvisorCaches);
+        impl Drop for Scope<'_> {
+            fn drop(&mut self) {
+                self.0.finish_memos();
+            }
+        }
+        let _scope = self.begin_memos().then(|| Scope(self));
+        read()
+    }
+
+    pub(in crate::sim) fn clear_memos(&self) {
+        self.memos.clear();
     }
 
     pub(super) fn begin(
@@ -30,14 +79,9 @@ impl AdvisorCaches {
         cities: &[City],
         topology: MapWrap,
         order: &ListOrder,
-        continents: Arc<[usize]>,
-        sea_regions: Arc<[usize]>,
     ) {
         self.threats.begin();
-        // Founder-phase memoizations keep their existing selective lifetime.
-        self.memos.clear_invasion_support();
-        *self.spatial.borrow_mut() =
-            spatial::SpatialSnapshot::new(units, cities, topology, order, continents, sea_regions);
+        *self.spatial.borrow_mut() = spatial::SpatialSnapshot::new(units, cities, topology, order);
         self.active.set(true);
     }
 
@@ -52,25 +96,12 @@ impl AdvisorCaches {
         self.threats.clear();
     }
 
-    pub(super) fn finish_preserving_threats(&self) {
-        self.discard_advisor_data();
-        self.threats.preserve();
-    }
-
     pub(super) fn share_threat_routes(&self) -> bool {
         self.threats.share_routes()
     }
 
     pub(super) fn stop_sharing_threat_routes(&self) {
         self.threats.stop_sharing_routes();
-    }
-
-    pub(super) fn clear_threats(&self) {
-        self.threats.clear();
-    }
-
-    pub(in crate::sim) fn clear_founder_maps(&mut self) {
-        self.memos.clear_founder_maps();
     }
 
     pub(in crate::sim) fn memos(&self) -> &memos::AdvisorMemos {
@@ -92,14 +123,6 @@ impl AdvisorCaches {
 
     pub(in crate::sim) fn city_index_at(&self, tile: usize) -> Option<usize> {
         self.spatial.borrow().city_index_at(tile)
-    }
-
-    pub(in crate::sim) fn continent_labels(&self) -> Arc<[usize]> {
-        self.spatial.borrow().continent_labels()
-    }
-
-    pub(in crate::sim) fn sea_region_labels(&self, city_count: usize) -> Option<Arc<[usize]>> {
-        self.spatial.borrow().sea_region_labels(city_count)
     }
 
     pub(in crate::sim) fn ordered_tile_units<'a>(
@@ -127,14 +150,9 @@ impl AdvisorCaches {
 
 impl Simulation {
     pub(in crate::sim) fn begin_ai_advisor_cache(&self) {
-        self.ai.advisor_cache.begin(
-            &self.units,
-            &self.cities,
-            self.map_wrap,
-            &self.list_order,
-            self.continent_labels(),
-            self.sea_region_labels(),
-        );
+        self.ai
+            .advisor_cache
+            .begin(&self.units, &self.cities, self.map_wrap, &self.list_order);
         self.ai
             .advisor_cache
             .threats()
@@ -145,28 +163,6 @@ impl Simulation {
         self.ai.advisor_cache.finish();
     }
 
-    /// Opens an advisor cache pass unless one is already open. Returns
-    /// whether this call opened it, for `close_ai_advisor_pass`.
-    pub(in crate::sim) fn open_ai_advisor_pass(&self) -> bool {
-        let opened = !self.ai.advisor_cache.active();
-        if opened {
-            self.begin_ai_advisor_cache();
-        }
-        opened
-    }
-
-    /// Ends the pass `open_ai_advisor_pass` opened; a no-op for a caller
-    /// nested inside someone else's pass.
-    pub(in crate::sim) fn close_ai_advisor_pass(&self, opened: bool) {
-        if opened {
-            self.end_ai_advisor_cache();
-        }
-    }
-
-    pub(in crate::sim) fn end_ai_advisor_cache_preserving_threat_routes(&self) {
-        self.ai.advisor_cache.finish_preserving_threats();
-    }
-
     /// Let previews cloned during one owner's city processing share route maps.
     pub(in crate::sim) fn share_ai_threat_routes(&self) -> bool {
         self.ai.advisor_cache.share_threat_routes()
@@ -174,10 +170,6 @@ impl Simulation {
 
     pub(in crate::sim) fn stop_sharing_ai_threat_routes(&self) {
         self.ai.advisor_cache.stop_sharing_threat_routes();
-    }
-
-    pub(in crate::sim) fn clear_ai_threat_route_cache(&self) {
-        self.ai.advisor_cache.clear_threats();
     }
 }
 

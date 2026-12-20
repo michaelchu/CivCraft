@@ -1,0 +1,159 @@
+# Handoff: matching Civ III
+
+Updated 2026-12-17. The rules inventory and decisions are in
+[`CIV3_RULES_AUDIT.md`](CIV3_RULES_AUDIT.md).
+
+## What the owner decided
+
+- The goal is to match Civ III wherever the evidence is definite (the program,
+  `conquests.biq`, the Civilopedia), even over earlier owner decisions. Say which
+  ones a change replaces.
+- The Civilopedia outranks the program. A rule read only from the program needs
+  two independent readings that agree. If the evidence is unclear, leave our rule
+  alone and report it.
+- Add nothing that Civ III does not have. Custom systems (espionage,
+  vassals) stay.
+- Run Rust checks and tests. The owner deferred standalone comparisons,
+  simulations and visual checks for this pass.
+- Open one game window at a time. Many at once crashed the Mac twice. Use headless
+  runs for everything else.
+- Use subagents in parallel where it helps, at most three builders at a time.
+- Keep commits to your own files. Do not stash, reset or switch branches in `app`.
+
+## Current state
+
+All nine areas have audit entries. See the [research queue](CIV3_RULES_AUDIT.md#next-areas)
+for open questions, including qualifications to rows already marked built. Keep `../civ3-evidence` outside Git. Verify both installed
+BIQ extracts with `scripts/civ3_biq_extract.py` and
+`scripts/civ3_advance_values.py` using the BIQ path followed by `--check`.
+
+GOV-07 covers all incoming city transfers. Trade, propaganda and conversion
+share one call. Military capture has its own call after normal capture loss.
+CAMP-04 covers tribal combat units, including both Galley paths and hostile
+village Warriors. The village Settler retains its ordinary rank.
+
+ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
+mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
+trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
+Civ III's map generator (MAP-02, `audit35`) is built as
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. The audit records LAT-01 through LAT-57 as built.
+Batches 39–42 added computer Workers, spare defenders, air defence, terrain,
+founding, pillaging, ships and tile improvements. See the [later readings](civ3-rules-audit/later-readings.md)
+and [coverage review](civ3-rules-audit/coverage-review.md).
+
+The [final 13 routines](civ3-rules-audit/routine-review.md) have paired
+readings. The scan finds citations for all 159 likely gameplay entries.
+The [eight implementation checks](CIV3_RULES_AUDIT.md#implementation-checks)
+brought the inventory to 351 rows. The [three follow-up passes](civ3-rules-audit/three-passes.md)
+bring it to 354 rows, 319 built and 35 closed. The [production and Academy review](civ3-rules-audit/production-and-academy.md)
+completes the LAT-19 check. The audit has 351 paired checks and three
+direct BIQ checks. These counts describe
+the listed decisions. They do not establish full executable parity.
+
+- COM-64 through COM-66 cover pillage attack use, craters and lethal
+  bombardment credit. GOV-11 preserves draft movement, WRK-04 resolves
+  forest ties in native order and LAT-42 doubles the pre-discount score
+  of a human leader strictly above twice the runner-up's power.
+- DIP-13 replaces the giver-only embargo rule. Either partner's clause
+  binds both. The save representation still records who made the offer.
+- UNT-11 adds Shift-U for all eligible units of the selected type. The
+  Military Advisor quotes one total and requires funds for the group.
+- AI-04 and AI-05 correct wonder duplication and nuclear production counts.
+  AI-08 and AI-09 correct naval demand and deficit scoring.
+- AI-06 and AI-07 change early defence priorities and exploration before
+  retreat. [Failed searches](civ3-rules-audit/routine-review.md#exploration-reset-timing)
+  persist by owner and region across turns and saves. A ship can retry
+  when it gains a previously untried safe depth. Format 0x4B stores the
+  history. Older supported saves start with empty history.
+
+The resource pass confirms TRD-07. Keep scenario placement and princess
+travel separate from normal map generation and retreat. No installed BIQ
+supplied legal telepads. The Civilopedia Age of Science bonus stays.
+
+## Known problems
+
+Start with the [power, cargo, renewal and exploration review](civ3-rules-audit/power-and-renewal.md).
+Format 0x4C stores live AI exploration orders, culture income and mixed
+peace deal IDs. Older deals have no peace marker. The [paired follow-up](civ3-rules-audit/targets-counters-and-turns.md)
+covers target selection, editable quotes and alternate turn schedules.
+The [route, valuation and timer review](civ3-rules-audit/routes-prices-and-timers.md)
+adds reusable Explore searches, recipient pricing and individual Turnless
+deadlines. Save format 0x4D preserves directions and the optional clock.
+The eight-turn fixture changed with the new paths. The [next review](civ3-rules-audit/movement-refusals-and-sync.md)
+covers Explore occupancy, named refusals and Turnless peer timing.
+Scenario visibility overrides, AI-initiated trade policy and network
+delivery remain outside the check. Turnless city production runs on city deadlines. The world
+tick posts national income and science.
+
+Read the [follow-up](civ3-rules-audit/follow-up.md) for earlier findings. It records the
+six independent pairs, additional fixes and remaining evidence limits.
+The earlier [implementation audit](civ3-rules-audit/final-audit.md) lists
+specific regression cases, estimates and intentional differences.
+VIC-02, WON-04, LAT-36 and ENV-03 have regression tests and corrections.
+
+- In Anarchy the program lets Scientists go on working, the Civilopedia says research stops.
+  We follow the Civilopedia (LAT-37). The [advisor handlers](civ3-rules-audit/coverage-review.md#research-and-anarchy)
+  have no explicit veto. Upstream control availability remains unverified. Ours locks the rates.
+- `naval-ai-assault`, `naval-second-wave` and `overseas-offensive` pass on seeds 42, 7, 99 and
+  1 to 5. LAT-30 changed what the last two check, so do not compare them with older results: the
+  second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the
+  rules before held it on all eight. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
+- Four scenarios fail on 42, 7 and 99, before and after
+  LAT-38: `air-counter-defense-control`, `sonata-buildup-siege`, `sonata-siege-control` and
+  `wartime-upkeep-shock`. Their causes are not investigated.
+- LAT-42 rewrote `border-offensive`, `distant-offensive` and `overseas-offensive` for planned wars;
+  all pass on 42, 7 and 99. `border-reinforcements` is gone with the muster it tested.
+  `space-industrial-loss` passes on its own seed 83 but, since then, not on 42 and 7: the nation wins, though a city
+  already at the lost part finishes it, which the check does not count.
+- Sonata, our own agent, was warned of wars prepared against it. No rule warns it now.
+- Computer nations in Republic often cannot pay for their units and lose some. The program does not
+  hold back attackers, defenders or Settlers for their cost either (LAT-31).
+- Airdrops (LAT-36) now double improvements in city work areas (bit 17). The empty-tile strategic bonus remains unclear. No long game has yet reached
+  drops or nuclear strikes by computers; tests and the scenario `ai-paradrops` cover them.
+- Helicopters (LAT-41): no computer built one in 450 turns on seeds 7 and 42, so only tests cover
+  how computers fly them.
+- War and peace (LAT-42, LAT-43): There is no button to threaten a computer for peace.
+- COM-55 requires moves to intercept. The two readings agree on that condition
+  and trace refresh to normal leader unit processing. See the
+  [refresh order by mode](civ3-rules-audit/targets-counters-and-turns.md#alternate-turns).
+- COM-17 uses a sixth in the executable regardless of the Academy. CivCraft
+  retains the owner's fourth for the benefit promised by the Civilopedia.
+  Its exact magnitude remains unknown.
+
+## Then keep converting rules
+
+Keep going until every gameplay rule has been
+checked against the original program and matched where the evidence is definite.
+The owner has approved this; do not ask again for each rule.
+
+For each area, following the workflow in
+[`CIV3_RULES_AUDIT.md`](CIV3_RULES_AUDIT.md):
+
+1. List its rules from `AGENTS.md` and our code. Include rules that rest on forum
+   posts, on Freeciv or on "no definite source". Those are the likeliest to be
+   wrong: production switching was one.
+2. Have two agents read each rule in the program separately, without seeing each
+   other's work. [`CIV3_EXE_RESEARCH.md`](CIV3_EXE_RESEARCH.md) explains how.
+   `civ3-evidence/audit9/BRIEF.md` is a brief to copy. The disassembly and
+   helpers it names are now in `civ3-evidence`, not the old scratch folder.
+3. Check the BIQ and the Civilopedia for the same rule.
+4. Add rows and evidence to the audit. Build what is definite, with the worked
+   example as a test. `civ3-evidence/BUILD.md` and `PARALLEL.md` are the builder
+   briefs; their folder names and batch notes are out of date.
+5. Tell the owner what changed in play and which earlier decisions it replaced.
+
+Areas covered in the initial pass, with remaining work tracked in the audit:
+
+1. Governments: anarchy length, government bonuses, celebration
+2. Workers and terrain: job times, forest clearing, colonies, resources appearing
+   and running out
+3. Diplomacy and trade: what a deal is worth, treaties
+4. Barbarians and villages: camps, uprisings, what a village gives
+5. Units: upgrades, experience from buildings, ships lost at sea, nuclear weapons
+6. Victory and score
+7. Everything under "Provisional values" and "Still open" in `AGENTS.md`
+8. AI behavior (large)
+9. Map generation (large)
+
+Economy, combat, culture, Leaders and Golden Ages are audited. Rules there can
+still turn out to be missing from the table; add them when found.

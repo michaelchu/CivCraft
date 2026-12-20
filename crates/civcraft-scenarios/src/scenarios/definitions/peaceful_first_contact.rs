@@ -1,4 +1,4 @@
-//! Peaceful contact, cautious trust, explicit war and barbarian hostility.
+//! Peaceful contact, a gift, explicit war and barbarian hostility.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
 use crate::sim::drive::Drive;
@@ -35,10 +35,7 @@ fn execute(sim: &mut Simulation, checks: &mut Checks) {
         .into_iter()
         .find(|pair| pair.players == [HUMAN, 1])
         .expect("physical contact creates a relationship");
-    let cautious = (-20..=20).contains(&relation.trust[1])
-        && relation.trust[0] == 0
-        && relation.embassy == [false; 2];
-    let trust = relation.trust[1];
+    let before = relation.attitude[1];
     let direction = sim
         .direction_for_unit_offset(actor, 1, 0)
         .expect("the defender is adjacent to the attacker");
@@ -47,14 +44,14 @@ fn execute(sim: &mut Simulation, checks: &mut Checks) {
     WorldBuilder::new(sim).treasury(HUMAN, 100);
     let mut offer = TreatyOffer::default();
     offer.terms[0].gold = 100;
-    let trade_builds_trust = sim.propose_treaty(1, offer)
+    let gift_pleases = sim.propose_treaty(1, offer)
         && sim
             .observe_diplomacy()
             .into_iter()
             .find(|pair| pair.players == [HUMAN, 1])
             .unwrap()
-            .trust[1]
-            > trust
+            .attitude[1]
+            < before
         && sim.pact(HUMAN, 1) == Pact::Peace;
     let declared = sim.cancel_pact(HUMAN, 1)
         && sim.at_war(HUMAN, 1)
@@ -73,19 +70,14 @@ fn execute(sim: &mut Simulation, checks: &mut Checks) {
             "Physical first contact starts at Peace".into(),
         ),
         (
-            "cautious_contact",
-            cautious,
-            "Initial trust stays low without diplomatic privileges".into(),
-        ),
-        (
             "attack_requires_war",
             attack_blocked && declared,
             "Attacks require an explicit declaration".into(),
         ),
         (
-            "trade_builds_trust",
-            trade_builds_trust,
-            "A gold gift increases AI trust while preserving Peace".into(),
+            "gift_pleases",
+            gift_pleases,
+            "A gift of gold improves the attitude and keeps the peace".into(),
         ),
         (
             "contact_preserves_war",

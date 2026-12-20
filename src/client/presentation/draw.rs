@@ -27,6 +27,16 @@ impl Game {
             );
             return;
         }
+        if let PresentationEventView::Celebration { x, y, ended, .. } = *event {
+            if !ended {
+                assets.art_tileset.draw_fireworks(
+                    self.presentation.stage_clock.time(),
+                    view.project(self.sim.map_wrap(), x, y),
+                    view.zoom,
+                );
+            }
+            return;
+        }
         if let PresentationEventView::AirMission(mission) = event {
             self.draw_air_mission(assets, view, mission, progress);
             return;
@@ -464,18 +474,24 @@ impl Game {
                     };
                     let (round, local_progress, local_duration, result) =
                         combat_phase(combat, f64::from(progress) * event.duration());
-                    clip_progress = local_progress;
-                    clip_duration = local_duration;
-                    if result && unit_hp <= 0 {
-                        Action::Death
-                    } else if result && opponent_hp <= 0 && combat.battle_ended {
-                        Action::Victory
-                    } else if result {
+                    if !combat.animated {
+                        clip_progress = 0.0;
+                        clip_duration = local_duration;
                         Action::Default
-                    } else if is_attacker {
-                        attack_action(round)
                     } else {
-                        Action::Defend
+                        clip_progress = local_progress;
+                        clip_duration = local_duration;
+                        if result && unit_hp <= 0 {
+                            Action::Death
+                        } else if result && opponent_hp <= 0 && combat.battle_ended {
+                            Action::Victory
+                        } else if result {
+                            Action::Default
+                        } else if is_attacker {
+                            attack_action(round)
+                        } else {
+                            Action::Defend
+                        }
                     }
                 }
                 PresentationEventView::WorkStarted { .. }
@@ -508,10 +524,12 @@ impl Game {
     ) {
         let project = |x, y| view.project(self.sim.map_wrap(), x, y);
         let landing = match event {
-            PresentationEventView::Combat(combat) => combat.trajectory.map(|trajectory| {
-                let target = (combat.defender.x, combat.defender.y);
-                (trajectory, target, combat_impact_duration(combat))
-            }),
+            PresentationEventView::Combat(combat) if combat.animated => {
+                combat.trajectory.map(|trajectory| {
+                    let target = (combat.defender.x, combat.defender.y);
+                    (trajectory, target, combat_impact_duration(combat))
+                })
+            }
             PresentationEventView::Shot(shot) => shot
                 .trajectory
                 .map(|trajectory| (trajectory, shot.target, shot.impact_duration)),

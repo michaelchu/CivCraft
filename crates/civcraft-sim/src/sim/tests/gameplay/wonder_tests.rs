@@ -23,11 +23,8 @@ impl Simulation {
             Building::COPERNICUS_OBSERVATORY,
         ];
         self.cities[0].buildings.extend(wonders);
-        // In these records the final FALSE is `survives`, while the
-        // requirement's `present` defaults to TRUE. The selected C2C3
-        // wonders are therefore active until their owner learns the listed
-        // technology.
-        let active_before_discoveries = naval_speed(self) == base_speed + 2 * MOVE_FRAGMENTS
+        // These wonders remain active until their owner learns the specified advance.
+        let active_before_discoveries = naval_speed(self) == base_speed + MOVE_FRAGMENTS
             && science(self) > base_science
             && self.has_active_wonder(HUMAN, Building::GREAT_WALL);
         self.record_city_history(0);
@@ -40,7 +37,7 @@ impl Simulation {
         ]);
         let rivals_did_not_obsolete = active_before_discoveries
             && history_recorded
-            && naval_speed(self) == base_speed + 2 * MOVE_FRAGMENTS
+            && naval_speed(self) == base_speed + MOVE_FRAGMENTS
             && science(self) > base_science
             && self.has_active_wonder(HUMAN, Building::GREAT_WALL);
         self.players[HUMAN].known.extend([
@@ -80,12 +77,12 @@ impl Simulation {
         self.cities[2].specialists[2] = 1;
         let luxury =
             |game: &Self, index| game.split_city_trade(&game.cities[index], 0, [100, 0, 0])[2];
-        let theatre = luxury(self, 0) == 0 && luxury(self, 1) == 0 && luxury(self, 2) == 2;
+        let theatre = luxury(self, 0) == 0 && luxury(self, 1) == 0 && luxury(self, 2) == 1;
         self.cities[1]
             .buildings
             .retain(|&b| b != Building::SHAKESPEARES_THEATER);
         assert!(theatre);
         assert_eq!(luxury(self, 0), 0);
-        assert_eq!(luxury(self, 2), 2);
+        assert_eq!(luxury(self, 2), 1);
     }
 }

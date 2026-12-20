@@ -4,14 +4,16 @@
 use super::asset_error::AssetResult;
 use super::government_view::rates::rebalanced_rates;
 use super::hud::button_state;
-use super::list_state::{highlight_hovered_row, last_first_row, step_scroll, visible_page};
+use super::list_state::{
+    CitySort, CitySortColumn, highlight_hovered_row, last_first_row, step_scroll, visible_page,
+};
 use super::media::MediaResolver;
 use super::research_art::icon_key;
 use super::script_text::{self, ANGRY, HAPPY, SAD};
 use super::{
-    Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
-    clear_background, draw_rectangle, draw_text, draw_texture, draw_texture_ex, mouse_position,
-    mouse_wheel, text_in, vec2,
+    Assets, Color, DrawTextureParams, Game, GameSound, HUMAN, MouseButton, Rect, Texture2D,
+    UiAction, Vec2, WHITE, clear_background, draw_rectangle, draw_text, draw_texture,
+    draw_texture_ex, is_mouse_button_pressed, mouse_position, mouse_wheel, text_in, vec2,
 };
 use crate::client::reports::notices::advisor_says;
 use crate::client::ui::{
@@ -99,8 +101,71 @@ const PLUS_LEFT: f32 = 735.0;
 const RATE_BOX_TEXT_WIDTH: f32 = 26.0;
 const RATE_LABEL_MAX_SIZE: u16 = 14;
 
+const MAINTENANCE_X: f32 = 384.0;
+const HAPPY_X: f32 = 800.0;
+
+fn header_hits(origin: Vec2) -> [(Rect, CitySortColumn); 11] {
+    let r = |x: f32, w: f32| Rect::new(origin.x + x, origin.y + 244.0, w, 32.0);
+    [
+        (r(88.0, 136.0), CitySortColumn::Name),
+        (r(234.0, 38.0), CitySortColumn::Food),
+        (r(279.0, 38.0), CitySortColumn::Shields),
+        (r(324.0, 38.0), CitySortColumn::Gold),
+        (r(365.0, 40.0), CitySortColumn::Maintenance),
+        (r(407.0, 38.0), CitySortColumn::Science),
+        (r(467.0, 38.0), CitySortColumn::Luxury),
+        (r(527.0, 38.0), CitySortColumn::Culture),
+        (r(650.0, 120.0), CitySortColumn::Population),
+        (r(776.0, 48.0), CitySortColumn::Happy),
+        (r(858.0, 114.0), CitySortColumn::Producing),
+    ]
+}
+
+fn sort_cities(rows: &mut [&CityListRow], sort: CitySort) {
+    if sort.column == CitySortColumn::Founded {
+        return;
+    }
+    rows.sort_by(|a, b| {
+        let ord = match sort.column {
+            CitySortColumn::Founded => std::cmp::Ordering::Equal,
+            CitySortColumn::Name => a.name.cmp(&b.name),
+            CitySortColumn::Food => a.food.cmp(&b.food),
+            CitySortColumn::Shields => a.shields.cmp(&b.shields),
+            CitySortColumn::Gold => a.gold.cmp(&b.gold),
+            CitySortColumn::Maintenance => a.maintenance.cmp(&b.maintenance),
+            CitySortColumn::Science => a.science.cmp(&b.science),
+            CitySortColumn::Luxury => a.luxury.cmp(&b.luxury),
+            CitySortColumn::Culture => a.culture.cmp(&b.culture),
+            CitySortColumn::Happy => a.happy_faces.cmp(&b.happy_faces),
+            CitySortColumn::Population => a.citizens.len().cmp(&b.citizens.len()),
+            CitySortColumn::Producing => a.producing.cmp(b.producing),
+        };
+        let ord = if sort.ascending { ord } else { ord.reverse() };
+        ord.then_with(|| a.id.cmp(&b.id))
+    });
+}
+
 impl Game {
     pub(in crate::client) fn scroll_city_list(&mut self) {
+        if is_mouse_button_pressed(MouseButton::Left) {
+            let origin = screen_origin();
+            let mouse = Vec2::from(mouse_position());
+            if let Some((_, column)) = header_hits(origin)
+                .into_iter()
+                .find(|(rect, _)| rect.contains(mouse))
+            {
+                let sort = &mut self.screens.lists.city_sort;
+                if sort.column == column {
+                    sort.ascending = !sort.ascending;
+                } else {
+                    sort.column = column;
+                    sort.ascending =
+                        matches!(column, CitySortColumn::Name | CitySortColumn::Producing);
+                }
+                self.screens.lists.city_scroll = 0;
+                self.play_sound(GameSound::SelectText);
+            }
+        }
         let (_, wheel) = mouse_wheel();
         if wheel == 0.0 {
             return;
@@ -166,7 +231,9 @@ impl Game {
         );
 
         draw_text("Cities", origin.x + 110.0, origin.y + 268.0, 17.0, INK);
+        centred("Maint", origin + vec2(MAINTENANCE_X, 268.0), 15, INK);
         centred("Population", origin + vec2(722.0, 268.0), 17, INK);
+        centred("Happy", origin + vec2(HAPPY_X, 268.0), 15, INK);
         centred("Producing", origin + vec2(918.0, 268.0), 17, INK);
         for (x, icon_x, icon_y) in COLUMNS {
             sprite(
@@ -175,9 +242,19 @@ impl Game {
                 origin + vec2(x - 10.0, 249.0),
             );
         }
+        let sort = self.screens.lists.city_sort;
+        for (hit, column) in header_hits(origin) {
+            highlight_hovered_row(hit, mouse);
+            if sort.column == column {
+                let marker = if sort.ascending { "^" } else { "v" };
+                centred(marker, vec2(hit.center().x, hit.bottom() + 9.0), 12, INK);
+            }
+        }
 
-        let (first, page) = visible_page(&view.cities, self.screens.lists.city_scroll, ROWS);
-        for (row, city) in page {
+        let mut sorted: Vec<&CityListRow> = view.cities.iter().collect();
+        sort_cities(&mut sorted, sort);
+        let (first, page) = visible_page(&sorted, self.screens.lists.city_scroll, ROWS);
+        for (row, &city) in page {
             let y = origin.y + FIRST_ROW + row as f32 * ROW_HEIGHT;
             let hit = Rect::new(origin.x + 70.0, y - 22.0, 900.0, ROW_HEIGHT - 1.0);
             highlight_hovered_row(hit, mouse);
@@ -220,6 +297,18 @@ impl Game {
             let color = if value < 0 { LOSS } else { INK };
             centred(&value.to_string(), vec2(left + x, y + 5.0), 17, color);
         }
+        centred(
+            &city.maintenance.to_string(),
+            vec2(left + MAINTENANCE_X, y + 5.0),
+            17,
+            INK,
+        );
+        centred(
+            &city.happy_faces.to_string(),
+            vec2(left + HAPPY_X, y + 5.0),
+            17,
+            INK,
+        );
 
         // Faces overlap more as the city grows, to stay inside the column.
         let count = city.citizens.len().max(1) as f32;

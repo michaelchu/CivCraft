@@ -40,7 +40,7 @@ mod infrastructure_tests {
                 civcraft_sim::review::ReviewFixture::new(&mut sim).reveal_all_tiles();
             }
             let game = Game::from_simulation(sim);
-            assert_eq!(game.edge_water_rows().collect::<Vec<_>>(), [-2, -1, 48, 49]);
+            assert_eq!(game.edge_water_rows().collect::<Vec<_>>(), [-1, 48]);
             for padding in [-2, 49] {
                 assert_eq!(game.world_fog_knowledge(2, padding), knowledge);
                 assert!(game.sim.map_wrap().normalize(2, padding).is_none());
@@ -296,8 +296,8 @@ mod visibility_tests {
     }
 }
 
-// control.c::find_visible_unit: focus first, then owned transporter, owned
-// unit, other transporter, other unit. Carried units are never representatives.
+// Show the selected unit first. Otherwise prefer our units, with
+// transports ahead of other units and cargo last.
 fn unit_draw_priority(unit: &RenderedUnitView, selected: Option<UnitId>) -> u8 {
     if Some(unit.id) == selected {
         0

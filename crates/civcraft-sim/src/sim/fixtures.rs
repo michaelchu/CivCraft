@@ -7,7 +7,6 @@ mod cities;
 mod diplomacy;
 mod economy;
 mod readiness;
-mod religion;
 mod research;
 mod units;
 mod world;
@@ -45,7 +44,6 @@ impl<'a> WorldBuilder<'a> {
             crate::world::topology::rebuild_river_edges(self.game.map_wrap, &mut self.game.tiles);
         }
         self.game.refresh_visibility();
-        self.game.refresh_score_snapshot();
     }
 }
 

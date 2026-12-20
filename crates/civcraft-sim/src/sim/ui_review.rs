@@ -1,8 +1,8 @@
 //! Deterministic data for the opt-in UI screenshot gallery; never used in play.
 use super::{
-    Base, Building, City, Command, HUMAN, ISOHEX_DIRS, PLAYER_COUNT, Pact, Production, Resource,
-    Simulation, Tech, Terrain, TerrainBase, TreatyOffer, Unit, UnitKind, UnitState, VisualEvent,
-    WorkKind, offset_native_by_map,
+    Base, Building, City, Command, HUMAN, PLAYER_COUNT, Pact, Production, Resource, Simulation,
+    Tech, Terrain, TerrainBase, TreatyOffer, Unit, UnitKind, UnitState, VisualEvent, WorkKind,
+    offset_native_by_map,
 };
 use crate::sim::{CityId, UnitId};
 mod campaign;
@@ -10,6 +10,7 @@ mod cities;
 mod combat;
 mod diplomacy;
 mod events;
+mod island;
 mod map;
 mod terrain;
 mod units;

@@ -1,8 +1,160 @@
-//! Diplomatic attitude calculation between civilizations.
+//! How one nation feels about another (DIP-06, `0x441ed0`): a score worked
+//! out from its records and the present state whenever it is asked for. Lower
+//! is friendlier.
 
-use super::{BARBARIANS, DiplomaticIntel, EffectKind, Pact, Simulation};
-use crate::sim::CityId;
-use crate::sim::Production;
+use super::record::{Deed, Record};
+use super::{BARBARIANS, Pact, Simulation};
+use crate::sim::Attitude;
+
+/// Everything the score reads, from the side of the nation that feels it.
+#[derive(Clone, Debug, Default)]
+struct Standing {
+    /// The observer's own aggression, -2 to 2.
+    aggression: i32,
+    record: Record,
+    /// The observer's units that are of the other's nationality.
+    captives: i32,
+    allied_against_us: bool,
+    embargoes_us: bool,
+    at_war: bool,
+    trespass: Trespassing,
+    government: GovernmentOpinion,
+    /// Culture of the observer and of the other.
+    culture: [i64; 2],
+    embassy: bool,
+    same_culture_group: bool,
+    resource_trade: bool,
+    protection: bool,
+    passage: bool,
+    alliances: i32,
+    /// What the other does about each living nation we fight.
+    enemies: Vec<EnemyOfOurs>,
+    /// What the nations we know hold against the other.
+    reports: Vec<Record>,
+    /// The other ranks above the observer in power.
+    stronger: bool,
+    /// Half of map width plus height, in Civ III's units.
+    limit: i32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Trespassing {
+    #[default]
+    None,
+    Present,
+    /// Past the point where it must leave or it is war.
+    Intolerable,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum GovernmentOpinion {
+    #[default]
+    Same,
+    Favorite,
+    Different,
+    Shunned,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum EnemyOfOurs {
+    /// It fights our enemy, which holds this against it.
+    Fights(Record),
+    Embargoes,
+    Neither,
+}
+
+impl Standing {
+    /// `ignore_power` leaves out the distrust of a stronger nation, as the
+    /// United Nations vote does.
+    fn score(&self, ignore_power: bool) -> i32 {
+        use Deed::*;
+        let held = |deed: Deed| self.record[deed];
+        let up_to = |limit: i32, points: i32| points.min(limit);
+        let when = |fact: bool, points: i32| if fact { points } else { 0 };
+        let mut score = self.aggression
+            + 4 * held(DeclaredWar)
+            + up_to(8, 4 * held(BrokeDeal))
+            + up_to(16, 8 * held(DesertedUs))
+            + up_to(4, 2 * held(StruckFromInside))
+            + 4 * held(SpyCaught)
+            + up_to(10, held(Attacked))
+            + 2 * held(Demanded)
+            - held(GaveIn)
+            + held(RefusedDemand)
+            - up_to(10, held(Gifts) / 10)
+            - up_to(1, held(Traded))
+            + 32 * held(NukedUs)
+            + 16 * held(NukedOthers)
+            + up_to(10, held(Damage))
+            + up_to(10, held(DamageThisTurn))
+            - up_to(10, held(DeclinedCity))
+            + 16 * held(RazedCity)
+            + held(KilledCitizens)
+            + held(OrderedOut);
+        score += self.captives
+            + when(self.allied_against_us, 10)
+            + when(self.embargoes_us, if self.at_war { 2 } else { 10 });
+        score += match self.trespass {
+            _ if self.at_war => 5,
+            Trespassing::Intolerable => 5,
+            Trespassing::Present => 1,
+            Trespassing::None => 0,
+        };
+        score += match self.government {
+            GovernmentOpinion::Same => 0,
+            GovernmentOpinion::Favorite => -5,
+            GovernmentOpinion::Different => 1,
+            GovernmentOpinion::Shunned => 5,
+        };
+        let [ours, theirs] = self.culture;
+        score += when(theirs < ours / 2, 1) - when(theirs > 2 * ours, 1);
+        score += when(self.embassy, if self.at_war { 1 } else { -2 })
+            - when(self.same_culture_group, 1)
+            - when(self.resource_trade, 5)
+            - when(self.protection, 10)
+            - when(self.passage, 5)
+            - 2 * self.alliances;
+        for enemy in &self.enemies {
+            score -= match enemy {
+                EnemyOfOurs::Fights(record) => {
+                    3 + up_to(1, record[DamageThisTurn])
+                        + up_to(2, record[SpyCaught])
+                        + up_to(4, record[Attacked])
+                        + up_to(5, record[Damage])
+                }
+                EnemyOfOurs::Embargoes => 2,
+                EnemyOfOurs::Neither => 0,
+            };
+        }
+        for report in &self.reports {
+            score += up_to(2, report[DeclaredWar])
+                + up_to(2, report[BrokeDeal])
+                + up_to(3, report[DesertedUs])
+                + up_to(1, report[StruckFromInside])
+                + up_to(8, report[RazedCity])
+                + up_to(1, report[KilledCitizens]);
+        }
+        if self.at_war {
+            score = score.max(0);
+        }
+        if self.stronger && !ignore_power && score < 0 {
+            score /= 2;
+        }
+        score.clamp(-self.limit, self.limit)
+    }
+}
+
+/// The word for a score (`0x4428b0`).
+fn word(score: i32, limit: i32) -> Attitude {
+    let step = limit / 10;
+    match score {
+        _ if score < -step => Attitude::Gracious,
+        ..0 => Attitude::Polite,
+        0 => Attitude::Cautious,
+        _ if score <= step => Attitude::Annoyed,
+        _ => Attitude::Furious,
+    }
+}
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
@@ -16,290 +168,137 @@ impl Simulation {
     pub fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
         self.diplomacy.diplomatic_at_war(owner, other)
     }
-    /// Rebuilds the classic AI's cached view of who is allied with whom,
-    /// for every pair. An agent seat keeps no classic AI memory, so no entry
-    /// is built for it as the valuing side; readers default to no intel.
-    pub(in crate::sim) fn refresh_diplomatic_intelligence(&mut self) {
-        let mut cache = std::collections::BTreeMap::new();
-        for owner in 0..self.players.len() {
-            if owner == BARBARIANS || self.is_agent(owner) {
-                continue;
-            }
-            for other in 0..self.players.len() {
-                if other == owner || other == BARBARIANS {
-                    continue;
-                }
-                let mut intel = DiplomaticIntel::default();
-                for third in 0..self.players.len() {
-                    if third == owner || third == other || !self.player_alive(third) {
-                        continue;
-                    }
-                    if self.allied(other, third) && self.diplomatic_at_war(owner, third) {
-                        intel.allied_with_enemy = Some(third);
-                    }
-                    if self.allied(owner, third) && self.diplomatic_at_war(other, third) {
-                        intel.at_war_with_ally = Some(third);
-                    }
-                    if self.allied(owner, third) && self.allied(other, third) {
-                        intel.allied_with_ally = Some(third);
-                    }
-                }
-                cache.insert((owner, other), intel);
-            }
-        }
-        self.ai.memory.diplomatic_intel = cache;
+    /// The highest score: half of map width plus height in Civ III's units,
+    /// where a row is half a tile high (100 on a Standard map).
+    pub(in crate::sim) fn attitude_limit(&self) -> i32 {
+        (2 * self.map_wrap.width() + self.map_wrap.height()) / 2
     }
 
-    pub(in crate::sim) fn diplomatic_intel(&self, owner: usize, other: usize) -> DiplomaticIntel {
-        self.ai
-            .memory
-            .diplomatic_intel
-            .get(&(owner, other))
-            .copied()
-            .unwrap_or_default()
-    }
-
-    #[cfg(test)]
-    pub(super) fn ai_war_desire(&self, owner: usize, target: usize) -> i32 {
-        self.ai_war_desire_with_outputs(owner, target, &mut Default::default())
-    }
-
-    fn ai_war_desire_with_outputs(
-        &self,
-        owner: usize,
-        target: usize,
-        outputs: &mut std::collections::HashMap<CityId, i32>,
-    ) -> i32 {
-        // daidiplomacy.c:dai_war_desire. This intentionally uses type power,
-        // not current HP, veteran level or battle odds.
-        let mut want = 0i32;
-        let mut fear = 0i32;
-        for city in self.cities_owned_by(target) {
-            want += *outputs.entry(city.id).or_insert_with(|| {
-                let output = self.city_forecast(city);
-                100 + city.size * 20 + output.shield_surplus() * 8 + output.trade * 6
-            });
-            // daidiplomacy.c uses get_city_bonus(EFT_DEFEND_BONUS) without a
-            // unit context, matching Freeciv's certain-only effect query.
-            fear += crate::sim::action_rules::SimulationRequirementContext::for_city_at(
-                self,
-                city,
-                Some((city.x, city.y)),
-            )
-            .effect_i32(EffectKind::DefendBonus);
-            let mut appraisal = city.clone();
-            appraisal.owner = owner;
-            for &building in &city.buildings {
-                let data = building.data();
-                want += data.cost;
-                if !self.building_is_obsolete(&appraisal, building, None) {
-                    want += data.cost
-                        * match data.genus {
-                            crate::rules::Genus::GreatWonder => 2,
-                            crate::rules::Genus::SmallWonder => 1,
-                            _ => 0,
-                        };
-                }
-            }
-        }
-        for unit in self.units_owned_by(target) {
-            let stats = unit.kind.stats();
-            fear += stats.attack * stats.hp * stats.firepower;
-            if stats.can_found {
-                want += 100;
-            }
-        }
-        let mut settlers = 0;
-        for unit in self.units_owned_by(owner) {
-            let stats = unit.kind.stats();
-            fear -= stats.attack * stats.hp * stats.firepower / 2;
-            if stats.can_found {
-                want -= 200;
-                settlers += 1;
-            }
-        }
-        let mut cities = 0;
-        for city in self.cities_owned_by(owner) {
-            if matches!(city.production,Production::Unit(kind) if kind.stats().can_found) {
-                want -= 150;
-                settlers += 1;
-            }
-            cities += 1;
-        }
-        want -= want.abs() / (cities - settlers).max(1);
-        fear += self.players[target].gold / 5000
-            * self
-                .cities
-                .iter()
-                .filter(|city| city.owner == target)
-                .count() as i32;
-        let advances = |owner: usize| {
-            self.players[owner].known.len() as i32 + self.players[owner].future_techs
+    fn standing(&self, owner: usize, other: usize) -> Standing {
+        let state = &self.diplomacy;
+        let at_war = self.diplomatic_at_war(owner, other);
+        let deals = || state.deals_between(owner, other);
+        let against_us = state.deals.deals.iter().any(|deal| {
+            let (a, b) = deal.parties;
+            deal.alliance.contains(&owner)
+                && ((a == other && self.player_alive(b)) || (b == other && self.player_alive(a)))
+        });
+        let known = |third: usize| {
+            third != owner
+                && third != other
+                && third != BARBARIANS
+                && state.contacted_pact(owner, third).is_some()
         };
-        fear += (advances(target) - advances(owner)).max(0) * 100;
-        if self.ai_space_threat(target) {
-            want *= 2;
-        }
-        if self.ai_space_race_leader() == Some(target) {
-            return 1_000_000;
-        }
-        for third in 0..self.players.len() {
-            if third == owner || third == BARBARIANS || !self.player_alive(third) {
-                continue;
-            }
-            let excuse = self
-                .diplomacy
-                .relations
-                .get(&Self::relation_key(owner, third))
-                .is_some_and(|relation| {
-                    relation.cause_until[usize::from(owner > third)] > self.turn
+        let (mut enemies, mut reports) = (Vec::new(), Vec::new());
+        for third in (0..self.players.len()).filter(|&third| known(third)) {
+            if state.at_war(owner, third) && self.player_alive(third) {
+                enemies.push(if self.diplomatic_at_war(other, third) {
+                    EnemyOfOurs::Fights(state.record(third, other))
+                } else if state.embargoes_target(other, third) {
+                    EnemyOfOurs::Embargoes
+                } else {
+                    EnemyOfOurs::Neither
                 });
-            if !excuse && (third == target || self.allied(target, third)) {
-                let divisor = match self.pact(owner, third) {
-                    _ if third != owner && self.allied(owner, third) => 3,
-                    Pact::Peace => 5,
-                    Pact::War => 0,
-                };
-                if divisor != 0 {
-                    want -= want.abs() / divisor;
-                }
+            } else {
+                reports.push(state.record(third, other));
             }
         }
-        let love = self.diplomatic_love(owner, target);
-        want -= (want * love / 2000).max(0);
-        let mut distances = 0;
-        let mut own_cities = 0;
-        for city in self.cities_owned_by(owner) {
-            if let Some(distance) = self
-                .cities
-                .iter()
-                .filter(|city| city.owner == target)
-                .map(|other| self.map_distance(city.x, city.y, other.x, other.y))
-                .min()
-            {
-                distances += distance;
-            }
-            own_cities += 1;
-        }
-        let distance = if own_cities == 0 {
-            1
-        } else {
-            (distances / own_cities).max(1)
+        let group = |owner: usize| {
+            self.players[owner]
+                .civilization_id
+                .as_deref()
+                .and_then(crate::rules::civilizations::by_id)
+                .map(|nation| nation.culture_group_index)
         };
-        want = (f64::from(want) * (23.0f64 / 24.0).powi(distance)) as i32;
-        if self.allied(owner, target) {
-            want /= 4;
+        Standing {
+            aggression: self.effective_aggression(owner),
+            record: state.record(owner, other),
+            captives: self
+                .units
+                .iter()
+                .filter(|unit| unit.owner == owner && unit.nationality == other)
+                .count() as i32,
+            allied_against_us: against_us,
+            embargoes_us: state.embargoes_target(other, owner),
+            at_war,
+            trespass: state
+                .trespasses
+                .get(&(owner, other))
+                .map_or(Trespassing::None, |record| record.offence()),
+            government: self.opinion_of_government(owner, other),
+            culture: [owner, other].map(|owner| self.civilization_culture(owner)),
+            embassy: self.has_embassy(owner, other),
+            same_culture_group: group(owner).is_some_and(|ours| Some(ours) == group(other)),
+            resource_trade: deals().any(|deal| deal.resources.iter().any(|side| !side.is_empty())),
+            protection: state.protection_between(owner, other),
+            passage: state.passage_granted(owner, other) || state.passage_granted(other, owner),
+            alliances: deals().map(|deal| deal.alliance.len() as i32).sum(),
+            enemies,
+            reports,
+            stronger: false,
+            limit: self.attitude_limit(),
         }
-        want - fear
     }
 
-    pub(in crate::sim) fn advance_ai_love(&mut self) {
-        // dai_diplomacy_begin_new_phase runs before diplomatic actions.
-        // Native love is integer [-1000,1000]; UI trust is ten times love.
-        let pairs: Vec<_> = self.diplomacy.relations.keys().copied().collect();
-        let mut outputs = Default::default();
-        let desires: std::collections::BTreeMap<_, _> = (0..self.players.len())
-            .map(|owner| {
-                let mut best = None;
-                for other in 0..self.players.len() {
-                    if owner == other
-                        || other == BARBARIANS
-                        || !self.player_alive(other)
-                        || self
-                            .diplomacy
-                            .relations
-                            .get(&Self::relation_key(owner, other))
-                            .is_none_or(|relation| relation.first_contact.is_none())
-                    {
-                        continue;
-                    }
-                    let desire = self.ai_war_desire_with_outputs(owner, other, &mut outputs);
-                    if desire > best.map_or(0, |(_, score)| score) {
-                        best = Some((other, desire));
-                    }
-                }
-                (owner, best)
-            })
-            .collect();
-        for (a, b) in pairs {
-            if !self.player_alive(a) || !self.player_alive(b) {
-                continue;
+    fn opinion_of_government(&self, owner: usize, other: usize) -> GovernmentOpinion {
+        let (ours, theirs) = (
+            self.players[owner].government,
+            self.players[other].government,
+        );
+        let (favorite, shunned) = self.players[owner]
+            .civilization_id
+            .as_deref()
+            .and_then(crate::rules::civilizations::favorite_and_shunned_governments)
+            .unwrap_or_default();
+        if ours == theirs {
+            if theirs.name() == favorite {
+                GovernmentOpinion::Favorite
+            } else {
+                GovernmentOpinion::Same
             }
-            for (owner, other) in [(a, b), (b, a)] {
-                if !self.is_classic(owner) || owner == BARBARIANS || other == BARBARIANS {
-                    continue;
-                }
-                let side = usize::from(owner > other);
-                let relation = &self.diplomacy.relations[&(a, b)];
-                let mut love = relation.trust[side] / 10;
-                let provoked = relation.cause_until[side] > self.turn;
-                let contacted = relation.first_contact.is_some();
-                let intel = self.diplomatic_intel(owner, other);
-                let allied_with_enemy = intel.allied_with_enemy.is_some();
-                let at_war_with_ally = intel.at_war_with_ally.is_some();
-                if relation.pact == Pact::Peace
-                    && !provoked
-                    && self.ai_war_countdown(owner, other) == -1
-                    && !allied_with_enemy
-                    && !at_war_with_ally
-                    && desires[&owner].is_none_or(|(target, _)| target != other)
-                {
-                    love += 15;
-                    if self.allied(owner, other) {
-                        love += 10;
-                    }
-                    love += 7
-                        * (0..self.players.len())
-                            .filter(|&third| {
-                                third != owner
-                                    && third != other
-                                    && third != BARBARIANS
-                                    && self.player_alive(third)
-                                    && self.diplomatic_at_war(owner, third)
-                                    && self.diplomatic_at_war(other, third)
-                            })
-                            .count() as i32;
-                } else if self.diplomatic_at_war(owner, other) {
-                    love -= 15;
-                } else if provoked {
-                    if love > 0 {
-                        love -= love / 2;
-                    }
-                    love -= 180;
-                }
-                if love > 800 && !self.allied(owner, other) {
-                    love -= 10;
-                }
-                let trespassers = self
-                    .units
-                    .iter()
-                    .filter(|unit| {
-                        unit.owner == other
-                            && self.tile(unit.x, unit.y).owner == Some(owner)
-                            && self.unit_visible_to(owner, unit)
-                    })
-                    .count() as i32;
-                love -= (trespassers * 5).min(30 * (i32::from(allied_with_enemy) + 1));
-                if contacted {
-                    // daidiplomacy.c:get_player_bonus(EFT_GAIN_AI_LOVE) lets
-                    // C2C3's selected effects decide which wonders apply and
-                    // when (including the Apollo Program requirement).
-                    love += crate::sim::action_rules::SimulationRequirementContext::for_player_at(
-                        self, other, None,
-                    )
-                    .effect_i32(EffectKind::GainAiLove);
-                }
-                if let Some((target, desire)) = desires[&owner]
-                    && target == other
-                {
-                    love -= desire.min(50);
-                }
-                if contacted {
-                    love += self.relationship_attitude_bonus(owner, other);
-                }
-                love = (f64::from(love) * 0.96) as i32;
-                self.set_relation_trust((a, b), side, love.clamp(-1000, 1000) * 10);
-            }
+        } else if theirs.name() == shunned {
+            GovernmentOpinion::Shunned
+        } else {
+            GovernmentOpinion::Different
         }
+    }
+
+    /// `owner`'s score of `other`, whoever plays it.
+    pub(in crate::sim) fn attitude_score(&self, owner: usize, other: usize) -> i32 {
+        let mut standing = self.standing(owner, other);
+        // Power only matters to a friend, and is slow to add up.
+        if standing.score(true) < 0 {
+            standing.stronger = self.nation_power(other) > self.nation_power(owner);
+        }
+        standing.score(false)
+    }
+
+    /// The score without the distrust of a stronger nation.
+    pub(in crate::sim) fn attitude_score_ignoring_power(&self, owner: usize, other: usize) -> i32 {
+        self.standing(owner, other).score(true)
+    }
+
+    pub(in crate::sim) fn attitude_word(&self, score: i32) -> Attitude {
+        word(score, self.attitude_limit())
+    }
+
+    /// How `owner` feels about `other`, whoever plays it.
+    pub(in crate::sim) fn attitude_towards(&self, owner: usize, other: usize) -> Attitude {
+        self.attitude_word(self.attitude_score(owner, other))
+    }
+
+    /// Polite or better: the nearest word for our own rules that ask for a
+    /// friend.
+    pub(in crate::sim) fn friendly_towards(&self, owner: usize, other: usize) -> bool {
+        self.attitude_score(owner, other) < 0
+    }
+
+    /// Annoyed or worse: the nearest word for our own rules that ask for an
+    /// enemy at heart.
+    pub(in crate::sim) fn hostile_towards(&self, owner: usize, other: usize) -> bool {
+        self.attitude_score(owner, other) > 0
     }
 }
+
+#[cfg(test)]
+mod tests;

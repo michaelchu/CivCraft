@@ -6,6 +6,17 @@ use super::{
 };
 
 impl ReviewFixture<'_> {
+    /// Give the capital the training facility and iron for the upgrade dialogs.
+    pub fn upgradeable_warrior(&mut self) -> UnitId {
+        let city = &mut self.0.cities[0];
+        let (x, y) = (city.x, city.y);
+        if !city.buildings.contains(&Building::BARRACKS) {
+            city.buildings.push(Building::BARRACKS);
+        }
+        self.0.tile_mut(x, y).resource = Some(crate::sim::Resource::Iron);
+        self.warrior(x, y)
+    }
+
     pub fn warrior(&mut self, x: i32, y: i32) -> UnitId {
         self.0
             .spawn_unit(crate::sim::HUMAN, crate::sim::UnitKind::Warrior, x, y)
@@ -59,7 +70,6 @@ impl ReviewFixture<'_> {
         }
         let leader = sim.spawn_unit(HUMAN, UnitKind::Leader, 10, 24);
         sim.refresh_visibility();
-        sim.refresh_score_snapshot();
         ReviewFixture::new(sim).record_knowledge();
         leader
     }
@@ -119,10 +129,7 @@ impl ReviewFixture<'_> {
         let sim = &mut self.0;
         for tile in &mut sim.tiles {
             tile.irrigation = false;
-            tile.farmland = false;
             tile.mine = false;
-            tile.oil_well = false;
-            tile.oil_platform = false;
             tile.base = None;
             tile.hut = false;
             tile.terrain = Terrain::Grassland;

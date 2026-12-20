@@ -29,13 +29,8 @@ const WORLD_FIELDS: &[&str] = &[
     "tiles",
     "diplomacy",
     "goto_orders",
-    "trade_routes",
     "completed_wonders",
-    "built_units_for_human",
-    "built_wonders_for_human",
-    "built_improvements_for_human",
-    "population_limits_for_human",
-    "advances_gained_for_human",
+    "human_notifications",
     "order_threats",
     "human_build_preferences",
     "space_race",
@@ -44,17 +39,16 @@ const WORLD_FIELDS: &[&str] = &[
     "government_adoptions",
     "turn",
     "year",
-    "year_0_hack",
     "random",
     "ids",
     "events",
     "notifications",
-    "religion",
     "visual_events",
     "game_over",
     "game_result",
     "game_rules",
     "conquests",
+    "conversions",
     "outbreaks",
     "climate",
     "observed_map",
@@ -63,7 +57,6 @@ const WORLD_FIELDS: &[&str] = &[
     "governors",
     "volcanoes",
     "list_order",
-    "founder_phase",
     "visibility_refresh",
 ];
 
@@ -333,6 +326,8 @@ fn the_scan_flags_each_kind_of_direct_write() {
         "sim.diplomacy\n    .relations\n    .get_mut(&key)\n    .unwrap()\n    .offer = None;",
         "self.tiles[i].road = true;",
         "self.cities.push(city);",
+        "sim.human_notifications.built_units.push(unit);",
+        "std::mem::take(&mut self.human_notifications.gained_advances);",
     ];
     for case in cases {
         assert_eq!(world_writes(case).len(), 1, "should flag: {case}");
@@ -353,10 +348,8 @@ fn the_scan_flags_each_kind_of_direct_write() {
     }
 }
 
-/// The AI rates units through the shared `combat_rules::unit_rating` and its
-/// `AI_POWER_DIVIDER` (Freeciv daiunit.h `POWER_DIVIDER`). A local divisor
-/// constant or an inline `power * hp * firepower / divisor` copy would let
-/// the AI estimate drift from the shared formula again (review DRY-8).
+/// No local or legacy divisor should discard the remaining strength
+/// of an injured unit before the AI compares opposing forces.
 #[test]
 fn ai_code_rates_units_through_the_shared_unit_rating() {
     let sim = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sim");
@@ -380,7 +373,7 @@ fn ai_code_rates_units_through_the_shared_unit_rating() {
     }
     assert!(
         failures.is_empty(),
-        "use combat_rules::unit_rating / AI_POWER_DIVIDER instead:\n{}",
+        "use combat_rules::unit_rating instead:\n{}",
         failures.join("\n")
     );
 }

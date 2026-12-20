@@ -1,6 +1,6 @@
 //! Which screen opens by itself, and in what order.
 
-use super::{Game, HUMAN, modes::Overlay};
+use super::{Game, HUMAN, diplomacy_screen, modes::Overlay};
 
 /// One of a government's forms of address, chosen by `roll`.
 fn pick_title<'a>(titles: &[&'a str], roll: u64) -> Option<&'a str> {
@@ -58,6 +58,10 @@ impl Game {
     /// Opens the most pressing screen that is due, if nothing else is open and
     /// no turn is running. The order here is the priority order.
     pub(super) fn open_due_popup(&mut self, now: f64) {
+        self.queue_news();
+        if self.has_urgent_news_prompt() {
+            self.open_advisor_prompt();
+        }
         self.open_era_splash(now);
         self.open_wonder_splash();
         self.open_celebration();
@@ -68,19 +72,24 @@ impl Game {
             return;
         }
         // Some screens wait for the map's animations, some for the city screen.
-        let animating = self.presentation.playback.pending();
+        let animating =
+            self.presentation.playback.pending() || self.presentation.playback.holding();
         let city_open = self.play.selection.city.is_some();
         // A captured city waits for its fate once the fight has played out.
-        if !animating && self.sim.capture_decision().is_some() {
+        // So does one that wants to join us.
+        let city_asks =
+            self.sim.capture_decision().is_some() || self.sim.conversion_offer().is_some();
+        if !animating && city_asks {
             self.screens.overlay = Overlay::Capture;
             self.presentation.ceremonies.capture_choice = 0;
             self.roll_ruler_title();
         } else if !city_open && !animating && self.sim.outbreak().is_some() {
             self.screens.overlay = Overlay::Outbreak;
             self.roll_ruler_title();
+            self.begin_outbreak_report();
             // Civ III starts on "Continue".
             self.presentation.ceremonies.outbreak_choice = 1;
-        } else if !city_open && self.election_due() {
+        } else if !city_open && !animating && self.election_due() {
             self.screens.overlay = Overlay::Election;
             self.presentation.ceremonies.election_choice = 0;
         } else if !self.presentation.ceremonies.ranking_seen
@@ -100,6 +109,7 @@ impl Game {
                 self.screens.overlay = Overlay::EndGame;
             }
         } else if !city_open
+            && !animating
             // As in Civ III, the choice comes up by itself when the anarchy ends.
             && self
                 .sim
@@ -109,11 +119,27 @@ impl Game {
             self.screens.overlay = Overlay::Government;
         } else if !city_open
             && !animating
+            && !self.sim.is_over()
+            && let Some(owner) = self.sim.border_demand_due()
+        {
+            // A leader with our units on its land speaks first.
+            self.screens.overlay = Overlay::Diplomacy;
+            self.screens.diplomacy = diplomacy_screen::DiplomacyState::opened(
+                Some(owner),
+                diplomacy_screen::DiplomacyPage::Talk,
+            );
+        } else if !city_open
+            && !animating
             && let Some(owner) = self.presentation.ceremonies.proposals.pop_front()
         {
             // The AI's proposal waits at the start of the player's turn, and
             // as in Civ III the Foreign Advisor first asks whether to see them.
-            self.ask_audience(owner);
+            if self.sim.renewing_peace(owner) {
+                self.screens.overlay = Overlay::Diplomacy;
+                self.screens.diplomacy = self.meeting_with(Some(owner));
+            } else {
+                self.ask_audience(owner);
+            }
         }
     }
 }
@@ -122,7 +148,7 @@ impl Game {
 mod tests {
     use crate::client::{Game, UiAction, diplomacy_screen::DiplomacyPage, modes::Overlay};
     use crate::rules::TechEra;
-    use crate::sim::{PresentationEventView, Simulation, VictoryKind};
+    use crate::sim::{Simulation, VictoryKind};
 
     fn game() -> Game {
         let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
@@ -137,13 +163,14 @@ mod tests {
     }
 
     fn queue_celebration(game: &mut Game) {
-        game.queue_celebrations(&[PresentationEventView::Celebration {
-            x: 20,
-            y: 24,
-            city: "Rome".into(),
-            ended: false,
-            duration: 0.0,
-        }]);
+        game.presentation
+            .ceremonies
+            .celebrations
+            .push_back(super::super::celebration::Report {
+                city: "Rome".into(),
+                at: (20, 24),
+                ended: false,
+            });
     }
 
     #[test]
@@ -432,6 +459,41 @@ mod tests {
                 .diplomacy_meeting_view(1, None)
                 .is_some_and(|view| view.ai_offer.is_none())
         );
+        assert_eq!(opened(&mut game), Overlay::None);
+    }
+
+    /// Leaving the talk turns a demand for tribute down.
+    #[test]
+    fn closing_the_talk_on_a_demand_refuses_it() {
+        let mut game = game();
+        game.sim.review_fixture().tribute_demand_from(1);
+        game.screens.overlay = Overlay::Diplomacy;
+        game.screens.diplomacy.target = Some(1);
+        assert!(game.sim.demands_tribute(1));
+        game.perform_action(UiAction::ToggleDiplomacy);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(!game.sim.demands_tribute(1));
+    }
+
+    /// Leaving the talk refuses the last demand, which is war, so it asks.
+    #[test]
+    fn a_leader_demanding_we_leave_its_land_waits_for_an_answer() {
+        let mut game = game();
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
+        game.sim.review_fixture().border_demand_from(1);
+        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(game.screens.diplomacy.target, Some(1));
+        assert_eq!(game.screens.diplomacy.page, DiplomacyPage::Talk);
+        game.perform_action(UiAction::ToggleDiplomacy);
+        assert_eq!(game.screens.overlay, Overlay::Confirm);
+        game.perform_action(UiAction::ConfirmChoice(1));
+        game.perform_action(UiAction::AnswerConfirm);
+        assert_eq!(game.screens.overlay, Overlay::Diplomacy, "still talking");
+        assert!(game.sim.border_demand(1).is_some());
+        game.perform_action(UiAction::AnswerBorderDemand(1, true));
+        assert!(game.sim.border_demand(1).is_none());
+        game.perform_action(UiAction::ToggleDiplomacy);
+        assert_eq!(game.screens.overlay, Overlay::None);
         assert_eq!(opened(&mut game), Overlay::None);
     }
 

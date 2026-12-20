@@ -1,18 +1,26 @@
 //! Technology availability, cost, and research progression.
 
 mod cache;
+mod valuation;
 pub(in crate::sim) use cache::ResearchCache;
 
 use crate::rules::TechEra;
-use crate::rules::engine_rules::ResearchRulesetSettings;
 use crate::rules::game_rules::{CIV3_FUTURE_TECH_COST, Civ3WorldSize};
-use crate::sim::action_rules::SimulationRequirementContext;
-use crate::sim::{
-    EffectKind, Resource, Simulation, Tech, UnitKind, notifications, research_observation,
-};
+use crate::sim::{Resource, Simulation, Tech, UnitKind, notifications, research_observation};
 
-pub(in crate::sim) fn campaign_research_settings() -> &'static ResearchRulesetSettings {
-    &ResearchRulesetSettings::CAMPAIGN
+/// Conquests' limits on the turns of science an advance takes (BIQ `GAME`).
+pub(in crate::sim) const MIN_RESEARCH_TURNS: i32 = 4;
+const MAX_RESEARCH_TURNS: i32 = 50;
+
+/// Turns of science behind a prepared project with `progress` beakers, so
+/// that the next turn may finish it.
+#[cfg(any(test, feature = "scenarios"))]
+pub(in crate::sim) fn turns_behind(progress: i32) -> i32 {
+    if progress > 0 {
+        MIN_RESEARCH_TURNS - 1
+    } else {
+        0
+    }
 }
 
 impl Simulation {
@@ -185,86 +193,21 @@ impl Simulation {
         path
     }
 
-    pub(in crate::sim) fn research_target(&self, owner: usize) -> Tech {
-        let goal = self.research_goal_for_target(owner);
-        self.shared_research_path(owner, goal)
-            .first()
-            .copied()
-            .or_else(|| {
-                let current = self.players[owner].researching;
-                self.tech_available(owner, current).then_some(current)
-            })
-            .unwrap_or(Tech::FUTURE)
-    }
-
-    /// Select a new target when Freeciv would call choose_tech(). Goal steps
-    /// take precedence; without one, choose_random_tech() reservoir-samples
-    /// every currently researchable advance in source ID order.
+    /// Follow the requested path before choosing among available advances.
     pub(in crate::sim) fn choose_research_target(&mut self, owner: usize) -> Tech {
-        let goal = self.research_goal_for_target(owner);
+        let goal = self.players[owner].research_goal;
         if let Some(step) = self.shared_research_path(owner, goal).first().copied() {
             return step;
         }
         self.random_available_research_target(owner)
     }
 
-    fn research_goal_for_target(&self, owner: usize) -> Tech {
-        let goal = self.players[owner].research_goal;
-        if self.is_classic(owner) && goal != Tech::UNSET {
-            let ferry_want = self.ferry_tech_want(owner, Tech::MAP_MAKING);
-            if ferry_want > 0 && ferry_want as f32 > self.advisor_tech_want(owner, goal) {
-                return Tech::MAP_MAKING;
-            }
-        }
-        goal
-    }
-
     fn random_available_research_target(&mut self, owner: usize) -> Tech {
-        let mut choice = Tech::FUTURE;
-        let mut count = 0;
-        for tech in Tech::all() {
-            if self.tech_available(owner, tech) {
-                count += 1;
-                if self.rand_below(count) == 0 {
-                    choice = tech;
-                }
-            }
-        }
-        choice
-    }
-
-    /// Sets the long-range research goal; the AI research choice writes it
-    /// through here (agents may not assign player fields directly).
-    pub(in crate::sim) fn set_research_goal(&mut self, owner: usize, goal: Tech) {
-        self.players[owner].research_goal = goal;
-    }
-
-    /// Total bulbs for every still-unknown advance on the path to `goal`.
-    ///
-    /// Advisors ask this for each city, unit kind and target in one pass, and
-    /// each `target_cost` evaluates the requirement context. Within an advisor
-    /// cache session technology, government and embassies are treated as
-    /// frozen, as `counter_defender_request` already does, so the sum is
-    /// memoized per (owner, goal).
-    pub(in crate::sim) fn research_path_cost(&self, owner: usize, goal: Tech) -> i32 {
-        let key = (owner, goal.0);
-        let cache_enabled = self.ai.advisor_cache.active();
-        if cache_enabled && let Some(cost) = self.ai.advisor_cache.memos().research_path_cost(key) {
-            return cost;
-        }
-        let cost = self
-            .shared_research_path(owner, goal)
-            .iter()
-            .copied()
-            .map(|required| self.target_cost(owner, required))
-            .sum();
-        if cache_enabled {
-            self.ai
-                .advisor_cache
-                .memos()
-                .remember_research_path_cost(key, cost);
-        }
-        cost
+        let available: Vec<_> = Tech::all()
+            .filter(|&tech| self.tech_available(owner, tech))
+            .collect();
+        let index = self.rand_below(available.len() as i32) as usize;
+        available.get(index).copied().unwrap_or(Tech::FUTURE)
     }
 
     pub(crate) fn has_contact(&self, owner: usize, other: usize) -> bool {
@@ -280,185 +223,144 @@ impl Simulation {
         Civ3WorldSize::closest_to_area(self.tiles.len()).tech_rate
     }
 
+    /// Conquests' price of `tech` in beakers, with the original's truncations
+    /// in its order. A person pays the standard price times 10 over the
+    /// difficulty's cost factor; a computer seat pays the standard price at
+    /// every level. Every living nation met that knows the advance lowers it.
     pub fn target_cost(&self, owner: usize, tech: Tech) -> i32 {
-        self.technology_cost(owner, tech, false)
-    }
-
-    fn technology_cost(&self, owner: usize, tech: Tech, loss_value: bool) -> i32 {
         if !tech.is_researchable_advance() && tech != Tech::FUTURE {
             return 0;
         }
-        let player = &self.players[owner];
-        if tech != Tech::FUTURE && !loss_value && self.has_tech(owner, tech) {
+        if tech != Tech::FUTURE && self.has_tech(owner, tech) {
             return 0;
         }
-        let settings = campaign_research_settings();
-        if settings.cost_style == crate::rules::engine_rules::ResearchCostStyle::Conquests {
-            let tech_rate = f64::from(self.map_tech_rate());
-            let tech_cost = if tech == Tech::FUTURE {
-                f64::from(CIV3_FUTURE_TECH_COST)
-            } else {
-                f64::from(
-                    tech.cost()
-                        .expect("researchable C3 technology has a Conquests cost"),
-                )
-            };
-            let alive_civs = (0..self.civilization_count)
-                .filter(|&other| self.player_alive(other))
-                .count()
-                .max(1) as f64;
-            let known_by_contacted = (0..self.civilization_count)
-                .filter(|&other| {
-                    other != owner
-                        && self.player_alive(other)
-                        && self.has_contact(owner, other)
-                        && if tech == Tech::FUTURE {
-                            self.players[other].future_techs > player.future_techs
-                        } else {
-                            self.has_tech(other, tech)
-                        }
-                })
-                .count() as f64;
-            let contact_factor = 1.0 - known_by_contacted / (alive_civs * 1.75);
-            let difficulty_factor = self.ai_handicaps(owner).map_or(1.0, |handicaps| {
-                f64::from(handicaps.ai_cost_percent) / 100.0
-            });
-            let cost = (tech_rate * tech_cost / 10.0) * contact_factor * difficulty_factor;
-            return (cost.floor() as i32).max(1);
-        }
-        let base = match settings.cost_style {
-            crate::rules::engine_rules::ResearchCostStyle::Linear => {
-                if tech == Tech::FUTURE {
-                    i64::from(settings.base_tech_cost)
-                        * i64::from(
-                            player
-                                .known
-                                .iter()
-                                .filter(|known| known.is_researchable_advance())
-                                .count() as i32
-                                + player.future_techs
-                                + 1,
-                        )
-                } else {
-                    let requirement_count = tech
-                        .linear_requirement_count()
-                        .expect("researchable C3 technology has a Freeciv requirement count");
-                    i64::from(settings.base_tech_cost)
-                        .saturating_mul(i64::from(requirement_count))
-                        .max(i64::from(settings.min_tech_cost))
-                }
-            }
-            crate::rules::engine_rules::ResearchCostStyle::Conquests => unreachable!(),
+        // The cost factor is 20 at Chieftain down to 4 at Sid; a discount to
+        // the human below Regent was never given, hence the cap of 10.
+        let cost_factor = (self.game_rules.difficulty.handicaps().ai_cost_percent / 10).min(10);
+        let payer_factor = if self.ai_handicaps(owner).is_some() {
+            cost_factor
+        } else {
+            10
         };
-
-        // common/research.c::research_total_bulbs_required applies the
-        // active Tech_Cost_Pct effect, embassy leakage, then sciencebox.
-        let context = SimulationRequirementContext::for_player_at(self, owner, None)
-            .with_government(player.government);
-        let cost_percent = context.effect(EffectKind::TechCostPct);
-        let mut cost = base as f64 * cost_percent as f64 / 100.0;
-        if let Some(handicaps) = self.ai_handicaps(owner) {
-            cost = cost * f64::from(handicaps.ai_cost_percent) / 100.0;
+        if tech == Tech::FUTURE {
+            return (CIV3_FUTURE_TECH_COST * payer_factor * self.map_tech_rate()
+                / (10 * cost_factor))
+                .max(1);
         }
-        if settings.leakage_style == crate::rules::engine_rules::TechnologyLeakageStyle::Embassies
-            && context.effect(EffectKind::TechLeakage) > 0
-        {
-            let mut alive = 0;
-            let mut sources = 0;
-            for other in 0..self.players.len() {
-                if !self.player_alive(other) {
-                    continue;
-                }
-                alive += 1;
-                let knows = if tech == Tech::FUTURE {
-                    self.players[other].future_techs > player.future_techs
-                } else {
-                    self.has_tech(other, tech)
-                };
-                if other != owner && knows && self.has_embassy(owner, other) {
-                    sources += 1;
-                }
-            }
-            if alive > 0 {
-                let leak = cost * f64::from(sources) * f64::from(settings.tech_leak_percent)
-                    / f64::from(alive)
-                    / 100.0;
-                cost = (cost - leak).max(0.0);
-            }
-        }
-        cost = (cost * f64::from(settings.sciencebox_percent) / 100.0).max(1.0);
-        cost as i32
+        self.advance_cost(owner, tech, payer_factor).0
     }
 
-    /// Conquests research switching: forfeits accumulated bulbs (except
-    /// `free_bulbs` overflow from a just-completed discovery) with no saved
-    /// project carryover.
-    pub(in crate::sim) fn choose_research_tech(
-        &mut self,
-        owner: usize,
-        tech: Tech,
-        free_bulbs: i32,
-    ) {
-        if !self.tech_available(owner, tech) {
-            return;
-        }
-        let player = &mut self.players[owner];
-        if player.researching == tech {
-            return;
-        }
-        let investable = player.research.saturating_sub(free_bulbs);
-        if investable > 0 {
-            let loss =
-                investable.saturating_mul(campaign_research_settings().tech_penalty_percent) / 100;
-            player.research = player.research.saturating_sub(loss).max(0);
-        }
-        player.research_saved = 0;
-        player.researching_saved = None;
-        player.researching = tech;
+    // The trade and village evaluator always passes the human numerator.
+    fn advance_cost(&self, owner: usize, tech: Tech, payer_factor: i32) -> (i32, i32) {
+        let cost_factor = (self.game_rules.difficulty.handicaps().ai_cost_percent / 10).min(10);
+        let cost = tech
+            .cost()
+            .expect("researchable C3 technology has a Conquests cost");
+        let living = (0..self.civilization_count)
+            .filter(|&other| self.player_alive(other))
+            .count()
+            .max(1) as i32;
+        let known = (0..self.civilization_count)
+            .filter(|&other| {
+                other != owner
+                    && self.player_alive(other)
+                    && self.has_contact(owner, other)
+                    && self.has_tech(other, tech)
+            })
+            .count() as i32;
+        let nations = 7 * living / 4;
+        let scaled = (nations - known) * cost * payer_factor / nations;
+        (
+            (scaled * self.map_tech_rate() / (10 * cost_factor)).max(1),
+            known,
+        )
     }
 
-    pub(in crate::sim) fn apply_research_penalty(
-        &mut self,
+    /// Turns until `owner` learns `tech` with `science` beakers a turn, for
+    /// every screen and forecast; `None` with no science. Only the project
+    /// under way has progress: switching to another starts from nothing.
+    pub(crate) fn research_turns_left(
+        &self,
         owner: usize,
         tech: Tech,
-        percent: i32,
-    ) {
-        let penalty = self.target_cost(owner, tech).saturating_mul(percent) / 100;
-        self.players[owner].research = self.players[owner].research.saturating_sub(penalty);
-        self.players[owner].researching_saved = None;
-        self.players[owner].research_saved = 0;
+        science: i32,
+    ) -> Option<i32> {
+        if science <= 0 {
+            return None;
+        }
+        let player = &self.players[owner];
+        let (stored, turns) = if player.researching == tech {
+            (player.research, player.research_turns)
+        } else {
+            (0, 0)
+        };
+        let missing = (self.target_cost(owner, tech) - stored).max(0);
+        let turns_to_pay = (missing + science - 1) / science;
+        Some(
+            turns_to_pay
+                .max(MIN_RESEARCH_TURNS - turns)
+                .min(MAX_RESEARCH_TURNS - turns)
+                .max(1),
+        )
+    }
+
+    /// Conquests: taking up another project loses the beakers and the turns
+    /// put into the last one; choosing the same project again keeps them.
+    pub(in crate::sim) fn choose_research_tech(&mut self, owner: usize, tech: Tech) {
+        if !self.tech_available(owner, tech) || self.players[owner].researching == tech {
+            return;
+        }
+        self.players[owner].researching = tech;
+        self.reset_research_progress(owner);
+    }
+
+    fn reset_research_progress(&mut self, owner: usize) {
+        self.players[owner].research = 0;
+        self.players[owner].research_turns = 0;
     }
 
     /// Civ III has no technology upkeep: a turn's gross science all goes to
-    /// the current advance.
+    /// the current advance. A turn without science does not count towards the
+    /// project's turns.
     pub(in crate::sim) fn apply_research_income(&mut self, owner: usize, income: i32) {
         self.players[owner].last_science = income;
         self.trace.research_output(owner, self.turn, income);
-        self.players[owner].researching_saved = None;
-        self.players[owner].research_saved = 0;
-        self.players[owner].research += income;
+        if income > 0 {
+            self.players[owner].research += income;
+            self.players[owner].research_turns += 1;
+        }
     }
 
-    pub(in crate::sim) fn grant_cheapest_advance(&mut self, owner: usize) {
+    /// The Theory of Evolution (`0x4b45e1`): the advance under research, or
+    /// the next one after it in the technology list that can be researched.
+    pub(in crate::sim) fn grant_current_advance(&mut self, owner: usize) {
+        let current = self.players[owner].researching;
+        let techs = || Tech::all().filter(|tech| tech.is_researchable_advance());
+        if let Some(advance) = techs()
+            .filter(|tech| tech.0 >= current.0)
+            .chain(techs().filter(|tech| tech.0 < current.0))
+            .find(|&tech| self.tech_available(owner, tech))
+        {
+            self.grant_free_advance(owner, advance);
+        }
+    }
+
+    fn grant_cheapest_advance(&mut self, owner: usize) {
         let available: Vec<_> = Tech::all()
             .filter(|&tech| self.tech_available(owner, tech))
             .collect();
-        let advance = match campaign_research_settings().free_technology_style {
-            crate::rules::engine_rules::FreeTechnologyStyle::Cheapest => {
-                if let Some(cost) = available
-                    .iter()
-                    .map(|&tech| self.target_cost(owner, tech))
-                    .min()
-                {
-                    let cheapest: Vec<_> = available
-                        .into_iter()
-                        .filter(|&tech| self.target_cost(owner, tech) == cost)
-                        .collect();
-                    cheapest[self.rand_below(cheapest.len() as i32) as usize]
-                } else {
-                    Tech::FUTURE
-                }
-            }
+        let advance = if let Some(cost) = available
+            .iter()
+            .map(|&tech| self.target_cost(owner, tech))
+            .min()
+        {
+            let cheapest: Vec<_> = available
+                .into_iter()
+                .filter(|&tech| self.target_cost(owner, tech) == cost)
+                .collect();
+            cheapest[self.rand_below(cheapest.len() as i32) as usize]
+        } else {
+            Tech::FUTURE
         };
         self.grant_free_advance(owner, advance);
     }
@@ -473,10 +375,17 @@ impl Simulation {
             None,
         );
         if self.players[owner].researching == advance {
-            let free = self.players[owner].research;
             let next = self.next_research_target(owner);
-            self.choose_research_tech(owner, next, free);
+            self.choose_research_tech(owner, next);
         }
+    }
+
+    /// One turn of science that completes the current project.
+    #[cfg(test)]
+    pub(in crate::sim) fn finish_research(&mut self, owner: usize) {
+        self.players[owner].research_turns = MIN_RESEARCH_TURNS - 1;
+        let cost = self.target_cost(owner, self.players[owner].researching);
+        self.resolve_research_turn(owner, cost.max(1));
     }
 
     #[cfg(test)]
@@ -499,21 +408,7 @@ impl Simulation {
         if !tech.is_researchable_advance() && tech != Tech::FUTURE {
             return;
         }
-        self.invalidate_stable_city_advice_for_owner(owner);
         let era_before = self.research_era(owner);
-        let was_researching = self.players[owner].researching == tech;
-        // techtools.c:found_new_tech keeps a finished project's overflow free
-        // to put into any advance this turn, for every research owner.
-        if was_researching {
-            self.ai
-                .memory
-                .free_bulbs
-                .insert(owner, self.players[owner].research);
-        }
-        // `server/techtools.c::tech_researched` forgets the one suspended
-        // project after any newly discovered technology.
-        self.players[owner].researching_saved = None;
-        self.players[owner].research_saved = 0;
         let newly_known = tech == Tech::FUTURE || !self.players[owner].known.contains(&tech);
         let obsoleted = if newly_known && self.is_viewer(owner) {
             self.wonders_obsoleted_by(owner, tech)
@@ -529,7 +424,8 @@ impl Simulation {
                     | Source::FreeAdvance
                     | Source::FirstDiscoveryBonus
             ) {
-                self.advances_gained_for_human
+                self.human_notifications
+                    .gained_advances
                     .push(crate::sim::GainedAdvance {
                         tech,
                         from: other_owner.into_iter().collect(),
@@ -554,14 +450,10 @@ impl Simulation {
                 self.global_advances.push(tech);
             }
             if tech == Tech::STEAM_POWER {
-                let centers: Vec<_> = self
-                    .cities
-                    .iter()
-                    .filter(|city| city.owner == owner)
-                    .map(|city| (city.x, city.y))
-                    .collect();
-                for (x, y) in centers {
-                    self.tile_mut(x, y).railroad = true;
+                for index in 0..self.cities.len() {
+                    if self.cities[index].owner == owner {
+                        self.lay_city_road(index);
+                    }
                 }
             }
         }
@@ -595,17 +487,14 @@ impl Simulation {
                 );
             }
         }
-        // techtools.c:found_new_tech clears a completed goal for every
-        // research owner, regardless of whether the discovery was the
-        // current project or a gift/trade.
+        // A gift or trade can also complete a standing research order.
         if self.players[owner].research_goal == tech {
             self.players[owner].research_goal = Tech::UNSET;
         }
-        if self.is_classic(owner) && was_researching {
-            let free = self.ai.memory.free_bulbs.get(&owner).copied().unwrap_or(0);
-            let next = self.post_discovery_ai_target(owner);
-            self.choose_research_tech(owner, next, free);
+        if newly_known {
+            self.review_government_after_advance(owner, tech);
         }
+        self.check_barbarian_uprising(owner, era_before);
         self.grant_scientific_era_advance(owner, era_before);
     }
 
@@ -684,51 +573,6 @@ impl Simulation {
         }
     }
 
-    fn post_discovery_ai_target(&mut self, owner: usize) -> Tech {
-        let goal = self.players[owner].research_goal;
-        if goal.data().is_some() {
-            // common/tech.c advance_req_iter traverses the first prerequisite
-            // immediately and queues additional branches in encounter order.
-            let mut pending = vec![goal];
-            let mut done = Vec::new();
-            let mut index = 0;
-            while index < pending.len() {
-                let tech = pending[index];
-                if self.tech_available(owner, tech) {
-                    return tech;
-                }
-                let mut first = true;
-                for &req in tech.catalog_prerequisites().unwrap_or(&[]) {
-                    if !done.contains(&req) {
-                        done.push(req);
-                        if first {
-                            pending[index] = req;
-                            first = false;
-                        } else {
-                            pending.push(req);
-                        }
-                    }
-                }
-                if first {
-                    index += 1;
-                }
-            }
-        }
-        // techtools.c:pick_random_tech uses reservoir sampling in advance-ID
-        // order, including the first random draw with a bound of one.
-        let mut choice = Tech::FUTURE;
-        let mut count = 0;
-        for tech in Tech::all() {
-            if self.tech_available(owner, tech) {
-                count += 1;
-                if self.rand_below(count) == 0 {
-                    choice = tech;
-                }
-            }
-        }
-        choice
-    }
-
     /// Whether researching `tech` now would be a world first: it is an actual
     /// advance that no nation knows and that was never discovered before
     /// (`global_advances` is the history, so a technology its last owner
@@ -750,22 +594,12 @@ impl Simulation {
         {
             return;
         }
-        let granted: Vec<Tech> = Tech::all()
-            .filter(|&tech| {
-                tech.is_researchable_advance()
-                    && !self.has_tech(owner, tech)
-                    && (0..self.civilization_count)
-                        .filter(|&other| {
-                            other != owner
-                                && self.player_alive(other)
-                                && self.has_contact(owner, other)
-                                && self.has_tech(other, tech)
-                        })
-                        .count()
-                        >= 2
-            })
-            .collect();
-        for tech in granted {
+        // 0x56e4f0 walks the list once, and an advance must be one the owner
+        // could research now: of an era it has reached, prerequisites known.
+        for tech in Tech::all().filter(|tech| tech.is_researchable_advance()) {
+            if !self.tech_available(owner, tech) {
+                continue;
+            }
             let was_researching = self.players[owner].researching == tech;
             let sources: Vec<usize> = (0..self.civilization_count)
                 .filter(|&other| {
@@ -776,6 +610,9 @@ impl Simulation {
                 })
                 .take(2)
                 .collect();
+            if sources.len() < 2 {
+                continue;
+            }
             self.discover_with_source(
                 owner,
                 tech,
@@ -785,28 +622,20 @@ impl Simulation {
             // Civ III names the two civilizations the Great Library learned
             // it from (`TECH_ACQUIRED_TWO_SOURCES`).
             let ours = self.is_viewer(owner);
-            if let Some(gained) = self.advances_gained_for_human.last_mut()
+            if let Some(gained) = self.human_notifications.gained_advances.last_mut()
                 && gained.tech == tech
                 && ours
             {
                 gained.from = sources;
             }
-            if was_researching && !self.is_classic(owner) {
-                let free = self.players[owner].research;
+            if was_researching {
                 let next = self.next_research_target(owner);
-                self.choose_research_tech(owner, next, free);
+                self.choose_research_tech(owner, next);
             }
         }
     }
 
-    /// The computer's own pick for a first-discovery free advance (its usual
-    /// research target); nothing is granted when only future technology is left.
-    pub(in crate::sim) fn grant_first_discovery_bonus(&mut self, owner: usize) {
-        let bonus = self.choose_research_target(owner);
-        self.give_first_discovery_advance(owner, bonus);
-    }
-
-    fn give_first_discovery_advance(&mut self, owner: usize, bonus: Tech) {
+    pub(in crate::sim) fn give_first_discovery_advance(&mut self, owner: usize, bonus: Tech) {
         if bonus != Tech::FUTURE {
             self.discover_with_source(
                 owner,
@@ -848,11 +677,10 @@ impl Simulation {
         }
         self.players[owner].pending_free_advance = None;
         let was_researching = self.players[owner].researching == tech;
-        let free = self.players[owner].research;
         self.give_first_discovery_advance(owner, tech);
         if was_researching {
             let next = self.next_research_target(owner);
-            self.choose_research_tech(owner, next, free);
+            self.choose_research_tech(owner, next);
         }
         true
     }
@@ -877,73 +705,69 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn resolve_research_turn(&mut self, owner: usize, science: i32) {
-        // A choice left unmade through a whole turn (no one at the keyboard,
-        // as in a headless run) is made the way the computer would. An agent
-        // seat's brain settles its own: it takes the pending choice, so the
-        // choice stays pending until then. Any other brain grants whether or
-        // not a choice is pending, so it is cleared first.
+        // An unanswered human prompt uses the same BIQ ranking as a
+        // computer, restricted to choices offered by that prompt.
         if self.players[owner].pending_free_advance.is_some() {
-            // An agent's choice with nothing left to choose from is dropped.
-            if !self.is_agent(owner) || self.free_advance_choices(owner).is_empty() {
-                self.players[owner].pending_free_advance = None;
-            }
-            match self.brain(owner) {
-                Some(brain) => brain.choose_free_advance(self, owner),
-                None => self.grant_first_discovery_bonus(owner),
+            if let Some(brain) = self.brain(owner) {
+                if !self.is_agent(owner) || self.free_advance_choices(owner).is_empty() {
+                    self.players[owner].pending_free_advance = None;
+                }
+                brain.choose_free_advance(self, owner);
+            } else {
+                let choices = self.free_advance_choices(owner);
+                let bonus = self.rank_research(owner, |tech| choices.contains(&tech));
+                if !self.choose_free_advance(owner, bonus) {
+                    self.players[owner].pending_free_advance = None;
+                }
             }
         }
         self.apply_great_library(owner);
         self.apply_research_income(owner, science);
-        loop {
-            let current = self.players[owner].researching;
-            let cost = self.target_cost(owner, current);
-            if self.players[owner].research < cost {
-                break;
+        let current = self.players[owner].researching;
+        let turns = self.players[owner].research_turns;
+        // Conquests: an advance takes at least 4 turns and at most 50, at
+        // most one is learned a turn, and what is left over is lost.
+        if science <= 0
+            || turns < MIN_RESEARCH_TURNS
+            || (self.players[owner].research < self.target_cost(owner, current)
+                && turns < MAX_RESEARCH_TURNS)
+        {
+            return;
+        }
+        self.reset_research_progress(owner);
+        // Judged before the discovery: only the first nation in the world
+        // to research a technology can earn a Scientific Great Leader or
+        // first-discovery bonus.
+        let first_in_world = self.is_world_first_discovery(current);
+        let first_bonus = current
+            .data()
+            .is_some_and(|advance| advance.first_discovery_bonus)
+            && first_in_world;
+        self.discover_with_source(
+            owner,
+            current,
+            research_observation::TechnologySource::Research,
+            None,
+        );
+        if first_in_world {
+            self.roll_scientific_leader(owner, current);
+        }
+        if first_bonus {
+            let choosable = !self
+                .free_advance_choices_in(owner, current.era())
+                .is_empty();
+            // The person picks among the era's available advances
+            // (owner decision 2026-12-11); so does an agent seat.
+            let asked = (self.is_human_controlled(owner) || self.is_agent(owner)) && choosable;
+            if asked {
+                self.players[owner].pending_free_advance = Some(current);
             }
-            self.players[owner].research -= cost;
-            let first_bonus = current
-                .data()
-                .is_some_and(|advance| advance.first_discovery_bonus)
-                && self
-                    .players
-                    .iter()
-                    .all(|player| !player.known.contains(&current));
-            // Judged before the discovery: only the first nation in the world
-            // to research a technology can earn a Scientific Great Leader.
-            let first_in_world = self.is_world_first_discovery(current);
-            self.discover_with_source(
-                owner,
-                current,
-                research_observation::TechnologySource::Research,
-                None,
-            );
-            if first_in_world {
-                self.roll_scientific_leader(owner, current);
-            }
-            if first_bonus {
-                let choosable = !self
-                    .free_advance_choices_in(owner, current.era())
-                    .is_empty();
-                // The person picks among the era's available advances
-                // (owner decision 2026-12-11); so does an agent seat.
-                let asked = (self.is_human_controlled(owner) || self.is_agent(owner)) && choosable;
-                if asked {
-                    self.players[owner].pending_free_advance = Some(current);
-                }
-                match self.brain(owner) {
-                    // The classic brain grants its own pick; an agent's
-                    // brain takes the pending choice.
-                    Some(brain) => brain.choose_free_advance(self, owner),
-                    None if asked => {}
-                    None => self.grant_first_discovery_bonus(owner),
-                }
-            }
-            if !self.is_classic(owner) {
-                let free = self.players[owner].research;
-                let next = self.next_research_target(owner);
-                self.choose_research_tech(owner, next, free);
+            if let Some(brain) = self.brain(owner) {
+                brain.choose_free_advance(self, owner);
             }
         }
+        let next = self.next_research_target(owner);
+        self.choose_research_tech(owner, next);
     }
 }
 

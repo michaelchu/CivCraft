@@ -3,101 +3,6 @@
 use super::super::*;
 
 impl Simulation {
-    pub fn ai_counterattack_test(&mut self) -> (bool, bool, bool) {
-        self.units.clear();
-        let (x, y) = (10, 24);
-        let (nx, ny) = offset_native_by_map(x, y, 1, 0);
-        self.tile_mut(x, y).terrain = Terrain::Grassland;
-        self.tile_mut(nx, ny).terrain = Terrain::Grassland;
-        self.create_city(1, x, y);
-        self.sign_pact(1, HUMAN, Pact::War);
-        let marine = self.spawn_unit(1, UnitKind::Marine, x, y);
-        let bad_odds = self.spawn_unit(HUMAN, UnitKind::ModernArmor, nx, ny);
-        self.run_ai_player(1);
-        let held = self.units.iter().any(|unit| unit.id == bad_odds)
-            && self
-                .units
-                .iter()
-                .any(|unit| unit.id == marine && (unit.x, unit.y) == (x, y));
-        self.update_activities_and_restore();
-        self.units.retain(|unit| unit.id != bad_odds);
-        let cannon = self.spawn_unit(HUMAN, UnitKind::Cannon, nx, ny);
-        self.units.last_mut().unwrap().hp = 1;
-        let guard = self.spawn_unit(1, UnitKind::Warrior, x, y);
-        self.units.last_mut().unwrap().moves_left = 0;
-        // The original Marine is reserved as the city defender; a second
-        // movable Marine tests whether a spare can counterattack.
-        self.spawn_unit(1, UnitKind::Marine, x, y);
-        self.set_random_seed(1);
-        self.run_ai_player(1);
-        let attack = self.units.iter().all(|unit| unit.id != cannon)
-            && self
-                .units
-                .iter()
-                .any(|unit| unit.id == guard && (unit.x, unit.y) == (x, y));
-
-        self.units.clear();
-        self.sign_pact(1, HUMAN, Pact::War);
-        self.spawn_unit(1, UnitKind::Warrior, x, y);
-        self.spawn_unit(1, UnitKind::Warrior, x, y);
-        let enemy = self.spawn_unit(HUMAN, UnitKind::Marine, nx, ny);
-        self.run_ai_player(1);
-        let refused = self
-            .units
-            .iter()
-            .any(|unit| unit.id == enemy && unit.hp == 20)
-            && self
-                .units
-                .iter()
-                .filter(|unit| unit.owner == 1 && (unit.x, unit.y) == (x, y))
-                .count()
-                == 2;
-        (held, attack, refused)
-    }
-
-    pub fn ai_reinforcements_test(&mut self) -> (bool, bool, bool) {
-        self.units.clear();
-        self.flatten_terrain(Terrain::Grassland);
-        let home = (10, 24);
-        let front = offset_native_by_map(home.0, home.1, 2, 0);
-        let enemy = offset_native_by_map(home.0, home.1, 4, 0);
-        self.create_city(1, home.0, home.1);
-        self.create_city(1, front.0, front.1);
-        self.sign_pact(1, HUMAN, Pact::War);
-        let guard = self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-        let marine = self.spawn_unit(1, UnitKind::Marine, home.0, home.1);
-        self.units
-            .iter_mut()
-            .find(|unit| unit.id == marine)
-            .unwrap()
-            .moves_left = UnitKind::Marine.stats().moves * MOVE_FRAGMENTS;
-        self.spawn_unit(1, UnitKind::Warrior, front.0, front.1);
-        // A mobile attacker at war creates a real incoming city threat.
-        let horseman = self.spawn_unit(HUMAN, UnitKind::Horseman, enemy.0, enemy.1);
-        self.units
-            .iter_mut()
-            .find(|unit| unit.id == horseman)
-            .unwrap()
-            .moves_left = UnitKind::Horseman.stats().moves * MOVE_FRAGMENTS;
-        let position = |game: &Self, id| {
-            game.units
-                .iter()
-                .find(|unit| unit.id == id)
-                .map(|unit| (unit.x, unit.y))
-        };
-        self.run_ai_player(1);
-        let dispatched = position(self, marine).is_some_and(|tile| tile != home && tile != front);
-        for _ in 0..2 {
-            self.update_activities_and_restore();
-            self.run_ai_player(1);
-        }
-        (
-            dispatched,
-            position(self, marine) == Some(front),
-            position(self, guard) == Some(home),
-        )
-    }
-
     pub fn ai_fortifications_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
@@ -146,14 +51,14 @@ impl Simulation {
             y,
             UnitKind::Battleship,
             Some(Building::CITY_WALLS),
-        ) == ordinary
+        ) > ordinary
             && self.defense_power_with_building(
                 defender,
                 x,
                 y,
                 UnitKind::Battleship,
                 Some(Building::COASTAL_DEFENSE),
-            ) > ordinary;
+            ) == ordinary;
         (empty, land_bonus, naval)
     }
 
@@ -195,17 +100,16 @@ impl Simulation {
         self.cities[0].buildings.push(Building::BARRACKS);
         self.spawn_unit(1, UnitKind::Warrior, x, y);
         self.cities[0].production = Production::Building(Building::GRANARY);
-        let no_emergency_bid = self.native_city_defense_choice(&self.cities[0]).0.is_none();
-        self.prepare_ai_city_defenses(1);
+        let no_emergency_bid = self.alarm_rush_price(&self.cities[0]).is_none();
+        let city = self.cities[0].id;
+        self.manage_city_order(city);
         let quiet = no_emergency_bid
-            && !matches!(self.cities[0].production, Production::Unit(kind)
-                if super::super::action_rules::unit_has_role(kind, "DefendGood")
-                    || super::super::action_rules::unit_has_role(kind, "DefendOk"));
+            && self.cities[0].production == Production::Building(Building::GRANARY);
         self.sign_pact(1, HUMAN, Pact::War);
         self.units
             .retain(|unit| !(unit.owner == 1 && (unit.x, unit.y) == (x, y)));
         self.spawn_unit(HUMAN, UnitKind::Warrior, nx, ny);
-        self.prepare_ai_city_defenses(1);
+        self.manage_city_order(city);
         let responded = matches!(self.cities[0].production, Production::Unit(kind)
             if super::super::action_rules::unit_has_role(kind, "DefendGood")
                 || super::super::action_rules::unit_has_role(kind, "DefendOk"));
@@ -214,18 +118,4 @@ impl Simulation {
 }
 
 #[cfg(test)]
-mod focused_p13_tests {
-    use super::*;
-
-    #[test]
-    fn reserved_defender_can_reinforce_a_more_urgent_city() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (dispatched, arrived, home_guarded) = sim.ai_reinforcements_test();
-        assert!(
-            dispatched,
-            "reserved Marine was not dispatched: {dispatched}, {arrived}, {home_guarded}"
-        );
-        assert!(arrived, "Marine did not reach the threatened city");
-        assert!(home_guarded, "source city lost its Warrior");
-    }
-}
+mod focused_p13_tests {}

@@ -118,7 +118,7 @@ impl Simulation {
         })
     }
 
-    /// The same reservation values are used by proposal selection and acceptance.
+    /// Strategic reservation for proposals. Final offers use recipient prices.
     pub fn diplomatic_technology_value(
         &self,
         owner: usize,
@@ -147,7 +147,7 @@ impl Simulation {
         reserve: i32,
         strategy: Option<&ai_strategy::StrategicPriorities>,
     ) -> Result<i64, &'static str> {
-        if self.is_classic(owner) && self.ai_war_countdown(owner, other) >= 0 {
+        if self.is_classic(owner) && self.plans_war_on(owner, other) {
             return Err("planned_hostility");
         }
         let (seller, buyer) = if giving {
@@ -155,19 +155,20 @@ impl Simulation {
         } else {
             (other, owner)
         };
-        let (base, dangerous) = self
-            .tech_trade_quote(seller, buyer, tech, true)
-            .ok_or("not_tradable")?;
+        if !self.has_tech(seller, tech) || !self.technology_trade_receivable(buyer, tech) {
+            return Err("not_tradable");
+        }
+        // Estimate from public information. Only a buyer evaluating its own
+        // offer discounts work already invested, once, below.
+        let base = self.advance_value_with_progress(buyer, tech, 0);
         let base = i64::from(base.max(1));
         let rules = policy();
         let civ = self.ai_civilization(owner);
         if giving {
-            if (self.military_technology(tech) && self.relationship_caution(owner, other))
-                || dangerous
-                || (self.military_technology(tech)
-                    && !self.allied(owner, other)
-                    && (self.tech_trade_partner_is_dangerous(owner, other)
-                        || self.diplomatic_love(owner, other) * 10 < rules.military_minimum_trust))
+            if self.military_technology(tech)
+                && !self.allied(owner, other)
+                && (self.tech_trade_partner_is_dangerous(owner, other)
+                    || !self.friendly_towards(owner, other))
             {
                 return Err("military_security");
             }
@@ -196,12 +197,9 @@ impl Simulation {
             } else {
                 percent
             };
-            let percent =
-                (percent - i64::from(self.relationship_trade_adjustment(owner, other))).max(1);
             return Ok((base * percent / 100).max(1));
         }
-        let mut percent = self.strategic_technology_percent(owner, tech, strategy) as i64
-            + i64::from(self.relationship_trade_adjustment(owner, other));
+        let mut percent = self.strategic_technology_percent(owner, tech, strategy) as i64;
         let ai = self.is_classic(owner);
         let player = &self.players[owner];
         // An AI evaluates its own priorities privately. Human willingness is
@@ -294,10 +292,20 @@ impl Simulation {
         let side = usize::from(actor > other);
         let actor_spendable = self.trade_spendable(actor);
         let partner_spendable = self.trade_spendable(other);
+        let percent = self.asking_percent(actor, other);
         let mut consider = |received: Option<Asset>, given: Option<Asset>| {
             decision.candidates += 1;
-            let own_surplus =
-                received.map_or(0, |asset| asset.bid) - given.map_or(0, |asset| asset.ask);
+            let (bid, ask) = (
+                received.map_or(0, |asset| asset.bid),
+                given.map_or(0, |asset| asset.ask),
+            );
+            // Gold we add is marked up with the rest of what we give.
+            let short = bid - ask * percent / 100;
+            let own_surplus = if short <= 0 {
+                short
+            } else {
+                bid * 100 / percent - ask
+            };
             let other_surplus =
                 given.map_or(0, |asset| asset.bid) - received.map_or(0, |asset| asset.ask);
             let lower = (-other_surplus).max(-partner_spendable);
@@ -358,6 +366,32 @@ impl Simulation {
         decision
     }
 
+    // Both loops in 0x443d00 and 0x441120 rotate before filtering.
+    // CivCraft's first playable turn is one and its first regular seat zero.
+    fn trade_seats(&self) -> Vec<usize> {
+        let mut seats: Vec<_> = self.campaign_civilizations().collect();
+        if !seats.is_empty() {
+            let start = (self.turn - 1).max(0) as usize % seats.len();
+            seats.rotate_left(start);
+        }
+        seats
+    }
+
+    pub(in crate::sim) fn run_interturn_trades(&mut self) {
+        let seats = self.trade_seats();
+        for &owner in &seats {
+            if self.is_classic(owner) && self.player_alive(owner) {
+                for &other in &seats {
+                    if owner != other && self.is_classic(other) && !self.at_war(owner, other) {
+                        self.review_trade_pair(owner, other);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Controlled single-seat review for scenarios.
+    #[cfg(any(test, feature = "scenarios"))]
     pub(in crate::sim) fn advance_proactive_trades_for(&mut self, owner: usize) {
         if !self.is_campaign_civilization(owner)
             || !self.is_classic(owner)
@@ -366,42 +400,54 @@ impl Simulation {
             return;
         }
         for other in self.campaign_civilizations() {
-            if owner == other
-                || !self.player_alive(other)
-                || self.player_has_no_diplomacy(owner)
-                || self.player_has_no_diplomacy(other)
-                || !self.diplomatic_meeting_possible(owner, other)
-                || self.contacted_pact(owner, other).is_none()
-            {
-                continue;
+            self.review_trade_pair(owner, other);
+        }
+    }
+
+    pub(in crate::sim) fn review_nonclassic_trades(&mut self, owner: usize) {
+        for other in self.campaign_civilizations() {
+            if !self.is_classic(other) {
+                self.review_trade_pair(owner, other);
             }
-            let key = Self::relation_key(owner, other);
-            let relation = &self.diplomacy.relations[&key];
-            if relation.offer_after > self.turn || relation.offer.is_some() {
-                continue;
-            }
-            self.schedule_trade_review(key, self.turn.saturating_add(policy().cadence_turns));
-            if self.advance_need_negotiation(owner, other, false) || self.at_war(owner, other) {
-                continue;
-            }
-            let decision = self.choose_technology_trade(owner, other);
-            let selected = decision.selected.clone();
-            self.trace.emit(
-                self.turn,
-                || {
-                    vec![
-                        trace::Entity::Civilization(owner),
-                        trace::Entity::Civilization(other),
-                    ]
-                },
-                || decision,
-            );
-            if let Some(choice) = selected {
-                self.send_ai_negotiated_offer(owner, other, &choice.offer, "proactive_trade");
-            } else if !self.advance_need_negotiation(owner, other, true) {
-                // Pacts are raised only when there is no business to do.
-                self.advance_clause_negotiation(owner, other);
-            }
+        }
+    }
+
+    fn review_trade_pair(&mut self, owner: usize, other: usize) {
+        if owner == other
+            || !self.player_alive(other)
+            || self.player_has_no_diplomacy(owner)
+            || self.player_has_no_diplomacy(other)
+            || !self.diplomatic_meeting_possible(owner, other)
+            || self.contacted_pact(owner, other).is_none()
+        {
+            return;
+        }
+        let key = Self::relation_key(owner, other);
+        let relation = &self.diplomacy.relations[&key];
+        if relation.offer_after > self.turn || relation.offer.is_some() {
+            return;
+        }
+        self.schedule_trade_review(key, self.turn.saturating_add(policy().cadence_turns));
+        if self.advance_need_negotiation(owner, other, false) || self.at_war(owner, other) {
+            return;
+        }
+        let decision = self.choose_technology_trade(owner, other);
+        let selected = decision.selected.clone();
+        self.trace.emit(
+            self.turn,
+            || {
+                vec![
+                    trace::Entity::Civilization(owner),
+                    trace::Entity::Civilization(other),
+                ]
+            },
+            || decision,
+        );
+        if let Some(choice) = selected {
+            self.send_ai_negotiated_offer(owner, other, &choice.offer, "proactive_trade");
+        } else if !self.advance_need_negotiation(owner, other, true) && !self.is_classic(other) {
+            // Pacts are raised only when there is no business to do.
+            self.advance_clause_negotiation(owner, other);
         }
     }
 }

@@ -30,6 +30,8 @@ pub struct UnitDress {
 #[derive(Clone)]
 pub struct UnitContextView {
     pub kind: UnitKind,
+    /// The type's name, or a Great Leader's own.
+    pub name: &'static str,
     pub owner: usize,
     pub dress: UnitDress,
     pub hp: i32,
@@ -96,6 +98,8 @@ pub struct MovePoints {
 #[derive(Clone)]
 pub struct UnitActionView {
     pub unit_kind: UnitKind,
+    /// A Great Leader's own name, if he has one.
+    pub leader_name: Option<&'static str>,
     /// A Leader that rushes Great Wonders instead of fighting.
     pub scientific: bool,
     pub owner: usize,
@@ -112,6 +116,7 @@ pub struct UnitActionView {
     pub has_order: bool,
     pub capture_units: bool,
     pub form_army: bool,
+    pub start_age_of_science: bool,
     pub cities: Vec<UnitCityActionView>,
     pub nuclear_weapon: bool,
     pub nuclear_strike: bool,
@@ -141,6 +146,8 @@ pub struct UnitActionView {
     pub automate: bool,
     /// Automation explores rather than improving terrain.
     pub automate_explores: bool,
+    /// Airfields it may be airlifted to, each with the name of the nearest city.
+    pub airlift_airfields: Vec<((i32, i32), String)>,
     pub can_disband: bool,
     pub disband_cities: Vec<(CityId, String)>,
 }
@@ -202,11 +209,7 @@ impl Simulation {
         } else {
             None
         };
-        let irrigation_work = if tile.irrigation {
-            WorkKind::Farmland
-        } else {
-            WorkKind::Irrigation
-        };
+        let irrigation_work = WorkKind::Irrigation;
         let irrigation_available =
             self.work_action_available_fail_closed(id, irrigation_work, work_target);
         let irrigation_action =
@@ -215,17 +218,16 @@ impl Simulation {
             } else {
                 None
             };
-        let mine_work = [WorkKind::OilPlatform, WorkKind::OilWell, WorkKind::Mine]
-            .into_iter()
-            .find(|&kind| self.work_action_available_fail_closed(id, kind, work_target))
-            .unwrap_or(WorkKind::Mine);
+        let mine_work = WorkKind::Mine;
         let mine_available = self.work_action_available_fail_closed(id, mine_work, work_target);
         let mine_action = if mine_available || stats.can_work {
             Some(mine_available && work_left == 0)
         } else {
             None
         };
-        let colony_action = self.colony_resource(unit).map(|_| work_left == 0);
+        let colony_action = self
+            .colony_resource(unit)
+            .map(|_| work_left == 0 && unit.moves_left > 0);
         let terrain_work = [WorkKind::Cultivate, WorkKind::Plant]
             .into_iter()
             .filter(|&kind| {
@@ -255,7 +257,7 @@ impl Simulation {
         } else {
             Vec::new()
         };
-        let base_work = [Base::Fort, Base::Fortress, Base::Airstrip, Base::Airbase]
+        let base_work = Base::ALL
             .into_iter()
             .filter(|&base| {
                 self.base_work_time(unit, base).is_some()
@@ -279,6 +281,17 @@ impl Simulation {
                     )
             })
             .collect();
+        let airlift_airfields = self
+            .airlift_airfields(unit)
+            .into_iter()
+            .map(|(x, y)| {
+                let near = self
+                    .cities_owned_by(unit.owner)
+                    .min_by_key(|city| (self.map_distance(x, y, city.x, city.y), city.id))
+                    .map_or_else(String::new, |city| format!(" near {}", city.name));
+                ((x, y), format!("Airfield{near}"))
+            })
+            .collect();
         let disband_cities = self
             .cities
             .iter()
@@ -287,6 +300,7 @@ impl Simulation {
             .collect();
         Some(UnitActionView {
             unit_kind: unit.kind,
+            leader_name: unit.leader_name,
             scientific: unit.scientific,
             owner: unit.owner,
             x: unit.x,
@@ -303,6 +317,7 @@ impl Simulation {
             has_order: unit.order.is_some(),
             capture_units: self.can_begin_capture_units(unit),
             form_army: self.can_form_army(unit),
+            start_age_of_science: self.can_start_age_of_science(unit),
             cities,
             nuclear_weapon: unit.kind.is_nuclear_weapon(),
             nuclear_strike: self.can_begin_nuclear_strike(unit),
@@ -328,6 +343,7 @@ impl Simulation {
             set_home_city: self.home_city_target(unit).is_some(),
             automate: unit.automated || unit.kind.can_automate(),
             automate_explores: !unit.kind.is_worker(),
+            airlift_airfields,
             can_disband: self.can_disband(unit, None),
             disband_cities,
         })
@@ -353,6 +369,24 @@ impl Simulation {
             .collect::<Vec<_>>();
         units.sort_by_key(|unit| unit.transported);
         units
+    }
+
+    pub fn visible_unit_ids_at_view(&self, x: i32, y: i32) -> Vec<UnitId> {
+        let foreign_city = self
+            .observed_city_owner(self.viewer(), x, y)
+            .is_some_and(|owner| !self.is_viewer(owner));
+        if foreign_city {
+            return Vec::new();
+        }
+        let mut units = self
+            .units
+            .iter()
+            .rev()
+            .filter(|unit| (unit.x, unit.y) == (x, y) && self.unit_visible_to_viewer(unit))
+            .map(|unit| (unit.unit_id(), unit.transport.is_some()))
+            .collect::<Vec<_>>();
+        units.sort_by_key(|&(_, transported)| transported);
+        units.into_iter().map(|(id, _)| id).collect()
     }
 
     fn selectable_units(&self) -> impl Iterator<Item = &Unit> {
@@ -455,6 +489,7 @@ impl Simulation {
         };
         UnitContextView {
             kind: unit.kind,
+            name: unit.display_name(),
             owner: unit.owner,
             dress: self.unit_dress(unit),
             hp: unit.hp,
@@ -499,5 +534,35 @@ impl Simulation {
 
     pub fn unit_context_view_by_id(&self, id: UnitId) -> Option<UnitContextView> {
         self.unit(id).map(|unit| self.unit_context_view(unit))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visible_unit_ids_at_view_lists_open_enemy_stacks_but_not_foreign_city_garrisons() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let (hx, hy) = (10, 20);
+        game.tile_mut(hx, hy).terrain = crate::sim::Terrain::Grassland;
+        game.create_city(crate::sim::HUMAN, hx, hy);
+        let (tx, ty) = game.map_wrap.offset(hx, hy, 1, 0).unwrap();
+        let (fx, fy) = game.map_wrap.offset(hx, hy, 1, 1).unwrap();
+        game.tile_mut(tx, ty).terrain = crate::sim::Terrain::Grassland;
+        game.tile_mut(fx, fy).terrain = crate::sim::Terrain::Grassland;
+
+        let e1 = game.spawn_unit(1, UnitKind::Warrior, tx, ty);
+        let e2 = game.spawn_unit(1, UnitKind::Spearman, tx, ty);
+        game.refresh_visibility();
+        let visible = game.visible_unit_ids_at_view(tx, ty);
+        assert_eq!(visible.len(), 2);
+        assert!(visible.contains(&e1));
+        assert!(visible.contains(&e2));
+
+        game.create_city(1, fx, fy);
+        game.spawn_unit(1, UnitKind::Spearman, fx, fy);
+        game.refresh_visibility();
+        assert!(game.visible_unit_ids_at_view(fx, fy).is_empty());
     }
 }

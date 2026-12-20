@@ -15,6 +15,7 @@ pub use buildings::{Building, Genus, Requirement};
 mod research;
 pub use research::{Tech, TechEra};
 
+pub mod city_build;
 pub mod civilizations;
 pub mod game_rules;
 pub mod native;
@@ -25,6 +26,7 @@ pub mod engine_rules;
 
 pub mod civ3_terrain;
 pub mod policies;
+pub mod seating;
 pub mod technologies;
 pub mod terrain_catalog;
 pub mod unit_capabilities;

@@ -1,8 +1,7 @@
 # culture_per_turn is the only source of building culture (the engine effect
-# table has none). It matches the conquests.biq BLDG `culture` field except for
-# the owner-authorized rates audited from the Civilization III Complete manual
-# (p. 147), listed in CULTURE_RATE_DEVIATIONS_FROM_BIQ and checked by
+# table has none). It is the conquests.biq BLDG `culture` field, checked by
 # matched_buildings_follow_the_civ3_biq_records. Omitted means zero.
+# tourist_attraction is the BIQ flag `touristAttraction`.
 # pollution is the conquests.biq BLDG `pollution` field: the pollution points
 # the improvement adds to its city (AGENTS.md "Pollution (Civ III model)"). It
 # matches the BIQ exactly; omitted means zero.
@@ -13,6 +12,9 @@
 # trade_installation is the conquests.biq BLDG flag `tradeInstallation`
 # (tests/fixtures/civ3_building_records.json); Smith's Trading Company pays the
 # upkeep of every improvement that has it. Omitted means false.
+# gain_on_continent is the conquests.biq BLDG `gainOnContinent` improvement: the
+# owner pays no upkeep for it in the cities on the wonder's landmass. Omitted
+# means none.
 schema_version = 1
 source = "Civilization III: Conquests"
 
@@ -33,7 +35,7 @@ genus = "Improvement"
 cost = 100
 upkeep = 1
 traits = ["agricultural"]
-requirements = [{ kind = "Tech", present = true, target = "TECH_Construction" }, { kind = "River", present = false }, { kind = "Lake", present = false }]
+requirements = [{ kind = "Tech", present = true, target = "TECH_Construction" }, { kind = "FreshWater", present = false }]
 id = "building_aqueduct"
 
 [[rules]]
@@ -251,7 +253,7 @@ cost = 500
 upkeep = 0
 traits = ["militaristic"]
 culture_per_turn = 1
-requirements = [{ kind = "Tech", present = true, target = "TECH_Integrated_Defense" }, { kind = "Improvement", present = true, target = "building_sam_battery" }]
+requirements = [{ kind = "Tech", present = true, target = "TECH_Integrated_Defense" }, { kind = "Improvement", present = true, target = "building_sam_battery" }, { kind = "OwnerBuildingCount", present = true, count = 5, target = "building_sam_battery" }]
 id = "building_sdi_defense"
 selected_obsolescence = true
 
@@ -302,7 +304,7 @@ genus = "SmallWonder"
 cost = 500
 upkeep = 0
 traits = ["scientific"]
-culture_per_turn = 3
+culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Space_Flight" }, { kind = "Resource", present = true, target = "Aluminum" }]
 id = "building_apollo_program"
 selected_obsolescence = true
@@ -327,6 +329,7 @@ traits = ["commercial", "expansionist", "seafaring"]
 culture_per_turn = 3
 requirements = [{ kind = "Tech", present = true, target = "TECH_Bronze_Working" }]
 obsolete = [{ kind = "Tech", present = true, target = "TECH_Flight" }]
+tourist_attraction = true
 id = "building_colossus"
 selected_obsolescence = true
 
@@ -338,6 +341,7 @@ upkeep = 0
 traits = ["expansionist"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Astronomy" }]
+tourist_attraction = true
 id = "building_copernicus_observatory"
 selected_obsolescence = true
 
@@ -347,7 +351,7 @@ genus = "GreatWonder"
 cost = 1000
 upkeep = 0
 traits = ["agricultural", "scientific"]
-culture_per_turn = 5
+culture_per_turn = 3
 requirements = [{ kind = "Tech", present = true, target = "TECH_Genetics" }]
 id = "building_cure_for_cancer"
 selected_obsolescence = true
@@ -358,9 +362,10 @@ genus = "GreatWonder"
 cost = 400
 upkeep = 0
 traits = ["scientific"]
-culture_per_turn = 5
+culture_per_turn = 6
 requirements = [{ kind = "Tech", present = true, target = "TECH_Literature" }]
 obsolete = [{ kind = "Tech", present = true, target = "TECH_Education" }]
+tourist_attraction = true
 id = "building_great_library"
 selected_obsolescence = true
 
@@ -369,10 +374,12 @@ name = "Great Wall"
 genus = "GreatWonder"
 cost = 300
 upkeep = 0
+gain_on_continent = "building_city_walls"
 traits = ["industrious", "militaristic"]
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Construction" }]
 obsolete = [{ kind = "Tech", present = true, target = "TECH_Metallurgy" }]
+tourist_attraction = true
 id = "building_great_wall"
 selected_obsolescence = true
 
@@ -385,6 +392,7 @@ traits = ["agricultural", "industrious"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Monarchy" }]
 obsolete = [{ kind = "Tech", present = true, target = "TECH_Steam_Power" }]
+tourist_attraction = true
 id = "building_hanging_gardens"
 selected_obsolescence = true
 
@@ -393,9 +401,11 @@ name = "Hoover Dam"
 genus = "GreatWonder"
 cost = 800
 upkeep = 0
+gain_on_continent = "building_hydro_plant"
 traits = ["agricultural", "industrious"]
-culture_per_turn = 3
+culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Electronics" }, { kind = "River", present = true }]
+tourist_attraction = true
 id = "building_hoover_dam"
 selected_obsolescence = true
 
@@ -405,8 +415,9 @@ genus = "GreatWonder"
 cost = 400
 upkeep = 0
 traits = ["scientific"]
-culture_per_turn = 5
+culture_per_turn = 6
 requirements = [{ kind = "Tech", present = true, target = "TECH_Theory_of_Gravity" }]
+tourist_attraction = true
 id = "building_isaac_newton_s_college"
 selected_obsolescence = true
 
@@ -416,8 +427,9 @@ genus = "GreatWonder"
 cost = 600
 upkeep = 0
 traits = ["religious"]
-culture_per_turn = 5
+culture_per_turn = 6
 requirements = [{ kind = "Tech", present = true, target = "TECH_Music_Theory" }]
+tourist_attraction = true
 id = "building_j_s_bach_s_cathedral"
 selected_obsolescence = true
 
@@ -429,6 +441,7 @@ upkeep = 0
 traits = ["militaristic"]
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Invention" }]
+tourist_attraction = true
 id = "building_leonardo_s_workshop"
 selected_obsolescence = true
 
@@ -441,6 +454,7 @@ traits = ["commercial", "expansionist", "seafaring"]
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Map_Making" }, { kind = "Sea", present = true }]
 obsolete = [{ kind = "Tech", present = true, target = "TECH_Magnetism" }]
+tourist_attraction = true
 id = "building_lighthouse"
 selected_obsolescence = true
 
@@ -474,6 +488,7 @@ upkeep = 0
 traits = ["scientific", "seafaring"]
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Philosophy" }]
+tourist_attraction = true
 id = "building_mausoleum_of_mausolos"
 selected_obsolescence = true
 
@@ -486,6 +501,7 @@ traits = ["militaristic", "religious"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Mathematics" }, { kind = "Resource", present = true, target = "Ivory" }]
 obsolete = [{ kind = "Tech", present = true, target = "TECH_Metallurgy" }]
+tourist_attraction = true
 id = "building_statue_of_zeus"
 selected_obsolescence = true
 
@@ -494,10 +510,12 @@ name = "Temple of Artemis"
 genus = "GreatWonder"
 cost = 500
 upkeep = 0
+gain_on_continent = "building_temple"
 traits = ["religious"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Polytheism" }]
 obsolete = [{ kind = "Tech", present = true, target = "TECH_Education" }]
+tourist_attraction = true
 id = "building_temple_of_artemis"
 selected_obsolescence = true
 
@@ -506,9 +524,11 @@ name = "Pyramids"
 genus = "GreatWonder"
 cost = 400
 upkeep = 0
+gain_on_continent = "building_granary"
 traits = ["agricultural", "industrious", "religious"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Masonry" }]
+tourist_attraction = true
 id = "building_pyramids"
 selected_obsolescence = true
 
@@ -517,6 +537,7 @@ name = "Internet"
 genus = "GreatWonder"
 cost = 1000
 upkeep = 0
+gain_on_continent = "building_research_lab"
 traits = ["agricultural", "commercial", "expansionist", "industrious", "militaristic", "religious", "scientific", "seafaring"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Miniaturization" }]
@@ -528,8 +549,9 @@ name = "Shakespeare's Theater"
 genus = "GreatWonder"
 cost = 450
 upkeep = 0
-culture_per_turn = 5
+culture_per_turn = 8
 requirements = [{ kind = "Tech", present = true, target = "TECH_Free_Artistry" }, { kind = "MinSize", present = true, value = 7 }]
+tourist_attraction = true
 id = "building_shakespeare_s_theater"
 selected_obsolescence = true
 
@@ -538,6 +560,7 @@ name = "Sun Tzu's War Academy"
 genus = "GreatWonder"
 cost = 600
 upkeep = 0
+gain_on_continent = "building_barracks"
 traits = ["militaristic"]
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Feudalism" }]
@@ -552,6 +575,7 @@ upkeep = 0
 traits = ["commercial"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Fission" }]
+tourist_attraction = true
 id = "building_united_nations"
 selected_obsolescence = true
 
@@ -601,6 +625,7 @@ traits = ["religious"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Mysticism" }]
 obsolete = [{ kind = "Tech", present = true, target = "TECH_Theology" }]
+tourist_attraction = true
 id = "building_oracle"
 selected_obsolescence = true
 
@@ -643,8 +668,8 @@ genus = "SmallWonder"
 cost = 200
 upkeep = 0
 traits = ["religious"]
-culture_per_turn = 3
-requirements = [{ kind = "OwnerCityCount", present = true, value = 8 }]
+culture_per_turn = 2
+requirements = [{ kind = "OwnerHalfOptimalCities", present = true }]
 id = "building_forbidden_palace"
 selected_obsolescence = true
 
@@ -655,8 +680,7 @@ cost = 200
 upkeep = 0
 traits = ["religious", "seafaring"]
 culture_per_turn = 4
-# Stand-in for Civ III's "a victorious army" requirement.
-requirements = [{ kind = "OwnerEliteUnit", present = true }]
+requirements = [{ kind = "OwnerArmyVictory", present = true }]
 id = "building_heroic_epic"
 selected_obsolescence = true
 
@@ -667,7 +691,7 @@ cost = 300
 upkeep = 0
 pollution = 4
 culture_per_turn = 2
-requirements = [{ kind = "Resource", present = true, target = "Coal" }, { kind = "Resource", present = true, target = "Iron" }]
+requirements = [{ kind = "Resource", present = true, target = "Coal" }, { kind = "Resource", present = true, target = "Iron" }, { kind = "ResourceInCityRadius", present = true, target = "Coal" }, { kind = "ResourceInCityRadius", present = true, target = "Iron" }]
 id = "building_iron_works"
 selected_obsolescence = true
 
@@ -678,7 +702,7 @@ cost = 400
 upkeep = 0
 traits = ["militaristic"]
 culture_per_turn = 1
-requirements = [{ kind = "Tech", present = true, target = "TECH_Military_Tradition" }]
+requirements = [{ kind = "Tech", present = true, target = "TECH_Military_Tradition" }, { kind = "OwnerArmyVictory", present = true }]
 id = "building_military_academy"
 selected_obsolescence = true
 
@@ -731,8 +755,9 @@ genus = "GreatWonder"
 cost = 600
 upkeep = 0
 traits = ["religious"]
-culture_per_turn = 4
+culture_per_turn = 6
 requirements = [{ kind = "Tech", present = true, target = "TECH_Theology" }]
+tourist_attraction = true
 id = "building_sistine_chapel"
 selected_obsolescence = true
 
@@ -753,7 +778,7 @@ name = "Secret Police HQ"
 genus = "SmallWonder"
 cost = 200
 upkeep = 0
-requirements = [{ kind = "Tech", present = true, target = "TECH_Espionage" }]
+requirements = [{ kind = "Tech", present = true, target = "TECH_Espionage" }, { kind = "Government", present = true, target = "communism" }]
 id = "building_secret_police_hq"
 selected_obsolescence = true
 

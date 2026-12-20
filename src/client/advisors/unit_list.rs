@@ -139,15 +139,16 @@ impl Game {
 
         let rival = self.shown_rival(&view);
 
-        // The advisor compares the two armies on screen.
-        // In Civ III's words (`MILITARYADVICERANK_*`).
+        // The advisor compares the two armies on screen by weighted military power.
+        // In Civ III's words (`MILITARYADVICERANK_*`, `0x42b57e..0x42b636`).
+        let our_power = view.army.power;
         let rank = match rival {
-            Some(rival) if total > rival.total() * 5 / 4 => Some((
+            Some(rival) if 4 * our_power / 5 > rival.power => Some((
                 "MILITARYADVICERANK_STRONG",
                 "Compared to these guys, we have a strong military!",
                 HAPPY,
             )),
-            Some(rival) if total * 5 / 4 < rival.total() => Some((
+            Some(rival) if 4 * rival.power / 5 > our_power => Some((
                 "MILITARYADVICERANK_WEAK",
                 "Compared to these guys, our military is weak!",
                 ANGRY,
@@ -159,12 +160,12 @@ impl Game {
             )),
             // With no rival to compare, the support advice.
             None => match view.free_units {
-                Some(free) if (total as i64) > free => Some((
+                Some(free) if (view.supported_units as i64) > free => Some((
                     "MILITARYADVICESUPPORT_TOO_COSTLY",
                     "Unless we get more gold, we cannot support more of our glorious armies.",
                     SAD,
                 )),
-                Some(free) if (total as i64) < free => Some((
+                Some(free) if (view.supported_units as i64) < free => Some((
                     "MILITARYADVICESUPPORT_NOTENOUGHUNITS",
                     "We could support a larger military.",
                     HAPPY,
@@ -233,27 +234,26 @@ impl Game {
         at: Vec2,
         size: Vec2,
     ) {
-        let map = self.minimap_picture();
-        draw_texture_ex(
-            &map,
-            at.x,
-            at.y,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(size),
-                ..Default::default()
-            },
-        );
-        let wrap = self.sim.map_wrap();
-        let scale = vec2(
-            size.x / (2 * wrap.width()) as f32,
-            size.y / wrap.height() as f32,
-        );
-        for (tile_x, tile_y) in tiles {
-            let x = (2 * tile_x + tile_y.rem_euclid(2)) as f32 * scale.x;
-            let y = tile_y as f32 * scale.y;
-            draw_rectangle((at.x + x).floor(), (at.y + y).floor(), 3.0, 3.0, WHITE);
+        let rect = Rect::new(at.x, at.y, size.x, size.y);
+        self.draw_minimap_texture(rect);
+        for tile in tiles {
+            self.draw_minimap_dot(rect, tile, WHITE);
         }
+    }
+
+    /// Highlights a single tile on the dot map.
+    pub(in crate::client) fn draw_dot_map_highlight(&self, tile: (i32, i32), at: Vec2, size: Vec2) {
+        let rect = Rect::new(at.x, at.y, size.x, size.y);
+        let origin = self.minimap_tile_origin(rect, tile.0, tile.1);
+        let highlight = Color::from_rgba(255, 220, 40, 255);
+        draw_rectangle(
+            origin.x.floor() - 1.0,
+            origin.y.floor() - 1.0,
+            5.0,
+            5.0,
+            highlight,
+        );
+        self.draw_minimap_dot(rect, tile, WHITE);
     }
 
     fn draw_army(
@@ -393,6 +393,7 @@ mod tests {
                 name: "Warrior",
                 units,
             }],
+            power: 0,
         };
         let rows = army_rows(&army);
         assert_eq!(rows.len(), 6);

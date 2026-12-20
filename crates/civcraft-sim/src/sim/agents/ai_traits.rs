@@ -1,15 +1,4 @@
-//! Selected AI trait defaults.
-
-/// Default AI trait value (`50` on the `[1, 2500]` scale).
-pub(in crate::sim) const fn fixed_default(_trait_name: &str) -> i32 {
-    50
-}
-
-/// `domestic_advisor_choose_build` and military building substitutions use
-/// this literal integer-expression scale for Builder.
-pub(in crate::sim) fn builder_building_want_factor() -> f32 {
-    0.5 + (fixed_default("builder") / 50 / 2) as f32
-}
+//! Civilization traits and personality use the Conquests RACE records.
 
 pub(in crate::sim) fn trait_enabled(
     civ: &crate::rules::native::NativeCivilization,
@@ -31,18 +20,20 @@ impl crate::sim::Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::rules::game_rules::Aggression;
+    use crate::sim::Simulation;
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn fixed_default_ai_aggression_comes_from_selected_ruleset_nations_ruleset() {
-        assert_eq!(fixed_default("aggressive"), 50);
-    }
-
-    /// Mirrors Freeciv and the civ2civ3 ruleset behavior.
-    #[test]
-    fn ruleset_builder_default_uses_reference_integer_want_scale() {
-        assert_eq!(fixed_default("builder"), 50);
-        assert_eq!(builder_building_want_factor(), 0.5);
+    fn aggression_uses_the_nation_and_difficulty_except_at_the_extremes() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        sim.players[1].civilization_id = Some("rome".into());
+        sim.game_rules.aggression = Aggression::Normal;
+        let race = crate::rules::civilizations::aggression("rome");
+        let expected = race - 1 + sim.game_rules.difficulty as i32 / 2;
+        assert_eq!(sim.effective_aggression(1), expected.clamp(-2, 2));
+        sim.game_rules.aggression = Aggression::Least;
+        assert_eq!(sim.effective_aggression(1), -2);
+        sim.game_rules.aggression = Aggression::Most;
+        assert_eq!(sim.effective_aggression(1), 2);
     }
 }

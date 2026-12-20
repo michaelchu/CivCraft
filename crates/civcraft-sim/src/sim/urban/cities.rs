@@ -1,19 +1,23 @@
 //! City lifecycle and turn processing, including production and population changes.
 
+use super::conversion::{CONQUEST_IMMUNITY, SETTLED_IMMUNITY};
 use crate::sim::UnitId;
 pub(in crate::sim) mod observations;
 
-use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::MapWrap;
+use crate::sim::state::war_damage::damage;
 use crate::sim::{
-    BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
-    VisualEvent, lifecycle, notifications, percent_of, trace,
+    BARBARIANS, Building, City, Government, Simulation, Tech, Unit, UnitKind, VisualEvent,
+    lifecycle, notifications, percent_of, trace,
 };
 
+mod growth;
 mod production;
 use crate::rules::Genus;
+pub use growth::GrowthRules;
+pub(in crate::sim) use production::population_cap_building;
 
 impl Simulation {
     // Toroidal fixture convenience; gameplay uses the campaign-aware methods below.
@@ -85,10 +89,13 @@ impl Simulation {
         if unit.moves_left <= 0 {
             return Some("The settler has no movement remaining.");
         }
-        if self
+        // A person may, which is war; computers never do.
+        let foreign = self
             .tile(unit.x, unit.y)
             .owner
-            .is_some_and(|owner| owner != unit.owner && !self.at_war(owner, unit.owner))
+            .is_some_and(|owner| owner != unit.owner && !self.at_war(owner, unit.owner));
+        if foreign
+            && (!self.is_human_controlled(unit.owner) || self.peace_broken_on_land(unit).is_none())
         {
             return Some("A treaty prevents settling on that tile.");
         }
@@ -128,10 +135,16 @@ impl Simulation {
             .iter()
             .map(|city| (self.map_distance(unit.x, unit.y, city.x, city.y), city.id))
             .min();
+        // Declared while the Settler still counts as ours.
+        if let Some(them) = self.peace_broken_on_land(&unit) {
+            self.cancel_pact(unit.owner, them);
+        }
         self.publish_visual_event(VisualEvent::FoundCity { unit: unit.clone() });
         self.trace
             .unit_removed(self.turn, &unit, lifecycle::UnitRemoval::FoundedCity);
         self.units.remove(index);
+        self.diplomacy
+            .remember_dead_of(unit.nationality, unit.owner);
         self.discard_unit_ai(unit_id);
         self.ai.memory.settlement_targets.remove(&unit_id);
         let city_id = self.create_city(unit.owner, unit.x, unit.y);
@@ -177,25 +190,165 @@ impl Simulation {
             city.buildings.push(Building::PALACE);
             city.record_culture_building(Building::PALACE, owner, self.year);
         }
+        if self.is_human_controlled(owner)
+            && let Some(clock) = &mut self.turnless
+        {
+            clock.add_city(id);
+        }
         self.cities.push(city);
         self.trace
             .city_created(self.turn, self.cities.last().unwrap());
         self.list_order.city(self.cities.last().unwrap());
         self.conquests.ruins.remove(&(x, y));
+        // Trees do not survive a founding (`0x572b61`), and give no shields.
+        if matches!(
+            self.tile(x, y).terrain,
+            crate::sim::Terrain::Forest | crate::sim::Terrain::Jungle
+        ) {
+            let ground = self.forests.planted.get(&(x, y)).copied();
+            let ground = ground.unwrap_or_else(|| {
+                crate::sim::terrain_work::ground_beneath(
+                    self.tile(x, y),
+                    crate::sim::Terrain::Grassland,
+                )
+            });
+            self.alter_terrain(x, y, ground);
+        }
         let tile = self.tile_mut(x, y);
         tile.base = None;
+        self.lay_city_road(self.cities.len() - 1);
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_visibility();
         self.refresh_diplomatic_contact_at(owner, x, y);
+        let index = self.cities.len() - 1;
+        self.settle_allegiance(index, SETTLED_IMMUNITY);
+        // Before the city chooses its first order (0x4b58af, 0x4b5a7b).
+        if first_city && let Some(bonus) = self.ai_handicaps(owner) {
+            for (defend, count) in [(true, bonus.ai_defenders), (false, bonus.ai_attackers)] {
+                for _ in 0..count {
+                    if let Some(kind) = self.free_city_fighter(&self.cities[index], defend) {
+                        let unit = self.spawn_unit(owner, kind, x, y);
+                        if defend {
+                            self.note_free_defender(unit, kind);
+                        }
+                    }
+                }
+            }
+            for (kind, count) in [
+                (UnitKind::Settler, bonus.ai_settlers),
+                (UnitKind::Worker, bonus.ai_workers),
+            ] {
+                for _ in 0..count {
+                    self.spawn_unit(owner, kind, x, y);
+                }
+            }
+        }
+        if owner != BARBARIANS
+            && let Some(kind) = self.cheap_garrison_unit(&self.cities[index])
+        {
+            self.cities[index].production = crate::sim::Production::Unit(kind);
+        }
         id
     }
 
+    /// First-city grants and the defender after a conversion (0x436740, 0x436840).
+    /// Attack ties keep the first prototype. A tied defensive record replaces it.
+    pub(super) fn free_city_fighter(&self, city: &City, defend: bool) -> Option<UnitKind> {
+        use crate::sim::unit_catalog::UnitAiStrategy::{Defense, Offense};
+        let candidates = UnitKind::all().filter(|&kind| {
+            kind.has_ai_strategy(Offense) || (defend && kind.has_ai_strategy(Defense))
+        });
+        let units = self.buildable_units(city, candidates);
+        let rank = |kind: UnitKind| {
+            let stat = if defend {
+                kind.stats().defense
+            } else {
+                kind.stats().attack
+            };
+            (
+                stat,
+                -self.production_cost(city.owner, crate::sim::Production::Unit(kind)),
+            )
+        };
+        units.into_iter().reduce(|best, next| {
+            let better = rank(next).cmp(&rank(best));
+            if better.is_gt() || (better.is_eq() && defend && next.has_ai_strategy(Defense)) {
+                next
+            } else {
+                best
+            }
+        })
+    }
+
+    /// Founding and completed builds with an empty queue (0x438c98).
+    /// Transfers and impossible orders call the full contest instead.
+    fn cheap_garrison_unit(&self, city: &City) -> Option<UnitKind> {
+        use crate::sim::{Pact, Production, unit_catalog::UnitAiStrategy};
+        let owner = city.owner;
+        let defenders = self
+            .units
+            .iter()
+            .filter(|u| {
+                (u.x, u.y) == (city.x, city.y)
+                    && u.kind.unit_class().is_ground()
+                    && self.unit_defense_strength(u) > 0
+            })
+            .take(2)
+            .count();
+        if defenders > 0
+            && (defenders != 1
+                || city.size != 1
+                || city.food != 0
+                || self.cities_owned_by(owner).count() > 2
+                || self.city_forecast(city).shields <= 1
+                || (0..self.civilization_count).any(|other| {
+                    other != owner
+                        && self.player_alive(other)
+                        && (self.contacted_pact(owner, other) == Some(Pact::War)
+                            || self.plans_war_on(owner, other))
+                }))
+        {
+            return None;
+        }
+        // 0x42da80 takes the cheapest across the two PRTO passes. Defense
+        // wins ties, then the earlier catalog entry.
+        let eligible = UnitKind::all().filter(|&kind| {
+            kind.has_ai_strategy(UnitAiStrategy::Defense)
+                || kind.has_ai_strategy(UnitAiStrategy::Offense)
+        });
+        self.buildable_units(city, eligible)
+            .into_iter()
+            .min_by_key(|&kind| {
+                (
+                    self.production_cost(owner, Production::Unit(kind)),
+                    !kind.has_ai_strategy(UnitAiStrategy::Defense),
+                )
+            })
+    }
+
+    /// Every city tile has a road nobody built, and a railroad while the
+    /// city's owner knows Steam Power; no Iron or Coal is asked for
+    /// (`0x4b5624`, `0x570fa3`, `0x56a680`).
+    pub(in crate::sim) fn lay_city_road(&mut self, city_index: usize) {
+        let city = &self.cities[city_index];
+        let (x, y) = (city.x, city.y);
+        let railroad = self.has_tech(city.owner, Tech::STEAM_POWER);
+        let tile = self.tile_mut(x, y);
+        tile.road = true;
+        tile.railroad = railroad;
+    }
+
+    /// A Settler or Worker inside a city may join it (`0x5d0e39`, Civilopedia
+    /// `PRTO_Worker`) while the food lasts and there is room for a citizen.
     pub(crate) fn can_join_city(&self, unit: &Unit, city: &City) -> bool {
-        unit.kind == UnitKind::Settler
+        unit.kind
+            .conquests_rule()
+            .has_capability(crate::rules::unit_capabilities::Capability::JoinCity)
             && unit.owner == city.owner
             && unit.moves_left > 0
-            && self.map_wrap.step_distance(unit.x, unit.y, city.x, city.y) <= 1
-            && city.size + unit.kind.stats().pop_cost <= self.city_size_limit(city)
+            && (unit.x, unit.y) == (city.x, city.y)
+            && city.size < self.city_size_limit(city)
+            && self.city_forecast(city).food_surplus(city) >= 0
     }
 
     pub(in crate::sim) fn join_city(&mut self, unit_id: UnitId, city_id: CityId) -> bool {
@@ -209,11 +362,11 @@ impl Simulation {
         else {
             return false;
         };
-        let population = unit.kind.stats().pop_cost;
+        // Citizens past the size limit are lost (`0x5c2320`).
+        let room = self.city_size_limit(&self.cities[index]) - self.cities[index].size;
+        let population = unit.kind.stats().pop_cost.min(room);
         let city = &mut self.cities[index];
-        city.size += population;
-        city.add_citizen_nationality(unit.nationality, population);
-        *city.entertainers_mut() += population;
+        city.add_population(population, unit.nationality);
         let name = city.name.clone();
         let kind = unit.kind;
         let owner = unit.owner;
@@ -229,10 +382,6 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn apply_combat_population_loss(&mut self, attacker: &Unit, x: i32, y: i32) {
-        self.apply_civilian_casualties(attacker, x, y, ActionId::Attack);
-    }
-
     pub(in crate::sim) fn reduce_city_population_from_bombard(
         &mut self,
         city_id: CityId,
@@ -245,64 +394,14 @@ impl Simulation {
             return false;
         }
         let city_name = self.cities[index].name.clone();
-        let (city_x, city_y) = (self.cities[index].x, self.cities[index].y);
         self.reduce_city_population(index);
         if self.is_viewer(attacker_owner) || self.is_viewer(self.cities[index].owner) {
             self.add_event(format!("{city_name} lost one citizen during bombardment."));
             if self.is_viewer(self.cities[index].owner) {
                 self.in_script_words("POPDESTROYED", &[("$CITY0", city_name)]);
-                self.caption_last_notice_at(city_x, city_y);
             }
         }
         true
-    }
-
-    fn apply_civilian_casualties(
-        &mut self,
-        attacker: &Unit,
-        x: i32,
-        y: i32,
-        action: crate::rules::engine_rules::ActionId,
-    ) {
-        let class = crate::sim::movement_rules::MovementRules::campaign()
-            .unit_class_movement_data_for_kind(attacker.kind)
-            .expect("campaign C2C3 unit class mapping is complete");
-        if !crate::sim::combat_rules::selected().killcitizen || !class.kills_citizens {
-            return;
-        }
-        let Some(index) = self
-            .cities
-            .iter()
-            .position(|city| (city.x, city.y) == (x, y))
-        else {
-            return;
-        };
-        let city = self.cities[index].clone();
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
-            self,
-            &city,
-            Some((x, y)),
-        )
-        .with_unit_preserving_owner(attacker)
-        .with_action(action);
-        if context.effect(EffectKind::UnitNoLosePop) > 0 {
-            return;
-        }
-
-        let event = (self.is_viewer(attacker.owner) || self.is_viewer(city.owner))
-            .then(|| format!("{} lost one citizen during {action}.", city.name));
-        if city.size <= 1 {
-            self.remove_city_because(
-                city.id,
-                lifecycle::CityRemoval::PopulationLoss,
-                Some(attacker.owner),
-            );
-        } else {
-            self.reduce_city_population(index);
-        }
-        if let Some(event) = event {
-            self.add_event(event);
-        }
     }
 
     pub(in crate::sim) fn remove_city_because(
@@ -314,7 +413,6 @@ impl Simulation {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
         };
-        self.religion.remove_city_religion(city_id);
         self.release_city_support(city_id);
         let removed = self.cities.remove(index);
         self.preserve_city_culture_on_destruction(&removed);
@@ -328,17 +426,52 @@ impl Simulation {
             unit.home_city = None;
         }
         self.city_records.forget(removed.id);
+        self.conversions.city_gone(removed.id);
         self.rebuild_city_ownership_for_city_event(removed.id);
+        self.choose_all_land_targets();
+    }
+
+    /// GOVT forceResettlement (Fascism only). 0x568d70 uses the initial tier.
+    pub(in crate::sim) fn force_resettlement(&mut self, city_index: usize) {
+        let city = &self.cities[city_index];
+        if self.players[city.owner].government != Government::FASCISM {
+            return;
+        }
+        let leaving = (1 + crate::rules::native::city_size_tier(city.size)).min(city.size - 1);
+        for _ in 0..leaving {
+            self.reduce_city_population(city_index);
+        }
     }
 
     pub(in crate::sim) fn reduce_city_population(&mut self, city_index: usize) {
-        let city = &mut self.cities[city_index];
-        debug_assert!(city.size > 1);
-        city.size -= 1;
-        city.food = city.food.min(Self::growth_box(city.size));
-        city.remove_citizen_assignments(1, self.map_wrap);
-        self.remove_citizen_nationalities(city_index, 1);
+        self.reduce_city_population_of(city_index, None);
+    }
+
+    /// Takes one citizen, of `nation` if given, from a city of more than one.
+    /// Returns its nationality.
+    pub(in crate::sim) fn reduce_city_population_of(
+        &mut self,
+        city_index: usize,
+        nation: Option<usize>,
+    ) -> usize {
+        let city = &self.cities[city_index];
+        if let Some(nation) = nation {
+            let present = if nation == city.owner {
+                city.domestic_citizens() > 0
+            } else {
+                city.foreign_citizens
+                    .iter()
+                    .any(|&(n, count)| n == nation && count > 0)
+            };
+            if !present {
+                return city.owner;
+            }
+        }
+        self.shrink_and_adjust_food(city_index, 1);
+        let lost = self.remove_random_citizen(city_index, 1, nation);
+        debug_assert!(self.cities[city_index].domestic_citizens() >= 0);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
+        lost
     }
 
     pub(in crate::sim) fn transfer_traded_city(&mut self, city_index: usize, buyer: usize) {
@@ -355,151 +488,63 @@ impl Simulation {
         let id = self.cities[index].id;
         let center = (self.cities[index].x, self.cities[index].y);
         let first_city = !self.cities.iter().any(|city| city.owner == buyer);
-        let leaders = self.leaders_of(original);
+        if self.cities[index].has_building(Building::PALACE) {
+            self.conversions.capital_lost(original, id);
+        }
         self.preserve_city_culture_on_transfer(index, buyer);
         self.trace
             .city_transferred(self.turn, &self.cities[index], buyer, reason);
         self.governors.cities.remove(&id);
         self.governors.production.remove(&id);
-        self.cities[index].transfer_citizens(buyer);
+        self.cities[index].transfer_citizens(buyer, self.turn);
+        // Propaganda and conversion enter the same involuntary transfer path
+        // (0x5324a3, 0x570b93, 0x571329). A negotiated handover keeps both clocks.
+        if matches!(
+            reason,
+            lifecycle::TransferReason::Propaganda | lifecycle::TransferReason::Conversion
+        ) && !(self.is_human_controlled(original) && self.is_human_controlled(buyer))
+        {
+            self.cities[index].halve_resentment();
+        }
+        // 0x5714c8 checks the receiving government for every transfer.
+        self.force_resettlement(index);
         self.list_order.city(&self.cities[index]);
-        self.cities[index]
-            .buildings
-            .retain(|building| building.data().genus != Genus::SmallWonder);
-        self.cities[index].retain_existing_culture_buildings();
+        self.lose_buildings_with_city(index, false);
         if first_city {
             self.cities[index].buildings.push(Building::PALACE);
             self.cities[index].record_culture_building(Building::PALACE, buyer, self.year);
         }
+        self.lay_city_road(index);
 
-        let mut affected = std::collections::BTreeSet::from([center]);
-        let transfer_units = self.city_transfer_unit_ids(id, original);
-        for unit_id in transfer_units {
-            let unit = self
-                .units
-                .iter_mut()
-                .find(|unit| unit.id == unit_id)
-                .unwrap();
-            let stationed = (unit.x, unit.y) == center;
-            if !stationed && unit.home_city != Some(id) {
-                continue;
-            }
-            if !stationed
-                && let Some(home) = self
-                    .cities
-                    .iter()
-                    .find(|city| city.owner == original && (city.x, city.y) == (unit.x, unit.y))
-            {
-                unit.home_city = Some(home.id);
-                continue;
-            }
-            affected.insert((unit.x, unit.y));
-            self.trace.unit_transferred(self.turn, unit, buyer, reason);
-            unit.owner = buyer;
-            self.list_order.unit(unit);
-            unit.home_city = unit.home_city.map(|_| id);
-            unit.automated = false;
-            unit.clear_work();
-        }
-        self.remove_leaders_that_changed_owner(&leaders);
-
-        let displaced: Vec<_> = self
-            .units
-            .iter()
-            .filter(|unit| {
-                affected.contains(&(unit.x, unit.y))
-                    && (buyer != unit.owner
-                        || unit.transport.is_some_and(|id| {
-                            self.units
-                                .iter()
-                                .any(|carrier| carrier.id == id && unit.owner != carrier.owner)
-                        }))
-            })
-            .map(|unit| unit.id)
-            .collect();
-        for unit in displaced {
-            self.bounce_traded_city_unit(unit);
-        }
+        self.transfer_city_garrison(id, original, buyer, center, reason);
 
         if !self.can_produce(&self.cities[index], self.cities[index].production) {
-            self.cities[index].production = self.replacement_production(buyer, id);
+            let next = self.replacement_production(buyer, id);
+            self.set_production(index, next);
         }
+        self.settle_allegiance(index, SETTLED_IMMUNITY);
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_diplomatic_contact_at(buyer, center.0, center.1);
         self.refresh_visibility();
+        self.choose_all_land_targets();
     }
 
-    fn bounce_traded_city_unit(&mut self, id: UnitId) {
-        let Some(unit) = self.unit_by_id(id).cloned() else {
-            return;
-        };
-        let mut destinations = Vec::new();
-        for (x, y, distance) in self.map_wrap.tiles_within_steps(unit.x, unit.y, 2) {
-            if distance == 0 {
-                continue;
-            }
-            if self.movement_cost_for(&unit, x, y).is_some()
-                && (!unit.kind.is_aircraft() || self.refuel_site(unit.owner, unit.kind, x, y))
-                && self
-                    .cities
-                    .iter()
-                    .all(|city| (city.x, city.y) != (x, y) || unit.owner == city.owner)
-                && self
-                    .units
-                    .iter()
-                    .all(|other| (other.x, other.y) != (x, y) || unit.owner == other.owner)
-            {
-                destinations.push((x, y));
-            }
-        }
-        if destinations.is_empty() {
-            let cargo: Vec<_> = self
-                .units
-                .iter()
-                .filter(|unit| unit.transport == Some(id))
-                .map(|unit| unit.id)
-                .collect();
-            for passenger in cargo {
-                self.bounce_traded_city_unit(passenger);
-            }
-            self.remove_units_with_cargo(vec![id]);
-            return;
-        }
-        let (x, y) = destinations[self.rand_below(destinations.len() as i32) as usize];
-        let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
-        (unit.x, unit.y) = (x, y);
-        unit.transport = None;
-        unit.clear_work();
-        self.list_order.unit(unit);
-        self.move_cargo(id, x, y);
-    }
-
-    pub(in crate::sim) fn city_conquest_action_for_unit(
-        &self,
-        unit: &Unit,
-        city: &City,
-    ) -> Option<ActionId> {
-        [ActionId::ConquerCityShrink, ActionId::ConquerCityShrink2]
-            .into_iter()
-            .find(
-                |&action| match self.action_available_for_unit_against_city(unit, action, city) {
-                    Ok(available) => available,
-                    Err(error) => {
-                        debug_assert!(false, "could not evaluate C2C3 action {action}: {error:?}");
-                        false
-                    }
-                },
-            )
+    /// Check before relocating the attacker. A battle can consume its
+    /// last movement point and still let it enter the defeated city.
+    pub(in crate::sim) fn can_take_city(&self, unit: &Unit, city: &City) -> bool {
+        self.at_war(unit.owner, city.owner)
+            && self.can_overrun(unit)
+            && unit.kind.can_occupy_city()
+            && (unit.kind.has_marine_attack()
+                || (unit.transport.is_none()
+                    && self.unit_can_survive_at_tile(unit, unit.x, unit.y)))
+            && !self.any_unit_at(city.x, city.y, |other| self.guards_its_tile(other))
     }
 
     pub(in crate::sim) fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32) {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return;
         };
-        // Movement calls this only after a selected Conquer City action was
-        // enabled against the destination while the actor was still on its
-        // source tile. The forced action's Tile requirement cannot be
-        // re-evaluated after the actor has entered the city center.
         if unit.transport.is_some() {
             return;
         }
@@ -519,16 +564,25 @@ impl Simulation {
         let old_owner = self.cities[city_index].owner;
         let city_id = self.cities[city_index].id;
         let city_name = self.cities[city_index].name.clone();
-        let city_size = self.cities[city_index].size;
+        self.diplomacy
+            .record_war_damage(unit.owner, old_owner, damage::CITY_TAKEN);
         let had_palace = self.cities[city_index].has_building(Building::PALACE);
         // As in Civ III, the ship under construction is lost with the capital.
         if had_palace {
             self.destroy_spaceship(old_owner, unit.owner);
         }
 
-        // citytools.c destroys a size-one city before transferring it or
-        // awarding its gold. The same path also clears its supported units.
-        if city_size <= 1 {
+        // Gold is counted before anything is lost, and a city that is then
+        // destroyed pays it too (`0x5703a1`).
+        let city = &self.cities[city_index];
+        let loot = self.city_loot(city);
+        let destroyed = city.falls_with_its_citizen(unit.owner);
+        let welcomed = city.welcomes(unit.owner);
+        let ravaged = !city.has_citizens_of(unit.owner);
+        self.players[unit.owner].gold = self.players[unit.owner].gold.saturating_add(loot);
+        self.players[old_owner].gold -= loot;
+
+        if destroyed {
             self.remove_city_because(city_id, lifecycle::CityRemoval::Conquest, Some(unit.owner));
             self.conquests.ruins.insert((x, y), 0);
             self.refresh_visibility();
@@ -546,7 +600,7 @@ impl Simulation {
                         &[
                             ("$CITY1", city_name),
                             ("$CIVNOUN2", self.civilization_noun(unit.owner)),
-                            ("$NUM0", "0".to_owned()),
+                            ("$NUM0", loot.to_string()),
                         ],
                     );
                 }
@@ -554,21 +608,12 @@ impl Simulation {
             return;
         }
 
-        let defender_gold = self.players[old_owner].gold.max(0);
-        let loot = (self.rand_below(defender_gold / 20 + 1)
-            + defender_gold.saturating_mul(city_size) / 200)
-            .min(defender_gold);
-        self.players[unit.owner].gold = self.players[unit.owner].gold.saturating_add(loot);
-        self.players[old_owner].gold -= loot;
-
         // Capturing a city grants no technology (Civ III; owner decision
         // 2026-12-11), so there is no conquest technology roll here.
 
         let first_city_for_taker = !self.cities.iter().any(|city| city.owner == unit.owner);
         let center = (x, y);
 
-        // The former owner's ledger keeps accumulated city points. Captured
-        // cultural buildings produce only if the original builder recaptures.
         self.trace.city_transferred(
             self.turn,
             &self.cities[city_index],
@@ -576,41 +621,13 @@ impl Simulation {
             lifecycle::TransferReason::Conquest,
         );
         self.preserve_city_culture_on_transfer(city_index, unit.owner);
-        self.cities[city_index].transfer_citizens(unit.owner);
-        self.convert_conquest_citizens(city_index);
-        self.cities[city_index]
-            .buildings
-            .retain(|building| building.data().genus != Genus::SmallWonder);
-        self.cities[city_index].retain_existing_culture_buildings();
+        self.cities[city_index].transfer_citizens(unit.owner, self.turn);
         self.list_order.city(&self.cities[city_index]);
 
         self.transfer_conquered_city_units(city_id, old_owner, unit.owner, center);
-        self.resolve_city_transfer_stacks(old_owner, unit.owner);
 
-        // transfer_city() razes ordinary improvements after removing small
-        // wonders. Great wonders survive; C2C3 supplies razechance = 10.
-        // Culture-producing buildings (`culture_per_turn > 0`) are always
-        // destroyed: owner decision 2026-12-11 (community description, no
-        // numbers; AGENTS.md "Civ III evidence pass decisions").
-        let raze_chance = crate::sim::combat_rules::selected()
-            .razechance
-            .clamp(0, 100);
-        let mut buildings = std::mem::take(&mut self.cities[city_index].buildings);
-        buildings.sort_by_key(|building| building.0);
-        let mut kept_buildings = Vec::with_capacity(buildings.len());
-        for building in buildings {
-            if building.data().genus == Genus::GreatWonder
-                || (building.data().genus != Genus::SmallWonder
-                    && building.data().culture_per_turn <= 0
-                    && self.rand_below(100) >= raze_chance)
-            {
-                kept_buildings.push(building);
-            }
-        }
-        self.cities[city_index].buildings = kept_buildings;
-        self.cities[city_index].retain_existing_culture_buildings();
-        // Palace has the selected SaveSmallWonder flag in C2C3. Other
-        // small-wonder save flags are not present in this catalog.
+        self.lose_buildings_with_city(city_index, ravaged);
+        // Handle the Palace separately from ordinary city improvements.
         if first_city_for_taker && unit.owner != BARBARIANS {
             if !self.cities[city_index].has_building(Building::PALACE) {
                 self.cities[city_index].buildings.push(Building::PALACE);
@@ -621,7 +638,7 @@ impl Simulation {
                 self.year,
             );
         }
-        if had_palace && crate::sim::combat_rules::selected().savepalace {
+        if had_palace {
             let old_city_ids = self
                 .player_cities_ordered(old_owner)
                 .map(|city| city.id)
@@ -637,18 +654,29 @@ impl Simulation {
             }
         }
 
+        // The original empties the food and shield boxes (`0x5712ee`): no write to the Civil Engineers'
+        // store was found in its capture code, so the captor keeps that store.
         self.cities[city_index].shields = 0;
-        self.cities[city_index].production_before_switch = None;
-        self.cities[city_index].protected_shields = 0;
+        self.cities[city_index].food = 0;
         let city_id = self.cities[city_index].id;
-        self.refresh_advice_for(unit.owner, city_id);
-        self.reduce_city_population(city_index);
-        let Some(city_index) = self.city_index_by_id(city_id) else {
-            return;
-        };
+        if !(self.is_human_controlled(unit.owner) && self.is_human_controlled(old_owner)) {
+            self.cities[city_index].halve_resentment();
+        }
+        self.lay_city_road(city_index);
+        if !welcomed && self.cities[city_index].size > 1 {
+            self.reduce_city_population(city_index);
+            self.diplomacy
+                .record_war_damage(unit.owner, old_owner, damage::CAPTURE_DEATH);
+        }
+        self.force_resettlement(city_index);
         self.start_resistance(city_index);
+        self.settle_allegiance(city_index, CONQUEST_IMMUNITY);
+        if had_palace {
+            self.conversions.capital_lost(old_owner, city_id);
+        }
         if !self.can_produce(&self.cities[city_index], self.cities[city_index].production) {
-            self.cities[city_index].production = self.replacement_production(unit.owner, city_id);
+            let next = self.replacement_production(unit.owner, city_id);
+            self.set_production(city_index, next);
         }
         self.rebuild_city_ownership_for_city_event(city_id);
         self.refresh_diplomatic_contact_at(unit.owner, x, y);
@@ -697,245 +725,132 @@ impl Simulation {
         new_owner: usize,
         center: (i32, i32),
     ) {
-        let ids = self.city_transfer_unit_ids(city_id, old_owner);
-        let supported_ids = self
-            .units
-            .iter()
-            .filter(|unit| unit.owner == old_owner && unit.home_city == Some(city_id))
-            .map(|unit| unit.id)
-            .collect::<std::collections::HashSet<_>>();
-        let center_ids = self
-            .tile_units_ordered(center.0, center.1)
-            .map(|unit| unit.id)
-            .collect::<Vec<_>>();
-        let rehome_center_ids = center_ids
-            .iter()
-            .filter_map(|id| {
-                self.unit_by_id(*id).and_then(|unit| {
-                    (unit.owner == old_owner
-                        && (unit.home_city.is_some() || supported_ids.contains(id)))
-                    .then_some(*id)
-                })
-            })
-            .collect::<std::collections::HashSet<_>>();
+        self.transfer_city_garrison(
+            city_id,
+            old_owner,
+            new_owner,
+            center,
+            lifecycle::TransferReason::Conquest,
+        );
+    }
 
-        // transfer_city() first detaches the captured city's support list.
-        // This leaves a Unique GameLoss unit that bounces from the center
-        // homeless, instead of letting the later release pass destroy it.
-        for unit in self
-            .units
-            .iter_mut()
-            .filter(|unit| supported_ids.contains(&unit.id))
-        {
-            unit.home_city = None;
-        }
-
-        // citytools.c::transfer_city_units first handles every unit standing
-        // on the transferred city's center, including units whose home city
-        // is elsewhere and units with no home city.
-        for id in &center_ids {
-            let Some(unit) = self.unit_by_id(*id).cloned() else {
-                continue;
-            };
-            if unit.kind.is_fixed_wing_aircraft()
-                && unit.owner != new_owner
-                && new_owner != unit.owner
-            {
-                self.remove_units_with_cargo_because(
-                    vec![unit.id],
-                    lifecycle::UnitRemoval::CityLost,
-                );
-                continue;
-            }
-            if unit.owner == old_owner {
-                let rehome = rehome_center_ids.contains(id);
-                self.transfer_city_center_unit(&unit, new_owner, city_id, rehome);
-            } else if unit.owner != new_owner {
-                // Every third party's units leave a captured city; Civ III
-                // allies share no cities.
-                self.bounce_unit(unit.id);
-            }
-        }
-
-        let mut lost = Vec::new();
-        for id in ids {
-            // The center stack was resolved above. A GameLoss unique unit may
-            // have bounced and retained its old ID, so skip all original
-            // center IDs even when they still exist.
-            if center_ids.contains(&id) {
-                continue;
-            }
-            let Some(unit) = self.unit_by_id(id).cloned() else {
-                continue;
-            };
-            if let Some(home) = self.cities.iter().find(|city| {
-                city.id != city_id
-                    && city.owner == old_owner
-                    && (city.x, city.y) == (unit.x, unit.y)
-            }) {
-                if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
-                    unit.home_city = Some(home.id);
+    // Ownership changes at the city tile. A home reference elsewhere is
+    // bookkeeping only and must never transfer or destroy a field army.
+    fn transfer_city_garrison(
+        &mut self,
+        city_id: CityId,
+        old_owner: usize,
+        new_owner: usize,
+        center: (i32, i32),
+        reason: lifecycle::TransferReason,
+    ) {
+        for unit in &mut self.units {
+            if unit.home_city == Some(city_id) && (unit.x, unit.y) == center {
+                unit.home_city = None;
+            } else if unit.home_city == Some(city_id) {
+                unit.home_city = self
+                    .cities
+                    .iter()
+                    .find(|c| c.owner == unit.owner && (c.x, c.y) == (unit.x, unit.y))
+                    .map(|c| c.id);
+                if unit.home_city.is_some() {
                     unit.home_order = self.ids.next_home_order();
                 }
-            } else {
-                lost.push(id);
             }
         }
-        if !lost.is_empty() {
-            self.remove_units_with_cargo(lost);
-        }
-        self.release_city_support_except(city_id, Some(new_owner));
-    }
-
-    fn transfer_city_center_unit(
-        &mut self,
-        unit: &Unit,
-        new_owner: usize,
-        city_id: CityId,
-        rehome: bool,
-    ) {
-        let caps = crate::sim::native_unit_rules::get(unit.kind);
-        let unique_conflict = caps.unique
-            && self.units.iter().any(|other| {
-                other.id != unit.id && other.owner == new_owner && other.kind == unit.kind
-            });
-        if unique_conflict {
-            if caps.game_loss {
-                self.bounce_unit(unit.id);
-            } else {
-                self.remove_units_with_cargo(vec![unit.id]);
-            }
-            return;
-        }
-
-        if let Some(transferred) = self
-            .units
-            .iter_mut()
-            .find(|candidate| candidate.id == unit.id)
-        {
-            // citytools.c::transfer_unit routes city ownership changes through
-            // unit_change_homecity_handling(), which preserves unit identity.
-            self.trace.unit_transferred(
-                self.turn,
-                transferred,
-                new_owner,
-                lifecycle::TransferReason::Conquest,
-            );
-            transferred.owner = new_owner;
-            transferred.home_city = rehome.then_some(city_id);
-            if rehome {
-                transferred.home_order = self.ids.next_home_order();
-            }
-            self.list_order.unit(transferred);
-        }
-    }
-
-    fn resolve_city_transfer_stacks(&mut self, giver: usize, taker: usize) {
-        // Freeciv citytools.c::transfer_city calls resolve_unit_stacks after
-        // transfer_city_units: illegal city occupants are bounced first,
-        // then mixed stacks are resolved once for each participant.
-        self.throw_units_from_nonallied_cities(giver);
-        self.throw_units_from_nonallied_cities(taker);
-        self.resolve_city_transfer_stack_conflicts(giver, taker);
-        self.resolve_city_transfer_stack_conflicts(taker, giver);
-    }
-
-    fn throw_units_from_nonallied_cities(&mut self, owner: usize) {
-        // Match unittools.c::throw_units_from_illegal_cities' unload pass:
-        // cargo that is not allied to the carrier owner is unloaded when it
-        // can physically exist on the city tile.
-        let carrier_ids = self
-            .player_units_ordered(owner)
-            .filter(|carrier| {
-                self.cargo_count(carrier.id) > 0
-                    && self
-                        .city_at(carrier.x, carrier.y)
-                        .is_some_and(|city| owner != city.owner)
-            })
-            .map(|carrier| carrier.id)
-            .collect::<Vec<_>>();
-        for carrier_id in carrier_ids {
-            let Some(carrier) = self.unit_by_id(carrier_id).cloned() else {
-                continue;
-            };
-            let cargo_ids = self
-                .cargo_units_ordered(carrier_id)
-                .map(|cargo| cargo.id)
-                .collect::<Vec<_>>();
-            for cargo_id in cargo_ids {
-                let Some(cargo) = self.unit_by_id(cargo_id).cloned() else {
-                    continue;
-                };
-                if owner != cargo.owner
-                    && self.unit_can_survive_at_tile(&cargo, carrier.x, carrier.y)
-                    && let Some(index) = self.unit_index_by_id(cargo_id)
+        let occupants: Vec<_> = self
+            .tile_units_ordered(center.0, center.1)
+            .map(|u| u.id)
+            .collect();
+        // Process the seller's passengers independently of ships, but keep
+        // Army members with their Army (0x5710c4). Split mixed ownership first.
+        for &id in &occupants {
+            if let Some(index) = self.unit_index_by_id(id) {
+                let unit = &self.units[index];
+                if let Some(carrier) = unit.transport
+                    && self.unit_by_id(carrier).is_none_or(|c| {
+                        c.owner != unit.owner
+                            || (unit.owner == old_owner && c.kind != UnitKind::Army)
+                    })
                 {
                     self.set_transport(index, None);
                 }
             }
         }
-
-        // Then bounce the owner's units from cities they no longer have
-        // access to. Cargo on an owner-controlled carrier moves with it.
-        let unit_ids = self
-            .player_units_ordered(owner)
-            .map(|unit| unit.id)
-            .collect::<Vec<_>>();
-        for id in unit_ids {
-            let Some(unit) = self.unit_by_id(id).cloned() else {
+        let capital = self.capital_of(old_owner).map(|city| (city.x, city.y));
+        let mut visitors = Vec::new();
+        for id in occupants {
+            let Some(unit) = self.unit_by_id(id) else {
                 continue;
             };
-            let Some(city) = self.city_at(unit.x, unit.y) else {
-                continue;
-            };
-            if owner == city.owner {
+            if unit.owner == new_owner {
                 continue;
             }
-            let carried_by_own_unit = unit.transport.is_some_and(|carrier_id| {
-                self.unit_by_id(carrier_id)
-                    .is_some_and(|carrier| carrier.owner == owner)
-            });
-            if !carried_by_own_unit {
-                self.bounce_unit(id);
+            if unit.owner != old_owner {
+                visitors.push((unit.transport.is_some(), id));
+                continue;
+            }
+            if unit.transport.is_some() {
+                continue;
+            }
+            let destination = match (reason, capital) {
+                (lifecycle::TransferReason::Trade, Some(home)) if unit.kind.is_naval() => {
+                    self.sold_city_ship_destination(center, home, old_owner)
+                }
+                (lifecycle::TransferReason::Trade, home) => home,
+                _ => None,
+            };
+            if let Some(at) = destination {
+                self.relocate_stack(id, at);
+            } else {
+                self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::CityLost);
+            }
+        }
+        // The stock seller loop excludes visitors. Use the border refuge
+        // policy after the previous owner's stacks have left the city.
+        // A ship stranded on land releases its passengers. Resolve carriers
+        // first, then check which passengers still need a destination.
+        visitors.sort_by_key(|&(aboard, _)| aboard);
+        for (_, id) in visitors {
+            if self
+                .unit_by_id(id)
+                .is_some_and(|u| u.transport.is_none() && (u.x, u.y) == center)
+            {
+                self.seek_refuge(id);
             }
         }
     }
 
-    fn resolve_city_transfer_stack_conflicts(&mut self, owner: usize, other: usize) {
-        let unit_ids = self
-            .player_units_ordered(owner)
-            .map(|unit| unit.id)
-            .collect::<Vec<_>>();
-        for id in unit_ids {
-            let Some(unit) = self.unit_by_id(id).cloned() else {
-                continue;
-            };
-            let (x, y) = (unit.x, unit.y);
-            let has_nonallied_unit = self
-                .tile_units_ordered(x, y)
-                .any(|occupant| self.unit_is_nonallied_to(occupant, owner));
-            if !has_nonallied_unit {
-                continue;
-            }
-
-            // Freeciv bounces both transfer participants from mixed stacks,
-            // plus any third-party unit that cannot survive at the tile.
-            let occupants = self
-                .tile_units_ordered(x, y)
-                .map(|occupant| occupant.id)
-                .collect::<Vec<_>>();
-            for occupant_id in occupants {
-                let Some(occupant) = self.unit_by_id(occupant_id).cloned() else {
-                    continue;
-                };
-                if occupant.owner == owner
-                    || occupant.owner == other
-                    || !self.unit_can_survive_at_tile(&occupant, x, y)
-                {
-                    self.bounce_unit(occupant_id);
-                }
-            }
+    fn sold_city_ship_destination(
+        &self,
+        center: (i32, i32),
+        home: (i32, i32),
+        seller: usize,
+    ) -> Option<(i32, i32)> {
+        let seas = self.ocean_labels();
+        let mut sizes = vec![0usize; seas.len() + 1];
+        for &label in seas.iter() {
+            sizes[label] += 1;
         }
+        let area = |x, y| sizes[seas[self.map_wrap.index(x, y)]];
+        if self
+            .map_wrap
+            .eight_way_neighbors(home.0, home.1)
+            .any(|(x, y)| self.tile(x, y).terrain.is_water() && area(x, y) > 20)
+        {
+            return Some(home);
+        }
+        // Steam 0x5e79fc. Start NE and retain the first equal-sized sea.
+        (1..=8)
+            .filter_map(|dir| {
+                self.map_wrap
+                    .eight_way_neighbor(center.0, center.1, dir % 8)
+            })
+            .filter(|&(x, y)| {
+                self.tile(x, y).terrain.is_water()
+                    && !self.any_unit_at(x, y, |other| other.owner != seller)
+            })
+            .min_by_key(|&(x, y)| std::cmp::Reverse(area(x, y)))
     }
 
     pub(crate) fn city_yields(&self, city: &City) -> (i32, i32, i32) {
@@ -969,13 +884,11 @@ impl Simulation {
         granted: Option<Tech>,
         government: Government,
     ) -> (i32, i32, i32) {
-        let celebrating = self.base_city_celebrating(city);
         self.ruleset_city_tile_yields(
             city,
             (x, y),
             self.tile(x, y),
             is_center,
-            celebrating,
             granted,
             government,
         )
@@ -986,8 +899,7 @@ impl Simulation {
         city: &City,
         granted: Option<Tech>,
     ) -> (i32, i32, i32) {
-        let (food, shields, mut trade) = self.city_gross_yields_with_tech(city, granted);
-        trade += self.trade_route_income(city, granted);
+        let (food, shields, trade) = self.city_gross_yields_with_tech(city, granted);
         self.finalize_city_outputs(
             city,
             (food, shields, trade),
@@ -997,7 +909,6 @@ impl Simulation {
     }
 
     /// Worked-tile output before city-wide output effects and trade routes.
-    /// Freeciv's Simple route-revenue setting uses this citizen-base trade.
     pub(in crate::sim) fn city_gross_yields_with_tech(
         &self,
         city: &City,
@@ -1012,53 +923,6 @@ impl Simulation {
             trade += t;
         }
         (food, shields, trade)
-    }
-
-    /// Freeciv `city_granary_size`: the native granary table entry for
-    /// `size`, scaled by `foodbox_percent`. The table's Town/City/Metropolis
-    /// steps follow conquests.biq RULE `maxCity1Size`/`maxCity2Size`. This is
-    /// the base box; a city's own box is [`Self::city_growth_box`].
-    pub fn growth_box(size: i32) -> i32 {
-        if size <= 0 {
-            return 0;
-        }
-        let settings = crate::sim::economy::ruleset::CityEconomySettings::campaign();
-        let base = crate::rules::native::economy().city.granary_food(size);
-        percent_of(base, settings.foodbox_percent).max(1)
-    }
-
-    /// Whether `city` has a working Granary. This is the one place that says
-    /// so; a granted Granary (a wonder acting as one on its continent) belongs
-    /// here too.
-    pub(crate) fn city_has_granary(&self, city: &City) -> bool {
-        let own = city.has_building(Building::GRANARY)
-            && crate::sim::unit::action_rules::selected_building_is_obsolete(
-                self,
-                city,
-                Building::GRANARY,
-                None,
-            ) != Some(true);
-        // conquests.biq BLDG Pyramids `gain_on_continent` = Granary: the wonder
-        // acts as a Granary in each of its owner's cities on its continent.
-        own || self.has_active_wonder_on_continent(city.owner, Building::PYRAMIDS, city.x, city.y)
-    }
-
-    /// The food `city` needs to grow from its current size. A Granary never
-    /// changes the box: it keeps half of the box just left in the store when
-    /// the city grows (see [`Self::granary_retention`]).
-    pub fn city_growth_box(&self, city: &City) -> i32 {
-        Self::growth_box(city.size)
-    }
-
-    /// The food a growing city keeps because of its Granary: half of the box
-    /// of the size it just left (10 / 20 / 30), once the Granary has been
-    /// filled to that half-line (`City::granary_filled`). Zero otherwise.
-    pub(crate) fn granary_retention(left_size: i32, granary: bool, filled: bool) -> i32 {
-        if granary && filled {
-            Self::growth_box(left_size) / 2
-        } else {
-            0
-        }
     }
 }
 

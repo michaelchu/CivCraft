@@ -3,6 +3,14 @@
 use super::{Building, HUMAN, Production, ReviewFixture, Tech};
 
 impl ReviewFixture<'_> {
+    /// A small, content city for a cash hurry confirmation.
+    pub fn calm_for_hurry(&mut self, id: crate::sim::CityId) {
+        let city = self.0.cities.iter_mut().find(|c| c.id == id).unwrap();
+        city.size = 3;
+        city.specialists = [0, 0, 3];
+        city.worked_tiles.clear();
+    }
+
     /// Many turns of uneven fortunes, with one civilization dying out.
     pub fn history(&mut self) {
         let sim = &mut self.0;
@@ -85,8 +93,6 @@ impl ReviewFixture<'_> {
     pub fn shields(&mut self, city: crate::sim::CityId, shields: i32) {
         if let Some(city) = self.0.cities.iter_mut().find(|row| row.id == city) {
             city.shields = shields;
-            city.protected_shields = 0;
-            city.production_before_switch = None;
         }
     }
 
@@ -373,7 +379,7 @@ impl ReviewFixture<'_> {
             trial.random.legacy = roll;
             trial.nuclear_strike(
                 &weapon,
-                crate::rules::engine_rules::ActionId::ExplodeNuclear,
+                crate::sim::military::nuclear::NuclearTarget::Origin,
                 x,
                 y,
             );
@@ -389,7 +395,7 @@ impl ReviewFixture<'_> {
         }
         sim.nuclear_strike(
             &weapon,
-            crate::rules::engine_rules::ActionId::ExplodeNuclear,
+            crate::sim::military::nuclear::NuclearTarget::Origin,
             x,
             y,
         );
@@ -407,7 +413,14 @@ impl ReviewFixture<'_> {
             return;
         };
         sim.cities[index].size = 12;
-        sim.cities[index].transfer_citizens(viewer);
+        let turn = sim.turn;
+        // Only an enemy who still has a city makes them resist.
+        let rival = sim.cities[index].owner;
+        sim.sign_pact(viewer, rival, crate::sim::Pact::War);
+        if sim.cities_owned_by(rival).count() == 1 {
+            sim.create_city(rival, 34, 24);
+        }
+        sim.cities[index].transfer_citizens(viewer, turn);
         sim.start_resistance(index);
     }
 }
@@ -520,7 +533,6 @@ impl ReviewFixture<'_> {
             let tile = sim.tile_mut(px, py);
             tile.owner = Some(viewer);
             sim.alter_terrain(px, py, crate::sim::Terrain::Desert);
-            sim.add_event("Global warming has occurred.");
             sim.report_warmed_tile(
                 (px, py),
                 crate::sim::Terrain::Plains,

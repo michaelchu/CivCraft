@@ -34,6 +34,8 @@ pub struct NativeUnit {
     #[serde(default)]
     pub bombard_range: i32,
     #[serde(default)]
+    pub creates_craters: bool,
+    #[serde(default)]
     pub rate_of_fire: i32,
     #[serde(default)]
     pub operational_range: i32,

@@ -81,6 +81,7 @@ const ROOT_MODULE_FOLDERS: &[&str] = &[
     "fixtures",
     "presentation",
     "tests",
+    "turnless",
     "ui_review",
 ];
 
@@ -89,7 +90,7 @@ const ROOT_MODULE_FOLDERS: &[&str] = &[
 const GLOB_GROUPS: &[&str] = &[];
 
 /// Known back edges: (from node, name as resolved, why it stays). The name is
-/// the sim-wide name (`Government`, `ferries`) or a folder-qualified path
+/// the sim-wide name (`Government`, `escorts`) or a folder-qualified path
 /// (`agents::turn`).
 const BACK_EDGES: &[(&str, &str, &str)] = &[
     (
@@ -101,6 +102,16 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "environment",
         "io::save",
         "ObservedCity serializes through the saved City layout; the save record types belong to io/save",
+    ),
+    (
+        "mobility",
+        "military::bombardment",
+        "bombing runs and the shot at a passing unit need the one set of bombardment odds; the runs stay with the aircraft missions",
+    ),
+    (
+        "mobility",
+        "military::fight",
+        "the same shots roll Civ III's 1024 parts, as a battle does",
     ),
     (
         "events",
@@ -630,7 +641,7 @@ fn the_folder_scanner_reads_what_it_claims_to() {
         ("VisualEvent", "events"),
         ("turn", "root"),
         ("advisors", "agents"),
-        ("ferries", "agents"),
+        ("guards", "agents"),
     ] {
         assert_eq!(
             layout.names.get(name).map(String::as_str),
@@ -639,8 +650,8 @@ fn the_folder_scanner_reads_what_it_claims_to() {
         );
     }
     let source = "\
-// super::ferries::BoatRecord in a comment
-use super::ferries::BoatRecord;
+// super::guards::GuardTarget in a comment
+use super::guards::GuardTarget;
 use super::movement::step;
 const TEXT: &str = \"super::super::EspionageMission\";
 pub(in crate::sim::agents) fn f() {
@@ -654,7 +665,7 @@ pub(in crate::sim::agents) fn f() {
 use crate::sim::{EspionageMission as G, trace::emit, self};
 #[cfg(test)]
 mod tests {
-    use super::super::ferries::Hidden;
+    use super::super::guards::Hidden;
 }
 ";
     let text = production_text_keeping_lines(source);
@@ -666,7 +677,7 @@ mod tests {
     assert_eq!(
         found,
         vec![
-            (2, "ferries", "agents"),
+            (2, "guards", "agents"),
             (3, "movement", "mobility"),
             (6, "EspionageMission", "politics"),
             (8, "turn", "root"),
@@ -680,7 +691,7 @@ mod tests {
     // Under a group, a child of that group wins over the sim-wide name; a
     // path that lands below the group (economy::observation) is not counted.
     let found = layout.references(
-        "agents/leaders",
+        "agents/guards",
         "use super::turn::x; super::observation::y;",
     );
     assert_eq!(
@@ -699,4 +710,31 @@ mod tests {
 
 fn leak(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
+}
+
+/// Legacy date encoding belongs only in the save reader.
+#[test]
+fn calendar_correction_stays_out_of_gameplay_rules() {
+    let root = sim_dir();
+    let mut files = Vec::new();
+    rust_files(&root, &mut files);
+    for file in files {
+        let path = file.strip_prefix(&root).unwrap();
+        if is_test_file(path)
+            || matches!(
+                path.to_string_lossy().replace('\\', "/").as_str(),
+                "io/save/schema.rs"
+            )
+        {
+            continue;
+        }
+        let source = fs::read_to_string(&file).unwrap();
+        for name in ["year_0_hack", "legacy_zero"] {
+            assert!(
+                !production_text_keeping_lines(&source).contains(name),
+                "{}: keep legacy date encoding in the save reader",
+                path.display()
+            );
+        }
+    }
 }

@@ -5,7 +5,7 @@
 //! whole campaign: `Command`, the client read facade, the model (`Unit.id`,
 //! `Unit.transport`, `Unit.home_city`, `City.id`, `Tile.border_city`), the
 //! `Ids` allocator, the entity index, AI memory, observation records and the
-//! save schema. Religion ids and deal ids are still raw `u32` (AD-5 pass 4).
+//! save schema. Deal ids use the same transparent representation.
 //!
 //! Both types are `#[serde(transparent)]`, order and hash exactly like their
 //! raw value, and deliberately have no `From`/`Into`/`PartialEq<u32>` impls:
@@ -77,17 +77,81 @@ impl fmt::Display for CityId {
     }
 }
 
+/// Identity of an ongoing agreement. Zero is reserved for proposals.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[serde(transparent)]
+pub struct DealId(u32);
+
+impl DealId {
+    pub const fn new(raw: u32) -> Self {
+        Self(raw)
+    }
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl fmt::Display for DealId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// A player roster index, including non-civilization slots. Authority to
+/// act and visibility are separate checks. Revalidate across campaigns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlayerSlot(usize);
+
+impl crate::sim::Simulation {
+    /// Only the live campaign can establish that an index is in its roster.
+    pub(in crate::sim) fn player_slot(&self, index: usize) -> Option<PlayerSlot> {
+        self.players.get(index).map(|_| PlayerSlot(index))
+    }
+}
+
+impl PlayerSlot {
+    pub const fn index(self) -> usize {
+        self.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! These lock the encoding saves and caches rely on: the ids sit in saved
     //! structs and hashed maps, so any drift from `u32` would change save
     //! bytes or iteration order.
 
-    use super::{CityId, UnitId};
+    use super::{CityId, DealId, UnitId};
     use crate::sim::fast_hash::FastHasher;
     use std::collections::BTreeMap;
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
+
+    #[test]
+    fn deal_id_matches_raw_save_and_report_values() {
+        for raw in [0, 1, u32::MAX] {
+            let bytes = bincode::serialize(&raw).unwrap();
+            let id: DealId = bincode::deserialize(&bytes).unwrap();
+            assert_eq!(id.get(), raw);
+            assert_eq!(bincode::serialize(&id).unwrap(), bytes);
+            assert_eq!(
+                serde_json::to_value(id).unwrap(),
+                serde_json::to_value(raw).unwrap()
+            );
+        }
+    }
 
     #[test]
     fn bincode_encoding_matches_u32() {

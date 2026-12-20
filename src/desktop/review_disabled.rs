@@ -1,7 +1,7 @@
 //! Stands in for `review` in builds without the `ui-review` feature: the
 //! review flags are refused, and no review can run.
 
-use crate::client::{AssetContext, Assets, Game, UiAction, UnitSoundPlayer};
+use crate::client::{AssetContext, Assets, EffectsPlayer, Game, UiAction};
 use macroquad::prelude::Rect;
 
 const REVIEW_FLAGS: [&str; 5] = [
@@ -60,7 +60,7 @@ impl ReviewRequest {
         self,
         _game: &mut Game,
         _assets: &Assets,
-        _unit_sounds: &mut UnitSoundPlayer,
+        _effects: &mut EffectsPlayer,
     ) -> Start {
         Start::Play
     }

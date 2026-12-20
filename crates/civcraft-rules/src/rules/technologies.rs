@@ -197,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn resolves_native_ids_and_names_but_no_freeciv_aliases() {
+    fn resolves_native_ids_and_names_but_no_retired_aliases() {
         assert_eq!(runtime_index("TECH_Bronze_Working"), Some(8));
         assert_eq!(runtime_index("Bronze Working"), Some(8));
         // Display names resolve too ("Amphibious War" is shown as "Amphibious Warfare").

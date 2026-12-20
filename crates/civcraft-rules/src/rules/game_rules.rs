@@ -23,14 +23,16 @@ pub struct Handicaps {
     pub human_content: i32,
     /// AI production and research cost, in percent.
     pub ai_cost_percent: i32,
+    /// Units a computer nation gets with its first city.
     pub ai_defenders: usize,
     pub ai_attackers: usize,
     pub ai_settlers: usize,
     pub ai_workers: usize,
     pub ai_free_support: i32,
     pub ai_free_support_per_city: i32,
-    /// The human's extra attack against barbarians, in percent.
-    pub barbarian_attack_bonus: i32,
+    /// The human's attack and defense bonus against barbarians, in percent.
+    /// Computer players fight them with Regent's.
+    pub barbarian_combat_bonus: i32,
 }
 
 impl Difficulty {
@@ -63,12 +65,12 @@ impl Difficulty {
         // support per city, barbarian bonus
         let (content, cost, def, off, settlers, workers, support, per_city, barbarians) = match self
         {
-            Self::Chieftain => (2, 200, 0, 0, 0, 0, 0, 0, 600),
-            Self::Warlord => (1, 120, 0, 0, 0, 0, 0, 0, 200),
-            Self::Regent => (0, 100, 0, 0, 0, 0, 0, 0, 0),
-            Self::Monarch => (0, 90, 2, 1, 0, 0, 4, 1, 0),
-            Self::Emperor => (-1, 80, 4, 2, 0, 1, 8, 2, 0),
-            Self::Demigod => (-1, 70, 6, 3, 1, 2, 12, 3, 0),
+            Self::Chieftain => (2, 200, 0, 0, 0, 0, 0, 0, 800),
+            Self::Warlord => (1, 120, 0, 0, 0, 0, 0, 0, 400),
+            Self::Regent => (0, 100, 0, 0, 0, 0, 0, 0, 200),
+            Self::Monarch => (0, 90, 2, 1, 0, 0, 4, 1, 100),
+            Self::Emperor => (-1, 80, 4, 2, 0, 1, 8, 2, 50),
+            Self::Demigod => (-1, 70, 6, 3, 1, 2, 12, 3, 25),
             Self::Deity => (-1, 60, 8, 4, 1, 2, 16, 4, 0),
             Self::Sid => (-1, 40, 12, 6, 2, 4, 24, 8, 0),
         };
@@ -81,7 +83,7 @@ impl Difficulty {
             ai_workers: workers,
             ai_free_support: support,
             ai_free_support_per_city: per_city,
-            barbarian_attack_bonus: barbarians,
+            barbarian_combat_bonus: barbarians,
         }
     }
 
@@ -125,6 +127,8 @@ pub struct Civ3WorldSize {
     pub width: i32,
     pub height: i32,
     pub civilizations: usize,
+    /// How far apart starting places on one landmass should be.
+    pub start_distance: i32,
     /// Culture an empire needs for a cultural victory on this size. Not a
     /// `WSIZ` field: community figures adopted by the owner (see the culture
     /// design), kept beside the size record so one lookup serves both.
@@ -132,16 +136,28 @@ pub struct Civ3WorldSize {
 }
 
 impl Civ3WorldSize {
-    /// The `WSIZ` record whose area (width x height) is closest to a map's tile
+    /// WSIZ counts both parities. Only alternating columns exist in each row.
+    pub const fn playable_width(self) -> i32 {
+        self.width / 2
+    }
+
+    /// The `WSIZ` record whose playable area is closest to a map's tile
     /// count; a tie goes to the smaller size. Every size-keyed rule (tech rate,
     /// cultural victory target) reads the record through this one choice.
     pub fn closest_to_area(tiles: usize) -> &'static Civ3WorldSize {
         CIV3_WORLD_SIZES
             .iter()
-            .min_by_key(|size| (size.width as i64 * size.height as i64).abs_diff(tiles as i64))
+            .min_by_key(|size| {
+                (size.playable_width() as i64 * size.height as i64).abs_diff(tiles as i64)
+            })
             .expect("world size table is not empty")
     }
 }
+
+/// `conquests.biq` RULE `defaultDifficultyLevel`
+/// (tests/fixtures/civ3_rule_records.json): the difficulty whose percentage of
+/// optimal cities every computer player uses.
+pub const CIV3_DEFAULT_DIFFICULTY: Difficulty = Difficulty::Regent;
 
 /// `conquests.biq` RULE `futureTechCost`
 /// (tests/fixtures/civ3_rule_records.json): the base cost of a future
@@ -156,6 +172,7 @@ pub const CIV3_WORLD_SIZES: [Civ3WorldSize; 5] = {
         tech_rate: i32,
         dimension: i32,
         civilizations: usize,
+        start_distance: i32,
         empire_culture_target: i64,
     ) -> Civ3WorldSize {
         Civ3WorldSize {
@@ -165,15 +182,16 @@ pub const CIV3_WORLD_SIZES: [Civ3WorldSize; 5] = {
             width: dimension,
             height: dimension,
             civilizations,
+            start_distance,
             empire_culture_target,
         }
     }
     [
-        size("Tiny", 14, 160, 60, 4, 60_000),
-        size("Small", 17, 200, 80, 6, 80_000),
-        size("Standard", 20, 240, 100, 8, 100_000),
-        size("Large", 28, 320, 130, 12, 130_000),
-        size("Huge", 36, 400, 160, 16, 160_000),
+        size("Tiny", 14, 160, 60, 4, 11, 60_000),
+        size("Small", 17, 200, 80, 6, 11, 80_000),
+        size("Standard", 20, 240, 100, 8, 12, 100_000),
+        size("Large", 28, 320, 130, 12, 18, 130_000),
+        size("Huge", 36, 400, 160, 16, 24, 160_000),
     ]
 };
 
@@ -235,28 +253,6 @@ impl Aggression {
             Self::Most => "Most Aggressive",
         }
     }
-
-    /// How much more trust a computer civilization may still have in a rival
-    /// and go to war anyway. Trust runs from -10000 to 10000.
-    pub const fn war_trust_shift(self) -> i32 {
-        match self {
-            Self::Least => -7500,
-            Self::Less => -6000,
-            Self::Normal => 0,
-            Self::More => 2000,
-            Self::Most => 4000,
-        }
-    }
-
-    /// Wars a computer civilization may already be fighting and still choose
-    /// to start another.
-    pub const fn extra_wars(self) -> usize {
-        match self {
-            Self::Least | Self::Less | Self::Normal => 0,
-            Self::More => 1,
-            Self::Most => 2,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -280,12 +276,31 @@ impl Default for Victories {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameRules {
     pub difficulty: Difficulty,
     pub barbarians: Barbarians,
     pub aggression: Aggression,
     pub victories: Victories,
+    /// "Allow Cultural Conversions": whether cities go over to another nation.
+    #[serde(default = "allowed")]
+    pub cultural_conversions: bool,
+}
+
+const fn allowed() -> bool {
+    true
+}
+
+impl Default for GameRules {
+    fn default() -> Self {
+        Self {
+            difficulty: Default::default(),
+            barbarians: Default::default(),
+            aggression: Default::default(),
+            victories: Default::default(),
+            cultural_conversions: allowed(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -336,12 +351,9 @@ mod tests {
                 int(record, "bonus_for_each_city"),
                 "{name}"
             );
-            // Above Regent the DIFF bonus is below Regent's; the table gives the
-            // human no penalty there rather than a negative bonus.
             assert_eq!(
-                handicaps.barbarian_attack_bonus,
-                (int(record, "attack_barbarians_bonus") - int(regent, "attack_barbarians_bonus"))
-                    .max(0),
+                handicaps.barbarian_combat_bonus,
+                int(record, "attack_barbarians_bonus"),
                 "{name} barbarian bonus"
             );
             assert_eq!(
@@ -349,15 +361,21 @@ mod tests {
                 int(record, "percent_optimal"),
                 "{name} optimal cities"
             );
+            // Corruption leaves this scaling out because it changes nothing.
+            assert_eq!(int(record, "corruption_percent"), 100, "{name}");
         }
     }
 
     #[test]
-    fn future_tech_cost_follows_the_civ3_rule_record() {
+    fn rule_constants_follow_the_civ3_rule_record() {
         let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
             "../../../../tests/fixtures/civ3_rule_records.json"
         ))
         .unwrap();
+        assert_eq!(
+            CIV3_DEFAULT_DIFFICULTY as u64,
+            records[0]["default_difficulty_level"].as_u64().unwrap()
+        );
         assert_eq!(
             i64::from(CIV3_FUTURE_TECH_COST),
             records[0]["future_tech_cost"].as_i64().unwrap()
@@ -369,12 +387,12 @@ mod tests {
         let name = |tiles| Civ3WorldSize::closest_to_area(tiles).name;
         // Civ III's 36x48 campaign preset (1,728 tiles) is nearest Tiny.
         assert_eq!(name(36 * 48), "Tiny");
-        assert_eq!(name(60 * 60), "Tiny");
-        // Midway between Tiny (3,600) and Small (6,400) the smaller wins.
-        assert_eq!(name(5_000), "Tiny");
-        assert_eq!(name(5_001), "Small");
-        assert_eq!(name(100 * 100), "Standard");
-        assert_eq!(name(130 * 130), "Large");
+        assert_eq!(name(30 * 60), "Tiny");
+        // Midway between Tiny (1,800) and Small (3,200) the smaller wins.
+        assert_eq!(name(2_500), "Tiny");
+        assert_eq!(name(2_501), "Small");
+        assert_eq!(name(50 * 100), "Standard");
+        assert_eq!(name(65 * 130), "Large");
         assert_eq!(name(200 * 200), "Huge");
     }
 
@@ -392,6 +410,7 @@ mod tests {
             assert_eq!(size.tech_rate, int("tech_rate"));
             assert_eq!((size.width, size.height), (int("width"), int("height")));
             assert_eq!(size.civilizations, int("number_of_civs") as usize);
+            assert_eq!(size.start_distance, int("distance_between_civs"));
         }
     }
 }

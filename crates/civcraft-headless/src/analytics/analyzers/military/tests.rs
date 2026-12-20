@@ -191,7 +191,6 @@ fn raises_findings_for_unused_unlocked_role_and_empty_army() {
                     "units_by_role": {"attacker": 4, "army": 1},
                     "dispatch_counts": {"fallback_explore": 4, "city_defender": 1},
                     "idle_wartime_military": 4,
-                    "assault_transports_dispatched": 0,
                     "armies": [{
                         "id": 77, "members": 0, "capacity": 3, "hp": 1, "max_hp": 1,
                         "tile": [1, 1], "dispatch": "fallback_explore",

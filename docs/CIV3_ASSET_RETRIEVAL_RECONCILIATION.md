@@ -22,10 +22,9 @@ are a startup snapshot; changing files requires a new context or restart.
 `media.rs` supplies generic filesystem resolution and root filtering. Civ III
 unit catalog edition selection, owning-INI searches and the broad `.amb` WAV
 fallback live in `unit_media.rs`. `tileset.rs` interprets graphics and animation
-metadata. `audio_codecs.rs` contains pure format decoding and WAV assembly with
-no dependency on playback players, catalogs or filesystem lookup.
-`audio_assets.rs` supplies catalog lookup and sound caching; `audio.rs` and
-`unit_sound.rs` own playback policy and timing. Caches remain per loader; shared
+metadata. `audio_assets.rs` supplies catalog lookup and decoding through Kira,
+`mixer.rs` owns the audio device and volume buses, and `audio.rs` and
+`effects.rs` own playback policy and timing. Caches remain per loader; shared
 configuration does not imply a global sound cache.
 
 Asset entry points consistently return `AssetResult<T>` with `AssetError` from
@@ -44,7 +43,7 @@ scenario/package overrides remain optional and are read at startup.
 The usual setup remains:
 
 ```sh
-CIVCRAFT_SOURCE_DIR=/path/to/CivilizationIII cargo run --release --features desktop-audio
+CIVCRAFT_SOURCE_DIR=/path/to/CivilizationIII cargo play
 ```
 
 Any installation directory name works. Steam/registry discovery is not required;
@@ -125,7 +124,7 @@ sheets, resources, overlays and routes use the theme resolver.
 
 ## Audio catalog, decoding and playback
 
-Rust defaults in `audio_assets.rs` map stable campaign keys to relative media
+Rust defaults in `audio_assets.rs` map stable menu, campaign and diplomacy keys to relative media
 names, playback bus, loop policy and optional/required policy. Each scenario/package
 root may supply `audio.toml` with the same `[cues."key"]` structure. Entries merge
 by key; higher-precedence roots win. Example:
@@ -148,17 +147,16 @@ Supported buses are `music`, `sfx`, `ui`, and `ambience`. Generic key loading
 returns the sound and its bus/loop metadata; players own volume and channel
 policy. No new UI/ambience controls are needed until those categories are used.
 
-`src/client/sound/audio_assets.rs` supplies key/path loading and caches decoded
-Macroquad sounds by canonical path. Unit sounds use this loader. WAV validation,
-MP3 decoding through the existing Symphonia path, and OGG/OGA Vorbis decoding
-through Lewton live in `audio_codecs.rs` and feed WAV data to Macroquad. Malformed present audio errors even
-when a cue is optional; missing optional cues do not stop startup.
+`src/client/sound/audio_assets.rs` supplies key and path lookup. Decoding, mixing
+and fades are Kira's: WAV, MP3 and Ogg Vorbis are supported. `mixer.rs` opens the
+device and gives main music, diplomacy music and unit sounds a bus each. Malformed
+present audio errors even when a cue is optional; missing optional cues do not
+stop startup.
 
-Campaign music uses the same catalog/resolver and format decoder while keeping
-its era/culture fallback selection, asynchronous preparation, ordered Ancient
-intro clips, cross-fade state machine, and existing mute/volume controls. Full
-tracks honor catalog loop metadata. Unit action scheduling and `.amb` cue timing
-remain in the unit player.
+Music uses the same catalog and resolver. The campaign keeps its
+era/culture fallback selection, background loading, ordered Ancient intro clips
+and cross-fades. Full tracks are streamed and honor catalog loop metadata. The
+unit player reads `.amb` cue timing and queues each cue on the mixer's clock.
 
 ## Validation and limits
 

@@ -1,4 +1,4 @@
-//! Passive government advice and adoption evidence. Never refresh the advisor here.
+//! Passive government advice and adoption evidence.
 use super::{Government, Simulation};
 use crate::sim::trace;
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct Candidate {
     pub government: Government,
     pub available: bool,
-    pub score: Option<f64>,
+    /// `None` when barred, and for a seat the classic AI does not play.
+    pub score: Option<i32>,
 }
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct GovernmentSnapshot {
@@ -25,10 +26,9 @@ pub struct GovernmentSnapshot {
     pub current: Government,
     pub revolution_target: Option<Government>,
     pub revolution_turn: Option<i32>,
-    pub evaluated_turn: Option<i32>,
+    /// The first turn with a review, after a revolution.
     pub next_evaluation: Option<i32>,
     pub best_available: Option<Government>,
-    pub research_goal: Option<Government>,
     pub candidates: Vec<Candidate>,
 }
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -36,12 +36,6 @@ pub struct GovernmentDecision {
     pub advice: GovernmentSnapshot,
     pub selected: Government,
     pub outcome: String,
-}
-impl GovernmentSnapshot {
-    /// Run by the classic AI, whose government advisor this describes.
-    pub fn classic(&self) -> bool {
-        self.ai && !self.agent
-    }
 }
 impl trace::Payload for GovernmentDecision {
     const KIND: &'static str = "government.decision";
@@ -65,7 +59,7 @@ impl Simulation {
     }
     pub(in crate::sim) fn observe_government(&self, owner: usize) -> GovernmentSnapshot {
         let player = &self.players[owner];
-        let cache = self.ai.memory.government_cache.get(&owner);
+        let classic = self.is_classic(owner);
         GovernmentSnapshot {
             owner,
             name: player.name.clone(),
@@ -76,16 +70,21 @@ impl Simulation {
             current: player.government,
             revolution_target: player.revolution_target,
             revolution_turn: player.revolution_turn,
-            evaluated_turn: cache.map(|c| c.evaluated_turn),
-            next_evaluation: cache.map(|c| c.next_evaluation),
-            best_available: cache.map(|c| self.government_goals(owner, &c.scores).1),
-            research_goal: cache.map(|c| self.government_goals(owner, &c.scores).0),
+            next_evaluation: self
+                .ai
+                .memory
+                .government_cache
+                .get(&owner)
+                .map(|cache| cache.next_evaluation),
+            best_available: classic.then(|| self.best_government(owner)),
             candidates: Government::targets()
                 .iter()
                 .map(|&government| Candidate {
                     government,
                     available: self.government_available(owner, government),
-                    score: cache.and_then(|c| c.scores.get(government.index()).copied()),
+                    score: classic
+                        .then(|| self.government_score(owner, government))
+                        .flatten(),
                 })
                 .collect(),
         }
@@ -132,38 +131,12 @@ mod tests {
         );
     }
     #[test]
-    fn observing_does_not_populate_or_refresh_advice() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.ai.memory.government_cache.clear();
-        let rng = game.random.legacy;
-        let before = game.encode_campaign().unwrap();
-        let observations = game.observe_governments();
-        assert!(
-            observations
-                .iter()
-                .all(|p| p.evaluated_turn.is_none()
-                    && p.candidates.iter().all(|c| c.score.is_none()))
-        );
-        assert!(game.ai.memory.government_cache.is_empty());
-        assert_eq!(rng, game.random.legacy);
-        game.observe_diplomacy();
-        assert_eq!(before, game.encode_campaign().unwrap());
-        game.refresh_government_advisor(1);
-        let evaluated = game.ai.memory.government_cache[&1].evaluated_turn;
-        game.turn += 30;
-        let observation = game.observe_government(1);
-        assert_eq!(observation.evaluated_turn, Some(evaluated));
-        assert_eq!(
-            game.ai.memory.government_cache[&1].evaluated_turn,
-            evaluated
-        );
-    }
-    #[test]
     fn decisions_include_scores_and_actual_adoption_is_a_separate_event() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
+        game.players[1].control = crate::sim::ControlMode::Ai;
         game.create_city(1, 10, 20);
-        game.choose_ai_government(1);
+        game.reconsider_ai_government(1);
         let events = game.trace.drain();
         let decision = events
             .iter()

@@ -6,6 +6,28 @@ pub(in crate::sim) struct VisibilityRefresh {
     pending: bool,
     render_tiles: Vec<bool>,
     render_scope: Option<Vec<usize>>,
+    /// Sight that depends only on terrain and borders, kept between
+    /// refreshes. Not saved.
+    pub(super) kept: KeptSight,
+}
+
+/// The tiles two steps off that one tile sees.
+type SecondSteps = std::sync::Arc<[(i32, i32)]>;
+
+/// What a refresh works out the same way every time until the land or the
+/// borders change. Each part is made again when what it was made from
+/// differs, so nothing has to tell it of a change.
+#[derive(Clone, Default)]
+pub(in crate::sim) struct KeptSight {
+    /// The terrain the second steps were read from.
+    pub(super) terrain: Vec<crate::sim::Terrain>,
+    /// By tile: what a unit there sees two steps off without radar.
+    pub(super) second_steps: Vec<Option<SecondSteps>>,
+    /// The border owners and cities the territory sight was made from.
+    pub(super) owners: Vec<Option<usize>>,
+    pub(super) cities: Vec<(usize, usize)>,
+    /// Each owner with a tile its cities and territory see, once.
+    pub(super) territory: Vec<(usize, usize)>,
 }
 
 /// Restore the caller's deferral state, including an enclosing AI path batch.

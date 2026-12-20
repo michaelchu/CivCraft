@@ -14,6 +14,7 @@ pub struct DiplomacyRivalView {
 pub struct DiplomacyMeetingView {
     pub can_negotiate: bool,
     pub ai_offer: Option<TreatyOffer>,
+    pub renewing_peace: bool,
     pub pact: Pact,
     pub next_pact: Option<Pact>,
     /// A Military Alliance with the human is running.
@@ -47,6 +48,14 @@ pub struct DiplomacyMeetingView {
     pub trade_barrier: Option<TradeBarrier>,
     /// A broken deal makes them refuse to rely on our promises.
     pub distrusts_us: bool,
+    /// Their offer is a demand, and turning it down may mean war.
+    pub threatens: bool,
+    /// What they are about to say about our units on their land, and the
+    /// city they name.
+    pub border_demand: Option<crate::sim::diplomacy::borders::BorderDemand>,
+    pub border_city: String,
+    /// What we may say about their units on ours.
+    pub border_complaint: Option<crate::sim::diplomacy::borders::BorderDemand>,
     pub turn: i32,
 }
 
@@ -74,27 +83,7 @@ pub struct Nation {
 }
 
 /// How a leader feels about the human, from their side of the relationship.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Attitude {
-    Furious,
-    Annoyed,
-    Cautious,
-    Polite,
-    Gracious,
-}
-
-impl Attitude {
-    /// The bucket for their side of the relationship, in tenths of attitude points.
-    pub fn from_love(love: i32) -> Self {
-        match love {
-            ..-500 => Self::Furious,
-            -500..-100 => Self::Annoyed,
-            -100..=100 => Self::Cautious,
-            101..=500 => Self::Polite,
-            _ => Self::Gracious,
-        }
-    }
-}
+pub use crate::sim::agent_api::Attitude;
 
 /// A worker one side could hand over in a treaty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +108,8 @@ pub enum DealItem {
 }
 
 pub struct DealView {
-    pub id: u32,
+    pub peace: bool,
+    pub id: crate::sim::DealId,
     pub ours: Vec<DealItem>,
     pub theirs: Vec<DealItem>,
     /// Turns until either side may cancel; 0 once it may.
@@ -137,6 +127,7 @@ pub struct TreatySideView {
     pub strategics: Vec<Resource>,
     /// Whether this side could grant Right of Passage now.
     pub can_grant_passage: bool,
+    pub can_trade_world_map: bool,
     pub workers: Vec<TreatyWorker>,
     /// Civilizations this side could introduce to the other.
     pub contacts: Vec<(usize, String)>,
@@ -157,8 +148,13 @@ impl Simulation {
         let pact = self.pact(self.viewer(), owner);
         let ai_offer = self.treaty_offer(owner);
         let next_pact = self.next_pact(self.viewer(), owner);
-        let offer = draft.or_else(|| ai_offer.clone()).unwrap_or_default();
-        let connected = self.capitals_connected(self.viewer(), owner);
+        let renewing_peace = self.renewing_peace(owner);
+        let offer = draft
+            .filter(|_| !renewing_peace)
+            .or_else(|| ai_offer.clone())
+            .unwrap_or_default();
+        let connected = !self.diplomacy.embargoed(self.viewer(), owner)
+            && self.capitals_connected(self.viewer(), owner);
         let sides = [self.viewer(), owner].map(|side| {
             let other = if self.is_viewer(side) {
                 owner
@@ -178,7 +174,8 @@ impl Simulation {
             luxuries.sort_by_key(|resource| resource.name());
             strategics.sort_by_key(|resource| resource.name());
             TreatySideView {
-                spare_income: self.diplomacy.spare_income(side),
+                spare_income: self.trade_income(side),
+                can_trade_world_map: self.either_knows(side, other, Tech::NAVIGATION),
                 can_grant_passage: self.relational_terms_valid(
                     side,
                     other,
@@ -225,6 +222,7 @@ impl Simulation {
         Some(DiplomacyMeetingView {
             can_negotiate: self.can_negotiate(owner),
             ai_offer,
+            renewing_peace,
             pact,
             next_pact,
             allied: self.allied(self.viewer(), owner),
@@ -278,6 +276,10 @@ impl Simulation {
                 }
             },
             distrusts_us: self.promise_distrusted(owner, self.viewer()),
+            threatens: self.demands_tribute(owner),
+            border_demand: self.border_demand(owner),
+            border_city: self.border_demand_city(owner).unwrap_or_default().into(),
+            border_complaint: self.border_complaint(owner),
             turn: self.turn,
             era_index: self.research_era(owner).index(),
         })
@@ -340,43 +342,37 @@ impl Simulation {
     }
 
     fn attitude_toward_human(&self, owner: usize) -> Attitude {
-        // Their side of the relationship, in tenths of attitude points.
-        let love = self
-            .diplomacy
-            .relations
-            .get(&Self::relation_key(self.viewer(), owner))
-            .map_or(0, |relation| {
-                relation.trust[usize::from(owner > self.viewer())] / 10
-            });
-        Attitude::from_love(love)
+        self.attitude_towards(owner, self.viewer())
     }
 
     pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {
         self.deals_between(self.viewer(), owner)
             .map(|deal| {
-                let [ours, theirs] = [0, 1].map(|side| {
-                    let mut items: Vec<DealItem> = deal.resources[side]
-                        .iter()
-                        .map(|&resource| DealItem::Resource(resource))
-                        .collect();
-                    if deal.gold_per_turn[side] > 0 {
-                        items.push(DealItem::GoldPerTurn(deal.gold_per_turn[side]));
-                    }
-                    if deal.passage[side] {
-                        items.push(DealItem::RightOfPassage);
-                    }
-                    if deal.protection {
-                        items.push(DealItem::MutualProtection);
-                    }
-                    items.extend(deal.alliance.iter().map(|&target| {
-                        DealItem::AllianceAgainst(self.players[target].name.clone())
-                    }));
-                    items.extend(deal.embargo[side].iter().map(|&target| {
-                        DealItem::EmbargoAgainst(self.players[target].name.clone())
-                    }));
-                    items
-                });
+                let [ours, theirs] =
+                    [0, 1].map(|side| {
+                        let mut items: Vec<DealItem> = deal.resources[side]
+                            .iter()
+                            .map(|&resource| DealItem::Resource(resource))
+                            .collect();
+                        if deal.gold_per_turn[side] > 0 {
+                            items.push(DealItem::GoldPerTurn(deal.gold_per_turn[side]));
+                        }
+                        if deal.passage[side] {
+                            items.push(DealItem::RightOfPassage);
+                        }
+                        if deal.protection {
+                            items.push(DealItem::MutualProtection);
+                        }
+                        items.extend(deal.alliance.iter().map(|&target| {
+                            DealItem::AllianceAgainst(self.players[target].name.clone())
+                        }));
+                        items.extend(deal.embargo_targets().map(|target| {
+                            DealItem::EmbargoAgainst(self.players[target].name.clone())
+                        }));
+                        items
+                    });
                 DealView {
+                    peace: deal.peace,
                     id: deal.id,
                     ours,
                     theirs,

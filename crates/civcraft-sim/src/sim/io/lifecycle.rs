@@ -71,12 +71,27 @@ pub enum UnitOrigin {
     ScientificLeader {
         technology: &'static str,
     },
-    /// Granted free by a wonder; see `urban/statue_of_zeus`.
+    /// Granted free by a wonder; see `urban/wonder_gifts`.
     WonderCreated {
         city_id: CityId,
     },
     Unobserved,
 }
+
+impl UnitRemoval {
+    /// Whether its own nation disbanded the unit or put it to a last use.
+    pub(in crate::sim) fn uses_the_unit_up(self) -> bool {
+        matches!(
+            self,
+            Self::Disbanded
+                | Self::UpkeepDisbanded
+                | Self::FoundedCity
+                | Self::JoinedCity
+                | Self::Expended
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UnitRemoval {
@@ -86,14 +101,12 @@ pub enum UnitRemoval {
     Nuclear,
     Attrition,
     Disease,
-    FuelExhausted,
     LostAtSea,
     CityLost,
     Expelled,
     TerrainLoss,
     Eruption,
     HutBarbarians,
-    CivilWar,
     Disbanded,
     UpkeepDisbanded,
     FoundedCity,
@@ -108,7 +121,8 @@ pub enum TransferReason {
     Conquest,
     Trade,
     Propaganda,
-    CivilWar,
+    /// Its citizens went over to another nation's culture.
+    Conversion,
     Unobserved,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -117,11 +131,9 @@ pub enum CityRemoval {
     Conquest,
     PopulationLoss,
     Famine,
-    Upkeep,
     Disaster,
     #[allow(dead_code)] // Retained in lifecycle schema; Civ III nukes never raze cities.
     Nuclear,
-    Migration,
     /// Its owner gave it up (Conquests' Abandon City order).
     Abandoned,
     Unobserved,

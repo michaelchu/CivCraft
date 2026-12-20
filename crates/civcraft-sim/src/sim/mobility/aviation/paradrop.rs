@@ -1,115 +1,105 @@
 //! Paratrooper launch and landing rules.
 
-use super::{City, Simulation, Unit, UnitKind, UnitState, military_observation};
-use crate::rules::engine_rules::ActionId;
+use super::{City, Simulation, Unit, UnitState, military_observation};
+use crate::rules::unit_capabilities::Capability;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Tile, combat_win_chance};
-
-fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
-    crate::sim::action_rules::unit_paratroopers_range(kind)
-}
-
-/// `airlift_from_always_enabled = FALSE`, `airlift_to_always_enabled = TRUE`:
-/// a destination city can always receive an airlift, while a source city
-/// needs airlift capacity.
-const fn airlift_capacity_always_enabled(source: bool) -> bool {
-    !source
-}
+use crate::sim::{Base, Building};
 
 impl Simulation {
-    fn paradrop_tile_is_native(&self, kind: UnitKind, tile: &Tile) -> bool {
-        self.pf_native_tile_data(kind, tile)
+    /// Whether the city has an Airport. Both ends of an airlift need one
+    /// (`0x5d3c40`, `0x536644`), and so does the city a drop starts from.
+    pub(in crate::sim) fn has_airlift_building(&self, city: &City) -> bool {
+        city.has_building(Building::AIRPORT)
     }
 
-    fn selected_paradrop_action(
-        &self,
-        unit: &Unit,
-        target: (i32, i32),
-        target_state: &Tile,
-    ) -> Option<ActionId> {
-        [
-            ActionId::ParadropUnitEnter,
-            ActionId::ParadropUnitEnterConquer,
-        ]
-        .into_iter()
-        .find(|&action| {
-            self.action_available_for_unit_with_target_state_fail_closed(
-                unit,
-                action,
-                target,
-                target_state,
-            )
-        })
-    }
-
-    fn airlift_capacity(&self, city: &City) -> Option<i64> {
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
-            self,
-            city,
-            Some((city.x, city.y)),
-        );
-        crate::rules::engine_rules::effect_value(
-            &crate::rules::engine_rules::RulesetData::campaign_default().effects,
-            EffectKind::Airlift,
-            &context,
-        )
-        .ok()
-    }
-
-    fn airlift_capacity_available(&self, city: &City, source: bool) -> bool {
-        airlift_capacity_always_enabled(source)
-            || (!city.airlift_used && self.airlift_capacity(city).is_some_and(|value| value > 0))
-    }
-
-    fn airlift_origin(&self, unit: &Unit, destination: (i32, i32)) -> Option<&City> {
+    /// Whether `unit` may leave by air for `destination` from where it stands:
+    /// its own city's Airport or its nation's Airfield, unless that has sent
+    /// its one airlift this turn (`0x5d3c40`).
+    fn can_depart_by_airlift(&self, unit: &Unit, destination: (i32, i32)) -> bool {
         // Airlifts have no range limit (`airlift_max_range = "unlimited"`).
-        if unit.transport.is_some()
-            || !self.pf_native_tile(unit.kind, destination.0, destination.1)
-            || !self.action_available_for_unit_fail_closed(unit, ActionId::AirliftUnit, destination)
-        {
-            return None;
-        }
-        self.cities.iter().find(|city| {
-            (city.x, city.y) == (unit.x, unit.y)
-                && city.owner == unit.owner
-                && self.airlift_capacity_available(city, true)
-        })
+        let at = (unit.x, unit.y);
+        at != destination
+            && unit.transport.is_none()
+            && self.pf_native_tile(unit.kind, destination.0, destination.1)
+            && unit.moves_left > 0
+            && unit
+                .kind
+                .conquests_rule()
+                .has_capability(Capability::Airlift)
+            && self.cargo_count(unit.id) == 0
+            && match self.city_at(at.0, at.1) {
+                Some(city) => {
+                    city.owner == unit.owner
+                        && !city.airlift_used
+                        && self.has_airlift_building(city)
+                }
+                None => {
+                    self.owns_airfield(unit.owner, at.0, at.1) && !self.airfields_used.contains(&at)
+                }
+            }
+    }
+
+    fn owns_airfield(&self, owner: usize, x: i32, y: i32) -> bool {
+        self.tile(x, y).base == Some(Base::Airfield) && self.structure_owner(x, y) == Some(owner)
     }
 
     pub fn can_airlift(&self, unit: &Unit, destination: &City) -> bool {
         destination.owner == unit.owner
-            && self.airlift_capacity_available(destination, false)
+            && self.has_airlift_building(destination)
+            && self.can_depart_by_airlift(unit, (destination.x, destination.y))
+    }
+
+    /// Whether `unit` may be airlifted to its nation's Airfield on (x, y)
+    /// (`0x5d20cc`).
+    pub fn can_airlift_to_airfield(&self, unit: &Unit, (x, y): (i32, i32)) -> bool {
+        self.map_wrap.normalize(x, y) == Some((x, y))
+            && self.owns_airfield(unit.owner, x, y)
             && self
-                .airlift_origin(unit, (destination.x, destination.y))
-                .is_some_and(|source| source.id != destination.id)
+                .tile_units_ordered(x, y)
+                .all(|other| other.owner == unit.owner)
+            && self.can_depart_by_airlift(unit, (x, y))
+    }
+
+    /// Its nation's Airfields `unit` may be airlifted to now.
+    pub fn airlift_airfields(&self, unit: &Unit) -> Vec<(i32, i32)> {
+        self.structures
+            .keys()
+            .copied()
+            .filter(|&at| self.can_airlift_to_airfield(unit, at))
+            .collect()
     }
 
     pub(in crate::sim) fn airlift(&mut self, id: UnitId, destination: CityId) -> bool {
-        let Some(index) = self.unit_index_by_id(id) else {
+        let (Some(unit), Some(city)) = (self.unit_by_id(id), self.city_by_id(destination)) else {
             return false;
         };
-        let unit = &self.units[index];
-        let Some(city) = self.cities.iter().find(|city| {
-            city.id == destination
-                && city.owner == unit.owner
-                && self.airlift_capacity_available(city, false)
-        }) else {
-            return false;
-        };
-        let destination_xy = (city.x, city.y);
-        let Some(source) = self
-            .airlift_origin(unit, destination_xy)
-            .map(|city| city.id)
-        else {
-            return false;
-        };
-        if source == destination {
+        if !self.can_airlift(unit, city) {
             return false;
         }
-        let (x, y, name) = (city.x, city.y, city.name.clone());
+        let (to, name) = ((city.x, city.y), city.name.clone());
+        self.finish_airlift(id, to, &name);
+        true
+    }
+
+    pub(in crate::sim) fn airlift_to_airfield(&mut self, id: UnitId, to: (i32, i32)) -> bool {
+        if self
+            .unit_by_id(id)
+            .is_none_or(|unit| !self.can_airlift_to_airfield(unit, to))
+        {
+            return false;
+        }
+        self.finish_airlift(id, to, "an Airfield");
+        true
+    }
+
+    fn finish_airlift(&mut self, id: UnitId, (x, y): (i32, i32), name: &str) {
+        let Some(index) = self.unit_index_by_id(id) else {
+            return;
+        };
         let unit = &mut self.units[index];
         let owner = unit.owner;
+        let from = (unit.x, unit.y);
         (unit.x, unit.y) = (x, y);
         unit.transport = None;
         unit.moves_left = 0;
@@ -118,180 +108,64 @@ impl Simulation {
         unit.clear_work();
         self.list_order.unit(unit);
         self.record_transport_change(id, None);
-        for city in &mut self.cities {
-            if city.id == source || city.id == destination {
-                city.airlift_used = true;
-            }
+        // One departure a turn for each Airport or Airfield; arrivals are free.
+        if let Some(city) = self.cities.iter_mut().find(|c| (c.x, c.y) == from) {
+            city.airlift_used = true;
+        } else {
+            self.airfields_used.insert(from);
         }
         self.refresh_diplomatic_contact_at(owner, x, y);
         self.refresh_visibility();
         if self.is_viewer(owner) {
             self.add_event(format!("A unit was airlifted to {name}."));
         }
-        true
     }
 
+    /// Whether `unit` may drop from where it stands (`0x5d0040`): it has spent
+    /// no movement this turn, and the city has an Airport or the tile an Airfield.
+    /// A Helicopter drops whoever is aboard.
     pub(crate) fn can_begin_paradrop(&self, unit: &Unit) -> bool {
-        !unit.paradropped
+        if unit.kind.is_fixed_wing_aircraft() {
+            return unit.moves_left > 0
+                && self.cargo_count(unit.id) > 0
+                && self.aircraft_on_base(unit);
+        }
+        // Retain the existing restriction on a peaceful foreign launch
+        // site until the ownership cases are established independently.
+        let source = self.tile(unit.x, unit.y);
+        if source.owner.is_some_and(|other| {
+            other != unit.owner && self.pact(unit.owner, other) == crate::sim::Pact::Peace
+        }) {
+            return false;
+        }
+        // Unit_can_airdrop checks movement spent, so a free rail step
+        // leaves the drop available even though the unit changed tiles.
+        unit.kind
+            .conquests_rule()
+            .has_capability(Capability::Paradrop)
+            && !unit.paradropped
+            && unit.moves_left > 0
+            && unit.moves_left >= self.unit_move_rate(unit)
             && unit.work_left == 0
             && unit.transport.is_none()
-            && (self.action_available_for_unit_fail_closed(
-                unit,
-                ActionId::ParadropUnitEnter,
-                (unit.x, unit.y),
-            ) || self.action_available_for_unit_fail_closed(
-                unit,
-                ActionId::ParadropUnitEnterConquer,
-                (unit.x, unit.y),
-            ))
+            && self.cargo_count(unit.id) == 0
+            && self.city_at(unit.x, unit.y).map_or_else(
+                || source.base == Some(Base::Airfield),
+                |city| self.has_airlift_building(city),
+            )
     }
 
+    /// Whether a person may pick the tile (`0x5d1fd0`): in range, and neither
+    /// water it knows of nor held by a foreign unit it sees. Anything may be
+    /// waiting on a tile it has not explored.
     fn paradrop_tile_legal(&self, unit: &Unit, x: i32, y: i32) -> bool {
-        let Some(range) = selected_paratroopers_range(unit.kind) else {
-            return false;
-        };
-        let distance = self.map_distance(unit.x, unit.y, x, y);
-        if !(0..self.map_wrap.height()).contains(&y) || distance < 1 || distance > range {
-            return false;
-        }
-        let Some(target_state) = self.known_tile_for(unit.owner, x, y) else {
-            return false;
-        };
-        (self.observed_city_owner(unit.owner, x, y).is_some()
-            || self.paradrop_tile_is_native(unit.kind, target_state))
-            && self
-                .selected_paradrop_action(unit, (x, y), target_state)
-                .is_some()
-    }
-
-    pub(in crate::sim) fn run_ai_paratrooper(&mut self, unit: &Unit) -> bool {
-        // daiparadrop.c first clears immediate threats and opportunistic
-        // attacks before considering a jump.
-        if !self.ai_military_rampage(unit.id, 1, 99999) {
-            return true;
-        }
-        let Some(unit) = self.unit_by_id(unit.id).cloned() else {
-            return true;
-        };
-        if !self.can_begin_paradrop(&unit) || unit.hp * 2 < unit.max_hit_points() {
-            return false;
-        }
-        let owner = unit.owner;
-        if self
-            .cities
-            .iter()
-            .any(|city| city.owner == owner && (city.x, city.y) == (unit.x, unit.y))
-            && !self.units.iter().any(|guard| {
-                guard.id != unit.id
-                    && guard.owner == owner
-                    && guard.kind.is_military()
-                    && guard.transport.is_none()
-                    && (guard.x, guard.y) == (unit.x, unit.y)
+        self.known_tile_for(unit.owner, x, y)
+            .is_none_or(|tile| !tile.terrain.is_water())
+            && !self.units.iter().any(|other| {
+                (other.x, other.y) == (x, y)
+                    && other.owner != unit.owner
+                    && self.unit_visible_to(unit.owner, other)
             })
-        {
-            return false;
-        }
-
-        let empty = |x, y| self.units.iter().all(|other| (other.x, other.y) != (x, y));
-        let cities = self.cities.iter().filter(|city| {
-            self.paradrop_tile_legal(&unit, city.x, city.y) && empty(city.x, city.y)
-        });
-        let threatened = cities
-            .clone()
-            .filter(|city| city.owner == owner)
-            .filter_map(|city| {
-                let danger = self
-                    .city_threats(city)
-                    .map(|(_, danger)| danger)
-                    .sum::<i32>();
-                (danger > 0).then_some((city.size * danger, city))
-            })
-            .max_by_key(|&(score, city)| (score, std::cmp::Reverse(city.id)));
-        if let Some((_, city)) = threatened {
-            return self.ai_paradrop_and_rampage(unit.id, city.x, city.y);
-        }
-        let labels = self.continent_labels();
-        let origin = labels[self.map_wrap.index(unit.x, unit.y)];
-        let conquest = cities
-            .filter(|city| self.at_war(owner, city.owner))
-            .max_by_key(|city| {
-                let overseas = labels[self.map_wrap.index(city.x, city.y)] != origin;
-                (city.size + i32::from(overseas), std::cmp::Reverse(city.id))
-            });
-        if let Some(city) = conquest {
-            return self.ai_paradrop_and_rampage(unit.id, city.x, city.y);
-        }
-
-        let mut best = None;
-        let mut best_value = 0.0;
-        let range = selected_paratroopers_range(unit.kind).unwrap_or(0);
-        let mut candidates = self.map_wrap.tiles_within_steps(unit.x, unit.y, range);
-        candidates.sort_unstable_by_key(|&(x, y, _)| self.map_wrap.index(x, y));
-        for (x, y, _) in candidates {
-            if !empty(x, y)
-                || !self.paradrop_tile_legal(&unit, x, y)
-                || self
-                    .cities
-                    .iter()
-                    .any(|city| (city.x, city.y) == (x, y) && owner != city.owner)
-            {
-                continue;
-            }
-            let mut staged = unit.clone();
-            (staged.x, staged.y) = (x, y);
-            for (dx, dy) in EIGHT_WAY_DIRS {
-                let Some((tx, ty)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
-                    continue;
-                };
-                if !self.tile(tx, ty).known_by[owner]
-                    || self.tile(tx, ty).terrain.is_water()
-                    || self.treaty_blocks_move(&staged, tx, ty)
-                {
-                    continue;
-                }
-                let Some(defender) = self
-                    .best_defender_id(&staged, tx, ty)
-                    .and_then(|id| self.unit_by_id(id))
-                else {
-                    continue;
-                };
-                let chance = combat_win_chance(
-                    Self::attack_power(&staged),
-                    staged.hp,
-                    self.defense_power_against(defender, tx, ty, staged.kind),
-                    defender.hp,
-                );
-                let threatened_hp: i32 = self
-                    .combat_stack_losses(defender, &staged)
-                    .filter(|unit| unit.transport.is_none())
-                    .map(|unit| unit.hp)
-                    .sum();
-                let value = chance * f64::from(threatened_hp * 100) - f64::from(staged.hp * 100)
-                    + f64::from(self.tile(x, y).terrain.defense_bonus() / 10);
-                if value > best_value {
-                    best_value = value;
-                    best = Some((x, y));
-                }
-            }
-        }
-        if let Some((x, y)) = best
-            && self.paradrop(unit.id, x, y)
-        {
-            self.ai_military_rampage(unit.id, 1, 1);
-            return true;
-        }
-        false
-    }
-
-    fn ai_paradrop_and_rampage(&mut self, id: UnitId, x: i32, y: i32) -> bool {
-        if self.paradrop(id, x, y) {
-            if self.unit_by_id(id).is_some() {
-                self.ai_military_rampage(id, 1, 1);
-            }
-            true
-        } else {
-            false
-        }
     }
 
     /// Rival paratroopers landing where we can see them: `MADEAIRDROP`.
@@ -313,24 +187,68 @@ impl Simulation {
             return false;
         }
         let x = x.rem_euclid(self.map_wrap.width());
-        if !self.paradrop_tile_legal(&unit, x, y) {
+        let away = self.map_distance(unit.x, unit.y, x, y);
+        if !(0..self.map_wrap.height()).contains(&y)
+            || !(1..=unit.kind.operational_range()).contains(&away)
+            // A computer nation asks nothing more (`0x452f41`).
+            || !self.is_classic(unit.owner) && !self.paradrop_tile_legal(&unit, x, y)
+        {
             if self.is_viewer(unit.owner) {
-                self.add_event("Paratroopers need a known native tile and permission to enter.");
+                self.add_event("Paratroopers cannot land there.");
             }
             return false;
         }
-        let Some(known_tile) = self.known_tile_for(unit.owner, x, y) else {
-            return false;
-        };
-        let Some(action) = self.selected_paradrop_action(&unit, (x, y), known_tile) else {
-            return false;
-        };
+        if unit.kind.is_fixed_wing_aircraft() {
+            return self.drop_passengers(&unit, (x, y));
+        }
+        self.land_from_the_air(&unit, (x, y))
+    }
 
-        // Freeciv first rejects a known non-native player-map tile, then
-        // resolves the actual tile. A remembered land tile can have changed
-        // to water since it was seen; that attempt is accepted and the unit
-        // is lost after the actual-tile check.
-        if !self.pf_native_tile(unit.kind, x, y) {
+    /// A Helicopter flies to the tile past whatever guards it, drops everyone
+    /// aboard there and comes back (`0x5d04b0`, `0x5d01a0`).
+    fn drop_passengers(&mut self, helicopter: &Unit, (x, y): (i32, i32)) -> bool {
+        let id = helicopter.id;
+        let passengers: Vec<Unit> = self
+            .units
+            .iter()
+            .filter(|unit| unit.transport == Some(id))
+            .cloned()
+            .collect();
+        if self.try_anti_aircraft_defense(id, x, y).is_some()
+            || !self.try_air_superiority_interceptions(id, (x, y))
+        {
+            if self.unit_by_id(id).is_none() {
+                // They fell with it, far from the city it left.
+                let aboard = passengers.iter().map(|unit| unit.id).collect();
+                self.remove_units_with_cargo_because(
+                    aboard,
+                    crate::sim::lifecycle::UnitRemoval::CargoLost,
+                );
+            }
+            self.refresh_visibility();
+            self.check_game_over_by(&[helicopter.owner]);
+            return true;
+        }
+        if let Some(live) = self.units.iter_mut().find(|unit| unit.id == id) {
+            live.moves_left = 0;
+            live.moved = true;
+            live.state = UnitState::Idle;
+            live.order = None;
+        }
+        self.goto_orders.cancel(id);
+        for passenger in passengers {
+            if let Some(index) = self.unit_index_by_id(passenger.id) {
+                self.set_transport(index, None);
+                self.land_from_the_air(&passenger, (x, y));
+            }
+        }
+        true
+    }
+
+    fn land_from_the_air(&mut self, unit: &Unit, (x, y): (i32, i32)) -> bool {
+        let id = unit.id;
+        // Over water it is lost (`0x5d02ad`).
+        if self.tile(x, y).terrain.is_water() {
             self.show_map_circle_to_player(unit.owner, x, y, unit.kind);
             if self.is_viewer(unit.owner) {
                 self.add_event(format!(
@@ -348,11 +266,7 @@ impl Simulation {
                 self.trace_air_mission(military_observation::AirMissionEvent {
                     to: Some((x, y)),
                     succeeded: false,
-                    ..military_observation::AirMissionEvent::new(
-                        &unit,
-                        "paradrop",
-                        (unit.x, unit.y),
-                    )
+                    ..military_observation::AirMissionEvent::new(unit, "paradrop", (unit.x, unit.y))
                 });
             }
             return true;
@@ -366,7 +280,9 @@ impl Simulation {
             .cloned()
             .collect();
         let hostile_city = city_owner.is_some_and(|owner| unit.owner != owner);
-        if (hostile_city && action != ActionId::ParadropUnitEnterConquer) || !occupiers.is_empty() {
+        // Any foreign city holds its own ground, garrisoned or not
+        // (`0x57a1ea`): a drop never takes one.
+        if hostile_city || !occupiers.is_empty() {
             self.show_map_circle_to_player(unit.owner, x, y, unit.kind);
             let mut main_victim = None;
             let mut secondary_victim = None;
@@ -387,8 +303,16 @@ impl Simulation {
                 }
             }
             let victim = main_victim.or(secondary_victim);
-            self.refresh_diplomatic_contact_at(unit.owner, x, y);
-            self.action_caught_casus_belli(&unit, action, victim, (x, y));
+            // A failed drop never moves the troop onto the map. Resolve
+            // direct encounters on the landing tile before removing it.
+            if let Some(city) = city_owner {
+                self.make_diplomatic_contact(unit.owner, city);
+            }
+            for defender in &occupiers {
+                if self.shows_its_nation_to(unit.owner, defender) {
+                    self.make_diplomatic_contact(unit.owner, defender.owner);
+                }
+            }
             if self.is_viewer(unit.owner) {
                 self.add_event("Paratroopers were lost landing on enemy units.");
                 self.in_script_words("AIRDROPFAILED", &[]);
@@ -402,11 +326,7 @@ impl Simulation {
                     to: Some((x, y)),
                     target_owner: victim,
                     succeeded: false,
-                    ..military_observation::AirMissionEvent::new(
-                        &unit,
-                        "paradrop",
-                        (unit.x, unit.y),
-                    )
+                    ..military_observation::AirMissionEvent::new(unit, "paradrop", (unit.x, unit.y))
                 });
             }
             return true;
@@ -416,13 +336,10 @@ impl Simulation {
             paratroopers.paradropped = true;
         }
         let actual_owner = self.tile(x, y).owner;
-        // The drop costs no movement, but Freeciv still runs the movement
-        // callback before applying action-success consequences.
-        let conquest_action = (action == ActionId::ParadropUnitEnterConquer).then_some(action);
-        if !self.enter_tile_with_conquest_action(id, x, y, 0, None, conquest_action) {
+        // Landing takes every move (`0x5d0498`).
+        if !self.enter_tile(id, x, y, i32::MAX, None) {
             return false;
         }
-        self.action_success_casus_belli(&unit, action, actual_owner, (x, y));
         self.refresh_visibility();
         self.report_airdrop(unit.owner, x, y);
         self.check_game_over_by(&[unit.owner]);
@@ -430,7 +347,7 @@ impl Simulation {
             self.trace_air_mission(military_observation::AirMissionEvent {
                 to: Some((x, y)),
                 target_owner: city_owner.or(actual_owner),
-                ..military_observation::AirMissionEvent::new(&unit, "paradrop", (unit.x, unit.y))
+                ..military_observation::AirMissionEvent::new(unit, "paradrop", (unit.x, unit.y))
             });
         }
         true

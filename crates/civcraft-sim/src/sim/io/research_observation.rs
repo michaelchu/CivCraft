@@ -14,8 +14,6 @@ pub enum TechnologySource {
     Village,
     FreeAdvance,
     FirstDiscoveryBonus,
-    CivilWar,
-    TransferLoss,
     #[cfg(test)]
     Unspecified,
     Unobserved,
@@ -326,7 +324,7 @@ mod tests {
         g.trace = trace::Collector::enabled(BTreeSet::from(["*".into()]), 1);
         g.start_research_observation();
         let cost = g.target_cost(0, Tech::POTTERY);
-        g.resolve_research_turn(0, cost);
+        g.finish_research(0);
         assert!(g.transfer_treaty_technology(0, 1, Tech::POTTERY));
         g.reconcile_research_observation();
         let s = g.observe_research();

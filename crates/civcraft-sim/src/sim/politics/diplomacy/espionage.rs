@@ -4,11 +4,18 @@
 //! not map units. Mission calculations are kept here so the UI never changes
 //! campaign state directly.
 
+use super::record::Deed;
 use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap};
+use crate::rules::native::{CultureOpinion, propaganda_modifier};
 use crate::sim::CityId;
 use crate::sim::{Building, City, Government, lifecycle, research_observation};
 
-const STANDARD_ESPIONAGE_TECH_RATE: i64 = 240;
+/// Chances in a hundred that a mission which worked is found out anyway.
+const PLANS_EXPOSED: i32 = 10;
+const SABOTAGE_EXPOSED: i32 = 20;
+const EXPOSE_EXPOSED: i32 = 10;
+/// What a Veteran agent's experience adds to a chance.
+const VETERAN_BONUS: i32 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EspionageMission {
@@ -63,6 +70,15 @@ impl EspionageRisk {
         }
     }
 
+    /// What this much care adds to the chance.
+    fn chance_bonus(self) -> i32 {
+        match self {
+            Self::Immediate => -20,
+            Self::Carefully => 0,
+            Self::Safely => 10,
+        }
+    }
+
     fn cost_multiplier(self) -> (i64, i64) {
         match self {
             Self::Immediate => (1, 1),
@@ -71,18 +87,12 @@ impl EspionageRisk {
         }
     }
 
+    /// The chance in percent that a mission gets past the target
+    /// (`0x52e1e0`, experience added after the first limits at `0x52e510`).
     fn escape_chance(self, spy: bool, veteran: bool) -> i32 {
-        match (spy, veteran, self) {
-            (false, _, Self::Immediate) => 40,
-            (false, _, Self::Carefully) => 55,
-            (false, _, Self::Safely) => 65,
-            (true, false, Self::Immediate) => 60,
-            (true, false, Self::Carefully) => 75,
-            (true, false, Self::Safely) => 85,
-            (true, true, Self::Immediate) => 70,
-            (true, true, Self::Carefully) => 85,
-            (true, true, Self::Safely) => 95,
-        }
+        let base: i32 = if spy { 75 } else { 60 };
+        let experience = if veteran { VETERAN_BONUS } else { 0 };
+        ((base + self.chance_bonus()).clamp(0, 95) + experience).clamp(0, 100)
     }
 }
 
@@ -227,7 +237,7 @@ impl Simulation {
                     era: self.advisor_era(owner),
                     spy_veteran: relation
                         .and_then(|relation| relation.spy[direction])
-                        .map(|spy| spy.veteran),
+                        .map(|_| self.veteran_spies(viewer)),
                 }
             })
             .collect()
@@ -571,11 +581,9 @@ impl Simulation {
             if !self.spend_espionage_gold(actor, cost) {
                 return fail(self, "Your treasury cannot cover the Spy planting cost.");
             }
-            let veteran = matches!(
-                self.players[actor].government,
-                Government::COMMUNISM | Government::FASCISM
-            );
-            let success = self.rand_below(100) < if veteran { 60 } else { 50 };
+            let veteran = self.veteran_spies(actor);
+            let chance = 50 + if veteran { VETERAN_BONUS } else { 0 };
+            let success = self.rand_below(100) < chance;
             let relation = self.diplomacy.relations.entry(relation_key).or_default();
             if success {
                 relation.spy[direction] = Some(SpyAsset { veteran });
@@ -654,14 +662,28 @@ impl Simulation {
                 actor,
                 city_id,
                 cost,
-                spy.is_some_and(|asset| asset.veteran),
+                spy.is_some() && self.veteran_spies(actor),
             );
         }
 
         let escape_chance =
-            risk.escape_chance(spy.is_some(), spy.is_some_and(|asset| asset.veteran));
-        let escaped = self.rand_below(100) < escape_chance;
-        let succeeded = escaped && self.rand_below(100) < 80;
+            risk.escape_chance(spy.is_some(), spy.is_some() && self.veteran_spies(actor));
+        // There must be a Spy of theirs for counterespionage to find.
+        let enemy_spy = self
+            .diplomacy
+            .relations
+            .get(&relation_key)
+            .is_some_and(|relation| relation.spy[usize::from(opponent > actor)].is_some());
+        let escaped = self.rand_below(100) < escape_chance
+            && (mission != EspionageMission::ExposeEnemySpy || enemy_spy);
+        // Only stolen technology and maps can fail without being found out.
+        let succeeded = escaped
+            && match mission {
+                EspionageMission::StealTechnology | EspionageMission::StealWorldMap => {
+                    self.rand_below(100) < 80
+                }
+                _ => true,
+            };
         if !escaped {
             self.diplomacy
                 .relations
@@ -717,12 +739,17 @@ impl Simulation {
                     return true;
                 }
                 let tech = eligible[self.rand_below(eligible.len() as i32) as usize];
+                let was_researching = self.players[actor].researching == tech;
                 self.discover_with_source(
                     actor,
                     tech,
                     research_observation::TechnologySource::Espionage,
                     Some(opponent),
                 );
+                if was_researching {
+                    let next = self.next_research_target(actor);
+                    self.choose_research_tech(actor, next);
+                }
                 self.add_espionage_event(
                     actor,
                     opponent,
@@ -775,28 +802,73 @@ impl Simulation {
             EspionageMission::ExposeEnemySpy => {
                 let reverse = usize::from(opponent > actor);
                 if let Some(relation) = self.diplomacy.relations.get_mut(&relation_key) {
-                    if relation.spy[reverse].is_some() {
-                        relation.spy[reverse] = None;
-                        self.add_espionage_event(
-                            actor,
-                            opponent,
-                            format!(
-                                "Your counterespionage operation exposed {}'s Spy.",
-                                self.players[opponent].name
-                            ),
-                        );
-                    } else {
-                        self.add_espionage_event(
-                            actor,
-                            opponent,
-                            "The counterespionage operation found no enemy Spy.".to_owned(),
-                        );
-                    }
+                    relation.spy[reverse] = None;
                 }
+                self.add_espionage_event(
+                    actor,
+                    opponent,
+                    format!(
+                        "Your counterespionage operation exposed {}'s Spy.",
+                        self.players[opponent].name
+                    ),
+                );
             }
             _ => return false,
         }
+        let exposed = match mission {
+            EspionageMission::StealMilitaryPlans => PLANS_EXPOSED,
+            EspionageMission::SabotageProduction => SABOTAGE_EXPOSED,
+            EspionageMission::ExposeEnemySpy => EXPOSE_EXPOSED,
+            _ => 0,
+        };
+        if exposed > 0 && self.rand_below(100) < exposed {
+            if let Some(relation) = self.diplomacy.relations.get_mut(&relation_key) {
+                relation.spy[direction] = None;
+            }
+            self.record_espionage_discovery(opponent, actor);
+            self.add_espionage_event(
+                actor,
+                opponent,
+                format!(
+                    "The {} mission was traced back to you by {}.",
+                    mission.name(),
+                    self.players[opponent].name
+                ),
+            );
+        }
         true
+    }
+
+    /// Only Communism and Fascism train Veteran spies.
+    fn veteran_spies(&self, owner: usize) -> bool {
+        matches!(
+            self.players[owner].government,
+            Government::COMMUNISM | Government::FASCISM
+        )
+    }
+
+    /// The chance in percent, before its limits, that `actor`'s propaganda wins
+    /// over one citizen of `city`.
+    fn propaganda_chance(&self, actor: usize, city: &City, veteran: bool) -> i32 {
+        // Civ III reads the spy's row and the target's column (`0x49ae80`). The
+        // rest of the mission is ours (AGENTS.md, custom espionage).
+        let opinion = CultureOpinion::of(
+            self.civilization_culture(actor),
+            self.civilization_culture(city.owner),
+        );
+        let government_modifier = propaganda_modifier(
+            self.players[actor].government.index(),
+            self.players[city.owner].government.index(),
+        );
+        let bonus = |applies: bool, percent: i32| if applies { percent } else { 0 };
+        opinion.propaganda
+            + government_modifier
+            + bonus(veteran, 10)
+            + bonus(city.anarchy > 0, 10)
+            + bonus(self.base_city_celebrating(city), -10)
+            + bonus(city.has_building(Building::COURTHOUSE), -20)
+            + bonus(city.has_building(Building::PALACE), -40)
+            - 5 * self.garrison(city)
     }
 
     fn execute_propaganda(
@@ -826,36 +898,7 @@ impl Simulation {
             );
             return true;
         }
-        let culture_modifier = propaganda_culture_modifier(
-            self.civilization_culture(actor),
-            self.civilization_culture(opponent),
-        );
-        let government_modifier = propaganda_government_modifier(
-            self.players[opponent].government,
-            self.players[actor].government,
-        );
-        let garrison = self
-            .units
-            .iter()
-            .filter(|unit| {
-                unit.owner == opponent
-                    && unit.x == city.x
-                    && unit.y == city.y
-                    && unit.kind.is_military()
-            })
-            .count() as i32;
-        let modifier = government_modifier + culture_modifier + if veteran { 10 } else { 0 }
-            - 5 * garrison
-            - if city.has_building(Building::COURTHOUSE) {
-                20
-            } else {
-                0
-            }
-            - if city.has_building(Building::PALACE) {
-                40
-            } else {
-                0
-            };
+        let modifier = self.propaganda_chance(actor, &city, veteran);
         let human_nationals = city
             .foreign_citizens
             .iter()
@@ -864,7 +907,7 @@ impl Simulation {
         let influenced = (0..city.size)
             .filter(|citizen| {
                 let nationality_bonus = if *citizen < human_nationals { 20 } else { 0 };
-                self.rand_below(100) < (modifier + nationality_bonus).clamp(0, 100)
+                self.rand_below(100) < (modifier + nationality_bonus).clamp(0, 95)
             })
             .count() as i32;
         if influenced * 4 >= city.size * 3 {
@@ -906,7 +949,7 @@ impl Simulation {
         if self.is_viewer(actor) {
             self.add_event(format!(
                 "Intelligence report: {} (size {}) produces {}; {} shield(s) invested; {garrison} unit(s); buildings: {}.{cost}",
-                city.name, city.size, city.production.name(), city.shields, if buildings.is_empty() { "none" } else { &buildings }
+                city.name, city.size, city.production.name(), city.build_progress(), if buildings.is_empty() { "none" } else { &buildings }
             ));
         }
     }
@@ -918,19 +961,14 @@ impl Simulation {
     }
 
     fn record_espionage_discovery(&mut self, victim: usize, offender: usize) {
-        self.record_provocation(victim, offender);
-        self.record_diplomatic_incident(
-            offender,
-            Some(victim),
-            super::DiplomaticIncident::Snooping,
-            false,
-        );
+        self.diplomacy.remember(victim, offender, Deed::SpyCaught);
         if self.is_viewer(victim) && !self.is_viewer(offender) {
             self.add_event(format!(
                 "Espionage alert: {} was caught conducting a covert operation.",
                 self.players[offender].name
             ));
         }
+        self.provoke(victim, offender);
     }
 
     fn spend_espionage_gold(&mut self, owner: usize, cost: i32) -> bool {
@@ -941,6 +979,9 @@ impl Simulation {
         true
     }
 
+    /// The price of a mission against `city` (`0x52df40`): the mission's own
+    /// part and a charge for distance, less for each citizen of ours there,
+    /// then more for care.
     fn espionage_cost(
         &self,
         actor: usize,
@@ -949,90 +990,58 @@ impl Simulation {
         mission: EspionageMission,
         risk: EspionageRisk,
     ) -> i32 {
+        use EspionageMission::*;
         let distance = self
             .cities
             .iter()
             .filter(|own| own.owner == actor)
-            .map(|own| self.map_distance(own.x, own.y, city.x, city.y))
+            .map(|own| self.civ3_distance(own.x, own.y, city.x, city.y))
             .min()
             .unwrap_or(0) as i64;
-        let level = if city.size <= 6 {
-            1
-        } else if city.size <= 12 {
-            2
-        } else {
-            3
+        let level = match city.size {
+            ..=6 => 1,
+            7..=12 => 2,
+            _ => 3,
         };
-        let pop = i64::from(city.size);
-        let base = match mission {
-            EspionageMission::EstablishEmbassy => 20,
-            EspionageMission::InvestigateCity => 10,
-            EspionageMission::StealTechnology => 10,
-            EspionageMission::PlantSpy => 60,
-            EspionageMission::StealWorldMap => 1,
-            EspionageMission::StealMilitaryPlans => 10,
-            EspionageMission::SabotageProduction => 10,
-            EspionageMission::InitiatePropaganda => 100,
-            EspionageMission::ExposeEnemySpy => 80,
+        let size = i64::from(city.size.max(0));
+        let part = match mission {
+            EstablishEmbassy => 20 + size,
+            InvestigateCity => 10 * size,
+            StealTechnology => {
+                10 * self.players[opponent].known.len() as i64 * i64::from(self.map_tech_rate())
+                    / 100
+            }
+            PlantSpy => 60,
+            // Conquests counts both halves of a staggered row in its width.
+            StealWorldMap => i64::from(2 * self.map_wrap.width() + self.map_wrap.height()) / 2,
+            StealMilitaryPlans => {
+                10 * self
+                    .units
+                    .iter()
+                    .filter(|unit| unit.owner == opponent)
+                    .count() as i64
+            }
+            SabotageProduction => 10 * i64::from(city.shields.max(0)),
+            InitiatePropaganda => {
+                let base = 100 * size;
+                let gold = |owner: usize| i64::from(self.players[owner].gold.max(0));
+                let culture = |owner: usize| i128::from(self.civilization_culture(owner).max(0));
+                let by_culture = (i128::from(base) * culture(opponent) / culture(actor).max(1))
+                    .min(i128::from(i32::MAX)) as i64;
+                base + (base / 2 * gold(opponent) / gold(actor).max(1)) + by_culture
+            }
+            ExposeEnemySpy => 80,
         };
-        let scale = (distance * i64::from(level)).saturating_add(base);
-        let factor = match mission {
-            EspionageMission::EstablishEmbassy => scale.saturating_add(pop),
-            EspionageMission::InvestigateCity => distance * i64::from(level) + base * pop,
-            EspionageMission::StealTechnology => {
-                distance * i64::from(level)
-                    + base
-                        * self.players[opponent].known.len() as i64
-                        * STANDARD_ESPIONAGE_TECH_RATE
-                        / 100
-            }
-            EspionageMission::PlantSpy | EspionageMission::ExposeEnemySpy => scale,
-            EspionageMission::StealWorldMap => {
-                distance * i64::from(level)
-                    + base * ((self.map_wrap.width() + self.map_wrap.height()) / 2) as i64
-            }
-            EspionageMission::StealMilitaryPlans => {
-                distance * i64::from(level)
-                    + base
-                        * self
-                            .units
-                            .iter()
-                            .filter(|unit| unit.owner == opponent)
-                            .count() as i64
-            }
-            EspionageMission::SabotageProduction => {
-                distance * i64::from(level) + base * i64::from(city.shields.max(0))
-            }
-            EspionageMission::InitiatePropaganda => {
-                let own_culture = i128::from(self.civilization_culture(actor).max(1));
-                let rival_culture = i128::from(self.civilization_culture(opponent).max(0));
-                // The price follows what the city holds, not just its size, so a
-                // small wonder city is not a bargain. Wonders count double.
-                let holdings: i64 =
-                    city.buildings
-                        .iter()
-                        .filter(|building| {
-                            !matches!(building.data().genus, crate::rules::Genus::Special)
-                                && **building != Building::PALACE
-                        })
-                        .map(|building| {
-                            let data = building.data();
-                            let weight = match data.genus {
-                                crate::rules::Genus::SmallWonder
-                                | crate::rules::Genus::GreatWonder => 2,
-                                _ => 1,
-                            };
-                            i64::from(data.cost.max(0)) * weight
-                        })
-                        .sum();
-                distance * i64::from(level)
-                    + ((i128::from(base * pop + holdings) * (own_culture + rival_culture)
-                        / own_culture)
-                        .min(i128::from(i64::MAX)) as i64)
-            }
-        };
+        let ours = city
+            .foreign_citizens
+            .iter()
+            .find(|(nation, _)| *nation == actor)
+            .map_or(0, |(_, count)| i64::from(*count));
+        let price = part.saturating_add(distance * level);
+        let price = price.saturating_mul(2 * size - ours + 1) / (2 * size + 1);
+        // 0x52e1e0 applies the risk multiplier table unconditionally.
         let (num, den) = risk.cost_multiplier();
-        ((factor.saturating_mul(num) / den).clamp(1, i64::from(i32::MAX))) as i32
+        (price.saturating_mul(num) / den).clamp(1, i64::from(i32::MAX)) as i32
     }
 }
 
@@ -1080,40 +1089,6 @@ impl Simulation {
         relation.embassy[0] = embassy;
         relation.spy[0] = spy.then_some(SpyAsset { veteran: false });
         game
-    }
-}
-
-fn propaganda_government_modifier(attacker: Government, defender: Government) -> i32 {
-    let row = match attacker {
-        Government::DESPOTISM => [15, 0, -10, -15, -20, -30, 0, 0],
-        Government::MONARCHY => [20, 15, 0, -5, -10, -25, 0, 0],
-        Government::COMMUNISM => [25, 20, 5, 0, -10, -20, 0, 0],
-        Government::REPUBLIC => [30, 25, 10, 8, 0, -5, 0, 0],
-        Government::DEMOCRACY => [35, 30, 20, 10, 5, 0, 0, 0],
-        Government::FASCISM => [0, 0, -5, -20, -10, -10, 0, 0],
-        Government::FEUDALISM => [0, 15, 0, -10, -10, -20, -25, 0],
-        _ => return 0,
-    };
-    row.get(defender.index()).copied().unwrap_or(0)
-}
-
-fn propaganda_culture_modifier(attacker_culture: i64, defender_culture: i64) -> i32 {
-    let attacker = i128::from(attacker_culture.max(0));
-    let defender = i128::from(defender_culture.max(0));
-    if attacker == 0 {
-        3
-    } else if defender == 0 || attacker >= defender * 3 {
-        30
-    } else if attacker >= defender * 2 {
-        25
-    } else if attacker >= defender {
-        20
-    } else if attacker * 4 >= defender * 3 {
-        10
-    } else if attacker * 2 >= defender {
-        5
-    } else {
-        3
     }
 }
 

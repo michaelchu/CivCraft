@@ -6,7 +6,7 @@
 //! `layering_tests.rs`).
 
 pub(in crate::sim) mod aviation;
-pub(in crate::sim) mod fuel_paths;
+
 pub(in crate::sim) mod movement;
 pub(in crate::sim) mod normal_paths;
 pub(in crate::sim) mod pathfinding;

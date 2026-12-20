@@ -1,6 +1,5 @@
 pub mod config;
 mod event_compaction;
-mod freeciv;
 #[cfg(feature = "minimap-png")]
 mod minimap;
 mod observation_changes;
@@ -51,6 +50,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
         scenario::generated(config.seed, config.world)
     };
     scenario.seat_agents(agents, &config.seat_agents)?;
+    scenario.configure_profiles(&config.agent_profiles)?;
     if config.no_imagine {
         scenario.game.set_imagining(false);
     }
@@ -109,6 +109,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
         0,
         None,
         scenario.game.game_over(),
+        scenario.game.game_result(),
         scenario.game.trace().dropped(),
     )?;
     let mut turns = 0;
@@ -161,6 +162,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
                 turns,
                 None,
                 scenario.game.game_over(),
+                scenario.game.game_result(),
                 scenario.game.trace().dropped(),
             )?;
             println!(
@@ -202,6 +204,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
         turns,
         Some(reason),
         scenario.game.game_over(),
+        scenario.game.game_result(),
         scenario.game.trace().dropped(),
     )?;
     if let Some(table) = report.profile_table() {
@@ -230,7 +233,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
 /// the agents in `agents` to `--seat-agent`, scenarios and saved campaigns.
 pub fn run_cli(args: &[String], agents: AgentRegistry) -> Result<(), String> {
     if args.iter().any(|a| a == "--help") {
-        println!("{}", config::HELP);
+        println!("{}", config::help(agents));
         return Ok(());
     }
     if args.iter().any(|a| a == "--list-analyzers") {
@@ -240,10 +243,6 @@ pub fn run_cli(args: &[String], agents: AgentRegistry) -> Result<(), String> {
     if args.iter().any(|a| a == "--list-scenarios") {
         println!("{}", scenario::names().collect::<Vec<_>>().join("\n"));
         return Ok(());
-    }
-    // Not by pairs: a switch such as `--no-imagine` takes no value.
-    if args.iter().any(|a| a == "--engine") {
-        return freeciv::run(args);
     }
     run(config::Config::parse(args)?, agents)
 }

@@ -22,7 +22,9 @@ pub struct Tile {
     pub road: bool,
     pub railroad: bool,
     pub irrigation: bool,
-    pub farmland: bool,
+    /// Farmland's place in old saves.
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    pub(in crate::sim) retired_farmland: bool,
     pub pollution: bool,
     pub fallout: bool,
     /// Bombardment damage that reduces this tile's food, shield, and trade
@@ -31,8 +33,11 @@ pub struct Tile {
     pub craters: bool,
     pub base: Option<crate::sim::Base>,
     pub mine: bool,
-    pub oil_well: bool,
-    pub oil_platform: bool,
+    /// The oil well's and oil platform's places in old saves.
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    pub(in crate::sim) retired_oil_well: bool,
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    pub(in crate::sim) retired_oil_platform: bool,
     pub owner: Option<usize>,
     pub border_city: Option<CityId>,
     /// Which players know this tile. The viewer's current sight and each
@@ -60,13 +65,6 @@ impl Tile {
         }
         if target.irrigation_time() == 0 {
             self.irrigation = false;
-            self.farmland = false;
-        }
-        if !matches!(target, Terrain::Desert | Terrain::Glacier) {
-            self.oil_well = false;
-        }
-        if target != Terrain::Ocean {
-            self.oil_platform = false;
         }
         if target.mine_time() == 0 {
             self.mine = false;
@@ -90,13 +88,10 @@ impl Tile {
             self.road,
             self.railroad,
             self.irrigation,
-            self.farmland,
             self.pollution,
             self.fallout,
             self.craters,
             self.mine,
-            self.oil_well,
-            self.oil_platform,
         ]
         .into_iter()
         .enumerate()
@@ -127,14 +122,14 @@ impl From<crate::world::GeneratedTile> for Tile {
             road: false,
             railroad: false,
             irrigation: false,
-            farmland: false,
+            retired_farmland: false,
             pollution: false,
             fallout: false,
             craters: false,
             base: None,
             mine: false,
-            oil_well: false,
-            oil_platform: false,
+            retired_oil_well: false,
+            retired_oil_platform: false,
             owner: None,
             border_city: None,
             known_by: [false; PLAYER_SLOTS].into(),
@@ -150,10 +145,7 @@ impl Tile {
             Target::Road => self.road = false,
             Target::Railroad => self.railroad = false,
             Target::Irrigation => self.irrigation = false,
-            Target::Farmland => self.farmland = false,
             Target::Mine => self.mine = false,
-            Target::OilWell => self.oil_well = false,
-            Target::OilPlatform => self.oil_platform = false,
             Target::Base(base) => self.base = base.underlying_after_removal(),
         }
     }
@@ -164,25 +156,13 @@ impl Tile {
         self.road = false;
         self.railroad = false;
         self.irrigation = false;
-        self.farmland = false;
         self.mine = false;
-        self.oil_well = false;
-        self.oil_platform = false;
     }
 
     pub(crate) fn active_resource(&self) -> Option<Resource> {
+        // It is placed only where it can lie, and then outlasts its terrain:
+        // rubber stays when the jungle is cleared, as in Civ III.
         self.resource
-            .filter(|resource| self.terrain.resource_options().contains(resource))
-    }
-
-    #[cfg(test)]
-    pub(in crate::sim) fn irrigation_food(&self) -> i32 {
-        let bonus = self.terrain.irrigation_bonus();
-        if self.terrain == Terrain::Desert && self.river && self.resource != Some(Resource::Oasis) {
-            bonus * 2
-        } else {
-            bonus
-        }
     }
 
     #[cfg(test)]
@@ -191,10 +171,10 @@ impl Tile {
             .terrain
             .yields_with_resource(self.active_resource(), self.river);
         if self.irrigation {
-            food += self.irrigation_food();
+            food += self.terrain.irrigation_bonus();
         }
         if self.mine {
-            shields += self.terrain.mine_bonus() + i32::from(self.oil_well);
+            shields += self.terrain.mine_bonus();
         }
         if self.road {
             trade += self.terrain.road_trade_bonus();

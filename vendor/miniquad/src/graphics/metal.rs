@@ -269,7 +269,14 @@ pub struct MetalContext {
     textures: Textures,
     passes: Vec<RenderPassInternal>,
     command_queue: ObjcId,
-    command_buffer: Option<ObjcId>,
+    // Retained: Metal returns it autoreleased, and the frame loop drains its pool every iteration.
+    command_buffer: Option<RcObjcId>,
+    // Draw calls recorded earlier in a frame may still refer to a texture or buffer that was
+    // deleted since, for example when macroquad's glyph atlas grows. These are released, and
+    // their slots cleared, once the frame has been committed.
+    deleted_textures: Vec<TextureId>,
+    deleted_buffers: Vec<BufferId>,
+    replaced_samplers: Vec<RcObjcId>,
     render_encoder: Option<ObjcId>,
     view: ObjcId,
     device: ObjcId,
@@ -289,6 +296,48 @@ impl Default for MetalContext {
 }
 
 impl MetalContext {
+    fn new_command_buffer(&self) -> RcObjcId {
+        let command_buffer: ObjcId = unsafe { msg_send![self.command_queue, commandBuffer] };
+        RcObjcId::from_unowned(
+            NonNull::new(command_buffer).expect("could not create a Metal command buffer"),
+        )
+    }
+
+    /// The command buffer of the current frame, created on first use.
+    fn current_command_buffer(&mut self) -> ObjcId {
+        if self.command_buffer.is_none() {
+            self.command_buffer = Some(self.new_command_buffer());
+        }
+        self.command_buffer.as_ref().unwrap().as_id()
+    }
+
+    fn replace_sampler(&mut self, texture: TextureId, sampler: ObjcId) {
+        let old = std::mem::replace(&mut self.textures.get_mut(texture).sampler, sampler);
+        self.replaced_samplers
+            .extend(NonNull::new(old).map(RcObjcId::from_owned));
+    }
+
+    /// Releases everything deleted since the last commit. Clearing the slots makes a repeated
+    /// delete harmless, because messages to nil do nothing.
+    fn release_deleted(&mut self) {
+        self.replaced_samplers.clear();
+        for id in std::mem::take(&mut self.deleted_textures) {
+            let texture = self.textures.get_mut(id);
+            for object in [
+                &mut texture.texture,
+                &mut texture.sampler,
+                &mut texture.sampler_descriptor,
+            ] {
+                unsafe { msg_send_![std::mem::replace(object, nil), release] };
+            }
+        }
+        for id in std::mem::take(&mut self.deleted_buffers) {
+            for buffer in &mut self.buffers[id.0].raw {
+                unsafe { msg_send_![std::mem::replace(buffer, nil), release] };
+            }
+        }
+    }
+
     pub fn new() -> MetalContext {
         unsafe {
             let view = crate::window::apple_view();
@@ -361,6 +410,9 @@ impl MetalContext {
             MetalContext {
                 command_queue,
                 command_buffer: None,
+                deleted_textures: vec![],
+                deleted_buffers: vec![],
+                replaced_samplers: vec![],
                 render_encoder: None,
                 view,
                 device,
@@ -400,9 +452,11 @@ impl RenderingBackend for MetalContext {
         if self.render_encoder.is_some() {
             return Err("finish the Metal render pass before reading pixels");
         }
-        let command_buffer = self
+        let frame = self
             .command_buffer
+            .clone()
             .ok_or("no rendered Metal frame to capture")?;
+        let command_buffer = frame.as_id();
         unsafe {
             let drawable = msg_send_![self.view, currentDrawable];
             let texture = msg_send_![drawable, texture];
@@ -458,7 +512,7 @@ impl RenderingBackend for MetalContext {
             // Any subsequent drawing and presentation continue in a new command buffer.
             msg_send_![command_buffer, commit];
             msg_send_![command_buffer, waitUntilCompleted];
-            self.command_buffer = Some(msg_send_![self.command_queue, commandBuffer]);
+            self.command_buffer = Some(self.new_command_buffer());
             const MTL_COMMAND_BUFFER_COMPLETED: u64 = 4;
             let status: u64 = msg_send![command_buffer, status];
             if status != MTL_COMMAND_BUFFER_COMPLETED {
@@ -488,18 +542,10 @@ impl RenderingBackend for MetalContext {
         buffer.size
     }
     fn delete_buffer(&mut self, buffer: BufferId) {
-        let buffer = &self.buffers[buffer.0];
-        unsafe {
-            for buffer in &buffer.raw {
-                msg_send_![*buffer, release];
-            }
-        }
+        self.deleted_buffers.push(buffer);
     }
     fn delete_texture(&mut self, texture: TextureId) {
-        let texture = self.textures.get(texture);
-        unsafe {
-            msg_send_![texture.texture, release];
-        }
+        self.deleted_textures.push(texture);
     }
     fn apply_viewport(&mut self, _x: i32, _y: i32, _w: i32, _h: i32) {}
     fn apply_scissor_rect(&mut self, x: i32, y: i32, w: i32, h: i32) {
@@ -520,8 +566,6 @@ impl RenderingBackend for MetalContext {
         filter: FilterMode,
         mipmap_filter: MipmapFilterMode,
     ) {
-        let texture = self.textures.get_mut(texture);
-
         let filter = match filter {
             FilterMode::Nearest => MTLSamplerMinMagFilter::Nearest,
             FilterMode::Linear => MTLSamplerMinMagFilter::Linear,
@@ -533,32 +577,33 @@ impl RenderingBackend for MetalContext {
             MipmapFilterMode::Linear => MTLSamplerMipFilter::Linear,
         };
 
-        texture.sampler = unsafe {
+        let sampler = unsafe {
             let sampler_descriptor = msg_send_![class!(MTLSamplerDescriptor), new];
             msg_send_![sampler_descriptor, setMinFilter: filter];
             msg_send_![sampler_descriptor, setMipFilter: mipmap_filter];
-            msg_send_![
+            let sampler = msg_send_![
                 self.device,
                 newSamplerStateWithDescriptor: sampler_descriptor
-            ]
+            ];
+            msg_send_![sampler_descriptor, release];
+            sampler
         };
+        self.replace_sampler(texture, sampler);
     }
     fn texture_set_mag_filter(&mut self, texture: TextureId, filter: FilterMode) {
-        let texture = self.textures.get_mut(texture);
-
         let filter = match filter {
             FilterMode::Nearest => MTLSamplerMinMagFilter::Nearest,
             FilterMode::Linear => MTLSamplerMinMagFilter::Linear,
         };
 
-        texture.sampler = unsafe {
-            msg_send_![texture.sampler_descriptor, setMagFilter: filter];
-            msg_send_![self.device, newSamplerStateWithDescriptor: texture.sampler_descriptor]
+        let descriptor = self.textures.get(texture).sampler_descriptor;
+        let sampler = unsafe {
+            msg_send_![descriptor, setMagFilter: filter];
+            msg_send_![self.device, newSamplerStateWithDescriptor: descriptor]
         };
+        self.replace_sampler(texture, sampler);
     }
     fn texture_set_wrap(&mut self, texture: TextureId, wrap_x: TextureWrap, wrap_y: TextureWrap) {
-        let texture = self.textures.get_mut(texture);
-
         let wrap_s = match wrap_x {
             TextureWrap::Repeat => MTLSamplerAddressMode::Repeat,
             TextureWrap::Mirror => MTLSamplerAddressMode::MirrorRepeat,
@@ -571,12 +616,14 @@ impl RenderingBackend for MetalContext {
             TextureWrap::Clamp => MTLSamplerAddressMode::ClampToEdge,
         };
 
-        texture.sampler = unsafe {
-            //msg_send_![texture.sampler_descriptor, setRAddressMode: wrap];
-            msg_send_![texture.sampler_descriptor, setSAddressMode: wrap_s];
-            msg_send_![texture.sampler_descriptor, setTAddressMode: wrap_t];
-            msg_send_![self.device, newSamplerStateWithDescriptor: texture.sampler_descriptor]
+        let descriptor = self.textures.get(texture).sampler_descriptor;
+        let sampler = unsafe {
+            //msg_send_![descriptor, setRAddressMode: wrap];
+            msg_send_![descriptor, setSAddressMode: wrap_s];
+            msg_send_![descriptor, setTAddressMode: wrap_t];
+            msg_send_![self.device, newSamplerStateWithDescriptor: descriptor]
         };
+        self.replace_sampler(texture, sampler);
     }
     fn texture_resize(
         &mut self,
@@ -592,10 +639,7 @@ impl RenderingBackend for MetalContext {
     }
     fn texture_generate_mipmaps(&mut self, texture: TextureId) {
         unsafe {
-            if self.command_buffer.is_none() {
-                self.command_buffer = Some(msg_send![self.command_queue, commandBuffer]);
-            }
-            let command_buffer = self.command_buffer.unwrap();
+            let command_buffer = self.current_command_buffer();
             let encoder = msg_send_![command_buffer, blitCommandEncoder];
             let texture = self.textures.get(texture);
             msg_send_![encoder, generateMipmapsForTexture: texture.texture];
@@ -712,9 +756,6 @@ impl RenderingBackend for MetalContext {
                 }
             };
 
-            unsafe {
-                msg_send_![buffer, retain];
-            }
             raw[i] = buffer;
         }
         let buffer = Buffer {
@@ -846,7 +887,6 @@ impl RenderingBackend for MetalContext {
 
         let texture = unsafe {
             let sampler_descriptor = msg_send_![class!(MTLSamplerDescriptor), new];
-            msg_send_![sampler_descriptor, retain];
             let min_filter = match params.min_filter {
                 FilterMode::Nearest => MTLSamplerMinMagFilter::Nearest,
                 FilterMode::Linear => MTLSamplerMinMagFilter::Linear,
@@ -871,7 +911,6 @@ impl RenderingBackend for MetalContext {
                 newSamplerStateWithDescriptor: sampler_descriptor
             ];
             let raw_texture = msg_send_![self.device, newTextureWithDescriptor: descriptor];
-            msg_send_![raw_texture, retain];
             self.textures.0.push(Texture {
                 sampler: sampler_state,
                 texture: raw_texture,
@@ -1247,9 +1286,7 @@ impl RenderingBackend for MetalContext {
 
     fn begin_pass(&mut self, pass: Option<RenderPass>, action: PassAction) {
         unsafe {
-            if self.command_buffer.is_none() {
-                self.command_buffer = Some(msg_send![self.command_queue, commandBuffer]);
-            }
+            let command_buffer = self.current_command_buffer();
 
             let (descriptor, _, _) = match pass {
                 None => {
@@ -1299,7 +1336,7 @@ impl RenderingBackend for MetalContext {
             }
 
             let render_encoder = msg_send_![
-                self.command_buffer.unwrap(),
+                command_buffer,
                 renderCommandEncoderWithDescriptor: descriptor
             ];
 
@@ -1367,16 +1404,17 @@ impl RenderingBackend for MetalContext {
             assert!(!self.command_queue.is_null());
             let drawable: ObjcId = msg_send!(self.view, currentDrawable);
             //msg_send_![drawable, retain];
-            msg_send_![self.command_buffer.unwrap(), presentDrawable: drawable];
-            msg_send_![self.command_buffer.unwrap(), commit];
-            msg_send_![self.command_buffer.unwrap(), waitUntilCompleted];
+            let command_buffer = self.command_buffer.take().unwrap();
+            msg_send_![command_buffer.as_id(), presentDrawable: drawable];
+            msg_send_![command_buffer.as_id(), commit];
+            msg_send_![command_buffer.as_id(), waitUntilCompleted];
         }
+        self.release_deleted();
         for buffer in &mut self.buffers {
             buffer.next_value = 0;
         }
         self.current_ub_offset = 0;
         self.current_pipeline = None;
-        self.command_buffer = None;
         if (self.current_frame_index + 1) >= 3 {
             self.current_frame_index = 0;
         }

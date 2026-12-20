@@ -1,6 +1,6 @@
-//! Lazily validate only chunks visited by this view. The one-column,
-//! two-row halo covers staggered neighbors, including the polar fringe.
-use super::super::{Game, fog, rivers, tileset};
+//! Lazily validate only chunks visited by this view. The two-column,
+//! three-row halo (hill soil also reads neighbors of ground corners) covers staggered neighbors, including the polar fringe.
+use super::super::{Game, fog, tileset};
 use super::{MapWrap, ProjectedTile, map::Border};
 use crate::sim::RenderTileView;
 
@@ -10,9 +10,10 @@ type Input = (RenderTileView, Option<usize>);
 #[derive(Debug, PartialEq)]
 pub(super) struct TileArt {
     pub tile: RenderTileView,
-    pub ground: Option<[tileset::Junction; 4]>,
-    pub overlay: Option<(usize, usize, usize)>,
-    pub river: Option<(rivers::RiverSheet, usize)>,
+    pub ground: Option<[(tileset::Junction, Option<tileset::PolarCap>); 4]>,
+    pub overlay: tileset::OverlayChoice,
+    pub small: bool,
+    pub river: Option<tileset::RiverArt>,
     pub irrigation: usize,
     pub roads: (usize, usize),
     pub border: Option<Border>,
@@ -37,8 +38,8 @@ impl Chunk {
         let top = y / SIDE as i32 * SIDE as i32;
         let mut dirty = false;
         let mut i = 0;
-        for ny in (top - 2).max(0)..(top + SIDE as i32 + 2).min(wrap.height()) {
-            for column in left - 1..=left + SIDE as i32 {
+        for ny in (top - 3).max(0)..(top + SIDE as i32 + 3).min(wrap.height()) {
+            for column in left - 2..=left + SIDE as i32 + 1 {
                 let nx = column.rem_euclid(wrap.width());
                 let input = (
                     game.sim.render_tile_view(nx, ny),
@@ -66,7 +67,7 @@ impl Chunk {
 
 #[derive(Default)]
 pub(super) struct ArtCache {
-    wrap: Option<MapWrap>,
+    stamp: Option<(MapWrap, u64, bool)>,
     stride: usize,
     chunks: Vec<Chunk>,
 }
@@ -80,10 +81,11 @@ impl ArtCache {
         )
     }
 
-    pub fn prepare(&mut self, game: &Game, order: &[ProjectedTile]) -> usize {
+    pub fn prepare(&mut self, game: &Game, order: &[ProjectedTile], biome: bool) -> usize {
         let wrap = game.sim.map_wrap();
-        if self.wrap != Some(wrap) {
-            self.wrap = Some(wrap);
+        let stamp = (wrap, game.world_seed(), biome);
+        if self.stamp != Some(stamp) {
+            self.stamp = Some(stamp);
             self.stride = (wrap.width() as usize).div_ceil(SIDE);
             self.chunks.clear();
             self.chunks.resize_with(
@@ -96,7 +98,7 @@ impl ArtCache {
             let (chunk, cell) = self.indices(x, y);
             let chunk = &mut self.chunks[chunk];
             dirty += usize::from(chunk.validate(game, x, y));
-            chunk.cells[cell].get_or_insert_with(|| TileArt::new(game, x, y));
+            chunk.cells[cell].get_or_insert_with(|| TileArt::new(game, x, y, biome));
         }
         dirty
     }
@@ -113,7 +115,7 @@ use super::super::Terrain;
 use super::painter::{irrigation_sprite_index, route_sprite_index};
 
 impl TileArt {
-    pub(super) fn new(game: &Game, x: i32, y: i32) -> Self {
+    pub(super) fn new(game: &Game, x: i32, y: i32, biome: bool) -> Self {
         let wrap = game.sim.map_wrap();
         let tile = game.sim.render_tile_view(x, y);
         // A single unseen fringe supplies the ground and contours below fog.
@@ -121,21 +123,49 @@ impl TileArt {
             || wrap
                 .eight_way_neighbors(x, y)
                 .any(|(nx, ny)| game.sim.render_tile_view(nx, ny).seen);
+        let small = matches!(
+            tile.terrain,
+            Terrain::Forest | Terrain::Jungle | Terrain::Marsh
+        ) && [7, 1, 5, 3].into_iter().any(|dir| {
+            let Some((nx, ny)) = wrap.eight_way_neighbor(x, y, dir) else {
+                return false;
+            };
+            let t = game.sim.render_tile_view(nx, ny);
+            t.seen
+                && (matches!(t.terrain, Terrain::Coast | Terrain::Lake)
+                    || matches!(dir, 7 | 1)
+                        && matches!(
+                            t.terrain,
+                            Terrain::Hills | Terrain::Mountains | Terrain::Volcano
+                        ))
+        });
+        let overlay = tileset::overlay_choice(game, wrap.index(x, y));
         Self {
             tile,
-            ground: fringe.then(|| tileset::ArtTileset::junctions(game, x, y)),
-            border: if fringe { game.border(x, y) } else { None },
-            fog: fog::intersection(wrap, (x, y), |nx, ny| game.world_fog_knowledge(nx, ny)),
-            overlay: Self::overlay(game, x, y, tile),
-            river: tileset::river_cell(game, x, y),
-            irrigation: if tile.farmland || tile.irrigation {
-                let wrap = game.sim.map_wrap();
+            small,
+            ground: fringe.then(|| tileset::ArtTileset::junctions(game, x, y, biome)),
+            border: if fringe {
+                game.border(x, y, false)
+            } else {
+                None
+            },
+            fog: fog::intersection(wrap, (x, y), |nx, ny| game.live_fog_knowledge(nx, ny)),
+            overlay,
+            river: tileset::river_art(game, x, y, overlay.channel),
+            irrigation: if tile.irrigation {
                 let diagonal_directions = [7, 1, 5, 3]; // NW, NE, SW, SE
                 let diagonals = diagonal_directions.map(|direction| {
                     wrap.eight_way_neighbor(x, y, direction)
                         .is_some_and(|(nx, ny)| {
                             let neighbor = game.sim.render_tile_view(nx, ny);
-                            neighbor.seen && (neighbor.irrigation || neighbor.farmland)
+                            neighbor.seen
+                                && neighbor.irrigation
+                                && super::super::tileset::edge_linked(
+                                    wrap,
+                                    wrap.index(x, y),
+                                    wrap.index(nx, ny),
+                                    matches!(direction, 1 | 5),
+                                )
                         })
                 });
                 irrigation_sprite_index(diagonals)
@@ -176,68 +206,6 @@ impl TileArt {
             (route_sprite_index(road_connections), 0)
         }
     }
-
-    fn overlay(game: &Game, x: i32, y: i32, tile: RenderTileView) -> Option<(usize, usize, usize)> {
-        let mut hilly_neighbors = 0;
-        let mut dominant_vegetation = None;
-        // Only hills, mountains, and volcanoes read neighbor relief or
-        // vegetation bias in `overlay_cell`; skip the 4-neighbor scan
-        // on all other terrains (~90% of tiles).
-        if matches!(
-            tile.terrain,
-            Terrain::Hills | Terrain::Mountains | Terrain::Volcano
-        ) {
-            let mut forests = 0;
-            let mut jungles = 0;
-            let wrap = game.sim.map_wrap();
-            // The mountain/hill atlases store NW, NE, SW, SE adjacency
-            // masks. Use Civ III's staggered-grid directions here: the
-            // legacy render_neighbor offsets resolve to different tiles.
-            for (bit, direction) in [7, 1, 5, 3].into_iter().enumerate() {
-                let Some((nx, ny)) = wrap.eight_way_neighbor(x, y, direction) else {
-                    continue;
-                };
-                let neighbor = game.sim.render_tile_view(nx, ny);
-                if !neighbor.seen {
-                    continue;
-                }
-                if matches!(
-                    neighbor.terrain,
-                    Terrain::Hills | Terrain::Mountains | Terrain::Volcano
-                ) {
-                    hilly_neighbors |= 1 << bit;
-                } else if neighbor.terrain == Terrain::Forest {
-                    forests += 1;
-                } else if neighbor.terrain == Terrain::Jungle {
-                    jungles += 1;
-                }
-            }
-            dominant_vegetation = if forests > jungles {
-                Some(Terrain::Forest)
-            } else if jungles > forests {
-                Some(Terrain::Jungle)
-            } else if forests > 0 {
-                Some(if x.rem_euclid(2) == 0 {
-                    Terrain::Forest
-                } else {
-                    Terrain::Jungle
-                })
-            } else {
-                None
-            };
-        }
-
-        tileset::overlay_cell(
-            tile.terrain,
-            tileset::TerrainOverlayContext {
-                base_terrain: tile.base_terrain,
-                hilly_neighbors,
-                dominant_vegetation,
-            },
-            x,
-            y,
-        )
-    }
 }
 
 #[cfg(test)]
@@ -256,23 +224,49 @@ mod tests {
         let order: Vec<_> = (0..wrap.height())
             .flat_map(|y| (0..wrap.width()).map(move |x| (x, y, vec2(0., 0.))))
             .collect();
-        let total = cache.prepare(&game, &order);
-        assert_eq!(cache.prepare(&game, &order), 0);
+        let total = cache.prepare(&game, &order, true);
+        assert_eq!(cache.prepare(&game, &order, true), 0);
         assert!(cache.get(20, 24).tile.road);
         assert!(!cache.get(20, 24).tile.visible);
         game.sim.review_fixture().reobserve_map();
-        let changed = cache.prepare(&game, &order);
+        let changed = cache.prepare(&game, &order, true);
         assert!(changed > 0 && changed < total);
         assert!(!cache.get(20, 24).tile.road);
         assert!(cache.get(20, 24).tile.visible);
         for &(x, y, _) in &order {
-            assert_eq!(cache.get(x, y), &TileArt::new(&game, x, y), "({x},{y})");
+            assert_eq!(
+                cache.get(x, y),
+                &TileArt::new(&game, x, y, true),
+                "({x},{y})"
+            );
         }
         game.sim.review_fixture().reveal_all_tiles();
-        cache.prepare(&game, &order);
+        cache.prepare(&game, &order, true);
         for &(x, y, _) in &order {
             assert_eq!(cache.get(x, y).fog, (8, 8));
         }
+    }
+
+    #[test]
+    fn playback_borders_do_not_replace_live_chunk_data() {
+        let mut game = Game::from_simulation(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        game.sim.review_fixture().touching_borders();
+        let wrap = game.sim.map_wrap();
+        let order = [(20, 24, vec2(0., 0.))];
+        let mut cache = ArtCache::default();
+        game.presentation
+            .playback
+            .set_border_snapshot(vec![None; wrap.tile_count()]);
+        cache.prepare(&game, &order, true);
+        assert!(game.border(20, 24, true).is_none());
+        let live = cache.get(20, 24).border;
+        assert!(live.is_some());
+        game.presentation.playback.finish();
+        assert_eq!(cache.prepare(&game, &order, true), 0);
+        assert_eq!(live, game.border(20, 24, true));
+        assert_eq!(cache.prepare(&game, &order, false), 1);
     }
 
     #[test]
@@ -286,9 +280,14 @@ mod tests {
                     let borders = [(0, -1), (1, 0), (0, 1), (-1, 0)]
                         .into_iter()
                         .filter_map(|(dx, dy)| super::super::render_neighbor(wrap, x, y, dx, dy));
-                    for (nx, ny) in wrap.eight_way_neighbors(x, y).chain(borders) {
-                        assert!((left - 1..=left + 8).any(|col| col.rem_euclid(width) == nx));
-                        assert!((top - 2..top + 10).contains(&ny));
+                    let soil = wrap.eight_way_neighbors(x, y).flat_map(|(a, b)| {
+                        [7, 1, 5, 3]
+                            .into_iter()
+                            .filter_map(move |dir| wrap.eight_way_neighbor(a, b, dir))
+                    });
+                    for (nx, ny) in wrap.eight_way_neighbors(x, y).chain(borders).chain(soil) {
+                        assert!((left - 2..=left + 9).any(|col| col.rem_euclid(width) == nx));
+                        assert!((top - 3..top + 11).contains(&ny));
                     }
                 }
             }

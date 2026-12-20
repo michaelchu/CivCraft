@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::sim::{
-    AgentId, Brain, BrainTable, Building, CityId, Command, ControlMode, EspionageMission,
-    EspionageRisk, FaithPolicy, Government, Production, StubBrain, VassalKind, VassalTerms,
+    AgentId, Brain, BrainTable, Building, CaptureResponse, CityId, Command, ControlMode,
+    EspionageMission, EspionageRisk, Government, Production, StubBrain, VassalKind, VassalTerms,
 };
 
 const AGENT: usize = 1;
@@ -16,7 +16,7 @@ fn game() -> Simulation {
     let mut game = war_planning_game();
     game.players[AGENT].control = ControlMode::Agent(AgentId(1));
     for (a, b) in [(HUMAN, AGENT), (HUMAN, CLASSIC), (AGENT, CLASSIC)] {
-        game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [6000, 6000]);
+        game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [-24, -24]);
         game.make_diplomatic_contact(a, b);
     }
     for owner in [HUMAN, AGENT, CLASSIC] {
@@ -46,8 +46,8 @@ impl Brain for Agreeable {
     fn plan_turn(&self, sim: &mut Simulation, owner: usize) -> bool {
         StubBrain.plan_turn(sim, owner)
     }
-    fn last_activities(&self, sim: &mut Simulation, owner: usize) {
-        StubBrain.last_activities(sim, owner);
+    fn after_workers(&self, sim: &mut Simulation, owner: usize) {
+        StubBrain.after_workers(sim, owner);
     }
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production {
         StubBrain.choose_production(sim, owner, city)
@@ -64,8 +64,13 @@ impl Brain for Agreeable {
     fn consents(&self, _: &mut Simulation, _: usize, _: usize, _: &TreatyOffer) -> bool {
         true
     }
-    fn raze_captured(&self, sim: &mut Simulation, owner: usize, city: CityId) -> bool {
-        StubBrain.raze_captured(sim, owner, city)
+    fn capture_response(
+        &self,
+        sim: &mut Simulation,
+        owner: usize,
+        city: CityId,
+    ) -> CaptureResponse {
+        StubBrain.capture_response(sim, owner, city)
     }
     fn hold_election(&self, _: &mut Simulation, _: usize) -> bool {
         true
@@ -162,7 +167,7 @@ fn an_agent_can_propose_to_a_classic_seat() {
     game.create_city(3, 24, 24);
     game.players[3].control = ControlMode::Agent(AgentId(3));
     game.players[AGENT].control = ControlMode::Ai;
-    game.set_scenario_diplomacy(AGENT, 3, Pact::Peace, 1, [6000, 6000]);
+    game.set_scenario_diplomacy(AGENT, 3, Pact::Peace, 1, [-24, -24]);
     game.make_diplomatic_contact(AGENT, 3);
     game.players[3].gold = 80;
     let offer = tribute(AGENT, 3, 3, 60);
@@ -223,14 +228,6 @@ fn commands_work_for_a_seat_off_screen() {
     game.players[AGENT].known.push(Tech::NATIONALISM);
     assert!(run(&mut game, Command::Mobilize));
     assert!(game.players[AGENT].mobilized && !game.players[HUMAN].mobilized);
-
-    let mut game = base.clone();
-    let policy = FaithPolicy::ALL
-        .into_iter()
-        .find(|&policy| policy != game.national_faith(AGENT).policy)
-        .unwrap();
-    assert!(run(&mut game, Command::DeclareFaith(None, policy)));
-    assert_eq!(game.national_faith(AGENT).policy, policy);
 
     // An offer the classic seat left for the agent.
     let posted = tribute(AGENT, CLASSIC, AGENT, 40);

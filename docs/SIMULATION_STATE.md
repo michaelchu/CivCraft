@@ -3,6 +3,48 @@
 `Simulation` owns the live campaign. Its systems currently share that state;
 cache extraction is incremental, with each owner defining its keys and lifetime.
 
+## Saved routes and deadlines
+
+Format 0x4D appends `Simulation::explorer_paths` and `turnless`. An
+Explore stack holds at most 256 direction bytes (1–8), next step last.
+The temporary open queue only lasts for the target search. The Turnless
+clock keeps tick, partial elapsed time, speed, pause state and pending
+events. Prior formats restore empty stacks and no clock. See the
+[trace and scheduling API](civ3-rules-audit/routes-prices-and-timers.md).
+
+A [Turnless session](civ3-rules-audit/movement-refusals-and-sync.md#using-the-peer-api)
+keeps its roster, readiness samples and outbox in memory. A pending
+interval change stays on the saved queue. Loading an authoritative
+snapshot requires reconnecting all participants.
+
+## Campaign calendar
+
+[The calendar](../crates/civcraft-sim/src/sim/state/calendar.rs) owns the
+year schedule, year labels and the advance of the turn counter. The turn
+orchestrator still advances diplomacy first and clears reconnaissance after
+the date changes. Scoring and volcanoes use the same schedule as the clock.
+
+A campaign saves the signed turn counter, signed year and year-zero correction
+bit in their original fields. A transition landing on year zero displays
+1 CE and sets the bit. The next advance counts from zero using the new turn's
+interval, including after reload. Passing from a negative year directly to
+a positive one needs no correction. Imagined campaigns copy all three fields.
+
+## World and entity mutation
+
+The calendar can advance independently of the spatial caches. World and
+entity storage still share mutation paths across several systems.
+
+| Change | Owner and related state |
+| --- | --- |
+| Terrain | [Terrain work](../crates/civcraft-sim/src/sim/environment/terrain_work.rs) updates planted forest history, cancels affected work and checks stranded units when land changes to water or back. Movement queries must use the changed tile descriptors. |
+| Unit membership | [Unit lifecycle](../crates/civcraft-sim/src/sim/unit/unit_lifecycle.rs) registers spawns. [Transport losses](../crates/civcraft-sim/src/sim/mobility/movement/transports.rs) can remove cargo along with a carrier. Preserve unit iteration order and validate cached row hints after removals. |
+| City membership | [City rules](../crates/civcraft-sim/src/sim/urban/cities.rs) handle founding and removal. Removal releases support, preserves culture and clears unit home references. City row hints must be checked against the surviving IDs. |
+
+Any storage split must preserve the visibility refresh points and cache
+lifetimes below. The desktop invalidates its own projections before dispatch
+because even a rejected order can update state.
+
 ## Query caches
 
 Reconstructible query memoizations live with their owners. Their storage is
@@ -26,6 +68,22 @@ behavior. They are omitted from the explicit save schema. Loading a campaign
 clears this group after validation and restoration; later queries repopulate it.
 Cache population or clearing must preserve encoded campaign bytes and future
 turn results.
+
+## Agent city views
+
+`SeatView::cities` builds legal action menus for every owned city. A real
+`SeatTurn` caches this list for its seat and returns a copy on each read.
+`SeatTurn::apply` clears the cache before passing a command to the simulation,
+including commands that may be refused. Each answer has its own cache. No
+entry survives the callback, crosses seats or belongs to an imagined game.
+The profiler counts actual builds under `agent.view.cities`.
+
+## Worker decisions and routes
+
+Classic worker assignments are durable decisions. A worker can already be
+following a task even when it has no destination, and that affects its next
+order. The [campaign format](SAVE_COMPATIBILITY.md) from 0x3F onward saves
+these markers and restores live movement orders for all-computer games.
 
 ## AI planning caches
 
@@ -72,8 +130,8 @@ omit the entire advisor-cache group, and loading starts with it inactive.
 dirty render tiles and the scope handed to the next refresh. Its storage is
 private and separate from `ObservedMap`, which holds saved player knowledge.
 
-Movement and exploration open conditional batches and restore the prior state
-with a batch token. Nested paths retain the enclosing deferral; only returning
+Movement orders open conditional batches and restore the prior state
+with a batch token. Explore checks the updated view after each step. Nested paths retain the enclosing deferral; only returning
 to an undeferred caller permits a pending flush. The owner coalesces dirty tiles
 in map-index order, clears them when flushing and consumes the render scope once.
 An empty scope remains distinct from an unscoped full refresh. Vision rules still
@@ -97,6 +155,29 @@ saved. Load does not recompute sight, and it rejects a viewer that is not a
 campaign civilization or a view keyed by a non-player. "Seen" is not stored:
 it is `known_by[seat]`.
 
+## Human notifications
+
+`Simulation.human_notifications` holds five independent queues for completed
+units, wonders, improvements, population limits and gained advances. City
+production and research append notices. Each `ClientSimulation::take_*` method
+drains only its own queue in insertion order. New campaigns, loaded campaigns
+and imagined simulations start with empty queues. The save codec omits them.
+The agent boundary test guards the whole field against direct writes.
+
+## Desktop selection
+
+[Selection](../src/client/game_state.rs) belongs to the desktop and is never
+saved. Replacing a group keeps the first occurrence of each human unit in
+input order. Active focus falls back to the first survivor when the requested
+member is missing or no longer human. Clicking away can suspend focus while
+keeping the group until the next sync. Selecting a group explicitly also
+removes its members from the waiting and skipped sets.
+
+City focus is independent. Opening city information manually puts the active
+unit on the waiting list and clears the group. Founding a city advances to
+the next unit first, then opens the deferred city view over that selection.
+Closing the view leaves that unit ready for orders.
+
 ## Observation colors
 
 `map_palette` provides graphics-independent RGB values for terrain and nations.
@@ -107,10 +188,11 @@ and desktop gating of PNG export remain unchanged.
 
 ## Climate
 
-`sim/climate::ClimateState` owns the pollution and fallout pressure and the
+`sim/climate::ClimateState` owns the count of nuclear events so far and the
 contaminated-tile counts from the last environmental update. Both are saved. The
 save format keeps them in separate places, so the state is rebuilt from the two
-parts on load.
+parts on load. Saves before format 0x43 start with no nuclear events, and
+saves before 0x44 with no Airfield having sent an airlift.
 
 ## Volcano warnings and outbreak reports
 
@@ -120,9 +202,10 @@ has not yet read, oldest first. Both are saved.
 
 ## Space race
 
-`sim/spaceship::SpaceRace` owns every civilization's ship, in player slot order,
-and whether the Apollo Program has been completed. Both are saved. A civilization
-created during play gets an empty ship through the same owner.
+The campaign saves each civilization's ship in player slot order. A new
+civilization starts with an empty ship. To build parts, a civilization needs
+an Apollo Program in one of its own cities. `Simulation::has_apollo` checks
+those buildings. The old global completion flag occupies a retired save slot.
 
 ## List order and cargo order
 
@@ -144,15 +227,14 @@ no longer exist.
 
 `sim/goto_orders::GotoOrders` owns the destination tile of each unit that has a
 movement order. Callers set, cancel and query orders by unit ID; the map itself is
-private. Orders are written to a save and validated on load (the unit must have
-been issued, the tile must be on the map), and then cleared, because routes are
-recomputed rather than resumed.
+private. The loader checks that the unit ID was issued and the destination
+is on the map. All-computer campaigns resume orders for living units and
+discard orphaned orders. Interactive games clear destinations on load.
 
 ## Narrow queries on owner types
 
 When a `Simulation` method reads only one owner's state, it lives on that owner
-and takes anything else (the turn, a city) as an argument. `ReligionState` holds
-the faith, catalog and per-city dominance queries. `DiplomacyState` holds pact,
+and takes anything else (the turn, a city) as an argument. `DiplomacyState` holds pact,
 war and alliance lookups, deal and income queries, embassy checks, vassal-group
 queries and vision recipients. Methods that need the whole simulation stay put:
 anything that evaluates effects or requirements through `player_effect`, reads
@@ -172,7 +254,7 @@ persistence. Reconstructing it from the live world would reveal hidden informati
 Its derived rendering indexes retain their existing restoration path.
 
 A field named "cache" is not automatically disposable. For example,
-`ai_government_cache` includes the advisor's evaluation schedule and is explicitly
+`ai_government_cache` holds the turn a nation may review its government again and is explicitly
 saved. AI memories, strategic commitments and list ordering also retain their
 existing persistence contracts.
 
@@ -189,8 +271,8 @@ not treat remembered knowledge or scheduled decisions as disposable caches.
 negotiation cooldowns. Agreements store their start turn and original land
 total; these cannot be reconstructed from current borders. Independence
 eligibility history prevents duplicate transition events. Pending submission
-clauses remain on existing treaty offers. Save format `0x2F` stores this
-extension separately from the frozen core; legacy saves initialize it empty.
+clauses remain on existing treaty offers. All [supported layouts](SAVE_COMPATIBILITY.md)
+store the vassal state in the campaign core.
 Military access and compulsory one-way sight are derived from the agreements,
 with remembered knowledge retaining its own lifetime. See [vassal states](VASSAL_STATES.md).
 
@@ -200,25 +282,6 @@ with remembered knowledge retaining its own lifetime. See [vassal states](VASSAL
 deals and each civilization's net income last turn, which caps the gold per turn
 it can promise. Adding or ending a deal clears the advisor's memo of connected
 resources, since imports count there.
-
-## Religion extension
-
-`Simulation::religion` owns stable religion definitions (founder, historical holy
-city, name and emblem), sparse city influence/dominance, first-presence message
-history, and national declarations/policies/change turns. This is distinct from
-city culture and government. City ownership changes retain beliefs; city removal
-clears only its local religion record. Holy-city history remains after razing.
-
-`sim/politics/religion/spread.rs` snapshots existing influence, city positions and route
-adjacency, computes bounded pressure, and commits results once per completed
-turn before diplomacy advances. Its indexes and attribution are temporary and
-are not saved. AI choices live in `sim/agents/religion_ai.rs`. Public UI queries expose
-own-city shares and contacted civilizations' declared faith; headless religion
-snapshots deliberately expose full simulation state for diagnostics.
-
-Save format 0x32 appends religion state to the published 0x31 culture-age,
-notification and vassalage payload. Previous supported versions initialize empty religion state;
-loading does not replay founding or presence events. Legacy readers are retained.
 
 ## Module layering
 
@@ -291,7 +354,7 @@ else as `crate::sim::NAME`; leaves never glob.
 
 The limit: the scan sees named paths only. Most coupling between folders goes
 through `Simulation` methods and fields (`self.ai.*`, `ai_goto_unit`,
-`assign_ai_ferry`, ...), which a path scan cannot attribute to a folder, so a
+`boards_ship_here`, ...), which a path scan cannot attribute to a folder, so a
 passing test does not mean a folder uses nothing above it. The call-level
 boundary is `agents/boundary_tests.rs` (AI world writes) and the step 5 work in
 `docs/SIM_SPLIT_PLAN.md`.

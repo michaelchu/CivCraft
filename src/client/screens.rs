@@ -1,5 +1,5 @@
 //! Full-screen views and dialogs: the city screen and governor, diplomacy,
-//! espionage, government and religion, research, the spaceship, demographics,
+//! espionage, government, research, the spaceship, demographics,
 //! standings, ranking, the verdict and the era and wonder splashes.
 //!
 //! Moved here from the flat `client/` root; module names and paths are

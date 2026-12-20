@@ -1,21 +1,18 @@
 //! Core Civ III Conquests culture and victory rules with CivCraft border integration.
 
-use crate::rules::engine_rules::EffectKind;
 use crate::rules::game_rules::Civ3WorldSize;
+use crate::rules::native::XENOPHOBIC_GOVERNMENT;
 use crate::rules::{Building, Genus};
 use crate::sim::CityId;
-use crate::sim::action_rules::SimulationRequirementContext;
-use crate::sim::{BARBARIANS, City, CultureBuildingAge, Simulation};
-
-fn apply_culture_percent(value: i64, percent: i64) -> i64 {
-    value.saturating_mul(100_i64.saturating_add(percent)) / 100
-}
+use crate::sim::{BARBARIANS, City, Government, Simulation};
 
 pub(in crate::sim) const CULTURE_VICTORY_CITY_POINTS: i64 = 20_000;
 #[cfg(test)]
 const CULTURE_VICTORY_STANDARD_EMPIRE_POINTS: i64 = 100_000;
 const CULTURE_BUILDING_AGE_BONUS_YEARS: i32 = 1_000;
-const CULTURE_BORDER_THRESHOLDS: [i64; 4] = [10, 100, 1_000, 10_000];
+/// The Civilopedia (`GCON_Culture`) gives the fifth as 20,000 and outranks the
+/// program's 100,000 (`0x4b7c10`).
+const CULTURE_BORDER_THRESHOLDS: [i64; 5] = [10, 100, 1_000, 10_000, 20_000];
 
 /// How a change in a city's culture must refresh territory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,10 +25,10 @@ pub(in crate::sim) enum BorderRefresh {
     Expansion,
 }
 
-/// Return the city's border radius from its cumulative culture. Culture is the
-/// only source of border growth: a new city claims the 3×3 square (radius 1),
-/// and each threshold extends every side one tile outward as a "fat X" (see
-/// `MapWrap::border_shape_contains`).
+/// Return the city's border level from its cumulative culture. Culture is the
+/// only source of border growth: a new city claims the 3×3 square (level 1),
+/// and each threshold reaches the next shape of
+/// `MapWrap::border_shape_contains`.
 pub(crate) fn city_culture_border_radius(culture: i64) -> i32 {
     let tiers = CULTURE_BORDER_THRESHOLDS
         .iter()
@@ -71,14 +68,23 @@ fn empire_culture_target(map_area: usize) -> i64 {
     Civ3WorldSize::closest_to_area(map_area).empire_culture_target
 }
 
+impl City {
+    /// The culture `nation` has earned here, now or before it lost the city.
+    pub(in crate::sim) fn culture_of(&self, nation: usize) -> i32 {
+        if nation == self.owner {
+            return self.history.max(0);
+        }
+        self.former_culture
+            .iter()
+            .find(|&&(former, _)| former == nation)
+            .map_or(0, |&(_, culture)| culture)
+    }
+}
+
 impl Simulation {
-    /// Current local city culture, including stored accumulation and active
-    /// CivCraft culture modifiers.
+    /// Culture accrued by the current owner in this city.
     pub fn city_culture_score(&self, city: &City) -> i64 {
-        i64::from(city.history).saturating_add(apply_culture_percent(
-            self.city_effect(city, EffectKind::Performance),
-            self.city_effect(city, EffectKind::CulturePct),
-        ))
+        i64::from(city.history)
     }
 
     /// Current civilization culture. City histories are credited to the current
@@ -87,58 +93,102 @@ impl Simulation {
         if owner >= self.players.len() {
             return 0;
         }
-        let player_context = SimulationRequirementContext::for_player_at(self, owner, None);
-        let national_performance = player_context.effect(EffectKind::NationalPerformance);
-        let culture_percent = player_context.effect(EffectKind::CulturePct);
-        let cities = self
-            .cities
+        self.cities
             .iter()
             .filter(|city| city.owner == owner)
             .map(|city| self.city_culture_score(city))
-            .fold(0_i64, i64::saturating_add);
-        i64::from(self.players[owner].history)
-            .saturating_add(apply_culture_percent(national_performance, culture_percent))
-            .saturating_add(cities)
+            .fold(self.culture_outside_cities(owner), i64::saturating_add)
     }
 
-    pub(in crate::sim) fn culture_building_history(&self, city: &City, building: Building) -> i64 {
-        let age = city
-            .culture_buildings
-            .iter()
-            .find(|record| record.building == building)
-            .copied()
-            .unwrap_or(CultureBuildingAge {
-                building,
-                builder: city.owner,
-                active_since_year: self.year,
-            });
-        if age.builder != city.owner {
+    /// The part of [`Self::civilization_culture`] that is not in a city the
+    /// nation holds now: above all what it earned in cities it has lost.
+    pub(in crate::sim) fn culture_outside_cities(&self, owner: usize) -> i64 {
+        i64::from(self.players[owner].history)
+    }
+
+    /// The culture `building` gives `city` each turn (`0x502450`). A building
+    /// that only a wonder supplies gives its base value and never doubles; one
+    /// that another nation built gives nothing.
+    fn building_culture(&self, city: &City, building: Building) -> i64 {
+        let mut rate = i64::from(building.data().culture_per_turn);
+        if rate == 0 {
             return 0;
         }
-        let mut rate = i64::from(building.data().culture_per_turn);
-        if self.year.saturating_sub(age.active_since_year) >= CULTURE_BUILDING_AGE_BONUS_YEARS {
-            rate = rate.saturating_mul(2);
+        if city.has_building(building) {
+            // A great wonder keeps its culture when its effect is obsolete.
+            if building.data().genus != Genus::GreatWonder
+                && self.building_is_obsolete(city, building, None)
+            {
+                return 0;
+            }
+            if let Some(age) = city
+                .culture_buildings
+                .iter()
+                .find(|record| record.building == building)
+            {
+                if age.builder != city.owner {
+                    return 0;
+                }
+                if self.building_age(age.active_since_year) >= CULTURE_BUILDING_AGE_BONUS_YEARS {
+                    rate = rate.saturating_mul(2);
+                }
+            }
         }
-        apply_culture_percent(rate, self.city_effect(city, EffectKind::CulturePct))
+        if self.players[city.owner].mobilized {
+            // Half for each building, rounded up (`0x502510`).
+            rate = (rate + 1) / 2;
+        }
+        rate
+    }
+
+    /// Every building that could give `city` culture and what it gives each
+    /// turn: its own and those a wonder supplies on its landmass.
+    pub(in crate::sim) fn city_culture_sources(&self, city: &City) -> Vec<(Building, i64)> {
+        let accrues = self.city_accrues_culture(city);
+        let supplied = Building::all().filter_map(|wonder| {
+            let building = wonder.data().gain_on_continent?;
+            (building.data().culture_per_turn > 0
+                && !city.has_building(building)
+                && self.has_active_wonder_on_continent(city.owner, wonder, city.x, city.y))
+            .then_some(building)
+        });
+        city.buildings
+            .iter()
+            .copied()
+            .filter(|building| {
+                let data = building.data();
+                data.genus != Genus::Special && data.culture_per_turn > 0
+            })
+            .chain(supplied)
+            .map(|building| {
+                let rate = if accrues {
+                    self.building_culture(city, building)
+                } else {
+                    0
+                };
+                (building, rate)
+            })
+            .collect()
+    }
+
+    /// No city gains culture in Anarchy, nor under Fascism while fewer than 51%
+    /// of its citizens are the nation's own (`0x4b9600`).
+    pub(in crate::sim) fn city_accrues_culture(&self, city: &City) -> bool {
+        let government = self.players[city.owner].government;
+        government != Government::ANARCHY
+            && (government.index() != XENOPHOBIC_GOVERNMENT
+                || city.domestic_citizens() * 100 / city.size.max(1) >= 51)
     }
 
     pub fn city_culture_per_turn(&self, city: &City) -> i64 {
-        let building_culture =
-            if city.owner < self.players.len() && self.players[city.owner].mobilized {
-                // Civ III halves building culture while the nation is mobilized.
-                city.buildings
-                    .iter()
-                    .filter(|building| building.data().genus != Genus::Special)
-                    .map(|&building| self.culture_building_history(city, building) / 2)
-                    .fold(0_i64, i64::saturating_add)
-            } else {
-                city.buildings
-                    .iter()
-                    .filter(|building| building.data().genus != Genus::Special)
-                    .map(|&building| self.culture_building_history(city, building))
-                    .fold(0_i64, i64::saturating_add)
-            };
-        building_culture.saturating_add(i64::from(self.religion.religion_culture(city)))
+        self.city_culture_sources(city)
+            .into_iter()
+            .map(|(_, rate)| rate)
+            .fold(0, i64::saturating_add)
+    }
+
+    pub(in crate::sim) fn city_border_radius(&self, city: &City) -> i32 {
+        city_culture_border_radius(self.city_culture_score(city))
     }
 
     /// Apply Civ III city culture after activity, production, and growth, and
@@ -202,7 +252,7 @@ impl Simulation {
         }
     }
 
-    /// Exact culture breaks ties between equally distant cities: more culture
+    /// Exact culture decides between cities in one distance band: more culture
     /// wins, then the older city. A change matters only when it flips this
     /// city's priority against a rival of another owner whose border can reach
     /// this one. Overlap with the same owner never changes who owns a tile, and
@@ -222,49 +272,41 @@ impl Simulation {
             {
                 return false;
             }
-            let rival = (-other_score, other.id);
-            let wins_before = (-before, city.id) < rival;
-            let wins_after = (-after, city.id) < rival;
+            let rival = (-other_score, other.founded_turn, other.id);
+            let wins_before = (-before, city.founded_turn, city.id) < rival;
+            let wins_after = (-after, city.founded_turn, city.id) < rival;
             wins_before != wins_after
         })
     }
 
-    /// Apply Freeciv national history at the end of national turn activities.
-    pub(in crate::sim) fn record_player_history(&mut self, owner: usize) {
-        if owner >= self.players.len() {
-            return;
-        }
-        let history = i64::from(self.players[owner].history);
-        let gain = apply_culture_percent(
-            self.player_effect(owner, EffectKind::NationalHistory),
-            self.player_effect(owner, EffectKind::CulturePct),
-        );
-        self.players[owner].history =
-            i32::try_from(history.saturating_add(gain).max(0)).unwrap_or(i32::MAX);
-    }
-
+    /// Each nation keeps its own culture in a city that changes hands: the old
+    /// owner's stays part of its national total, and the new owner carries on
+    /// from what it once had there. Buildings keep their builder and date, so a
+    /// builder that retakes a great wonder has its age bonus again.
     pub(in crate::sim) fn preserve_city_culture_on_transfer(
         &mut self,
         city_index: usize,
         new_owner: usize,
     ) {
-        let old_owner = self.cities[city_index].owner;
+        let city = &mut self.cities[city_index];
+        let old_owner = city.owner;
         if old_owner == new_owner {
             return;
         }
-        let history = self.cities[city_index].history.max(0);
-        self.players[old_owner].history = self.players[old_owner].history.saturating_add(history);
-        let year = self.year;
-        let city = &mut self.cities[city_index];
-        city.history = 0;
-        // Captured cultural buildings produce nothing for the occupier. Their
-        // original builder resumes culture on recapture, but loses the age bonus.
-        for record in &mut city.culture_buildings {
-            if record.builder == new_owner {
-                record.active_since_year = year;
-            }
+        let left = city.history.max(0);
+        let regained = city.culture_of(new_owner);
+        city.former_culture
+            .retain(|&(nation, _)| nation != new_owner && nation != old_owner);
+        if left > 0 {
+            city.former_culture.push((old_owner, left));
+            city.former_culture.sort_unstable();
         }
+        city.history = regained;
         city.retain_existing_culture_buildings();
+        let loser = &mut self.players[old_owner].history;
+        *loser = loser.saturating_add(left);
+        let gainer = &mut self.players[new_owner].history;
+        *gainer = (*gainer - regained).max(0);
     }
 
     pub(in crate::sim) fn preserve_city_culture_on_destruction(&mut self, city: &City) {
@@ -376,15 +418,108 @@ mod tests {
         assert_eq!(game.civilization_culture(0), 1);
     }
 
+    fn culture_game() -> Simulation {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.cities.clear();
+        game.create_city(crate::sim::HUMAN, 10, 20);
+        game.cities[0].buildings.clear();
+        game.cities[0].size = 10;
+        game
+    }
+
+    fn build(game: &mut Simulation, building: Building, age: i32) {
+        let since = game.year - age;
+        let city = &mut game.cities[0];
+        city.buildings.push(building);
+        city.record_culture_building(building, crate::sim::HUMAN, since);
+    }
+
+    /// Two Temples' worth: a Library (3), a Temple (2) and a Palace (1) give 6;
+    /// halved one by one and rounded up they give 2 + 1 + 1.
     #[test]
-    fn national_history_uses_selected_ruleset_and_is_saved_on_player() {
+    fn mobilization_halves_each_building_rounding_up() {
+        let mut game = culture_game();
+        for building in [Building::LIBRARY, Building::TEMPLE, Building::PALACE] {
+            build(&mut game, building, 0);
+        }
+        assert_eq!(game.city_culture_per_turn(&game.cities[0]), 6);
+        game.players[0].mobilized = true;
+        assert_eq!(game.city_culture_per_turn(&game.cities[0]), 4);
+        // The age bonus comes first: 6, 4 and 2 give 3 + 2 + 1.
+        game.year += CULTURE_BUILDING_AGE_BONUS_YEARS;
+        assert_eq!(game.city_culture_per_turn(&game.cities[0]), 6);
+    }
+
+    #[test]
+    fn anarchy_and_a_mostly_foreign_fascist_city_gain_no_culture() {
+        let mut game = culture_game();
+        build(&mut game, Building::LIBRARY, 0);
+        let mut rate = |government, foreigners| {
+            game.players[0].government = government;
+            game.cities[0].foreign_citizens = vec![(1, foreigners)];
+            game.city_culture_per_turn(&game.cities[0])
+        };
+        assert_eq!(rate(Government::ANARCHY, 0), 0);
+        assert_eq!(rate(Government::FASCISM, 4), 3);
+        assert_eq!(rate(Government::FASCISM, 5), 0, "50% is under 51%");
+        assert_eq!(rate(Government::DESPOTISM, 9), 3);
+    }
+
+    #[test]
+    fn a_wonder_supplies_culture_that_never_doubles() {
+        let mut game = culture_game();
+        build(&mut game, Building::TEMPLE_OF_ARTEMIS, 0);
+        // The wonder's 4 and a Temple's 2.
+        assert_eq!(game.city_culture_per_turn(&game.cities[0]), 6);
+        game.year += CULTURE_BUILDING_AGE_BONUS_YEARS;
+        assert_eq!(game.city_culture_per_turn(&game.cities[0]), 10);
+        // A Temple of the city's own counts once, and doubles.
+        build(&mut game, Building::TEMPLE, 1_000);
+        assert_eq!(game.city_culture_per_turn(&game.cities[0]), 12);
+        // Every city on the landmass has one.
+        game.create_city(crate::sim::HUMAN, 10, 26);
+        assert_eq!(game.city_culture_per_turn(&game.cities[1]), 2);
+    }
+
+    /// Nation 0 builds up 300, loses the city to nation 1, which earns 40, and
+    /// takes it back.
+    #[test]
+    fn each_nation_keeps_its_own_culture_in_a_city() {
+        let mut game = culture_game();
+        build(&mut game, Building::PYRAMIDS, 0);
+        game.cities[0].history = 300;
+        let hand_over = |game: &mut Simulation, to: usize| {
+            game.preserve_city_culture_on_transfer(0, to);
+            game.cities[0].transfer_citizens(to, 1);
+        };
+        hand_over(&mut game, 1);
+        assert_eq!(game.cities[0].history, 0);
+        assert_eq!(game.cities[0].culture_of(0), 300);
+        assert_eq!(game.city_culture_per_turn(&game.cities[0]), 0);
+        game.cities[0].history = 40;
+        assert_eq!(
+            [0, 1].map(|owner| game.civilization_culture(owner)),
+            [300, 40]
+        );
+        game.year += CULTURE_BUILDING_AGE_BONUS_YEARS;
+        hand_over(&mut game, 0);
+        let city = &game.cities[0];
+        assert_eq!((city.history, city.culture_of(1)), (300, 40));
+        assert_eq!(
+            [0, 1].map(|owner| game.civilization_culture(owner)),
+            [300, 40]
+        );
+        // The builder's great wonder is still 1,000 years old.
+        assert_eq!(game.city_culture_per_turn(city), 8);
+    }
+
+    #[test]
+    fn national_culture_counts_lost_city_history_once() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert_eq!(game.players[0].history, 0);
-
-        game.record_player_history(0);
-
-        // C2C3 has no National_History effects in its selected effects file.
-        assert_eq!(game.players[0].history, 0);
+        game.players[0].history = 125;
+        game.create_city(0, 10, 24);
+        game.cities.last_mut().unwrap().history = 35;
+        assert_eq!(game.civilization_culture(0), 160);
     }
 
     #[test]
@@ -405,7 +540,6 @@ mod tests {
             .find(|city| city.id == city_id)
             .unwrap();
         city.history = CULTURE_VICTORY_CITY_POINTS as i32;
-        game.refresh_score_snapshot();
         let winner = game.players[1].name.clone();
 
         game.simulate_turn();
@@ -416,14 +550,6 @@ mod tests {
         );
     }
 
-    /// Mirrors Freeciv behavior.
-    #[test]
-    fn culture_percent_uses_reference_integer_truncation() {
-        assert_eq!(apply_culture_percent(5, 50), 7);
-        assert_eq!(apply_culture_percent(5, -50), 2);
-        assert_eq!(apply_culture_percent(0, 100), 0);
-    }
-
     #[test]
     fn city_culture_unlocks_border_tiers_at_civ_iii_thresholds() {
         assert_eq!(city_culture_border_radius(0), 1);
@@ -432,17 +558,19 @@ mod tests {
         assert_eq!(city_culture_border_radius(100), 3);
         assert_eq!(city_culture_border_radius(1_000), 4);
         assert_eq!(city_culture_border_radius(10_000), 5);
+        assert_eq!(city_culture_border_radius(20_000), 6);
         assert_eq!(next_city_culture_border_threshold(10), Some(100));
-        assert_eq!(next_city_culture_border_threshold(10_000), None);
+        assert_eq!(next_city_culture_border_threshold(10_000), Some(20_000));
+        assert_eq!(next_city_culture_border_threshold(20_000), None);
     }
 
     #[test]
     fn empire_culture_target_follows_the_map_size() {
-        assert_eq!(empire_culture_target(60 * 60), 60_000);
-        assert_eq!(empire_culture_target(80 * 80), 80_000);
-        assert_eq!(empire_culture_target(100 * 100), 100_000);
-        assert_eq!(empire_culture_target(130 * 130), 130_000);
-        assert_eq!(empire_culture_target(160 * 160), 160_000);
+        assert_eq!(empire_culture_target(30 * 60), 60_000);
+        assert_eq!(empire_culture_target(40 * 80), 80_000);
+        assert_eq!(empire_culture_target(50 * 100), 100_000);
+        assert_eq!(empire_culture_target(65 * 130), 130_000);
+        assert_eq!(empire_culture_target(80 * 160), 160_000);
         assert_eq!(empire_culture_target(200 * 200), 160_000);
         assert_eq!(empire_culture_target(36 * 48), 60_000);
     }

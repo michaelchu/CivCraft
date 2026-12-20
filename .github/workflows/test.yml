@@ -11,6 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  baseline-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test baseline comparison with synthetic reports
+        run: python3 scripts/baselines/test_split_baseline.py
+
   formatting:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -35,21 +43,29 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Clippy (UI review build)
-        run: cargo clippy --features desktop-audio,ui-review -- -D warnings
+        # No `desktop-audio`: on Linux it builds ALSA, which we never ship.
+        run: cargo clippy --features ui-review -- -D warnings
       - name: Test
         run: cargo nextest run --workspace --profile ci --all-targets
+      - name: Check Genesis terrain distributions
+        run: cargo test --locked -p civcraft-mapgen --lib genesis_quality_sweep -- --ignored --nocapture
       - name: Test documentation
         run: cargo test --workspace --doc
 
+  # The game ships on macOS, so its audio is checked there. macOS runners queue
+  # for longer, so this runs on main only; the git hooks lint audio before that.
   desktop-only:
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Install audio headers
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: Clippy (audio and UI review build)
+        run: cargo clippy --locked --features desktop-audio,ui-review -- -D warnings
       - name: Build the game without scenarios
         run: cargo build --locked --no-default-features --features desktop-audio --bin civcraft
 
@@ -64,7 +80,7 @@ jobs:
         shell: bash
         run: |
           dependencies=$(cargo tree --locked --no-default-features --features scenarios --edges normal --prefix none)
-          if grep -E '^(macroquad|miniquad|symphonia|image|image-compare) v' <<< "$dependencies"; then
+          if grep -E '^(macroquad|miniquad|kira|symphonia|image|image-compare) v' <<< "$dependencies"; then
             exit 1
           fi
       - name: Build and run a headless scenario

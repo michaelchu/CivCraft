@@ -6,15 +6,9 @@ use crate::sim::{Building, Government, Production, Terrain, UnitKind, offset_nat
 impl Simulation {
     pub fn diplomacy_test_friendship(&mut self) {
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        // Keep the AI above the native alliance clause threshold after
-        // multi-turn scenarios have recorded earlier war incidents.
-        relation.trust[1] = 6500;
         relation.offer = None;
-        relation.cause_until[1] = 0;
-        self.ai.memory.war_plans.retain(|&(owner, _), _| owner != 1);
-        if let Some(memory) = self.ai.memory.diplomatic_memory.get_mut(&(1, HUMAN)) {
-            memory.asked_peace = 0;
-        }
+        self.set_scenario_attitude(1, HUMAN, -26);
+        self.ai.memory.war_plans.retain(|&(owner, _)| owner != 1);
         self.units
             .retain(|unit| unit.owner != 1 || unit.kind.stats().attack == 0);
         for city in self.cities.iter_mut().filter(|city| city.owner == 1) {
@@ -43,8 +37,8 @@ impl Simulation {
         let relation = self.diplomacy.relations.get_mut(&(1, 2)).unwrap();
         relation.pact = Pact::Peace;
         relation.first_contact = Some(self.turn - 20);
-        relation.trust = [-2000, 6500];
-        relation.cause_until = [0; 2];
+        self.set_scenario_attitude(1, 2, 8);
+        self.set_scenario_attitude(2, 1, -26);
         self.ai.memory.war_plans.remove(&(1, 2));
         self.ai.memory.war_plans.remove(&(2, 1));
     }
@@ -52,8 +46,8 @@ impl Simulation {
     pub fn diplomacy_test_allied_trade_baseline(&self) -> Option<i32> {
         let currency = Tech::all().find(|tech| tech.name() == "Currency")?;
         Some(
-            self.tech_sell_price_with_advisor(HUMAN, 1, currency, false)?
-                - self.tech_sell_price_with_advisor(1, HUMAN, Tech::WARRIOR_CODE, false)?,
+            self.tech_sell_price(HUMAN, 1, currency)?
+                - self.tech_sell_price(1, HUMAN, Tech::WARRIOR_CODE)?,
         )
     }
 
@@ -74,64 +68,23 @@ impl Simulation {
         self.players[HUMAN].known = vec![Tech::POTTERY];
         self.players[1].known.clear();
         self.players[2].known.clear();
-        let quote = self.tech_trade_quote(HUMAN, 1, Tech::POTTERY, true);
+        let quote = self.tech_sell_price(HUMAN, 1, Tech::POTTERY);
         let mut gift = TreatyOffer::default();
         gift.terms[0].technology = Some(Tech::POTTERY);
-        let received = quote.is_some_and(|(_, danger)| danger)
+        let received = quote.is_some()
             && self.execute_offer(HUMAN, 1, &gift)
             && self.has_tech(1, Tech::POTTERY);
 
         self.diplomacy.relations.get_mut(&(HUMAN, 2)).unwrap().pact = Pact::Peace;
         self.players[1].government = Government::DEMOCRACY;
-        self.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
+        self.declare_ai_war_now(1, HUMAN);
         let declared = self.players[1].government == Government::DEMOCRACY && self.at_war(1, HUMAN);
         assert!(received);
         assert!(declared);
     }
 
     #[cfg(test)]
-    pub fn ai_diplomatic_intelligence_test(&mut self) {
-        self.units.clear();
-        self.turn = 30;
-        for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {
-            self.tile_mut(x, y).terrain = Terrain::Grassland;
-            self.create_city(owner, x, y);
-        }
-        // An alliance asked of nation 1 meets its view of our other ties.
-        self.sign_pact(HUMAN, 1, Pact::Peace);
-        for owner in [HUMAN, 1] {
-            self.players[owner].known.push(Tech::WRITING);
-        }
-        self.grant_scenario_embassy(HUMAN, 1);
-        self.make_diplomatic_contact(HUMAN, 1);
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.trust[1] = 4000;
-        self.sign_pact(HUMAN, 2, Pact::Peace);
-        self.ally_for_test(HUMAN, 2);
-        self.diplomacy
-            .relations
-            .entry((1, 2))
-            .or_default()
-            .first_contact = Some(1);
-        self.refresh_diplomatic_intelligence();
-        let remembered = self.diplomatic_intel(1, HUMAN).allied_with_enemy == Some(2);
-        // The alliance with nation 2 runs its course and is cancelled.
-        let id = self.deals_between(HUMAN, 2).next().unwrap().id;
-        self.turn += super::deals::DEAL_TURNS;
-        let broken = self.cancel_deal(HUMAN, id) && !self.allied(HUMAN, 2);
-        let mut alliance = TreatyOffer::default();
-        alliance.terms = alliance.terms.map(|terms| terms.add_alliance(2));
-        let held = !self.execute_offer(HUMAN, 1, &alliance) && !self.allied(HUMAN, 1);
-        self.refresh_diplomatic_intelligence();
-        let agreed = self.execute_offer(HUMAN, 1, &alliance) && self.allied(HUMAN, 1);
-        assert!(remembered);
-        assert!(broken);
-        assert!(held);
-        assert!(agreed);
-    }
-
-    #[cfg(test)]
-    pub fn ai_observer_incident_cadence_test(&mut self) {
+    pub fn ai_observer_cadence_test(&mut self) {
         self.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (18, 24)), (2, (28, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -146,87 +99,28 @@ impl Simulation {
         self.spawn_unit(1, UnitKind::Destroyer, 21, 23);
         let detected = self.unit_visible_to(1, self.unit_by_id(hidden).unwrap());
         self.make_diplomatic_contact(HUMAN, 1);
-        self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
-        self.record_diplomatic_incident(HUMAN, Some(1), DiplomaticIncident::Theft, false);
-        let offended = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -1420;
         self.sign_pact(HUMAN, 1, Pact::War);
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.trust[1] = 3000;
-        self.advance_diplomatic_offers();
+        self.set_scenario_attitude(1, HUMAN, -12);
+        self.players[HUMAN].gold = 5000;
+        self.offer_peace(1, HUMAN);
         let offered = self.pact_offer(1) == Some(Pact::Peace);
         self.decline_offer(1);
-        self.advance_diplomatic_offers();
-        let paced = self.pact_offer(1).is_none()
-            && self.ai.memory.diplomatic_memory[&(1, HUMAN)].asked_peace == 11;
+        for _ in 1..super::demands::TALK_TURNS {
+            self.turn += 1;
+            self.approach_people(1);
+        }
+        let paced = self.pact_offer(1).is_none();
         assert!(fogged);
         assert!(stealth);
         assert!(detected);
-        assert!(offended);
         assert!(offered);
         assert!(paced);
-    }
-
-    #[cfg(test)]
-    pub fn ai_diplomatic_love_test(&mut self) {
-        self.units.clear();
-        for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24))] {
-            self.tile_mut(x, y).terrain = Terrain::Grassland;
-            self.create_city(owner, x, y);
-        }
-        self.turn = 30;
-        self.sign_pact(HUMAN, 1, Pact::Peace);
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.pact = Pact::Peace;
-        relation.first_contact = Some(1);
-        relation.trust[1] = 1000;
-        self.advance_ai_love();
-        let growth = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 1100;
-        self.record_provocation(1, HUMAN);
-        self.advance_ai_love();
-        let resentment = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -1200;
-        self.diplomacy
-            .relations
-            .get_mut(&(HUMAN, 1))
-            .unwrap()
-            .cause_until[1] = 0;
-        self.players[HUMAN].gold = 1000;
-        let mut gift = TreatyOffer::default();
-        gift.terms[0].gold = 110;
-        let accepted = self.execute_offer(HUMAN, 1, &gift);
-        assert!(growth);
-        assert!(resentment);
-        assert!(accepted);
-        assert_eq!(self.diplomacy.relations[&(HUMAN, 1)].trust[1], -200);
-    }
-
-    pub fn ai_space_strategy_test(&mut self) {
-        self.units.clear();
-        for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24))] {
-            self.tile_mut(x, y).terrain = Terrain::Grassland;
-            self.create_city(owner, x, y);
-        }
-        self.turn = 30;
-        self.sign_pact(HUMAN, 1, Pact::Peace);
-        self.ally_for_test(HUMAN, 1);
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.first_contact = Some(self.turn);
-        relation.trust[1] = 5000;
-        self.spaceship_fixture();
-        self.advance_ai_war_plans();
-        let warned = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 4000
-            && self.ai.memory.space_warnings[&(1, HUMAN)] >= 9
-            && !self.ai_on_war_footing(1)
-            && self.allied(HUMAN, 1);
-        self.advance_ai_war_plans();
-        let quiet = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 4000;
-        assert!(warned);
-        assert!(quiet);
     }
 
     pub fn city_clause_test(&mut self) {
         self.units.clear();
         // This fixture exercises server-side clause validation and transfer;
-        // AI acceptance of city clauses has its own C2C3-specific checks.
+        // AI acceptance is tested separately.
         self.players[1].control = crate::sim::ControlMode::Inert;
         for (owner, point) in [(HUMAN, (8, 24)), (1, (12, 24)), (1, (14, 24))] {
             self.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
@@ -261,7 +155,7 @@ impl Simulation {
 
     pub fn treaty_map_test(&mut self) {
         self.units.clear();
-        // Freeciv prices maps outside peace (pplayers_in_peace).
+        // Test an information sale outside peace.
         self.sign_pact(HUMAN, 1, Pact::War);
         let land = (18, 35);
         let territory = self.map_wrap.eight_way_neighbor(land.0, land.1, 2).unwrap();
@@ -293,7 +187,12 @@ impl Simulation {
         // `create_city` recomputes borders, so assign the probe tile's owner after founding.
         self.tile_mut(territory.0, territory.1).owner = Some(1);
 
-        let price = self.map_trade_price(1, HUMAN, TreatyMap::Territory, Pact::War);
+        let mut early = TreatyOffer::default();
+        early.terms[1] = early.terms[1].set_map(Some(TreatyMap::Territory));
+        early.terms[HUMAN].gold = 1;
+        assert!(!self.execute_offer(HUMAN, 1, &early), "before Navigation");
+        self.players[1].known.push(Tech::NAVIGATION);
+        let price = self.map_price(1, HUMAN, TreatyMap::Territory) as i32;
         let mut territory_offer = TreatyOffer::default();
         territory_offer.terms[HUMAN].gold = price;
         territory_offer.terms[1] = territory_offer.terms[1].set_map(Some(TreatyMap::Territory));
@@ -311,6 +210,9 @@ impl Simulation {
         self.ally_for_test(HUMAN, 1);
         let mut world_offer = TreatyOffer::default();
         world_offer.terms[1] = world_offer.terms[1].set_map(Some(TreatyMap::World));
+        let price = self.map_price(1, HUMAN, TreatyMap::World) as i32;
+        self.players[HUMAN].gold = price;
+        world_offer.terms[HUMAN].gold = price;
         let world = self.execute_offer(HUMAN, 1, &world_offer)
             && self.viewer_has_seen_at(land.0, land.1)
             && !self.viewer_has_seen_at(unexplored.0, unexplored.1)
@@ -325,7 +227,7 @@ impl Simulation {
     pub fn city_clause_bundle_test(&mut self) {
         self.units.clear();
         // Keep this fixture focused on atomic server validation/transfer;
-        // C2C3 AI refusal rules are tested separately.
+        // AI refusal rules are tested separately.
         self.players[1].control = crate::sim::ControlMode::Inert;
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (14, 24)), (HUMAN, (10, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -348,11 +250,11 @@ impl Simulation {
         let key = (HUMAN, 1);
         self.diplomacy.relations.entry(key).or_default().pact = Pact::War;
         self.players[HUMAN].known.clear();
-        self.players[1].known.clear();
+        self.players[1].known = vec![Tech::NAVIGATION];
         self.players[HUMAN].gold = 20_000;
         self.make_diplomatic_contact(HUMAN, 1);
         let city_value = self.city_clause_value(&self.cities[2], HUMAN);
-        let map_value = self.map_trade_price(1, HUMAN, TreatyMap::World, Pact::War);
+        let map_value = self.map_price(1, HUMAN, TreatyMap::World) as i32;
         let total = city_value + map_value;
         let mut offer = TreatyOffer::default();
         offer.terms[0].gold = total;

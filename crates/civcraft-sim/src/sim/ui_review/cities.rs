@@ -1,4 +1,4 @@
-//! City, religion and settlement fixtures.
+//! City and settlement fixtures.
 
 use super::{
     Base, Building, CityId, HUMAN, ReviewFixture, Tech, Terrain, TerrainBase, UnitKind,
@@ -6,15 +6,7 @@ use super::{
 };
 
 impl ReviewFixture<'_> {
-    pub fn religion(&mut self, city: CityId) {
-        if !self.0.has_tech(HUMAN, Tech::MYSTICISM) {
-            self.0.players[HUMAN].known.push(Tech::MYSTICISM);
-        }
-        assert!(self.0.found_religion(HUMAN, city, 1));
-    }
-
-    /// Farmland, oil works and both airfields on open ground, with irrigation
-    /// and a mine beside them to compare.
+    /// Two airfields on open ground, with irrigation and a mine beside them.
     pub fn improvements(&mut self) {
         ReviewFixture::new(self.0).terrain_layers(false);
         let sim = &mut self.0;
@@ -32,16 +24,9 @@ impl ReviewFixture<'_> {
             change(sim.tile_mut(x, y));
         };
         set(-2, -1, |tile| tile.irrigation = true);
-        set(0, -1, |tile| tile.farmland = true);
         set(2, -1, |tile| tile.mine = true);
-        set(-2, 1, |tile| tile.oil_well = true);
-        set(0, 1, |tile| {
-            tile.terrain = Terrain::Coast;
-            tile.base_terrain = TerrainBase::Coast;
-            tile.oil_platform = true;
-        });
-        set(2, 1, |tile| tile.base = Some(Base::Airstrip));
-        set(0, 3, |tile| tile.base = Some(Base::Airbase));
+        set(2, 1, |tile| tile.base = Some(Base::Airfield));
+        set(0, 3, |tile| tile.base = Some(Base::Airfield));
     }
 
     /// A second city of ours two tiles east of `city`, working a tile the

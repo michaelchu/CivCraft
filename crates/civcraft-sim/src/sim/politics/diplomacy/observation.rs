@@ -1,5 +1,5 @@
 //! Read-only relationship state and structured diplomatic transitions.
-use super::{BARBARIANS, Pact, Simulation, TreatyOffer, WarObjective, WarPlan, WarReason};
+use super::{BARBARIANS, Pact, Simulation, TreatyOffer};
 use crate::sim::trace;
 use serde::Serialize;
 
@@ -14,28 +14,13 @@ pub struct DiplomacySnapshot {
     pub pact: Option<Pact>,
     pub vassalage: Option<(usize, super::vassalage::VassalAgreement)>,
     pub independence_reason: Option<String>,
-    pub trust: [i32; 2],
-    pub religion_attitude: [i32; 2],
-    pub relationship_memory: [super::relationships::RelationshipSnapshot; 2],
+    /// Attitude points, lower is friendlier, and the word for them.
+    pub attitude: [i32; 2],
+    pub attitude_word: [String; 2],
     pub embassy: [bool; 2],
     pub offer: Option<TreatyOffer>,
-    pub war_plans: [Option<WarPlanSnapshot>; 2],
-}
-#[derive(Clone, Serialize)]
-pub struct WarPlanSnapshot {
-    pub countdown: i32,
-    pub reason: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub objective: Option<WarObjective>,
-}
-impl From<WarPlan> for WarPlanSnapshot {
-    fn from(plan: WarPlan) -> Self {
-        Self {
-            countdown: plan.countdown,
-            reason: plan.reason.observation_name().to_owned(),
-            objective: plan.objective,
-        }
-    }
+    /// Whether each side secretly plans a war on the other.
+    pub war_plans: [bool; 2],
 }
 #[derive(Serialize)]
 pub struct DiplomacyEvent {
@@ -67,7 +52,6 @@ impl Simulation {
             .into_iter()
             .map(|(&(a, b), r)| DiplomacySnapshot {
                 players: [a, b],
-                religion_attitude: [self.religion_attitude(a, b), self.religion_attitude(b, a)],
                 names: [self.players[a].name.clone(), self.players[b].name.clone()],
                 alive: [self.player_alive(a), self.player_alive(b)],
                 first_contact: r.first_contact,
@@ -87,27 +71,12 @@ impl Simulation {
                             .is_some_and(|master| [a, b].contains(&master))
                     })
                     .find_map(|v| self.vassal_independence_reason(v).map(str::to_owned)),
-                trust: r.trust,
-                relationship_memory: [
-                    self.observe_relationship(a, b),
-                    self.observe_relationship(b, a),
-                ],
+                attitude: [self.attitude_score(a, b), self.attitude_score(b, a)],
+                attitude_word: [(a, b), (b, a)]
+                    .map(|(a, b)| format!("{:?}", self.attitude_towards(a, b))),
                 embassy: r.embassy,
                 offer: r.offer.clone(),
-                war_plans: [
-                    self.ai
-                        .memory
-                        .war_plans
-                        .get(&(a, b))
-                        .copied()
-                        .map(Into::into),
-                    self.ai
-                        .memory
-                        .war_plans
-                        .get(&(b, a))
-                        .copied()
-                        .map(Into::into),
-                ],
+                war_plans: [self.plans_war_on(a, b), self.plans_war_on(b, a)],
             })
             .collect()
     }
@@ -139,19 +108,6 @@ impl Simulation {
                 offer: offer.cloned(),
             },
         );
-    }
-}
-
-impl WarReason {
-    pub(in crate::sim) fn observation_name(self) -> &'static str {
-        match self {
-            Self::Spoils => "spoils",
-            Self::Hatred => "hatred",
-            Self::Excuse => "excuse",
-            Self::Alliance => "alliance",
-            Self::Space => "space",
-            Self::Behavior => "behavior",
-        }
     }
 }
 

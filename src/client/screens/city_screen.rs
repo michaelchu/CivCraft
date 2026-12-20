@@ -10,15 +10,21 @@ use super::media::MediaResolver;
 use super::unit_list::draw_small_unit;
 use super::view_text;
 use super::{
-    Assets, BLACK, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode, Production,
-    Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_line, draw_rectangle,
-    draw_rectangle_lines, draw_text, draw_texture_ex, fit_text, is_key_down, measure_cached,
-    measure_text, mouse_wheel, research_art, screen_height, screen_width, ui::vertical_scrollbar,
-    ui_pointer, vec2, year_label,
+    Assets, BLACK, CityManagerView, Color, DrawTextureParams, Game, HUMAN, KeyCode, MouseButton,
+    Production, Rect, Resource, Texture2D, UiAction, Vec2, WHITE, WorklistEdit, draw_line,
+    draw_rectangle, draw_rectangle_lines, draw_text, draw_texture_ex, fit_text, is_key_down,
+    measure_cached, measure_text, mouse_wheel, research_art, screen_height, screen_width,
+    ui::vertical_scrollbar, ui_pointer, vec2, year_label,
 };
 use crate::client::ui::{DARK_INK, SCREEN_SIZE, centred, sprite};
 use crate::sim::{Citizen, CityListRow};
+use std::cell::Cell;
 use std::collections::HashMap;
+
+thread_local! {
+    /// Scroll offset for the garrison strip when a city holds more units than fit in 460px.
+    static GARRISON_SCROLL: Cell<(Option<u32>, usize)> = const { Cell::new((None, 0)) };
+}
 
 pub(in crate::client) struct CityScreenArt {
     background: Texture2D,
@@ -227,33 +233,6 @@ fn scrolled(first: usize, up: bool, len: usize, rows: usize) -> usize {
     }
 }
 
-/// Everything the city could build: (what, name, cost, can build now, can queue).
-fn build_choices(city: &CityManagerView) -> Vec<(Production, &str, i32, bool, bool)> {
-    let units = city.units.iter().filter(|unit| unit.available).map(|unit| {
-        (
-            Production::Unit(unit.kind),
-            unit.kind.name(),
-            unit.cost,
-            unit.can_change,
-            unit.can_queue,
-        )
-    });
-    let buildings = city
-        .buildings
-        .iter()
-        .filter(|item| !item.built && item.blocker.is_none())
-        .map(|item| {
-            (
-                Production::Building(item.building),
-                item.name,
-                item.cost,
-                item.can_change,
-                item.can_queue,
-            )
-        });
-    units.chain(buildings).collect()
-}
-
 /// A luxury's place along `luxuryicons_small.pcx`.
 fn luxury_cell(resource: Resource) -> f32 {
     match resource {
@@ -322,6 +301,80 @@ fn spread(left: f32, width: f32, icon: f32, spacing: f32, count: i32) -> impl It
         0.0
     };
     (0..count).map(move |index| (left + index as f32 * step).floor())
+}
+
+/// Mood group order for citizen display: Happy, Content, Unhappy, Angry, Resister, specialists.
+fn citizen_group(citizen: Citizen) -> usize {
+    match citizen {
+        Citizen::Happy => 0,
+        Citizen::Content => 1,
+        Citizen::Unhappy => 2,
+        Citizen::Angry => 3,
+        Citizen::Resister(_) => 4,
+        Citizen::Entertainer
+        | Citizen::Scientist
+        | Citizen::Taxman
+        | Citizen::Policeman
+        | Citizen::CivilEngineer => 5,
+    }
+}
+
+/// X coordinates for grouped citizens centered at `center_x` within 900px, inserting an
+/// inter-group gap between non-empty mood groups.
+fn citizen_positions(groups: &[usize], center_x: f32) -> Vec<f32> {
+    const HEAD_W: f32 = 49.0;
+    const BASE_STEP: f32 = 38.0;
+    const GROUP_GAP: f32 = 14.0;
+    const MAX_WIDTH: f32 = 900.0;
+
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let gaps = groups.windows(2).filter(|pair| pair[0] != pair[1]).count();
+    let unscaled_span = (groups.len() - 1) as f32 * BASE_STEP + gaps as f32 * GROUP_GAP;
+    let available = MAX_WIDTH - HEAD_W;
+    let scale = if unscaled_span > available && unscaled_span > 0.0 {
+        available / unscaled_span
+    } else {
+        1.0
+    };
+    let step = BASE_STEP * scale;
+    let gap = GROUP_GAP * scale;
+    let total_width = (unscaled_span * scale + HEAD_W).min(MAX_WIDTH);
+    let left = center_x - total_width * 0.5;
+
+    let mut xs = Vec::with_capacity(groups.len());
+    let mut offset = 0.0_f32;
+    for (i, &group) in groups.iter().enumerate() {
+        if i > 0 {
+            offset += step;
+            if group != groups[i - 1] {
+                offset += gap;
+            }
+        }
+        xs.push((left + offset).floor());
+    }
+    xs
+}
+
+fn specialist_yield_icon(citizen: Citizen) -> Option<u32> {
+    match citizen {
+        Citizen::Entertainer => Some(icon::HAPPY),
+        Citizen::Scientist => Some(icon::BEAKER),
+        Citizen::Taxman => Some(icon::COIN),
+        Citizen::Policeman => Some(icon::POLICE),
+        Citizen::CivilEngineer => Some(icon::SHIELD),
+        Citizen::Content
+        | Citizen::Happy
+        | Citizen::Angry
+        | Citizen::Unhappy
+        | Citizen::Resister(_) => None,
+    }
+}
+
+fn garrison_window(len: usize, offset: usize, visible: usize) -> std::ops::Range<usize> {
+    let start = offset.min(len.saturating_sub(visible));
+    start..len.min(start + visible)
 }
 
 fn turns_label(verb: &str, turns: Option<i32>) -> String {
@@ -436,7 +489,7 @@ impl Game {
                 DARK_INK,
             );
             centred(
-                &format!("SIZE {}      {}", city.size, year_label(top.year)),
+                &format!("SIZE {}      {}", city.size, year_label(city.founded_year)),
                 at(512.0, 77.0),
                 14,
                 DARK_INK,
@@ -464,8 +517,9 @@ impl Game {
             Some(target) if city.culture_per_turn > 0 => {
                 let missing = (target - city.culture).max(0);
                 let turns = (missing + city.culture_per_turn - 1) / city.culture_per_turn;
+                let suffix = if turns == 1 { "turn" } else { "turns" };
                 (
-                    format!("Expand in {turns} turns"),
+                    format!("Expand in {turns} {suffix}"),
                     city.culture as f32 / target as f32,
                 )
             }
@@ -479,7 +533,9 @@ impl Game {
             15.0,
             Color::from_rgba(232, 210, 90, 255),
         );
-        centred(&label, at(773.0, 49.0), 12, DARK_INK);
+        if !label.is_empty() {
+            centred(&label, at(773.0, 49.0), 12, DARK_INK);
+        }
         let total = match city.next_border_threshold {
             Some(target) => format!("Total: {}/{target}", city.culture),
             None => format!("Total: {}", city.culture),
@@ -505,15 +561,17 @@ impl Game {
         origin: Vec2,
         actions: &mut Vec<(Rect, UiAction)>,
     ) {
-        let count = row.citizens.len() as i32;
-        let width = (count as f32 * 38.0 + 11.0).min(900.0);
-        let left = origin.x + 512.0 - width * 0.5;
+        let mut grouped: Vec<(usize, Citizen)> = row.citizens.iter().copied().enumerate().collect();
+        grouped.sort_by_key(|&(index, citizen)| (citizen_group(citizen), index));
+        let group_ids: Vec<usize> = grouped
+            .iter()
+            .map(|&(_, citizen)| citizen_group(citizen))
+            .collect();
+        let xs = citizen_positions(&group_ids, origin.x + 512.0);
+
         let mut resister_under_pointer = None;
         let mut highlighted = None;
-        for (index, (x, &citizen)) in spread(left, width, 49.0, 38.0, count)
-            .zip(&row.citizens)
-            .enumerate()
-        {
+        for (x, (index, citizen)) in xs.into_iter().zip(grouped) {
             let person = (city.id.get() as usize + index) % 10;
             let specialist = |job: usize| (era + 5 * (person % 2), 16 + job);
             let (column, line, job) = match citizen {
@@ -545,6 +603,19 @@ impl Game {
                 ),
                 at,
             );
+            if let Some(badge) = specialist_yield_icon(citizen) {
+                draw_texture_ex(
+                    &art.icons,
+                    at.x + 26.0,
+                    at.y + 28.0,
+                    WHITE,
+                    DrawTextureParams {
+                        source: Some(icon_source(badge)),
+                        dest_size: Some(vec2(18.0, 18.0)),
+                        ..Default::default()
+                    },
+                );
+            }
             if let Some(job) = job
                 && city.owner == HUMAN
             {
@@ -586,28 +657,67 @@ impl Game {
                 sprite(&art.icons, icon_source(cell), vec2(x, origin.y + y));
             }
         };
-        let heading = |name: &str, rate: i32, y: f32, after: f32| {
+        let draw_yield_icons =
+            |cell: u32, right: f32, max_w: f32, y: f32, net: i32, wasted: i32| {
+                let net = net.max(0);
+                let wasted = wasted.max(0);
+                let total = net + wasted;
+                let width = (30.0 * total as f32).min(max_w);
+                let waste_tint = Color::from_rgba(140, 50, 50, 220);
+                for (index, x) in
+                    spread(origin.x + right - width, width, 30.0, 30.0, total).enumerate()
+                {
+                    let tint = if (index as i32) < wasted {
+                        waste_tint
+                    } else {
+                        WHITE
+                    };
+                    draw_texture_ex(
+                        &art.icons,
+                        x,
+                        origin.y + y,
+                        tint,
+                        DrawTextureParams {
+                            source: Some(icon_source(cell)),
+                            ..Default::default()
+                        },
+                    );
+                }
+            };
+        let heading = |name: &str, rate: i32, loss: i32, loss_word: &str, y: f32, after: f32| {
             draw_text(name, origin.x + 294.0, origin.y + y, 13.0, DARK_INK);
+            let detail = if loss > 0 {
+                format!("{rate} per turn ({loss} {loss_word})")
+            } else {
+                format!("{rate} per turn")
+            };
             draw_text(
-                format!("{rate} per turn"),
+                &detail,
                 origin.x + after,
                 origin.y + y - 2.0,
                 12.0,
                 DARK_INK,
             );
         };
-        heading("PRODUCTION", row.shields, 523.0, 380.0);
-        let shields = row.shields.max(0);
-        icons(
+        heading(
+            "PRODUCTION",
+            row.shields,
+            city.wasted_shields,
+            "wasted",
+            523.0,
+            380.0,
+        );
+        draw_yield_icons(
             icon::SHIELD,
-            830.0 - 30.0 * shields.min(18) as f32,
-            30.0 * shields.min(18) as f32,
+            830.0,
+            30.0 * 18.0,
             520.0,
-            shields,
+            row.shields,
+            city.wasted_shields,
         );
 
-        let eaten = 2 * city.size;
-        heading("FOOD", eaten + city.food_net, 569.0, 338.0);
+        let eaten = city.food_eaten;
+        heading("FOOD", eaten + city.food_net, 0, "", 569.0, 338.0);
         let eaten_shown = eaten + city.food_net.min(0);
         icons(icon::FOOD, 292.0, 300.0, 566.0, eaten_shown);
         let surplus = city.food_net.max(0);
@@ -617,6 +727,8 @@ impl Game {
         heading(
             "COMMERCE",
             row.gold + row.science + row.luxury,
+            city.corrupted_commerce,
+            "corrupted",
             623.0,
             371.0,
         );
@@ -624,13 +736,19 @@ impl Game {
             .sim
             .top_bar_view(city.owner)
             .map_or([0; 3], |top| top.rates);
-        for (y, cell, symbol, amount, rate) in [
-            (636.0, icon::COIN, icon::TREASURY, row.gold, rates[1]),
-            (668.0, icon::COIN, icon::BEAKER, row.science, rates[0]),
-            (700.0, icon::COIN, icon::HAPPY, row.luxury, rates[2]),
+        for (y, cell, symbol, amount, rate, corrupted) in [
+            (
+                636.0,
+                icon::COIN,
+                icon::TREASURY,
+                row.gold,
+                rates[1],
+                city.corrupted_commerce,
+            ),
+            (668.0, icon::COIN, icon::BEAKER, row.science, rates[0], 0),
+            (700.0, icon::COIN, icon::HAPPY, row.luxury, rates[2], 0),
         ] {
-            let width = (30.0 * amount.max(0) as f32).min(380.0);
-            icons(cell, 675.0 - width, width, y - 15.0, amount);
+            draw_yield_icons(cell, 675.0, 380.0, y - 15.0, amount, corrupted);
             sprite(
                 &art.icons,
                 icon_source(symbol),
@@ -659,23 +777,50 @@ impl Game {
             hit
         };
         let governor = cell(&art.governor, 841.0, 20.0, 22.0, 21.0, true);
+        if city.governor.active {
+            draw_rectangle_lines(
+                governor.x - 1.0,
+                governor.y - 1.0,
+                governor.w + 2.0,
+                governor.h + 2.0,
+                2.0,
+                Color::from_rgba(60, 180, 75, 255),
+            );
+        }
         actions.push((governor, UiAction::CityGovernorPage));
         let can_rush = city.rush_cost.is_some_and(|cost| cost <= city.treasury)
             || city.pop_rush_cost.is_some();
         let hurry = cell(&art.hurry, 864.0, 20.0, 22.0, 21.0, can_rush);
         // Civ III's button also answers why a build cannot be hurried.
-        if (can_rush && !city.bought_production) || city.hurry_refusal.is_some() {
+        if can_rush || city.hurry_refusal.is_some() {
             actions.push((hurry, UiAction::RushProduction(city.id)));
         }
         let draft = cell(&art.draft, 887.0, 19.0, 22.0, 20.0, city.can_draft);
         if city.can_draft {
             actions.push((draft, UiAction::DraftCitizen(city.id)));
         }
+        if governor.contains(ui_pointer()) {
+            let tip = if city.governor.active {
+                "City Governor (active)"
+            } else {
+                "City Governor (inactive)"
+            };
+            draw_city_tip(tip, governor);
+        }
         if draft.contains(ui_pointer()) {
-            draw_city_tip("Draft a citizen", draft);
+            let tip = if city.can_draft {
+                "Draft a citizen"
+            } else if city.disorder {
+                "Cannot draft during civil disorder"
+            } else {
+                "Cannot draft a citizen"
+            };
+            draw_city_tip(tip, draft);
         }
         if hurry.contains(ui_pointer()) {
-            let tip = if let Some(cost) = city.rush_cost {
+            let tip = if let Some(refused) = city.hurry_refusal {
+                hurry_refusal_tip(refused)
+            } else if let Some(cost) = city.rush_cost {
                 format!("Hurry: {cost} gold")
             } else if let Some(pop) = city.pop_rush_cost {
                 format!("Hurry: {pop} citizen{}", if pop == 1 { "" } else { "s" })
@@ -718,11 +863,11 @@ impl Game {
             "Growth limited".to_owned()
         } else if city.food_net < 0 {
             "SHORTAGE".to_owned()
+        } else if city.food_net == 0 {
+            "Zero Income".to_owned()
         } else {
-            let turns = (city.food_net > 0).then(|| {
-                ((city.growth_box - city.food + city.food_net - 1) / city.food_net).max(1)
-            });
-            turns_label("Growth", turns)
+            let turns = ((city.growth_box - city.food + city.food_net - 1) / city.food_net).max(1);
+            turns_label("Growth", Some(turns))
         };
         centred(&growth, origin + vec2(835.0, 571.0), 12, DARK_INK);
         let width = 16.0 * columns as f32;
@@ -748,17 +893,32 @@ impl Game {
         // leaves room for their own width inside the panel.
         let step = (97.0 / (columns - 1).max(1) as f32).min(14.0);
         let width = step * columns as f32;
+        let progress = city.progress_on(city.production).0;
         boxes(
             icon::SHIELD,
             icon::SHIELD_SLOT,
             Rect::new(963.0 - width * 0.5, 628.0, width, 135.0),
             columns,
             cost,
-            city.shields,
+            progress,
         );
+        if city.production_cost > 0 && progress >= city.production_cost {
+            let overflow = progress - city.production_cost;
+            let text = if overflow > 0 {
+                format!("+{overflow} overflow")
+            } else {
+                "Box full".to_owned()
+            };
+            centred(
+                &text,
+                origin + vec2(963.0, 761.0),
+                11,
+                Color::from_rgba(20, 110, 30, 255),
+            );
+        }
     }
 
-    /// Improvements, luxuries, religion, pollution and the garrison.
+    /// Improvements, luxuries, pollution and the garrison.
     fn draw_city_lists(
         &self,
         assets: &Assets,
@@ -838,21 +998,6 @@ impl Game {
                 draw_city_tip(view_text::luxury_name(luxury.resource), hit);
             }
         }
-        text("RELIGION", 162.0, 624.0, 13.0, DARK_INK);
-        for (index, share) in self
-            .sim
-            .city_faith_shares(city.id)
-            .iter()
-            .take(6)
-            .enumerate()
-        {
-            let y = 641.0 + index as f32 * 14.0;
-            let color = if share.dominant { DARK_INK } else { FAINT };
-            let name = fit_text(&share.name, 12.0, 80.0);
-            text(&name, 162.0, y, 12.0, color);
-            text(&format!("{}%", share.percent), 246.0, y, 12.0, color);
-        }
-
         text("POLLUTION", 162.0, 727.0, 13.0, DARK_INK);
         let signs = self.sim.city_pollution_view(city.id);
         for x in spread(162.0, 130.0, 30.0, 30.0, signs) {
@@ -866,12 +1011,69 @@ impl Game {
         text("GARRISON", 304.0, 727.0, 13.0, DARK_INK);
         let garrison = self.sim.human_units_at_view(city.x, city.y);
         let police = self.sim.city_police(city.id);
-        let units = garrison.iter().filter_map(|unit| {
-            let view = self.sim.unit_context_view_by_id(unit.id)?;
-            Some((unit.id, view))
-        });
-        let count = garrison.len() as i32;
-        for (x, (id, view)) in spread(296.0, 460.0, 32.0, 32.0, count).zip(units) {
+        let units: Vec<_> = garrison
+            .iter()
+            .filter_map(|unit| {
+                let view = self.sim.unit_context_view_by_id(unit.id)?;
+                Some((unit.id, view))
+            })
+            .collect();
+        const GARRISON_FIT: usize = 14;
+        const GARRISON_VISIBLE: usize = 13;
+        let overflowing = units.len() > GARRISON_FIT;
+        let window = if overflowing {
+            let max_offset = units.len().saturating_sub(GARRISON_VISIBLE);
+            let mut offset = GARRISON_SCROLL.with(|cell| {
+                let (saved_city, saved_offset) = cell.get();
+                if saved_city == Some(city.id.get()) {
+                    saved_offset.min(max_offset)
+                } else {
+                    0
+                }
+            });
+            let left_btn = Rect::new(origin.x + 296.0, origin.y + 734.0, 16.0, 24.0);
+            let right_btn = Rect::new(origin.x + 738.0, origin.y + 734.0, 16.0, 24.0);
+            let strip_rect = Rect::new(origin.x + 296.0, origin.y + 728.0, 460.0, 36.0);
+            let pointer = ui_pointer();
+            if macroquad::prelude::is_mouse_button_pressed(MouseButton::Left) {
+                if left_btn.contains(pointer) {
+                    offset = offset.saturating_sub(1);
+                } else if right_btn.contains(pointer) {
+                    offset = (offset + 1).min(max_offset);
+                }
+            }
+            let (_, wheel) = mouse_wheel();
+            if wheel != 0.0 && strip_rect.contains(pointer) {
+                offset = if wheel > 0.0 {
+                    offset.saturating_sub(1)
+                } else {
+                    (offset + 1).min(max_offset)
+                };
+            }
+            GARRISON_SCROLL.with(|cell| cell.set((Some(city.id.get()), offset)));
+
+            let mut draw_arrow = |btn: Rect, label: &str, enabled: bool| {
+                let color = if !enabled {
+                    FAINT
+                } else if button_state(btn) > 0 {
+                    BLACK
+                } else {
+                    DARK_INK
+                };
+                draw_rectangle_lines(btn.x, btn.y, btn.w, btn.h, 1.0, color);
+                centred(label, vec2(btn.center().x, btn.y + 16.0), 14, color);
+                actions.push((btn, UiAction::BlockMapClick));
+            };
+            draw_arrow(left_btn, "<", offset > 0);
+            draw_arrow(right_btn, ">", offset < max_offset);
+            garrison_window(units.len(), offset, GARRISON_VISIBLE)
+        } else {
+            GARRISON_SCROLL.with(|cell| cell.set((Some(city.id.get()), 0)));
+            0..units.len()
+        };
+        let start_x = if overflowing { 316.0 } else { 296.0 };
+        for (slot, (id, view)) in units[window].iter().enumerate() {
+            let x = start_x + slot as f32 * 32.0;
             let centre = origin + vec2(x + 14.0, 746.0);
             let palette = self.sim.player_team_palette_view(view.owner);
             draw_small_unit(assets, view.kind.name(), palette, centre);
@@ -882,7 +1084,7 @@ impl Game {
             };
             let foot = centre + vec2(-14.0, 9.0);
             draw_health_segments(foot, vec2(2.0, height), 1.0, view.hp, view.max_hp);
-            if police.contains(&id) {
+            if police.contains(id) {
                 draw_texture_ex(
                     &assets.city_screen.icons,
                     centre.x,
@@ -920,12 +1122,16 @@ impl Game {
         if !assets.city_screen.draw_building(name, look, picture, true) {
             draw_small_icon(assets, name, look, picture + vec2(9.0, 4.0));
         }
-        centred(
-            &fit_text(name, 12.0, 100.0),
-            hit.point() + vec2(58.0, 76.0),
-            12,
-            DARK_INK,
-        );
+        let label = match row.and_then(|row| row.turns) {
+            Some(turns) => {
+                let unit = if turns == 1 { "turn" } else { "turns" };
+                let suffix = format!(" ({turns} {unit})");
+                let name_w = (104.0 - measure_cached(&suffix, 12).width).max(20.0);
+                format!("{}{suffix}", fit_text(name, 12.0, name_w))
+            }
+            None => fit_text(name, 12.0, 104.0).into_owned(),
+        };
+        centred(&label, hit.point() + vec2(58.0, 76.0), 12, DARK_INK);
         if city.owner == HUMAN {
             let open = self.play.city_panel.worklist_page.is_none();
             actions.push((hit, UiAction::WorklistPage(open.then_some(0))));
@@ -987,9 +1193,34 @@ impl Game {
             } else {
                 String::new()
             };
+            let turns_text = if entry.available {
+                match production_cost(city, entry.target) {
+                    Some(cost) if cost > 0 => {
+                        let (_, rate) = city.progress_on(entry.target);
+                        if rate > 0 {
+                            let turns = (cost + rate - 1) / rate;
+                            let unit = if turns == 1 { "turn" } else { "turns" };
+                            format!("{turns} {unit}")
+                        } else {
+                            "--".to_owned()
+                        }
+                    }
+                    _ => String::new(),
+                }
+            } else {
+                String::new()
+            };
+            let turns_w = if turns_text.is_empty() {
+                0.0
+            } else {
+                measure_cached(&turns_text, 12).width + 6.0
+            };
             let line = format!("{}. {}{note}", index + 2, entry.name);
-            let line = fit_text(&line, 12.0, hit.w - 8.0);
+            let line = fit_text(&line, 12.0, hit.w - 8.0 - turns_w);
             draw_text(&line, panel.x + 10.0, y, 12.0, DARK_INK);
+            if !turns_text.is_empty() {
+                draw_text(&turns_text, hit.right() - turns_w + 2.0, y, 12.0, DARK_INK);
+            }
             actions.push((
                 hit,
                 UiAction::EditWorklist(city.id, WorklistEdit::Remove(index)),
@@ -1005,10 +1236,11 @@ impl Game {
             FAINT,
         );
 
-        let choices = build_choices(city);
+        let choices = city.build_choices();
         let (first, page) = visible_page(&choices, first, QUEUE_ROWS);
         let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-        for (index, &(production, name, cost, can_change, can_queue)) in page {
+        for (index, choice) in page {
+            let (production, name) = (choice.production, choice.name);
             let gutter = if choices.len() > QUEUE_ROWS {
                 14.0
             } else {
@@ -1020,13 +1252,30 @@ impl Game {
                 panel.w - 8.0 - gutter,
                 40.0,
             );
-            let enabled = if shift { can_queue } else { can_change };
+            let enabled = if shift {
+                choice.can_queue
+            } else {
+                choice.can_change
+            };
             if enabled && hit.contains(ui_pointer()) {
                 draw_rectangle(hit.x, hit.y, hit.w, hit.h, HOVER);
             }
             let color = if enabled { DARK_INK } else { FAINT };
             draw_small_icon(assets, name, Look::of(city), hit.point() + vec2(2.0, 4.0));
-            let label = fit_text(name, 12.0, 100.0);
+            let (stored, rate) = city.progress_on(production);
+            let turns = if rate > 0 {
+                let missing = (choice.cost - stored).max(1);
+                let n = (missing + rate - 1) / rate;
+                let unit = if n == 1 { "turn" } else { "turns" };
+                format!("{n} {unit}")
+            } else {
+                "--".to_owned()
+            };
+            let cost_rate = format!("{} ({rate}/t)", choice.cost);
+            let turns_w = measure_cached(&turns, 12).width;
+            let cost_w = measure_cached(&cost_rate, 11).width;
+            let right_w = turns_w.max(cost_w) + 6.0;
+            let label = fit_text(name, 12.0, (hit.w - 44.0 - right_w).max(40.0));
             // A unit's attack, defence and moves go under its name.
             if let Production::Unit(kind) = production {
                 let stats = kind.stats();
@@ -1036,17 +1285,20 @@ impl Game {
             } else {
                 draw_text(&label, hit.x + 40.0, hit.y + 24.0, 12.0, color);
             }
-            let turns = if city.shield_net > 0 {
-                let missing = (cost - city.shields).max(1);
-                format!(
-                    "{} turns",
-                    (missing + city.shield_net - 1) / city.shield_net
-                )
-            } else {
-                "--".to_owned()
-            };
-            let width = measure_cached(&turns, 12).width;
-            draw_text(&turns, hit.right() - width - 4.0, hit.y + 24.0, 12.0, color);
+            draw_text(
+                &turns,
+                hit.right() - turns_w - 4.0,
+                hit.y + 18.0,
+                12.0,
+                color,
+            );
+            draw_text(
+                &cost_rate,
+                hit.right() - cost_w - 4.0,
+                hit.y + 32.0,
+                11.0,
+                color,
+            );
             if enabled {
                 actions.push((
                     hit,
@@ -1094,7 +1346,7 @@ impl Game {
             self.play.city_panel.queued_first =
                 scrolled(self.play.city_panel.queued_first, up, len, QUEUED_ROWS);
         } else {
-            let len = build_choices(&city).len();
+            let len = city.build_choices().len();
             self.play.city_panel.worklist_page = Some(scrolled(first, up, len, QUEUE_ROWS));
         }
     }
@@ -1133,6 +1385,30 @@ fn draw_small_icon(assets: &Assets, name: &str, look: Look, at: Vec2) {
                 ..Default::default()
             },
         );
+    }
+}
+
+fn production_cost(city: &CityManagerView, production: Production) -> Option<i32> {
+    match production {
+        Production::Unit(kind) => city.units.iter().find(|u| u.kind == kind).map(|u| u.cost),
+        Production::Building(building) => city
+            .buildings
+            .iter()
+            .find(|b| b.building == building)
+            .map(|b| b.cost),
+    }
+}
+
+fn hurry_refusal_tip(refusal: crate::sim::HurryRefusal) -> String {
+    match refusal {
+        crate::sim::HurryRefusal::Revolt => "Cannot hurry during anarchy".to_owned(),
+        crate::sim::HurryRefusal::Government => "Government cannot hurry".to_owned(),
+        crate::sim::HurryRefusal::Resistance => "Cannot hurry while resisting".to_owned(),
+        crate::sim::HurryRefusal::Disorder => "Cannot hurry during civil disorder".to_owned(),
+        crate::sim::HurryRefusal::Cannot => "Cannot hurry this item".to_owned(),
+        crate::sim::HurryRefusal::NotNecessary => "Production already complete".to_owned(),
+        crate::sim::HurryRefusal::NotEnoughPeople => "Not enough citizens to hurry".to_owned(),
+        crate::sim::HurryRefusal::NotEnoughGold(cost) => format!("Need {cost} gold to hurry"),
     }
 }
 
@@ -1208,5 +1484,22 @@ mod tests {
         let tight: Vec<_> = spread(0.0, 300.0, 30.0, 30.0, 28).collect();
         assert_eq!(*tight.last().unwrap(), 270.0);
         assert_eq!(spread(0.0, 300.0, 30.0, 30.0, -2).count(), 0);
+    }
+
+    #[test]
+    fn citizen_mood_groups_insert_inter_group_gaps() {
+        let xs = citizen_positions(&[0, 0, 1, 5], 512.0);
+        assert_eq!(xs.len(), 4);
+        assert_eq!(xs[1] - xs[0], 38.0);
+        assert!(xs[2] - xs[1] > 38.0);
+        assert!(xs[3] - xs[2] > 38.0);
+    }
+
+    #[test]
+    fn garrison_window_clamps_to_visible_slice() {
+        assert_eq!(garrison_window(20, 0, 13), 0..13);
+        assert_eq!(garrison_window(20, 4, 13), 4..17);
+        assert_eq!(garrison_window(20, 99, 13), 7..20);
+        assert_eq!(garrison_window(5, 3, 13), 0..5);
     }
 }

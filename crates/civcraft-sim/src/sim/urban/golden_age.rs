@@ -200,7 +200,8 @@ mod tests {
         game.players[HUMAN].government = crate::sim::Government::MONARCHY;
         game.tile_mut(11, 20).terrain = Terrain::Plains;
         game.tile_mut(11, 20).road = true;
-        game.tile_mut(12, 20).terrain = Terrain::Tundra;
+        let tundra = game.tile_mut(12, 20);
+        (tundra.terrain, tundra.resource) = (Terrain::Tundra, None);
         let city = game.cities[0].clone();
         let yields = |game: &Simulation, x| game.city_tile_yields(&city, x, 20, false, None);
         let (plains, grass) = (yields(&game, 11), yields(&game, 12));

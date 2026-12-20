@@ -1,24 +1,32 @@
-//! Implements Civilization III: Conquests nuclear weapon mechanics (3x3 blast
-//! and fallout, city population halving, 50% city improvement destruction, 50%
-//! unit kill with survivor HP halving, and empire-wide SDI Defense).
+//! Conquests city, unit and terrain outcomes for a nine-tile event.
 
-use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::notifications::{NotificationCategory, NotificationPriority};
+use crate::sim::state::deeds::Deed;
+use crate::sim::state::war_damage::damage;
 use crate::sim::{
-    Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
+    Building, Simulation, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
     presentation,
 };
 /// Percent chance per disorder turn that a Nuclear Plant melts down.
-const NUCLEAR_MELTDOWN_PERCENT: i32 = 50;
+const NUCLEAR_MELTDOWN_PERCENT: i32 = 10;
 
-/// Every nuclear action consumes the weapon: `explode_nuclear`, `nuke_city`
-/// and `nuke_units` are all "consuming always" in the campaign ruleset.
-fn nuclear_action_consumes_weapon(action: ActionId) -> bool {
-    match action {
-        ActionId::ExplodeNuclear | ActionId::NukeCity | ActionId::NukeUnits => true,
-        _ => panic!("unsupported nuclear action {action:?}"),
+/// The launcher's classification of a known target, retained in the event log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::sim) enum NuclearTarget {
+    Origin,
+    City,
+    Tile,
+}
+
+impl NuclearTarget {
+    fn trace_name(self) -> &'static str {
+        match self {
+            Self::Origin => "explode_nuclear",
+            Self::City => "nuke_city",
+            Self::Tile => "nuke_units",
+        }
     }
 }
 
@@ -28,144 +36,66 @@ impl Simulation {
             .contains(&Building::MANHATTAN_PROJECT)
     }
 
-    fn nuclear_action_for_target(&self, unit: &Unit, x: i32, y: i32) -> Option<ActionId> {
-        if (x, y) == (unit.x, unit.y) {
-            Some(ActionId::ExplodeNuclear)
-        } else if self.known_tile_for(unit.owner, x, y).is_some() {
-            Some(if self.observed_city_owner(unit.owner, x, y).is_some() {
-                ActionId::NukeCity
-            } else {
-                ActionId::NukeUnits
-            })
-        } else {
-            None
-        }
-    }
-
     pub(crate) fn can_begin_nuclear_strike(&self, unit: &Unit) -> bool {
         unit.owner < self.players.len() && unit.kind.is_nuclear_weapon()
     }
 
-    pub(in crate::sim) fn run_ai_nuclear_strike(&mut self, id: UnitId) {
-        let Some(unit) = self.unit_by_id(id).cloned() else {
-            return;
-        };
-        if !self.can_begin_nuclear_strike(&unit) || !self.is_classic(unit.owner) {
-            return;
-        }
-        let city_target = self
-            .cities
-            .iter()
-            .filter(|city| city.owner != unit.owner && self.at_war(unit.owner, city.owner))
-            .filter(|city| self.can_launch_nuclear_strike_at(&unit, city.x, city.y))
-            .max_by_key(|city| city.size)
-            .map(|city| (city.x, city.y));
-        let target = city_target.or_else(|| {
-            self.units
-                .iter()
-                .filter(|other| {
-                    other.owner != unit.owner
-                        && self.at_war(unit.owner, other.owner)
-                        && other.transport.is_none()
-                })
-                .filter(|other| self.can_launch_nuclear_strike_at(&unit, other.x, other.y))
-                .max_by_key(|other| other.kind.stats().attack * 3 + other.kind.stats().defense * 2)
-                .map(|other| (other.x, other.y))
-        });
-        if let Some((x, y)) = target {
-            self.launch_nuclear_strike(id, x, y);
-        }
-    }
-
-    fn nuclear_action_available(
-        &self,
-        unit: &Unit,
-        action: ActionId,
-        position: (i32, i32),
-        target_state: &Tile,
-        target_is_city_center: bool,
-    ) -> bool {
-        match action {
-            ActionId::ExplodeNuclear | ActionId::NukeCity => self
-                .action_available_for_unit_with_known_target_state_fail_closed(
-                    unit,
-                    action,
-                    position,
-                    target_state,
-                    target_is_city_center,
-                ),
-            // ACTRES_NUKE_UNITS has an actor/tile enabler; the physical stack
-            // hard requirement deliberately accepts an empty tile.
-            ActionId::NukeUnits => self
-                .action_available_for_unit_with_known_target_state_fail_closed(
-                    unit,
-                    action,
-                    position,
-                    target_state,
-                    target_is_city_center,
-                ),
-            _ => false,
-        }
-    }
-
     pub fn can_launch_nuclear_strike_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
+        self.nuclear_target(unit, x, y).is_some()
+    }
+
+    /// Aim at a map square, independently of the units in the blast area.
+    /// Civilopedia PRTO_ICBM gives global reach. Tactical range comes from PRTO.
+    /// Known territory, diplomacy and in-place detonation are CivCraft policies.
+    fn nuclear_target(&self, unit: &Unit, x: i32, y: i32) -> Option<NuclearTarget> {
         if !self.can_begin_nuclear_strike(unit)
             || !(0..self.map_wrap.width()).contains(&x)
             || !(0..self.map_wrap.height()).contains(&y)
             || !self.tile(x, y).known_by[unit.owner]
         {
-            return false;
+            return None;
         }
-        // Nuclear launch distance comes from the campaign unit. The ICBM's
-        // zero range denotes a map-wide launch; other zero-range units can
-        // only detonate in place.
+        if (x, y) == (unit.x, unit.y) {
+            return Some(NuclearTarget::Origin);
+        }
         let range = unit.kind.bombard_range();
-        if !(unit.kind == UnitKind::ICBM && range == 0)
-            && self.map_wrap.step_distance(unit.x, unit.y, x, y) > range
+        let global = unit.kind == UnitKind::ICBM && range == 0;
+        if unit.moves_left <= 0
+            || (!global && self.map_wrap.step_distance(unit.x, unit.y, x, y) > range)
         {
-            return false;
+            return None;
         }
-        let position = (x, y);
-        let target_state = if position == (unit.x, unit.y) {
-            // The actor's own tile is known to its owner, even if the test or
-            // load path has not refreshed the broader observed-map snapshot.
-            self.tile(x, y)
+        // Steam 0x5d2234 checks the city and 0x5d22c5 checks one unit.
+        // Use only observed occupants. A hidden stack must not change a preview.
+        let territory = self.known_tile_for(unit.owner, x, y)?.owner;
+        let city = self.observed_city_owner(unit.owner, x, y);
+        let occupant = self
+            .tile_units_ordered(x, y)
+            .find(|other| other.owner == unit.owner || self.unit_visible_to(unit.owner, other))
+            .map(|other| other.owner);
+        // CivCraft requires an existing war for strikes against a nation.
+        // Unclaimed, empty land has no owner to check.
+        if [city, occupant, territory]
+            .into_iter()
+            .flatten()
+            .any(|owner| {
+                owner == unit.owner || self.pact(unit.owner, owner) != crate::sim::Pact::War
+            })
+        {
+            return None;
+        }
+        Some(if city.is_some() {
+            NuclearTarget::City
         } else {
-            let Some(known) = self.known_tile_for(unit.owner, x, y) else {
-                return false;
-            };
-            known
-        };
-        let target_is_city_center = self.observed_city_owner(unit.owner, x, y).is_some();
-        let Some(action) = self.nuclear_action_for_target(unit, x, y) else {
-            return false;
-        };
-        if !self.nuclear_action_available(
-            unit,
-            action,
-            position,
-            target_state,
-            target_is_city_center,
-        ) {
-            return false;
-        }
-        if action == ActionId::NukeUnits && !self.physical_attack_stack_allowed(unit, x, y) {
-            // common/actions.c:ACTRES_NUKE_UNITS uses the ordinary
-            // unreachableprotects-aware physical stack gate. An empty stack
-            // is valid; a mixed reachable/unreachable stack may not be.
-            return false;
-        }
-        true
+            NuclearTarget::Tile
+        })
     }
 
     pub(in crate::sim) fn launch_nuclear_strike(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         let Some(unit) = self.units.iter().find(|unit| unit.id == id).cloned() else {
             return false;
         };
-        if !self.can_launch_nuclear_strike_at(&unit, x, y) {
-            return false;
-        }
-        let Some(action) = self.nuclear_action_for_target(&unit, x, y) else {
+        let Some(action) = self.nuclear_target(&unit, x, y) else {
             return false;
         };
         self.nuclear_strike(&unit, action, x, y);
@@ -188,12 +118,7 @@ impl Simulation {
             return;
         };
         if loss > 0 {
-            self.cities[index].size -= loss;
-            self.cities[index].food = self.cities[index]
-                .food
-                .min(Self::growth_box(self.cities[index].size));
-            self.cities[index].remove_citizen_assignments(loss, self.map_wrap);
-            self.remove_citizen_nationalities(index, loss);
+            self.apply_population_loss(index, loss);
             self.rebuild_city_ownership_for_city_event(city_id);
             self.arrange_city_event_workers(city_id);
         }
@@ -205,26 +130,22 @@ impl Simulation {
         tile.railroad = false;
         tile.mine = false;
         tile.irrigation = false;
-        tile.farmland = false;
-        tile.oil_well = false;
         tile.base = None;
     }
 
-    /// Civ III nuclear city strike: halves population (never razing a size-1
-    /// city) and destroys each non-wonder, non-Palace improvement with a 50%
-    /// chance. Returns the number of destroyed improvements.
-    /// `spared` names a building that cannot be destroyed in that city (the
-    /// melting Nuclear Plant).
-    fn apply_nuclear_city_damage(
-        &mut self,
-        city_id: CityId,
-        spared: Option<(CityId, Building)>,
-    ) -> i32 {
+    /// Only the center rolls building losses. Other cities lose at most one citizen.
+    fn apply_nuclear_city_damage(&mut self, city_id: CityId, center: bool) -> i32 {
         let Some(index) = self.city_index_by_id(city_id) else {
             return 0;
         };
         let size = self.cities[index].size;
-        self.reduce_city_by(city_id, (size / 2).min((size - 1).max(0)));
+        if !center {
+            if size > 1 {
+                self.reduce_city_by(city_id, 1);
+            }
+            return 0;
+        }
+        self.reduce_city_by(city_id, size / 2);
 
         let Some(index) = self.city_index_by_id(city_id) else {
             return 0;
@@ -234,9 +155,10 @@ impl Simulation {
             .iter()
             .copied()
             .filter(|&building| {
-                building != Building::PALACE
-                    && spared != Some((city_id, building))
-                    && building.data().genus == crate::rules::Genus::Improvement
+                !matches!(
+                    building,
+                    Building::PALACE | Building::AQUEDUCT | Building::HOSPITAL
+                ) && building.data().genus == crate::rules::Genus::Improvement
             })
             .collect();
         let mut destroyed = Vec::new();
@@ -256,50 +178,35 @@ impl Simulation {
         destroyed.len() as i32
     }
 
-    /// Civ III Small Wonder SDI Defense: protects the entire civilization
-    /// against incoming nuclear weapons targeting any of its cities, territory,
-    /// or units within the 3x3 blast zone. Interception rate is 75% against
-    /// ICBMs and 37.5% (75% detection with 50% tactical evasion) against
-    /// Tactical Nukes.
+    /// The nations other than its launcher that a nuclear weapon on (`x`,
+    /// `y`) hits: those with a city, territory or units in the 3x3 blast.
+    pub(in crate::sim) fn nuclear_victims(
+        &self,
+        weapon: &Unit,
+        x: i32,
+        y: i32,
+    ) -> std::collections::BTreeSet<usize> {
+        let mut victims = std::collections::BTreeSet::new();
+        for (tx, ty) in self.nuclear_blast_tiles(x, y) {
+            victims.extend(self.city_at(tx, ty).map(|city| city.owner));
+            victims.extend(self.tile(tx, ty).owner);
+            victims.extend(self.tile_units_ordered(tx, ty).map(|unit| unit.owner));
+        }
+        victims.remove(&weapon.owner);
+        victims
+    }
+
+    /// One shared roll for the first eligible civilization (0x5c2697).
     fn nuclear_sdi_intercepts(&mut self, weapon: &Unit, x: i32, y: i32) -> Option<usize> {
-        let affected = self.nuclear_blast_tiles(x, y);
-        let mut defenders = Vec::new();
-        for &(tx, ty) in &affected {
-            if let Some(city) = self.city_at(tx, ty)
-                && city.owner != weapon.owner
-                && !defenders.contains(&city.owner)
-            {
-                defenders.push(city.owner);
-            }
-            if let Some(owner) = self.tile(tx, ty).owner
-                && owner != weapon.owner
-                && !defenders.contains(&owner)
-            {
-                defenders.push(owner);
-            }
-            for unit in self.tile_units_ordered(tx, ty) {
-                if unit.owner != weapon.owner && !defenders.contains(&unit.owner) {
-                    defenders.push(unit.owner);
-                }
-            }
-        }
-        defenders.sort_unstable();
-        for defender in defenders {
-            let has_sdi = self
-                .cities
-                .iter()
-                .any(|city| city.owner == defender && city.has_building(Building::SDI_DEFENSE));
-            if !has_sdi {
-                continue;
-            }
-            if self.rand_below(100) < 75 {
-                let evaded = weapon.kind == UnitKind::TacticalNuke && self.rand_below(2) == 0;
-                if !evaded {
-                    return Some(defender);
-                }
-            }
-        }
-        None
+        let defender = self
+            .nuclear_victims(weapon, x, y)
+            .into_iter()
+            .find(|&owner| {
+                self.cities
+                    .iter()
+                    .any(|city| city.owner == owner && city.has_building(Building::SDI_DEFENSE))
+            })?;
+        (self.rand_below(4) != 0).then_some(defender)
     }
 
     fn place_nuclear_fallout(&mut self, x: i32, y: i32) {
@@ -314,37 +221,24 @@ impl Simulation {
         self.tile_mut(x, y).fallout = true;
     }
 
-    /// Applies a nuclear blast to every tile of `affected`: unit rolls, city
-    /// damage and fallout. `credit` is the nation credited with the kills
-    /// (none for a meltdown); `spared` is a building that survives in its
-    /// city. Returns (units killed, cities hit, new fallout tiles).
-    fn detonate_blast(
-        &mut self,
-        affected: &[(i32, i32)],
-        credit: Option<usize>,
-        spared: Option<(CityId, Building)>,
-    ) -> (i32, i32, i32) {
+    /// Applies a nuclear blast to the center and eight neighbors: unit rolls, city
+    /// damage and fallout. `credit` is the nation credited with the kills.
+    /// Returns (units killed, cities hit, new fallout tiles).
+    fn detonate_blast(&mut self, center: (i32, i32), credit: usize) -> (i32, i32, i32) {
         let mut casualties = 0;
         let mut cities_hit = 0;
         let mut fallout_tiles = 0;
-        for &(tx, ty) in affected {
-            let unit_ids = self
-                .units
-                .iter()
-                .filter(|unit| (unit.x, unit.y) == (tx, ty))
-                .map(|unit| unit.id)
-                .collect::<Vec<_>>();
-            for unit_id in unit_ids {
-                if self
-                    .unit_by_id(unit_id)
-                    .is_none_or(|unit| (unit.x, unit.y) != (tx, ty))
-                {
-                    continue;
-                }
-                // Civ III nuclear blast: each unit in the 3x3 rolls 50% chance
-                // of destruction; survivors lose half their remaining HP
-                // (rounded up, floored at 1 HP).
-                if self.rand_below(2) == 0 {
+        for (tx, ty) in self.nuclear_blast_tiles(center.0, center.1) {
+            // 0x5c2c15–0x5c2d2d: a blast hitting an Airfield destroys every
+            // air unit stationed there before the normal survival rolls.
+            if self.tile(tx, ty).base == Some(crate::sim::Base::Airfield) {
+                let air_ids = self
+                    .units
+                    .iter()
+                    .filter(|unit| (unit.x, unit.y) == (tx, ty) && unit.kind.is_air_domain())
+                    .map(|unit| unit.id)
+                    .collect::<Vec<_>>();
+                for unit_id in air_ids {
                     let before = self.units.len();
                     self.remove_units_with_cargo_because(
                         vec![unit_id],
@@ -352,9 +246,36 @@ impl Simulation {
                     );
                     let removed = before.saturating_sub(self.units.len()) as i32;
                     casualties += removed;
-                    if let Some(owner) = credit {
-                        self.nation_scores[owner].units_killed += removed;
-                    }
+                    self.nation_scores[credit].units_killed += removed;
+                }
+            }
+            let unit_ids = self
+                .units
+                .iter()
+                .filter(|unit| (unit.x, unit.y) == (tx, ty))
+                .map(|unit| unit.id)
+                .collect::<Vec<_>>();
+            for unit_id in unit_ids {
+                let Some(unit) = self.unit_by_id(unit_id) else {
+                    continue;
+                };
+                if (unit.x, unit.y) != (tx, ty)
+                    || unit.kind.is_nuclear_weapon()
+                    || self.is_army_member(unit)
+                {
+                    continue;
+                }
+                let automatic = unit.kind.stats().defense <= 0
+                    || (unit.kind.conquests_rule().unit_type <= 1 && unit.hp <= 1);
+                if automatic || self.rand_below(3) != 0 {
+                    let before = self.units.len();
+                    self.remove_units_with_cargo_because(
+                        vec![unit_id],
+                        lifecycle::UnitRemoval::Nuclear,
+                    );
+                    let removed = before.saturating_sub(self.units.len()) as i32;
+                    casualties += removed;
+                    self.nation_scores[credit].units_killed += removed;
                 } else if let Some(unit) = self.units.iter_mut().find(|u| u.id == unit_id) {
                     let damage = (unit.hp + 1) / 2;
                     unit.hp = (unit.hp - damage).max(1);
@@ -364,8 +285,10 @@ impl Simulation {
             if let Some(index) = self.city_index_at(tx, ty) {
                 cities_hit += 1;
                 let city_id = self.cities[index].id;
-                self.apply_nuclear_city_damage(city_id, spared);
+                self.apply_nuclear_city_damage(city_id, (tx, ty) == center);
             }
+            // 0x5c31d9: the blast wears the land down as global warming does.
+            self.degrade_tile(tx, ty);
             let had_fallout = self.tile(tx, ty).fallout;
             self.place_nuclear_fallout(tx, ty);
             if !had_fallout && self.tile(tx, ty).fallout {
@@ -375,11 +298,10 @@ impl Simulation {
         (casualties, cities_hit, fallout_tiles)
     }
 
-    /// Civ III `mayExplodeOrMeltdown` (conquests.biq BLDG "Nuclear Plant"): a
-    /// plant has a 50% chance of melting down in any turn its city is in civil
-    /// disorder (owner decision 2026-12-12; the odds are from the original
-    /// manual, not a definite source). The city and its 3x3 surroundings take
-    /// a nuclear blast, but the Nuclear Plant itself survives.
+    /// Conquests `0x4bb970` (ENV-03): a Nuclear Plant in a city already in disorder
+    /// has one chance in ten each turn of melting down. The city loses half its
+    /// citizens, rounded down, and the land around it is polluted. Buildings,
+    /// units and improvements are spared.
     pub(in crate::sim) fn check_nuclear_meltdown(&mut self, city_id: CityId) -> bool {
         self.check_nuclear_meltdown_at(city_id, NUCLEAR_MELTDOWN_PERCENT)
     }
@@ -389,15 +311,21 @@ impl Simulation {
             return false;
         };
         let city = &self.cities[index];
-        if !city.has_building(Building::NUCLEAR_PLANT) || !self.city_forecast(city).disorder {
+        if !city.has_building(Building::NUCLEAR_PLANT) || city.anarchy == 0 {
             return false;
         }
         let (x, y, owner, name) = (city.x, city.y, city.owner, city.name.clone());
+        let loss = city.size / 2;
         if self.rand_below(100) >= percent {
             return false;
         }
-        let affected = self.nuclear_blast_tiles(x, y);
-        self.detonate_blast(&affected, None, Some((city_id, Building::NUCLEAR_PLANT)));
+        self.climate.record_nuclear_event();
+        self.reduce_city_by(city_id, loss);
+        for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
+            if !self.tile(nx, ny).terrain.is_water() && self.city_at(nx, ny).is_none() {
+                self.tile_mut(nx, ny).pollution = true;
+            }
+        }
         self.refresh_visibility();
         // The owner is told; so is anyone who sees the city.
         if self.is_viewer(owner) || self.viewer_sees_at(x, y) {
@@ -416,7 +344,7 @@ impl Simulation {
     pub(in crate::sim) fn nuclear_strike(
         &mut self,
         weapon: &Unit,
-        action: ActionId,
+        action: NuclearTarget,
         x: i32,
         y: i32,
     ) {
@@ -440,10 +368,6 @@ impl Simulation {
                     },
                 },
             )));
-            // server/unithand.c:unit_nuke applies the caught-action
-            // consequence against the defending city owner before wiping
-            // the intercepted weapon.
-            self.action_caught_casus_belli(weapon, action, Some(defending_city_owner), (x, y));
             self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Combat);
             self.add_event("SDI Defense intercepted the incoming nuclear attack.");
             if self.is_viewer(weapon.owner) {
@@ -474,7 +398,11 @@ impl Simulation {
                     city_id: target_city.map(|(id, _)| id),
                     target_owner: initial_target_owner.or(Some(defending_city_owner)),
                     intercepted_by_sdi: Some(defending_city_owner),
-                    ..military_observation::NuclearStrikeEvent::new(weapon, action, (x, y))
+                    ..military_observation::NuclearStrikeEvent::new(
+                        weapon,
+                        action.trace_name(),
+                        (x, y),
+                    )
                 });
             }
             return;
@@ -491,20 +419,35 @@ impl Simulation {
             },
         )));
 
-        if nuclear_action_consumes_weapon(action) {
-            self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Expended);
+        self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Expended);
+
+        let victims = self.nuclear_victims(weapon, x, y);
+        let mut appalled = Vec::new();
+        for other in 0..self.players.len() {
+            if victims.contains(&other) {
+                self.diplomacy.remember(other, weapon.owner, Deed::NukedUs);
+                self.diplomacy.remember(other, weapon.owner, Deed::Attacked);
+            } else if self.player_alive(other)
+                && !victims
+                    .iter()
+                    .any(|&victim| self.diplomatic_at_war(other, victim))
+            {
+                self.diplomacy
+                    .remember(other, weapon.owner, Deed::NukedOthers);
+                appalled.push(other);
+            }
+        }
+        for victim in victims {
+            self.diplomacy
+                .record_war_damage(weapon.owner, victim, damage::NUCLEAR_STRIKE);
         }
 
-        let affected = self.nuclear_blast_tiles(x, y);
-
-        let (casualties, cities_hit, fallout_tiles) =
-            self.detonate_blast(&affected, Some(weapon.owner), None);
+        self.climate.record_nuclear_event();
+        let (casualties, cities_hit, fallout_tiles) = self.detonate_blast((x, y), weapon.owner);
         self.refresh_visibility();
-        // server/unithand.c applies action_consequence_success only after the
-        // nuclear explosion has completed. Read the target owner after its
-        // city and territory effects, and let the selected C2C3
-        // Casus_Belli_Success effect determine whether a provocation is due.
-        self.action_success_casus_belli(weapon, action, self.tile(x, y).owner, (x, y));
+        for witness in appalled {
+            self.provoke(witness, weapon.owner);
+        }
         self.check_game_over_by(&[weapon.owner]);
         // Civ III's script.txt has no line for a nuke that goes off: the
         // blast speaks for itself, so no turn message is written.
@@ -518,7 +461,7 @@ impl Simulation {
                 units_killed: casualties,
                 cities_hit: cities_hit as usize,
                 fallout_tiles: fallout_tiles as usize,
-                ..military_observation::NuclearStrikeEvent::new(weapon, action, (x, y))
+                ..military_observation::NuclearStrikeEvent::new(weapon, action.trace_name(), (x, y))
             });
         }
     }
@@ -562,9 +505,8 @@ mod tests {
         );
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn nuclear_actions_use_unit_ranges_and_selected_ruleset_enablers() {
+    fn nuclear_launch_checks_range_war_and_movement_independently_of_stack() {
         let mut game = nuclear_game();
         let (x, y) = (10, 20);
         game.sign_pact(HUMAN, 1, Pact::War);
@@ -580,6 +522,13 @@ mod tests {
         let city_nuke = game.unit_by_id(nuke).unwrap().clone();
         assert!(game.can_launch_nuclear_strike_at(&city_nuke, adjacent_city.0, adjacent_city.1));
 
+        let mut spent = city_nuke.clone();
+        spent.moves_left = 0;
+        assert!(!game.can_launch_nuclear_strike_at(&spent, adjacent_city.0, adjacent_city.1));
+        assert!(game.can_launch_nuclear_strike_at(&spent, x, y));
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        assert!(!game.can_launch_nuclear_strike_at(&city_nuke, adjacent_city.0, adjacent_city.1));
+        game.sign_pact(HUMAN, 1, Pact::War);
         let empty_units_tile = game.map_wrap.eight_way_offset(x, y, 0, 2).unwrap();
         game.tile_mut(empty_units_tile.0, empty_units_tile.1).owner = Some(1);
         game.tile_mut(empty_units_tile.0, empty_units_tile.1)
@@ -592,7 +541,7 @@ mod tests {
                 empty_units_tile.0,
                 empty_units_tile.1
             ),
-            "ACTRES_NUKE_UNITS accepts an empty physical stack when its tile enabler passes"
+            "an empty enemy tile is a legal target"
         );
 
         let adjacent_units = game.map_wrap.eight_way_offset(x, y, -2, 0).unwrap();
@@ -604,7 +553,8 @@ mod tests {
         let units_nuke = game.unit_by_id(nuke).unwrap().clone();
         assert!(game.can_launch_nuclear_strike_at(&units_nuke, adjacent_units.0, adjacent_units.1));
 
-        let mixed_stack = game.map_wrap.offset(x, y, 2, -2).unwrap();
+        let mixed_stack = game.map_wrap.eight_way_offset(x, y, 1, -1).unwrap();
+        game.set_viewer_view_at(mixed_stack.0, mixed_stack.1, true, true);
         game.tile_mut(mixed_stack.0, mixed_stack.1).owner = Some(1);
         game.tile_mut(mixed_stack.0, mixed_stack.1)
             .known_by
@@ -613,8 +563,8 @@ mod tests {
         game.spawn_unit(1, UnitKind::Fighter, mixed_stack.0, mixed_stack.1);
         let mixed_stack_nuke = game.unit_by_id(nuke).unwrap().clone();
         assert!(
-            !game.can_launch_nuclear_strike_at(&mixed_stack_nuke, mixed_stack.0, mixed_stack.1),
-            "unreachable aircraft protects the reachable ground unit under unreachableprotects"
+            game.can_launch_nuclear_strike_at(&mixed_stack_nuke, mixed_stack.0, mixed_stack.1),
+            "aircraft cannot shield the tile from an area strike"
         );
 
         let width = game.map_wrap.width();
@@ -632,6 +582,44 @@ mod tests {
     }
 
     #[test]
+    fn unclaimed_ground_is_targetable_but_a_friendly_unit_blocks_it() {
+        let mut game = nuclear_game();
+        let id = make_nuke(&mut game, 10, 20);
+        let unit = game.unit_by_id(id).unwrap().clone();
+        let (x, y) = (12, 20);
+        game.tile_mut(x, y).known_by.set(HUMAN, true);
+        game.set_viewer_view_at(x, y, true, true);
+        assert_eq!(game.nuclear_target(&unit, x, y), Some(NuclearTarget::Tile));
+        game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
+        assert!(!game.can_launch_nuclear_strike_at(&unit, x, y));
+        assert!(!game.apply(Command::NuclearStrike(id, x, y)));
+        assert!(game.unit_by_id(id).is_some());
+    }
+
+    #[test]
+    fn a_hidden_fighter_cannot_reveal_itself_by_blocking_a_strike() {
+        let mut game = nuclear_game();
+        game.sign_pact(HUMAN, 1, Pact::War);
+        let id = make_nuke(&mut game, 10, 20);
+        let (x, y) = (12, 20);
+        game.tile_mut(x, y).owner = Some(1);
+        game.tile_mut(x, y).known_by.set(HUMAN, true);
+        game.observed_map = Default::default();
+        game.set_viewer_view_at(x, y, true, false);
+        let mut seen = vec![vec![false; game.tiles.len()]; game.players.len()];
+        seen[HUMAN][game.map_wrap.index(x, y)] = true;
+        game.remember_render_map(&seen);
+        game.spawn_unit(1, UnitKind::Warrior, x, y);
+        let unit = game.unit_by_id(id).unwrap().clone();
+        assert_eq!(game.nuclear_target(&unit, x, y), Some(NuclearTarget::Tile));
+        game.spawn_unit(1, UnitKind::Fighter, x, y);
+        game.set_viewer_visible_at(x, y, false);
+        assert_eq!(game.nuclear_target(&unit, x, y), Some(NuclearTarget::Tile));
+        assert!(game.apply(Command::NuclearStrike(id, x, y)));
+        assert!(game.tile(x, y).fallout);
+    }
+
+    #[test]
     fn icbm_can_launch_across_the_map_for_player_and_ai() {
         for ai in [false, true] {
             let mut game = nuclear_game();
@@ -641,13 +629,23 @@ mod tests {
             game.create_city(enemy, target.0, target.1);
             game.sign_pact(owner, enemy, Pact::War);
             let id = game.spawn_unit(owner, UnitKind::ICBM, 0, 2);
-            game.spawn_unit(owner, UnitKind::Warrior, target.0, target.1 - 1);
+            let watch = game.spawn_unit(owner, UnitKind::Warrior, target.0, target.1 - 1);
             game.refresh_visibility();
             assert_eq!(
                 game.observed_city_owner(owner, target.0, target.1),
                 Some(enemy)
             );
             if ai {
+                // Not with its own soldier beside the city.
+                game.hold_scenario_attitude(owner, enemy, game.attitude_limit());
+                game.run_ai_nuclear_strike(id);
+                assert!(game.unit_by_id(id).is_some());
+                game.hold_scenario_attitude(owner, enemy, 0);
+                game.remove_units_with_cargo(vec![watch]);
+                // Only against those it hates, or who used such weapons.
+                game.run_ai_nuclear_strike(id);
+                assert!(game.unit_by_id(id).is_some());
+                game.hold_scenario_attitude(owner, enemy, game.attitude_limit());
                 game.run_ai_nuclear_strike(id);
             } else {
                 assert!(game.apply(Command::NuclearStrike(id, target.0, target.1)));
@@ -692,33 +690,40 @@ mod tests {
                 .is_none()
         );
         assert_eq!(
-            game.nuclear_action_for_target(&unit, target.0, target.1),
-            Some(ActionId::NukeUnits)
+            game.nuclear_target(&unit, target.0, target.1),
+            Some(NuclearTarget::Tile)
         );
         assert!(game.can_launch_nuclear_strike_at(&unit, target.0, target.1));
     }
 
+    /// Mirrors Civ III behavior.
     #[test]
-    fn caught_action_effect_records_ruleset_casus_belli() {
-        let mut game = nuclear_game();
-        let (x, y) = (10, 20);
-        game.sign_pact(HUMAN, 1, Pact::Peace);
-        let nuke = make_nuke(&mut game, x, y);
-        let unit = game.unit_by_id(nuke).unwrap().clone();
-        assert!(!game.has_provocation(1, HUMAN));
-
-        // C2C3 assigns a caught casus belli to Steal Tech while at peace.
-        // This exercises the same selected ruleset consequence used by SDI
-        // interception, even though C2C3 defines no caught effect for nukes.
-        game.action_caught_casus_belli(&unit, ActionId::StealTech, Some(1), (x, y));
-
-        assert!(
-            game.has_provocation(1, HUMAN),
-            "the selected caught effect records a current casus belli"
-        );
+    fn fallout_uses_the_blast_square_without_sampling_a_city_radius() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        let rng = game.random_snapshot();
+        for terrain in [
+            Terrain::Sea,
+            Terrain::Lake,
+            Terrain::Coast,
+            Terrain::Ocean,
+            Terrain::Volcano,
+            Terrain::Grassland,
+        ] {
+            game.tile_mut(11, 20).terrain = terrain;
+            game.tile_mut(11, 20).fallout = false;
+            game.place_nuclear_fallout(11, 20);
+            assert_eq!(
+                game.tile(11, 20).fallout,
+                !terrain.is_water(),
+                "{terrain:?}"
+            );
+        }
+        game.place_nuclear_fallout(10, 20);
+        assert!(!game.tile(10, 20).fallout);
+        assert_eq!(rng, game.random_snapshot());
     }
 
-    /// Mirrors Civ III behavior.
     #[test]
     fn native_nuclear_blast_covers_full_three_by_three_square() {
         let game = nuclear_game();
@@ -783,9 +788,8 @@ mod tests {
         assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
         assert_eq!(game.cities[city_index].size, 5);
         assert_eq!(
-            game.cities[city_index].food,
-            Simulation::growth_box(5),
-            "granary food stock is capped to the reduced city size"
+            game.cities[city_index].food, 0,
+            "without a Granary a smaller size class keeps no food"
         );
         // Palace, Great Wonder, and Small Wonder always survive.
         let city = &game.cities[city_index];
@@ -803,7 +807,7 @@ mod tests {
             remaining_regular < 8,
             "expected some regular improvements destroyed by 50% roll; remaining={remaining_regular}"
         );
-        // Units roll 50% destruction; any survivor is halved from 4 HP -> 2 HP.
+        // Ordinary defenders survive one roll in three; any survivor is halved from 4 HP -> 2 HP.
         let mut killed = 0;
         let mut survived = 0;
         for id in tracked_units {
@@ -841,7 +845,7 @@ mod tests {
         game.cities[0].size = 1;
         game.players[HUMAN].gold = 0;
 
-        game.apply_nuclear_city_damage(city_id, None);
+        game.apply_nuclear_city_damage(city_id, true);
 
         let city = game
             .city_by_id(city_id)
@@ -851,7 +855,7 @@ mod tests {
 
     /// Mirrors Civ III behavior.
     #[test]
-    fn native_sdi_small_wonder_protects_entire_empire_with_icbm_75_and_tactical_37_5_odds() {
+    fn native_sdi_small_wonder_uses_one_shared_three_in_four_roll() {
         // Place SDI Defense in a distant city (15 tiles away from the target)
         // belonging to civ 1; it still protects civ 1's target city.
         let mut icbm_intercepts = 0;
@@ -878,15 +882,27 @@ mod tests {
                 }
             }
         }
-        // Expected: ~300/400 (75%) for ICBM and ~150/400 (37.5%) for Tactical Nuke.
-        assert!(
-            (250..=350).contains(&icbm_intercepts),
-            "ICBM SDI intercept count {icbm_intercepts}/{trials} out of 75% band"
-        );
-        assert!(
-            (105..=195).contains(&tact_intercepts),
-            "Tactical Nuke SDI intercept count {tact_intercepts}/{trials} out of 37.5% band"
-        );
+        assert!((250..=350).contains(&icbm_intercepts));
+        assert_eq!(tact_intercepts, icbm_intercepts);
+    }
+
+    #[test]
+    fn only_the_center_city_loses_half_its_people_and_rolls_for_buildings() {
+        let mut game = nuclear_game();
+        game.create_city(HUMAN, 10, 20);
+        let id = game.cities[0].id;
+        game.cities[0].size = 7;
+        game.cities[0]
+            .buildings
+            .extend([Building::AQUEDUCT, Building::HOSPITAL, Building::TEMPLE]);
+        game.apply_nuclear_city_damage(id, false);
+        assert_eq!(game.cities[0].size, 6);
+        assert!(game.cities[0].has_building(Building::TEMPLE));
+        game.cities[0].size = 7;
+        game.apply_nuclear_city_damage(id, true);
+        assert_eq!(game.cities[0].size, 4);
+        assert!(game.cities[0].has_building(Building::AQUEDUCT));
+        assert!(game.cities[0].has_building(Building::HOSPITAL));
     }
 
     #[test]
@@ -911,6 +927,7 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 12, 24);
         game.cities[0].size = 5;
+        game.cities[0].anarchy = 1;
         game.cities[0].specialists = [0; 3];
         game.players[HUMAN].government = crate::sim::Government::REPUBLIC;
         game.players[HUMAN].known.push(Tech::THE_REPUBLIC);
@@ -924,39 +941,55 @@ mod tests {
         (game, id)
     }
 
-    /// conquests.biq BLDG "Nuclear Plant" `mayExplodeOrMeltdown`: the plant
-    /// melts down only while its city is in disorder.
     #[test]
-    fn a_nuclear_plant_melts_down_only_in_disorder() {
+    fn meltdown_uses_prior_disorder_on_entry_and_exit() {
         let (mut game, id) = meltdown_city();
+        game.cities[0].anarchy = 0;
+        assert!(game.city_forecast(&game.cities[0]).disorder);
+        assert!(!game.check_nuclear_meltdown_at(id, 100));
+        game.resolve_city_disorder(id);
+        assert_eq!(game.cities[0].anarchy, 1);
+
+        // Today's Entertainers will restore order, but the plant still rolls.
         game.cities[0].specialists = [0, 0, 3];
         assert!(!game.city_forecast(&game.cities[0]).disorder);
+        assert!(game.check_nuclear_meltdown_at(id, 100));
+        assert_eq!(game.cities[0].size, 3);
+        // Keep order after the population loss reassigns workers.
+        game.cities[0].specialists = [0, 0, 3];
+        game.resolve_city_disorder(id);
+        assert_eq!(game.cities[0].anarchy, 0);
         assert!(!game.check_nuclear_meltdown_at(id, 100));
-        assert_eq!(game.cities[0].size, 5);
-        assert!(game.cities[0].has_building(Building::TEMPLE));
     }
 
     #[test]
-    fn a_meltdown_roll_of_zero_percent_never_happens_and_the_odds_default_to_fifty() {
+    fn a_meltdown_roll_of_zero_percent_never_happens_and_the_odds_are_one_in_ten() {
         let (mut game, id) = meltdown_city();
         assert!(game.city_forecast(&game.cities[0]).disorder);
         assert!(!game.check_nuclear_meltdown_at(id, 0));
         assert_eq!(game.cities[0].size, 5);
-        assert_eq!(NUCLEAR_MELTDOWN_PERCENT, 50);
+        assert_eq!(NUCLEAR_MELTDOWN_PERCENT, 10);
     }
 
     #[test]
-    fn a_certain_meltdown_blasts_the_city_but_the_plant_survives() {
+    fn a_meltdown_halves_the_city_and_pollutes_the_land_around_it() {
         let (mut game, id) = meltdown_city();
         let (x, y) = (game.cities[0].x, game.cities[0].y);
-        let next = game.map_wrap.eight_way_offset(x, y, 2, 0).unwrap();
+        let next = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
+        game.tile_mut(next.0, next.1).road = true;
+        let guard = game.spawn_unit(HUMAN, UnitKind::Warrior, next.0, next.1);
+        let buildings = game.cities[0].buildings.clone();
         assert!(game.check_nuclear_meltdown_at(id, 100));
         let city = &game.cities[0];
         assert_eq!(city.size, 3);
-        assert!(city.has_building(Building::NUCLEAR_PLANT));
-        assert!(city.has_building(Building::PYRAMIDS));
-        assert!(game.tile(next.0, next.1).fallout);
-        assert!(!game.tile(x, y).fallout);
+        assert_eq!(city.buildings, buildings);
+        assert!(
+            game.map_wrap
+                .eight_way_neighbors(x, y)
+                .all(|(nx, ny)| { game.tile(nx, ny).pollution && !game.tile(nx, ny).fallout })
+        );
+        assert!(game.tile(next.0, next.1).road && game.unit_by_id(guard).is_some());
+        assert!(!game.tile(x, y).pollution);
         assert!(game.events.iter().any(|e| e.contains("melted down")));
     }
 
@@ -991,7 +1024,7 @@ mod tests {
         for roll in 0..40 {
             let mut trial = game.clone();
             trial.random.legacy = roll;
-            trial.nuclear_strike(&weapon, ActionId::ExplodeNuclear, x, y);
+            trial.nuclear_strike(&weapon, NuclearTarget::Origin, x, y);
             if trial
                 .events
                 .iter()

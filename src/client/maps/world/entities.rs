@@ -2,12 +2,13 @@
 
 use super::super::tileset::{CityIcon, CityMarker, city_picture};
 use super::super::{
-    Assets, BLACK, Color, DrawTextureParams, Game, RenderedCityView, TextDimensions, WHITE,
+    Assets, BLACK, Color, DrawTextureParams, Game, HUMAN, RenderedCityView, TextDimensions, WHITE,
     draw_ellipse, draw_ellipse_lines, draw_line, draw_rectangle, draw_rectangle_lines, draw_text,
     draw_texture_ex, get_time, measure_cached, player_color,
 };
 use super::{Rect, RenderedUnitView, Vec2, WORLD_ART_SCALE, vec2};
 use crate::client::preferences_screen::Toggle;
+use crate::sim::CityGrowth;
 
 /// Civ III FLIC direction row 2 faces southeast, toward the lower right.
 const FORTIFY_FACING: u8 = 2;
@@ -34,6 +35,35 @@ fn city_size_shadow_color(text: Color) -> Color {
     }
 }
 
+/// Capitals with a Palace render one size tier larger, clamped to metropolis (`0x4c71b0`).
+fn city_sprite_size(size: i32, palace: bool) -> i32 {
+    if !palace {
+        return size;
+    }
+    match size {
+        ..=6 => 7,
+        _ => 13,
+    }
+}
+
+fn city_banner_name_color(growth: Option<CityGrowth>) -> Color {
+    match growth {
+        Some(CityGrowth::Famine(_)) => Color::from_rgba(248, 0, 0, 255),
+        Some(CityGrowth::Stagnant | CityGrowth::Blocked) => Color::from_rgba(255, 224, 0, 255),
+        _ => Color::from_rgba(244, 235, 201, 255),
+    }
+}
+
+fn city_banner_highlight_color(disorder: bool, resisting: bool) -> Option<Color> {
+    if disorder {
+        Some(Color::from_rgba(220, 64, 48, 180))
+    } else if resisting {
+        Some(Color::from_rgba(224, 152, 48, 180))
+    } else {
+        None
+    }
+}
+
 impl Game {
     pub(in crate::client) fn draw_observed_city(
         &self,
@@ -44,7 +74,11 @@ impl Game {
     ) {
         let world_zoom = zoom;
         let zoom = zoom * WORLD_ART_SCALE;
-        let picture = city_picture(city.size, city.art_era, city.walled);
+        let picture = city_picture(
+            city_sprite_size(city.size, city.palace),
+            city.art_era,
+            city.walled,
+        );
         let texture = assets.art_tileset.city_texture_at(
             city.art_style,
             city.civilization_id.as_deref(),
@@ -67,7 +101,7 @@ impl Game {
         let markers = [
             (city.harbor, CityMarker::Harbor),
             (city.barracks, CityMarker::Barracks),
-            (city.airport, CityMarker::Airport),
+            (city.airport && city.owner == HUMAN, CityMarker::Airport),
         ];
         for (_, marker) in markers.into_iter().filter(|(shown, _)| *shown) {
             assets.art_tileset.draw_city_marker(marker, center, zoom);
@@ -182,6 +216,16 @@ impl Game {
             1.0,
             Color::from_rgba(15, 15, 13, 235),
         );
+        if let Some(highlight) = city_banner_highlight_color(city.disorder, city.resisting) {
+            draw_rectangle_lines(
+                left + 1.0,
+                top + 1.0,
+                (width - 2.0).max(1.0),
+                (height - 2.0).max(1.0),
+                1.0,
+                highlight,
+            );
+        }
         draw_line(
             left + side_width,
             top,
@@ -233,7 +277,7 @@ impl Game {
             text_left + (center_width - top_metrics.width) * 0.5,
             centered_text_baseline(top, top_row_height, top_metrics),
             center_font,
-            Color::from_rgba(244, 235, 201, 255),
+            city_banner_name_color(city.growth),
         );
         if let (Some(production), Some(metrics)) =
             (production_text.as_ref(), bottom_metrics.as_ref())
@@ -300,8 +344,8 @@ impl Game {
         let unit_zoom = zoom * WORLD_ART_SCALE;
         let unit_w = 58.0 * unit_zoom;
         let unit_h = 44.0 * unit_zoom;
-        let is_selected = self.play.selection.unit == Some(unit.id);
-        let is_group_selected = self.play.selection.units.contains(&unit.id);
+        let is_selected = self.play.selection.active_unit() == Some(unit.id);
+        let is_group_selected = self.play.selection.units().contains(&unit.id);
         if is_selected {
             assets.art_tileset.draw_unit_cursor(center, zoom);
         } else if is_group_selected {
@@ -373,7 +417,12 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
-    use super::{centered_sprite_position, centered_text_baseline, city_size_text_color};
+    use super::super::super::tileset::city_picture;
+    use super::{
+        centered_sprite_position, centered_text_baseline, city_banner_highlight_color,
+        city_banner_name_color, city_size_text_color, city_sprite_size,
+    };
+    use crate::sim::CityGrowth;
     use macroquad::prelude::{BLACK, Color, TextDimensions, WHITE, vec2};
 
     #[test]
@@ -408,5 +457,56 @@ mod tests {
         let raster_top = baseline - metrics.offset_y;
         assert_eq!(raster_top - 20.0, 3.0);
         assert_eq!(20.0 + 14.0 - (raster_top + metrics.height), 3.0);
+    }
+
+    #[test]
+    fn city_banner_name_color_reflects_growth_status() {
+        assert_eq!(
+            city_banner_name_color(Some(CityGrowth::Famine(2))),
+            Color::from_rgba(248, 0, 0, 255)
+        );
+        assert_eq!(
+            city_banner_name_color(Some(CityGrowth::Stagnant)),
+            Color::from_rgba(255, 224, 0, 255)
+        );
+        assert_eq!(
+            city_banner_name_color(Some(CityGrowth::Blocked)),
+            Color::from_rgba(255, 224, 0, 255)
+        );
+        assert_eq!(
+            city_banner_name_color(Some(CityGrowth::Turns(4))),
+            Color::from_rgba(244, 235, 201, 255)
+        );
+        assert_eq!(
+            city_banner_name_color(None),
+            Color::from_rgba(244, 235, 201, 255)
+        );
+    }
+
+    #[test]
+    fn city_banner_highlights_disorder_or_resistance() {
+        assert!(city_banner_highlight_color(false, false).is_none());
+        assert!(city_banner_highlight_color(true, false).is_some());
+        assert!(city_banner_highlight_color(false, true).is_some());
+    }
+
+    #[test]
+    fn palace_capitals_bump_city_sprite_size_tier_clamped_to_metropolis() {
+        assert_eq!(
+            city_picture(city_sprite_size(3, false), 0, true).source.x,
+            0.0
+        );
+        assert_eq!(
+            city_picture(city_sprite_size(3, true), 0, true).source.x,
+            167.0
+        );
+        assert_eq!(
+            city_picture(city_sprite_size(9, true), 0, false).source.x,
+            334.0
+        );
+        assert_eq!(
+            city_picture(city_sprite_size(15, true), 0, false).source.x,
+            334.0
+        );
     }
 }

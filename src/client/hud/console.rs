@@ -185,9 +185,17 @@ impl Game {
                 Some(turns) => format!("{} ({turns} turns)", view.research_name),
                 None => format!("{} (-- turns)", view.research_name),
             };
-            for (y, line) in [
+            let research = if view.anarchy {
+                format!("Anarchy: {research}")
+            } else if view.golden_age {
+                format!("Golden Age: {research}")
+            } else {
+                research
+            };
+            for (y, max_width, line) in [
                 (
                     94.0,
+                    232.0,
                     format!(
                         "{} - {} ({tax}.{science}.{luxury})",
                         view.civ_name, view.government_name
@@ -195,6 +203,7 @@ impl Game {
                 ),
                 (
                     107.0,
+                    232.0,
                     format!(
                         "{}   {} Gold ({:+} per turn)",
                         year_label(view.year),
@@ -202,9 +211,9 @@ impl Game {
                         view.gold_per_turn
                     ),
                 ),
-                (120.0, research),
+                (120.0, 210.0, research),
             ] {
-                let line = fit_text(&line, TEXT, 232.0);
+                let line = fit_text(&line, TEXT, max_width);
                 centred(&line, info.point() + vec2(147.0, y), TEXT as u16, DARK_INK);
             }
             hits.push((
@@ -215,8 +224,11 @@ impl Game {
 
         // The swirl lights up blue once no unit waits for orders.
         let swirl = Rect::new(info.x, info.y, 47.0, 28.0);
+        let turn_ready = self.play.selection.active_unit().is_none()
+            && !self.turn_busy()
+            && !self.presentation.turn_flow.playing;
         let state = match button_state(swirl) {
-            0 if self.play.selection.unit.is_none() && !self.turn_busy() => 2,
+            0 if turn_ready => 2,
             0 => 0,
             _ => 1,
         };
@@ -263,7 +275,7 @@ impl Game {
     }
 
     fn draw_selected_unit(&self, assets: &Assets, info: Rect) {
-        let Some(id) = self.play.selection.unit else {
+        let Some(id) = self.play.selection.active_unit() else {
             return;
         };
         let animated = self
@@ -288,11 +300,11 @@ impl Game {
             vec2(72.0, 54.0),
             view.moves_left > 0,
         );
-        let count = self.play.selection.units.len();
+        let count = self.play.selection.units().len();
         let name = if count > 1 {
-            format!("{} (+{})", view.kind.name(), count - 1)
+            format!("{} (+{})", view.name, count - 1)
         } else {
-            view.kind.name().to_owned()
+            view.name.to_owned()
         };
         let stats = format!(
             "{}.{}.{}/{}",
@@ -322,7 +334,7 @@ impl Game {
     }
 
     fn draw_cycle_buttons(&self, art: &ConsoleArt, info: Rect, hits: &mut Vec<(Rect, UiAction)>) {
-        let has_unit = self.play.selection.unit.is_some();
+        let has_unit = self.play.selection.active_unit().is_some();
         // Positions are the ones printed on Civ III's own button sheet; the
         // source cells are column, row of that sheet.
         let left = Rect::new(58.0, 28.0, 14.0, 27.0);
@@ -369,13 +381,13 @@ mod tests {
         game.set_unit_selection(vec![warrior], Some(warrior));
 
         game.perform_action(UiAction::SelectStack(true));
-        let mut gathered = game.play.selection.units.clone();
+        let mut gathered = game.play.selection.units().to_vec();
         gathered.sort_unstable();
         assert_eq!(gathered, vec![warrior, other]);
         assert_eq!(game.play.targeting, TargetingMode::Goto);
 
         game.perform_action(UiAction::SelectStack(false));
-        assert!(game.play.selection.units.contains(&first));
-        assert!(!game.play.selection.units.contains(&fortified));
+        assert!(game.play.selection.units().contains(&first));
+        assert!(!game.play.selection.units().contains(&fortified));
     }
 }

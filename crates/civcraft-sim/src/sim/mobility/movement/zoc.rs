@@ -1,251 +1,115 @@
 //! Zones of control: which tiles an enemy controls, and the one-hit-point
 //! shot a controlling unit takes at a passing enemy.
 
-use super::{MovementRules, OnceLock, Simulation, Terrain, Unit, UnitId, UnitKind};
+use super::{Simulation, Unit, UnitId};
+#[cfg(test)]
+use super::{Terrain, UnitKind};
+use crate::rules::Building;
+use crate::rules::engine_rules::BombardDefense;
 use crate::sim::Base;
+use crate::sim::military::bombardment::same_domain;
+use crate::sim::military::fight::{ODDS_SCALE, round_odds};
 
 impl Simulation {
-    pub(in crate::sim) fn under_foreign_control(
-        &self,
-        owner: usize,
-        x: i32,
-        y: i32,
-        observer: Option<usize>,
-    ) -> bool {
-        self.enemy_zoc_controls_tile(owner, x, y, observer)
-    }
-
-    pub(in crate::sim) fn enemy_zoc_controls_tile(
-        &self,
-        owner: usize,
-        x: i32,
-        y: i32,
-        observer: Option<usize>,
-    ) -> bool {
-        // The memo keeps two layers per owner: live, and the viewer's
-        // observations. Another observer's view is not memoized.
-        let visibility = match observer {
-            None => Some(0),
-            Some(seat) if self.is_viewer(seat) => Some(1),
-            Some(_) => None,
+    /// The strength `unit` on (x, y) fires on a passing `mover` with, when it
+    /// does: an armed enemy of its own land or sea kind, that
+    /// sees it, and that has the PRTO `zoneOfControl` flag, is in an Army,
+    /// stands in a Fort, Fortress or Barricade, or holds a town with Walls.
+    fn zoc_strength(&self, unit: &Unit, mover: &Unit, x: i32, y: i32) -> Option<i32> {
+        let bombard = if unit.kind.is_missile() {
+            0
+        } else {
+            unit.kind.bombard_strength()
         };
-        if let Some(visibility) = visibility
-            && self.ai.advisor_cache.active()
-        {
-            let index = self.map_wrap.index(x, y);
-            if let Some(controlled) = self
-                .ai
-                .advisor_cache
-                .memos()
-                .zone_control(owner, visibility, index)
-            {
-                self.trace
-                    .count_operation("movement.route_zoc_cache_hits", 1);
-                return controlled;
-            }
-            self.trace
-                .count_operation("movement.route_zoc_cache_misses", 1);
-            let controlled = self.enemy_zoc_controls_tile_uncached(owner, x, y, observer);
-            self.ai.advisor_cache.memos().remember_zone_control(
-                owner,
-                visibility,
-                index,
-                self.tiles.len(),
-                controlled,
-            );
-            return controlled;
-        }
-        self.enemy_zoc_controls_tile_uncached(owner, x, y, observer)
-    }
-
-    fn enemy_zoc_controls_tile_uncached(
-        &self,
-        owner: usize,
-        x: i32,
-        y: i32,
-        observer: Option<usize>,
-    ) -> bool {
-        std::iter::once((x, y))
-            .chain(self.map_wrap.eight_way_neighbors(x, y))
-            .any(|(tx, ty)| {
-                let tile = if let Some(seat) = observer {
-                    self.observed_route_tile(seat, tx, ty)
-                } else {
-                    Some(self.live_route_tile(tx, ty))
-                };
-                let Some(tile) = tile else {
-                    // The client ignores unknown terrain and units under fog.
-                    return false;
-                };
-                if Self::terrain_has_no_zoc(tile.terrain) {
-                    return false;
-                }
-
-                if tile
-                    .city_owner
-                    .is_some_and(|city_owner| !self.diplomacy.military_access(owner, city_owner))
-                {
-                    if let Some(seat) = observer {
-                        // Freeciv exposes an occupied bit for visible enemy
-                        // cities and assumes fogged cities are occupied. The
-                        // app does not persist that bit, so recover only the
-                        // boolean from a live stack when the city is visible.
-                        return !self.seat_sees_at(seat, tx, ty)
-                            || self.any_unit_at(tx, ty, |_| true);
-                    }
-                    return self.any_unit_at(tx, ty, |_| true);
-                }
-
-                // Freeciv can also source ZOC from extras and their owners.
-                // CivCraft's tile model has no generic extra-owner or ZOC
-                // extra collection, so those ruleset sources are not yet
-                // representable here.
-                self.any_unit_at(tx, ty, |unit| {
-                    observer.is_none_or(|seat| self.unit_visible_to_seat(seat, unit))
-                        && !self.diplomacy.military_access(owner, unit.owner)
-                        && unit.transport.is_none()
-                        && Self::unit_projects_zoc(unit.kind)
+        let strength = unit.kind.stats().attack.max(bombard);
+        let in_army = self.is_army_member(unit);
+        let controls = || {
+            unit.kind.has_zone_of_control()
+                || in_army
+                || matches!(self.tile(x, y).base, Some(Base::Fortress | Base::Barricade))
+                || self.city_at(x, y).is_some_and(|city| {
+                    city.size <= crate::rules::native::economy().city.town_max_size
+                        && city.has_building(Building::CITY_WALLS)
                 })
-            })
+        };
+        (strength > 0
+            && (unit.transport.is_none() || in_army)
+            && self.hostile_kinds((unit.owner, unit.kind), mover)
+            && same_domain(unit.kind, mover.kind)
+            && controls()
+            && self.unit_is_visible_from_sources(unit.owner, mover))
+        .then_some(strength)
     }
 
-    pub(in crate::sim) fn unit_projects_zoc(kind: UnitKind) -> bool {
-        Self::unit_class_uses_zoc(kind) && !crate::sim::native_unit_rules::get(kind).has_no_zoc
-    }
-
-    pub(in crate::sim) fn terrain_has_no_zoc(terrain: Terrain) -> bool {
-        const TERRAIN_COUNT: usize = Terrain::GrasslandShield as usize + 1;
-        static NO_ZOC: [OnceLock<bool>; TERRAIN_COUNT] = [const { OnceLock::new() }; TERRAIN_COUNT];
-        *NO_ZOC[terrain as usize].get_or_init(|| {
-            match MovementRules::campaign()
-                .terrain_has_flag(terrain, crate::sim::movement_rules::TerrainFlag::NoZoc)
-            {
-                Ok(flag) => flag,
-                // Volcano has no C2C3 terrain record. Its movement-cost mapping
-                // does not imply any other terrain flags.
-                Err(crate::sim::movement_rules::MovementRulesError::UnsupportedTerrain(_)) => false,
-                Err(error) => panic!("campaign C2C3 terrain NoZoc data is invalid: {error:?}"),
-            }
-        })
-    }
-
-    fn unit_class_uses_zoc(kind: UnitKind) -> bool {
-        MovementRules::campaign_unit_movement_data(kind).1.zoc
-    }
-
-    pub(in crate::sim) fn unit_ignores_zoc(kind: UnitKind) -> bool {
-        !Self::unit_class_uses_zoc(kind) || crate::sim::native_unit_rules::get(kind).ignores_zoc
-    }
-
-    /// Whether `unit` fires on passing enemies: a unit with the PRTO
-    /// `zoneOfControl` flag, any military unit in a Fort or Fortress, or any
-    /// military unit in a size 1-6 city with Walls. Community sources (Editor
-    /// text, CivFanatics "Zones of Control"); owner decisions 2026-12-11.
-    fn zoc_shooter_at(&self, unit: &Unit, mover_owner: usize, x: i32, y: i32) -> bool {
-        if !self.at_war(unit.owner, mover_owner)
-            || unit.transport.is_some()
-            || unit.hp <= 0
-            || !(unit.kind.is_military() || unit.kind.bombard_strength() > 0)
-        {
-            return false;
-        }
-        Self::unit_projects_zoc(unit.kind)
-            || matches!(self.tile(x, y).base, Some(Base::Fort | Base::Fortress))
-            || self.city_at(x, y).is_some_and(|city| {
-                city.size <= ZOC_WALLED_CITY_MAX_SIZE
-                    && city.has_building(crate::rules::Building::CITY_WALLS)
-            })
-    }
-
-    /// The strongest hostile unit adjacent to `tile` that exerts a zone of
-    /// control, with its strength (the higher of attack and bombard).
-    fn strongest_zoc_shooter(&self, mover: &Unit, tile: (i32, i32)) -> Option<(UnitId, i32)> {
+    /// The strength of the one shot a step from `from` to `to` draws: that of
+    /// the strongest enemy on a tile next to both, a Coastal Fortress among
+    /// them when a ship passes.
+    fn zoc_shot(&self, mover: &Unit, from: (i32, i32), to: (i32, i32)) -> Option<i32> {
         self.map_wrap
-            .eight_way_neighbors(tile.0, tile.1)
-            .flat_map(|(sx, sy)| {
-                self.tile_units_ordered(sx, sy)
-                    .filter(move |unit| self.zoc_shooter_at(unit, mover.owner, sx, sy))
-                    .map(|unit| {
-                        (
-                            unit.id,
-                            unit.kind
-                                .attack_strength()
-                                .max(unit.kind.bombard_strength()),
-                        )
-                    })
-                    .collect::<Vec<_>>()
+            .eight_way_neighbors(from.0, from.1)
+            .filter(|&(x, y)| {
+                self.map_wrap
+                    .eight_way_neighbors(to.0, to.1)
+                    .any(|beside| beside == (x, y))
             })
-            .max_by_key(|&(id, strength)| (strength, std::cmp::Reverse(id)))
+            .filter_map(|(x, y)| {
+                let units = self
+                    .tile_units_ordered(x, y)
+                    .filter_map(|unit| self.zoc_strength(unit, mover, x, y))
+                    .max();
+                let fortress = self
+                    .city_at(x, y)
+                    .is_some_and(|city| {
+                        mover.kind.is_naval()
+                            && self.at_war(city.owner, mover.owner)
+                            && city.has_building(Building::COASTAL_DEFENSE)
+                    })
+                    .then_some(BombardDefense::CAMPAIGN.coastal_fortress_shot);
+                units.max(fortress)
+            })
+            .max()
     }
 
-    /// Civ III zone of control: a step from a tile next to an enemy shooter to
-    /// another tile next to one never stops the mover, but the strongest
-    /// shooter may cost it one hit point (never the last), with chance
-    /// `A / (A + 16 * D)` on unmodified strengths (CivFanatics "Zones of
-    /// Control", owner decision 2026-12-11). Freeciv's exemptions stay: a step
-    /// into or out of the mover's own city, or onto an allied stack, is free.
-    /// A mover with one hit point is exempt and draws no random number.
-    /// Always returns true: the step is never stopped.
-    pub(in crate::sim) fn resolve_zoc_attacks(&mut self, mover_id: UnitId, x: i32, y: i32) -> bool {
-        let Some(mover) = self.unit_by_id(mover_id).cloned() else {
-            return true;
+    /// Civ III zone of control: a step on land, or on water, past an enemy
+    /// next to both tiles draws one shot. It costs one hit point, never the
+    /// last, with a chance of `A / (A + 16 * D)` on bare strengths. The step
+    /// is never stopped. Aircraft, units without a defense and those on
+    /// their last hit point draw none.
+    pub(in crate::sim) fn resolve_zoc_attacks(&mut self, mover_id: UnitId, x: i32, y: i32) {
+        let Some(mover) = self.unit_by_id(mover_id) else {
+            return;
         };
         let from = (mover.x, mover.y);
+        let water = |(x, y): (i32, i32)| self.tile(x, y).terrain.is_water();
+        let defense = self.unit_defense_strength(mover);
         if from == (x, y)
             || mover.hp <= 1
+            || defense <= 0
             || mover.transport.is_some()
-            || Self::unit_ignores_zoc(mover.kind)
             || mover.kind.is_aircraft()
-            || mover.kind.is_missile()
+            || water(from) != water((x, y))
         {
-            return true;
+            return;
         }
-        let own_city = |tile: (i32, i32)| {
-            self.city_at(tile.0, tile.1)
-                .is_some_and(|city| self.diplomacy.military_access(mover.owner, city.owner))
+        let Some(attack) = self.zoc_shot(mover, from, (x, y)) else {
+            return;
         };
-        if own_city(from)
-            || own_city((x, y))
-            || self.any_unit_at(x, y, |other| {
-                self.diplomacy.military_access(mover.owner, other.owner)
-            })
-        {
-            return true;
-        }
-        // Both ends must lie in an enemy zone; any shooter adjacent to the
-        // destination qualifies, the strongest one beside the origin fires.
-        if self.strongest_zoc_shooter(&mover, (x, y)).is_none() {
-            return true;
-        }
-        let Some((_, attack)) = self.strongest_zoc_shooter(&mover, from) else {
-            return true;
-        };
-        let defense = if mover.kind == UnitKind::Army {
-            self.army_defense_value(&mover).unwrap_or(0)
-        } else {
-            mover.kind.stats().defense
-        };
-        let total = attack + ZOC_DEFENSE_FACTOR * defense;
-        if total > 0
-            && self.rand_below(total) < attack
+        if self.rand_below(ODDS_SCALE) >= round_odds(attack, ZOC_DEFENSE_FACTOR * defense)
             && let Some(unit) = self.units.iter_mut().find(|unit| unit.id == mover_id)
         {
-            unit.hp = (unit.hp - 1).max(1);
+            unit.hp -= 1;
             self.sync_army_damage(mover_id);
         }
-        true
     }
 }
 
-/// Civ III multiplies the mover's defence by 16 in the zone-of-control odds.
+/// Civ III multiplies the mover's defense by 16 in the zone-of-control odds.
 const ZOC_DEFENSE_FACTOR: i32 = 16;
-/// Walls give their units a zone of control only in towns and cities up to
-/// size 6 (community, secondhand).
-const ZOC_WALLED_CITY_MAX_SIZE: i32 = 6;
 
 #[cfg(test)]
 mod tests {
-    use crate::sim::{Base, Pact, Simulation, Terrain, UnitId, UnitKind};
+    use super::*;
+    use crate::sim::Pact;
 
     const HUMAN: usize = 0;
     const START: (i32, i32) = (10, 20);
@@ -274,7 +138,7 @@ mod tests {
     fn hp_after(game: &Simulation, seed: u32, mover: UnitId, dest: (i32, i32)) -> i32 {
         let mut candidate = game.clone();
         candidate.set_random_seed(seed);
-        assert!(candidate.resolve_zoc_attacks(mover, dest.0, dest.1));
+        candidate.resolve_zoc_attacks(mover, dest.0, dest.1);
         candidate.unit_by_id(mover).unwrap().hp
     }
 
@@ -326,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn any_adjacent_shooter_exerts_and_the_strongest_fires() {
+    fn only_an_enemy_next_to_both_tiles_fires() {
         let (mut game, dest, beside) = fixture();
         let mover = game.spawn_unit(HUMAN, UnitKind::Warrior, START.0, START.1);
         game.units.last_mut().unwrap().hp = 5;
@@ -341,25 +205,67 @@ mod tests {
         let before = game.random_snapshot();
         game.resolve_zoc_attacks(mover, dest.0, dest.1);
         assert_eq!(game.random_snapshot(), before);
-        // A shooter beside the origin completes the zone: now it rolls.
+        // Nor when another enemy stands beside the origin alone.
+        let near = game
+            .map_wrap
+            .eight_way_neighbors(START.0, START.1)
+            .find(|&t| game.map_wrap.step_distance(t.0, t.1, dest.0, dest.1) == 2)
+            .unwrap();
+        game.spawn_unit(1, UnitKind::Cavalry, near.0, near.1);
+        game.resolve_zoc_attacks(mover, dest.0, dest.1);
+        assert_eq!(game.random_snapshot(), before);
+        // One beside both fires.
         game.spawn_unit(1, UnitKind::Cavalry, beside.0, beside.1);
         game.resolve_zoc_attacks(mover, dest.0, dest.1);
         assert_ne!(game.random_snapshot(), before);
     }
 
     #[test]
-    fn own_city_and_allied_stack_steps_roll_nothing() {
+    fn a_step_into_an_own_city_or_onto_a_friend_is_shot_at_too() {
         let (mut game, dest, beside) = fixture();
         let mover = game.spawn_unit(HUMAN, UnitKind::Warrior, START.0, START.1);
         game.spawn_unit(1, UnitKind::Cavalry, beside.0, beside.1);
-        let before = game.random_snapshot();
         game.spawn_unit(HUMAN, UnitKind::Worker, dest.0, dest.1);
-        game.resolve_zoc_attacks(mover, dest.0, dest.1);
-        assert_eq!(game.random_snapshot(), before, "allied stack");
-        game.units.retain(|u| u.kind != UnitKind::Worker);
         game.create_city(HUMAN, dest.0, dest.1);
+        let before = game.random_snapshot();
         game.resolve_zoc_attacks(mover, dest.0, dest.1);
-        assert_eq!(game.random_snapshot(), before, "own city destination");
+        assert_ne!(game.random_snapshot(), before);
+    }
+
+    /// A Coastal Fortress hits a Frigate (defense 2) one time in five and a
+    /// Destroyer (8) one in seventeen, and leaves land units alone.
+    #[test]
+    fn a_coastal_fortress_fires_on_a_passing_ship() {
+        let mut game = Simulation::flat_world(Terrain::Coast);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        let next = |direction| {
+            game.map_wrap
+                .eight_way_neighbor(START.0, START.1, direction)
+                .unwrap()
+        };
+        let (dest, beside) = (next(2), next(1));
+        game.tile_mut(beside.0, beside.1).terrain = Terrain::Grassland;
+        game.create_city(1, beside.0, beside.1);
+        let frigate = game.spawn_unit(HUMAN, UnitKind::Frigate, START.0, START.1);
+        let shot =
+            |game: &Simulation, ship| game.zoc_shot(game.unit_by_id(ship).unwrap(), START, dest);
+        assert_eq!(shot(&game, frigate), None);
+        game.cities
+            .last_mut()
+            .unwrap()
+            .buildings
+            .push(Building::COASTAL_DEFENSE);
+        assert_eq!(shot(&game, frigate), Some(8));
+        assert_eq!(round_odds(8, 16 * 2), 819); // 20.0%
+        assert_eq!(round_odds(8, 16 * 8), 963); // 5.9%
+        let hp = game.unit_by_id(frigate).unwrap().hp;
+        let hits = (1..=4000)
+            .filter(|&seed| hp_after(&game, seed, frigate, dest) < hp)
+            .count();
+        assert!((720..880).contains(&hits), "{hits}");
+        // Ours lets our own ship pass.
+        game.cities.last_mut().unwrap().owner = HUMAN;
+        assert_eq!(shot(&game, frigate), None);
     }
 
     #[test]

@@ -12,6 +12,8 @@
 
 pub(in crate::sim) mod brains;
 pub(in crate::sim) mod caches;
+pub(in crate::sim) mod calendar;
+pub(in crate::sim) mod deeds;
 pub(in crate::sim) mod entity_ids;
 pub(in crate::sim) mod fast_hash;
 pub(in crate::sim) mod goto_orders;
@@ -27,3 +29,6 @@ pub(in crate::sim) mod unit_catalog;
 pub(in crate::sim) mod unit_catalog_data;
 pub(in crate::sim) mod unit_lookups;
 pub(in crate::sim) mod unit_rules;
+pub(in crate::sim) mod watched;
+
+pub(in crate::sim) mod war_damage;
