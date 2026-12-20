@@ -1166,8 +1166,9 @@ civilization from Rome (Commercial/Militaristic) to Korea
 The report's `run.scenario.observations[].state` contains both campaigns' city
 queues, production completions, rush purchases (gold or, under Despotism's
 forced labor, population: each `production.rushed` payload carries `gold` and
-`citizens`), research, accepted technology trades, and border-war objectives. The scenario checks that Rome starts preparing
-before Korea in this matchup. Compare the other outcomes in the observations.
+`citizens`), research, accepted technology trades, and border-war objectives. The scenario checks that both campaigns
+stay in step, complete production and accept a technology trade. Compare the
+other outcomes, rush purchases included, in the observations.
 Both campaigns are observed through the same turn, up to the requested turn
 limit or an earlier game-over in the Rome campaign.
 The report's general analytics and sidecars describe the Rome campaign.

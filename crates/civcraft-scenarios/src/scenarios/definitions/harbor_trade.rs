@@ -20,7 +20,7 @@ const SHARED: Resource = Resource::Wine;
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "harbor-trade-route",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -58,6 +58,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             },
         ],
     );
+    let wrap = game.map_wrap();
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(20, 1200);
     // One land tile per city, all surrounded by the same body of sea.
@@ -87,6 +88,15 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let germany = stage(&mut world, 1, [(7, 42), (31, 6), (31, 24)]);
     world.grassland((19, 17));
     world.city(2, (19, 17), 1);
+    // A sea route runs only over water its owner has explored (TRD-03), so
+    // both nations know the whole map and only Astronomy tells them apart.
+    for owner in [0, 1] {
+        for y in 0..wrap.height() {
+            for x in 0..wrap.width() {
+                world.mark_known(owner, (x, y));
+            }
+        }
+    }
     world.finish();
 
     let initial = State::capture(&game, england, germany);

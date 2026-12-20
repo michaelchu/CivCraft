@@ -66,7 +66,7 @@ pub(super) const DEFEND: Scenario = Scenario::new(
 
 pub(super) const HOLD: Scenario = Scenario::new(
     "sonata-hold",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -78,7 +78,7 @@ pub(super) const HOLD: Scenario = Scenario::new(
 
 pub(super) const OUTCLASSED: Scenario = Scenario::new(
     "sonata-outclassed",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -370,7 +370,7 @@ fn setup_outclassed(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         ],
     );
     let mut world = WorldBuilder::new(&mut game);
-    world.research_project(SONATA, Tech::POTTERY, 0);
+    world.research_project(SONATA, Tech::POTTERY, 1);
     world.finish();
     (
         game,
@@ -480,7 +480,9 @@ struct Hold {
     city: CityId,
     /// The first turn observed at war with the neighbour.
     war_turn: Option<u32>,
-    /// The city as it stood then.
+    /// The city as it stood the turn before, ahead of the opening assault:
+    /// a war opens with its first attack (LAT-42), which may cost a defender
+    /// before the turn is observed.
     at_war: Option<Stand>,
     /// The most of the neighbour's units seen next to the city at once.
     nearby: usize,
@@ -540,7 +542,7 @@ impl ScenarioRun for Hold {
         }
         if self.war_turn.is_none() && stand.as_ref().is_some_and(|stand| stand.at_war) {
             self.war_turn = Some(completed_turns);
-            self.at_war.clone_from(&stand);
+            self.at_war = self.last.clone().or_else(|| stand.clone());
         }
         let units: Vec<_> = game
             .units()

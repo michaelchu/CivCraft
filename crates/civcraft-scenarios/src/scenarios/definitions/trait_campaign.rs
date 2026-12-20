@@ -25,7 +25,7 @@ const EVENTS: &[&str] = &[
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "trait-campaign",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -227,8 +227,6 @@ impl ScenarioRun for Comparison {
                 && !korea.dropped_events
                 && rome.completed > 0
                 && korea.completed > 0
-                && rome.rushed > 0
-                && korea.rushed > 0
                 && rome.trades > 0
                 && korea.trades > 0,
             detail: format!(

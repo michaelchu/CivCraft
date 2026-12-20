@@ -9,9 +9,9 @@
 //!   holds one Spearman with three enemy Archers standing next to it, in
 //!   sight. The passive nation's weak city is a worthwhile target. Passes
 //!   when a campaign launches against it from the reserve, while the front
-//!   city gains defenders up to `FRONT_KEEPS` by `FRONT_BY` and never loses
-//!   one afterwards, the home city keeps at least `HOME_KEEPS`, and Sonata
-//!   reports no fault. (In the 12-seed games campaigns took every free unit
+//!   city gains defenders up to `FRONT_KEEPS` by `FRONT_BY` and never falls
+//!   below that afterwards (a defender beyond it may leave), the home city
+//!   keeps at least `HOME_KEEPS`, and Sonata reports no fault. (In the 12-seed games campaigns took every free unit
 //!   while front cities stood short; the home guard keeps the nearest units
 //!   home for a city short of what E7 asks.)
 
@@ -49,7 +49,7 @@ const HOME_KEEPS: usize = 2;
 
 pub(super) const HOME_GUARD: Scenario = Scenario::new(
     "sonata-home-guard",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -214,15 +214,10 @@ impl ScenarioRun for HomeGuard {
             .find(|&&(_, count)| count >= FRONT_KEEPS)
             .map(|&(turn, _)| turn);
         let kept = reached.is_some_and(|from| {
-            let mut best = 0;
             self.front_defenders
                 .iter()
                 .filter(|&&(turn, _)| turn >= from)
-                .all(|&(_, count)| {
-                    let held = count >= best;
-                    best = best.max(count);
-                    held
-                })
+                .all(|&(_, count)| count >= FRONT_KEEPS)
         });
         let home_min = self
             .home_defenders
@@ -248,7 +243,7 @@ impl ScenarioRun for HomeGuard {
                 name: "sonata_home_guard_front_city_kept",
                 passed: kept && self.front_owner == Some(SONATA),
                 detail: format!(
-                    "never fewer than the most held since; owner {:?}",
+                    "never fewer than {FRONT_KEEPS} once reached; owner {:?}",
                     self.front_owner
                 ),
             },
