@@ -1,4 +1,11 @@
 //! Loss of a major tax center while the surviving cities defend a frontier.
+//!
+//! A computer nation answers a loss as Conquests does (LAT-25): it saves on
+//! science down to the floor for its wars and no further, and never sells a
+//! building or disbands a unit by choice in war. What the treasury cannot pay
+//! is forgiven, with one building sold for a short building bill. So the
+//! checks ask that science stands at the floor while the nation runs a loss,
+//! and that the frontier stays guarded; the forced losses are reported.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
@@ -18,10 +25,12 @@ use serde_json::{Value, json};
 const OWNER: usize = 1;
 const SHOCK_TURN: u32 = 5;
 const DEADLINE: u32 = 25;
+/// The least science a computer nation with one enemy sets (LAT-25).
+const WAR_SCIENCE_FLOOR: i32 = 30;
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "wartime-upkeep-shock",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -153,7 +162,8 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             baseline_science: Default::default(),
             deficit: Default::default(),
             lowest_post_shock_science: Default::default(),
-            restored: Default::default(),
+            science_rates: Default::default(),
+            off_floor_in_deficit: Default::default(),
             forced_losses: Default::default(),
             trace_dropped: Default::default(),
             defended_turns: Default::default(),
@@ -170,7 +180,11 @@ struct Audit {
     baseline_science: Option<i32>,
     deficit: Option<(u32, i32)>,
     lowest_post_shock_science: Option<i32>,
-    restored: Option<u32>,
+    /// The lowest and highest science rate set after the shock.
+    science_rates: Option<(i32, i32)>,
+    /// The first turn, from the second after the shock, that ended in a
+    /// projected loss with science above the floor.
+    off_floor_in_deficit: Option<(u32, i32)>,
     forced_losses: usize,
     trace_dropped: bool,
     defended_turns: u32,
@@ -264,13 +278,15 @@ impl ScenarioRun for Audit {
                         .map_or(science, |lowest| lowest.min(science)),
                 );
             }
-            if self.deficit.is_some()
-                && strategy.projected_income >= 0
-                && science
-                    .zip(self.baseline_science)
-                    .is_some_and(|(now, before)| before > 0 && now >= before)
-            {
-                self.restored.get_or_insert(turn);
+            let rate = rates[0];
+            self.science_rates = Some(
+                self.science_rates
+                    .map_or((rate, rate), |(low, high)| (low.min(rate), high.max(rate))),
+            );
+            // The nation sets its rates once a turn, so the turn of the
+            // shock still shows the rate from before it.
+            if turn > SHOCK_TURN && strategy.projected_income < 0 && rate > WAR_SCIENCE_FLOOR {
+                self.off_floor_in_deficit.get_or_insert((turn, rate));
             }
         }
         json!({"shock_income_before_after_and_treasury": self.shock, "rates": rates,
@@ -294,30 +310,36 @@ impl ScenarioRun for Audit {
                 ),
             },
             Check {
-                name: "shock_preserves_units_and_frontier",
+                name: "shock_preserves_frontier",
                 passed: turns >= DEADLINE
                     && self.observed_shock_turns > 0
-                    && self.forced_losses == 0
                     && !self.trace_dropped
                     && self.defended_turns == self.observed_shock_turns,
                 detail: format!(
-                    "{} upkeep shortfalls, defended during war for {}/{} post-shock turns",
-                    self.forced_losses, self.defended_turns, self.observed_shock_turns
+                    "defended during war for {}/{} post-shock turns; {} forced upkeep losses \
+                     (write-offs and building sales)",
+                    self.defended_turns, self.observed_shock_turns, self.forced_losses
                 ),
             },
             Check {
-                name: "shock_restores_research",
+                name: "shock_holds_science_at_the_war_floor",
                 passed: self
                     .lowest_post_shock_science
                     .zip(self.baseline_science)
                     .is_some_and(|(lowest, before)| lowest < before)
-                    && self.restored.is_some(),
+                    && self
+                        .science_rates
+                        .is_some_and(|(low, _)| low == WAR_SCIENCE_FLOOR)
+                    && self.off_floor_in_deficit.is_none(),
                 detail: format!(
-                    "Pre-shock mean net science {:?} over {} turns, post-shock low {:?}, restored under solvent rates on {:?} by turn {DEADLINE}",
+                    "Pre-shock mean net science {:?} over {} turns, post-shock low {:?}. Science \
+                     rate after the shock (lowest, highest) {:?} against a floor of \
+                     {WAR_SCIENCE_FLOOR}; first loss above the floor (turn, rate) {:?}",
                     self.baseline_science,
                     self.pre_shock_science.len(),
                     self.lowest_post_shock_science,
-                    self.restored
+                    self.science_rates,
+                    self.off_floor_in_deficit
                 ),
             },
         ]

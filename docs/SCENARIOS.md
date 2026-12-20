@@ -128,7 +128,7 @@ only for private unit tests.
 
 | Scenario | Seed | Turns | What it checks |
 | --- | --- | --- | --- |
-| `wartime-upkeep-shock` | 42 | 25 | Removes a revenue city on turn 5 while war is active. Checks the income drop and ensuing deficit, upkeep shortfalls, the frontier garrison, and recovery of actual net science to its mean over the four pre-shock turns. |
+| `wartime-upkeep-shock` | 42 | 25 | Removes a revenue city on turn 5 while war is active. Checks the income drop and ensuing deficit, the frontier garrison, and that the science rate falls to the floor for one enemy (30%, LAT-25) and stays there while the nation runs a loss. Forced upkeep losses are reported, not required to be absent. |
 | `space-industrial-loss` | 83 | 150 | Removes the highest-output eligible non-capital city building a spaceship part once at least five of the ten parts exist. Checks a surviving city takes on the interrupted part and that the contender itself wins the space race with the frontier still guarded (war at victory is recorded, not required). Both nations start without Space Flight and Superconductor. |
 | `naval-second-wave` | 42 | 50 | After the first capture, leaves one unit in the captured port and adds reserves on the home shore and an enemy counterattack on the far shore. Tracks the original reserves across the water and checks that the counterattack is beaten. |
 
