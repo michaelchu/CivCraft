@@ -30,7 +30,7 @@ const GERMANY: usize = 1;
 
 pub(super) const COUNTER_DEFENSE: Scenario = Scenario::new(
     "air-counter-defense",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -40,7 +40,7 @@ pub(super) const COUNTER_DEFENSE: Scenario = Scenario::new(
 
 pub(super) const COUNTER_DEFENSE_CONTROL: Scenario = Scenario::new(
     "air-counter-defense-control",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -255,6 +255,13 @@ fn setup_counter_defense(
             for _ in 0..2 {
                 world.unit(GERMANY, UnitKind::Tank, (34, 22));
             }
+        }
+
+        // A city staged without a defender takes the cheapest fighter as its
+        // first order (AI-02), which here is a Mobile SAM. Start every city on
+        // Wealth instead, so that only a choice made during the run counts.
+        for city in rome_cities.into_iter().chain(germany_cities) {
+            world.production_stock(city, Production::Building(Building::COINAGE), 0);
         }
 
         for y in 14..=32 {

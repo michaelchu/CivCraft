@@ -20,7 +20,7 @@ const ELITE: usize = 3;
 
 pub(in crate::scenarios) const SCENARIO: Scenario = Scenario::new(
     "naval-ship-combat",
-    3,
+    4,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -56,9 +56,18 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     // at the start of this one.
     world.unit_moved(defender, true);
     world.diplomacy(HUNTER, HUMAN, Pact::War, 1, [40, 40]);
+    // A nation with neither a city nor a Settler is out of the game, so each
+    // side holds a one-tile island far from the duel and from the other.
+    for (owner, island) in [(HUNTER, (30, 6)), (HUMAN, (30, 42))] {
+        world.grassland(island);
+        world.city(owner, island, 1);
+        // No gold to hurry a ship within the turn.
+        world.treasury(owner, 0);
+    }
     world.finish();
-    // These are the only ships and there are no cities that can build more.
-    // A new combat kill credited to the hunter therefore identifies the duel.
+    // These are the only ships, and neither city can finish another within
+    // the turn. A new combat kill credited to the hunter therefore identifies
+    // the duel.
     let starting_kills = game.combat_kills(HUNTER);
     (
         game,
