@@ -79,7 +79,16 @@ impl Simulation {
         let _profile = profiler.scope("turn.revolutions_and_automation");
         self.finish_revolutions();
         if mode != InterturnMode::Turnless {
+            // The automated units and worker phases scan tiles while they move units.
+            // The planning index follows those moves, so keep it for the whole pass.
+            let was_planning = self.list_order.planning_active();
+            if !was_planning {
+                self.begin_list_order_planning();
+            }
             self.finish_unit_orders();
+            if !was_planning {
+                self.end_list_order_planning();
+            }
         }
         drop(_profile);
         self.prepare_interturn_units(mode);
@@ -288,6 +297,12 @@ impl Simulation {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("turn.ai.civilizations");
         for owner in self.campaign_civilizations().rev() {
+            // Tile lookups in this pass need the planning index; without it each one
+            // scans every unit. Keep an index that an outer phase already started.
+            let was_planning = self.list_order.planning_active();
+            if !was_planning {
+                self.begin_list_order_planning();
+            }
             if let Some(brain) = self.brain(owner) {
                 brain.open_turn(self, owner);
                 self.progress_unit_activities(owner, true);
@@ -299,6 +314,9 @@ impl Simulation {
                 }
             } else if mode == InterturnMode::PlayByEmail && self.is_human_controlled(owner) {
                 self.refill_seat_moves(owner);
+            }
+            if !was_planning {
+                self.end_list_order_planning();
             }
         }
         drop(_profile);

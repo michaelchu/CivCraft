@@ -149,10 +149,15 @@ impl Simulation {
             government.military_police_limit()
         };
         let owner = city.owner;
-        self.tile_units_ordered(city.x, city.y)
-            .filter(move |unit| unit.owner == owner && unit.kind.keeps_order())
-            .take(limit as usize)
-            .map(|unit| unit.id)
+        // With no police allowed, skip the tile lookup: it scans every unit when
+        // no advisor cache is active, and its result would be discarded.
+        let police = (limit > 0).then(|| {
+            self.tile_units_ordered(city.x, city.y)
+                .filter(move |unit| unit.owner == owner && unit.kind.keeps_order())
+                .take(limit as usize)
+                .map(|unit| unit.id)
+        });
+        police.into_iter().flatten()
     }
 
     fn military_police_total(&self, city: &City, government: Government) -> i32 {
