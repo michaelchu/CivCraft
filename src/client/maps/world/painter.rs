@@ -560,7 +560,7 @@ impl<'a> WorldPainter<'a> {
                     .border_owner(wrap.index(x, y))
                     .is_some(),
             );
-            if let Some(corners) = cached.ground {
+            if let Some(corners) = &cached.ground {
                 assets
                     .art_tileset
                     .queue_junctions(corners, center, vec2(tile_w, tile_h));

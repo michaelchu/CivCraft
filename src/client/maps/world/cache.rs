@@ -10,7 +10,7 @@ type Input = (RenderTileView, Option<usize>);
 #[derive(Debug, PartialEq)]
 pub(super) struct TileArt {
     pub tile: RenderTileView,
-    pub ground: Option<[(tileset::Junction, Option<tileset::PolarCap>); 4]>,
+    pub ground: Option<tileset::GroundCorners>,
     pub overlay: tileset::OverlayChoice,
     pub small: bool,
     pub river: Option<tileset::RiverArt>,

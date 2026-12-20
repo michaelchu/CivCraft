@@ -22,7 +22,7 @@ mod cities;
 mod effects;
 mod fog_atlas;
 mod ground;
-pub(in crate::client) use ground::{Junction, PolarCap};
+pub(in crate::client) use ground::GroundCorners;
 
 /// SplitMix64 finalizer. Mix the full tile index, seed and layer separately
 /// from gameplay RNG so nearby junctions do not alternate in lockstep.
