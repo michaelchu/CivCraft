@@ -188,7 +188,7 @@ impl Simulation {
         for city in self.cities_owned_by(owner) {
             if !joined[self.map_wrap.index(city.x, city.y)] {
                 let (_, reached) = self.city_resource_flood(city);
-                for (joined, reached) in joined.iter_mut().zip(reached) {
+                for (joined, &reached) in joined.iter_mut().zip(reached.iter()) {
                     *joined |= reached;
                 }
             }

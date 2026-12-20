@@ -19,6 +19,9 @@ pub(in crate::sim) struct AdvisorCaches {
     /// were last labelled, and those labels. Outlives advisor passes: a reader
     /// reuses the labels only after checking that the water is the same.
     pub(in crate::sim) trade_water: RefCell<Vec<Option<TradeWater>>>,
+    /// For each owner, the trade network walks made from its present links
+    /// (`urban/trade_walk.rs`), checked the same way.
+    pub(in crate::sim) trade_walks: RefCell<Vec<Option<crate::sim::urban::trade_walk::OwnerWalks>>>,
 }
 
 pub(in crate::sim) type TradeWater = (Vec<bool>, std::sync::Arc<[Option<u32>]>);

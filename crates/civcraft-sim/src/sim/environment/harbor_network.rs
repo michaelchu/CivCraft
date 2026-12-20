@@ -157,24 +157,6 @@ impl Simulation {
         }
         labels
     }
-
-    /// The labels of the water beside a city, at the tier `labels` was made
-    /// for.
-    pub(in crate::sim) fn harbor_water_labels_beside(
-        &self,
-        labels: &[Option<u32>],
-        x: i32,
-        y: i32,
-    ) -> Vec<u32> {
-        let mut beside: Vec<u32> = self
-            .map_wrap
-            .eight_way_neighbors(x, y)
-            .filter_map(|(nx, ny)| labels[self.map_wrap.index(nx, ny)])
-            .collect();
-        beside.sort_unstable();
-        beside.dedup();
-        beside
-    }
 }
 
 #[cfg(test)]
