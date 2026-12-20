@@ -35,6 +35,12 @@ impl AdvisorCaches {
         self.active.get() || self.memos_only.get()
     }
 
+    /// Whether memos are on for readers only: no advisor pass, which moves
+    /// units, shares the scope, so the game is as it was when it opened.
+    pub(in crate::sim) fn read_only_scope(&self) -> bool {
+        self.memos_only.get() && !self.active.get()
+    }
+
     pub(in crate::sim) fn begin_memos(&self) -> bool {
         if self.memos_active() {
             false

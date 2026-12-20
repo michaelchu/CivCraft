@@ -48,7 +48,7 @@ struct TradeWalk {
 /// The walks kept for one owner, by starting tile.
 #[derive(Clone)]
 pub(in crate::sim) struct OwnerWalks {
-    links: TradeLinks,
+    links: Arc<TradeLinks>,
     walks: BTreeMap<u32, TradeWalk>,
 }
 
@@ -121,44 +121,72 @@ impl Simulation {
     fn trade_walk(&self, city: &City) -> TradeWalk {
         let owner = city.owner;
         let start = self.map_wrap.index(city.x, city.y) as u32;
-        let links = self.trade_links(owner);
-        let kept = &self.ai.advisor_cache.trade_walks;
-        let found = {
+        let cache = &self.ai.advisor_cache;
+        let kept = &cache.trade_walks;
+        // Readers that hold the game still ask for many walks. The first in
+        // such a scope checks the owner's links and water; the rest trust it.
+        let scope = cache.read_only_scope().then(|| cache.memos());
+        let checked = scope.and_then(|memos| memos.trade_checked(owner));
+        let links = match checked {
+            Some(_) => None,
+            None => Some(self.trade_links(owner)),
+        };
+        let (links, found) = {
             let mut kept = kept.borrow_mut();
             if kept.len() <= owner {
                 kept.resize(owner + 1, None);
             }
-            match &mut kept[owner] {
-                Some(walks) if walks.links == links => walks.walks.get(&start).cloned(),
-                slot => {
+            match (&mut kept[owner], links) {
+                (Some(walks), None) => (walks.links.clone(), walks.walks.get(&start).cloned()),
+                (Some(walks), Some(links)) if *walks.links == links => {
+                    (walks.links.clone(), walks.walks.get(&start).cloned())
+                }
+                (slot, links) => {
+                    // Without links the scope vouched for walks that are gone:
+                    // look again.
+                    let links = Arc::new(links.unwrap_or_else(|| self.trade_links(owner)));
                     *slot = Some(OwnerWalks {
                         links: links.clone(),
                         walks: BTreeMap::new(),
                     });
-                    None
+                    (links, None)
                 }
             }
         };
-        if let Some(walk) = found
-            && walk
-                .water
-                .as_ref()
-                .is_none_or(|water| Arc::ptr_eq(water, &self.trade_water_labels(owner)))
-        {
-            return walk;
-        }
-        let walk = walk_links(&links, self.map_wrap, start, || {
-            self.trade_water_labels(owner)
-        });
-        // Labelling the water does not touch these walks, but check the links
-        // again rather than rely on it.
-        if let Some(Some(walks)) = kept.borrow_mut().get_mut(owner)
-            && walks.links == links
-        {
-            if walks.walks.len() >= KEPT_WALKS {
-                walks.walks.clear();
+        let seen_water = Cell::new(checked.flatten());
+        let water = || {
+            let labels = seen_water
+                .take()
+                .unwrap_or_else(|| self.trade_water_labels(owner));
+            seen_water.set(Some(labels.clone()));
+            labels
+        };
+        let walk = match found {
+            Some(walk)
+                if walk
+                    .water
+                    .as_ref()
+                    .is_none_or(|labels| Arc::ptr_eq(labels, &water())) =>
+            {
+                walk
             }
-            walks.walks.insert(start, walk.clone());
+            _ => {
+                let walk = walk_links(&links, self.map_wrap, start, water);
+                // Labelling the water does not touch these walks, but check
+                // rather than rely on it.
+                if let Some(Some(walks)) = kept.borrow_mut().get_mut(owner)
+                    && Arc::ptr_eq(&walks.links, &links)
+                {
+                    if walks.walks.len() >= KEPT_WALKS {
+                        walks.walks.clear();
+                    }
+                    walks.walks.insert(start, walk.clone());
+                }
+                walk
+            }
+        };
+        if let Some(memos) = scope {
+            memos.remember_trade_checked(owner, seen_water.take());
         }
         walk
     }
@@ -169,7 +197,7 @@ fn walk_links(
     links: &TradeLinks,
     map: MapWrap,
     start: u32,
-    water: impl FnOnce() -> WaterLabels,
+    water: impl Fn() -> WaterLabels,
 ) -> TradeWalk {
     // Which city stands on each tile. City tiles are unique; filling in
     // reverse keeps the first of the list should two ever share one.
@@ -186,7 +214,6 @@ fn walk_links(
 
     // Harbor links depend on which water bodies the owner may cross. The
     // water is labelled at the first Harbor reached; each body expands once.
-    let mut water = Some(water);
     let mut labels: Option<WaterLabels> = None;
     let mut expanded_water: Vec<u32> = Vec::new();
     let mut air_network_expanded = false;
@@ -204,10 +231,8 @@ fn walk_links(
         let (x, y) = map.position(here as usize);
         if let Some(hub) = hub {
             if hub.harbor {
-                if let Some(water) = water.take() {
-                    labels = Some(water());
-                }
-                let labels = labels.as_ref().expect("labelled above");
+                let labels = labels.get_or_insert_with(&water);
+                let labels = &*labels;
                 let mut bodies: Vec<u32> = map
                     .eight_way_neighbors(x, y)
                     .filter_map(|(nx, ny)| labels[map.index(nx, ny)])

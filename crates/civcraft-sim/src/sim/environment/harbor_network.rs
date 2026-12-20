@@ -104,9 +104,9 @@ impl Simulation {
         // A foreign privateer or barbarian is a fallback if none is found.
         // Only tiles still usable matter, and those are all water.
         let mut occupants = std::collections::BTreeMap::new();
-        for unit in self.units.iter().filter(|unit| unit.kind.keeps_order()) {
+        for unit in &self.units {
             let index = self.map_wrap.index(unit.x, unit.y);
-            if !usable[index] {
+            if !usable[index] || !unit.kind.keeps_order() {
                 continue;
             }
             let apparent = occupants.entry(index).or_insert(BARBARIANS);

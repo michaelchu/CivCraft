@@ -65,23 +65,27 @@ impl Simulation {
     /// twice, content citizens and specialists once, territory and future technology, all
     /// multiplied by the difficulty level.
     pub(in crate::sim) fn turn_score_parts(&self, owner: usize) -> [i64; 4] {
-        let (mut happy, mut others) = (0, 0);
-        for city in self.cities_owned_by(owner) {
-            let luxury = self.city_forecast(city).luxury;
-            // Resisters have no mood. The third feelings count is anger, not resistance.
-            let (cheerful, unhappy, _) = self.city_feelings(city, luxury);
-            let (pleased, content) = citizen_points(city.size, cheerful, unhappy, city.resisting());
-            happy += pleased;
-            others += content;
-        }
-        let territory = self
-            .tiles
-            .iter()
-            .filter(|tile| tile.owner == Some(owner) && counted_territory(tile.terrain))
-            .count() as i64;
-        let future = i64::from(self.players[owner].future_techs);
-        let level = self.game_rules.difficulty as i64 + 1;
-        [happy, others, territory, future].map(|part| part * level)
+        // Read-only: one check of the trade network serves every walk below.
+        self.ai.advisor_cache.with_memos(|| {
+            let (mut happy, mut others) = (0, 0);
+            for city in self.cities_owned_by(owner) {
+                let luxury = self.city_forecast(city).luxury;
+                // Resisters have no mood. The third feelings count is anger, not resistance.
+                let (cheerful, unhappy, _) = self.city_feelings(city, luxury);
+                let (pleased, content) =
+                    citizen_points(city.size, cheerful, unhappy, city.resisting());
+                happy += pleased;
+                others += content;
+            }
+            let territory = self
+                .tiles
+                .iter()
+                .filter(|tile| tile.owner == Some(owner) && counted_territory(tile.terrain))
+                .count() as i64;
+            let future = i64::from(self.players[owner].future_techs);
+            let level = self.game_rules.difficulty as i64 + 1;
+            [happy, others, territory, future].map(|part| part * level)
+        })
     }
 
     // 0x502590 returns before clearing the previous income in Anarchy.

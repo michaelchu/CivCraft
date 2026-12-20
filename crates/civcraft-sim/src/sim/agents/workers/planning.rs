@@ -491,36 +491,40 @@ impl Simulation {
     /// lacks or anyone has yet to hook up: within its borders (`0x45ecb4`),
     /// or anywhere, where one it lacks counts as half as far (`0x45f558`).
     fn resource_road(&self, actor: &Unit, home: &City, within_borders: bool) -> Option<WorkerPlan> {
-        let reach = crate::sim::culture::city_culture_border_radius(self.city_culture_score(home));
-        let continents = self.continent_labels();
-        let mut ways: Vec<(i32, usize, (i32, i32))> = self
-            .tiles
-            .iter()
-            .enumerate()
-            .filter_map(|(index, tile)| {
-                if tile.owner != Some(actor.owner) || !tile.known_by[actor.owner] {
-                    return None;
-                }
-                let resource = tile.active_resource().filter(|&resource| {
-                    (resource.is_luxury() || resource.is_strategic())
-                        && self.resource_visible_to(actor.owner, resource)
-                })?;
-                let at = self.map_wrap.position(index);
-                let lacking = !self.resource_connected_to_city(home, resource);
-                if !self.same_land_on(&continents, (home.x, home.y), at)
-                    || within_borders
-                        && (!lacking
-                            || self.map_wrap.step_distance(home.x, home.y, at.0, at.1) > reach)
-                {
-                    return None;
-                }
-                let (gap, way) = self.road_gap(actor, home, at)?;
-                Some((if lacking { way / 2 } else { way }, index, gap))
-            })
-            .collect();
-        ways.sort_unstable();
-        ways.into_iter()
-            .find_map(|(_, _, gap)| self.road_plan(actor, gap))
+        // Read-only: one check of the trade network serves every walk below.
+        self.ai.advisor_cache.with_memos(|| {
+            let reach =
+                crate::sim::culture::city_culture_border_radius(self.city_culture_score(home));
+            let continents = self.continent_labels();
+            let mut ways: Vec<(i32, usize, (i32, i32))> = self
+                .tiles
+                .iter()
+                .enumerate()
+                .filter_map(|(index, tile)| {
+                    if tile.owner != Some(actor.owner) || !tile.known_by[actor.owner] {
+                        return None;
+                    }
+                    let resource = tile.active_resource().filter(|&resource| {
+                        (resource.is_luxury() || resource.is_strategic())
+                            && self.resource_visible_to(actor.owner, resource)
+                    })?;
+                    let at = self.map_wrap.position(index);
+                    let lacking = !self.resource_connected_to_city(home, resource);
+                    if !self.same_land_on(&continents, (home.x, home.y), at)
+                        || within_borders
+                            && (!lacking
+                                || self.map_wrap.step_distance(home.x, home.y, at.0, at.1) > reach)
+                    {
+                        return None;
+                    }
+                    let (gap, way) = self.road_gap(actor, home, at)?;
+                    Some((if lacking { way / 2 } else { way }, index, gap))
+                })
+                .collect();
+            ways.sort_unstable();
+            ways.into_iter()
+                .find_map(|(_, _, gap)| self.road_plan(actor, gap))
+        })
     }
 
     /// A road from `home` to the nearest of our cities it cannot reach

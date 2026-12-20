@@ -213,10 +213,13 @@ impl Simulation {
 
     /// Whether iron and coal each reach one of the nation's cities.
     pub(in crate::sim) fn can_supply_rails(&self, owner: usize) -> bool {
-        use crate::sim::Resource;
-        [Resource::Iron, Resource::Coal].into_iter().all(|good| {
-            self.cities_owned_by(owner)
-                .any(|city| self.resource_connected_to_city(city, good))
+        // Read-only: one check of the trade network serves every walk below.
+        self.ai.advisor_cache.with_memos(|| {
+            use crate::sim::Resource;
+            [Resource::Iron, Resource::Coal].into_iter().all(|good| {
+                self.cities_owned_by(owner)
+                    .any(|city| self.resource_connected_to_city(city, good))
+            })
         })
     }
 

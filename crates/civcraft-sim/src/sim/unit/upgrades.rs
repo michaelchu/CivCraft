@@ -24,17 +24,20 @@ impl Simulation {
     /// What the city a unit stands in can upgrade it to, and the price. The
     /// city must be linked to the resources the new type needs (`0x4c7c50`).
     pub fn paid_upgrade(&self, unit: &Unit) -> Option<(UnitKind, i32)> {
-        let city = self
-            .cities
-            .iter()
-            .find(|city| city.owner == unit.owner && (city.x, city.y) == (unit.x, unit.y))?;
-        if !self.has_training_facility(city, unit.kind) {
-            return None;
-        }
-        let target = self
-            .buildable_unit_successor(city, unit.kind)
-            .filter(|_| self.can_upgrade_here(unit))?;
-        Some((target, self.upgrade_price(unit.owner, unit.kind, target)))
+        // Read-only: one check of the trade network serves every walk below.
+        self.ai.advisor_cache.with_memos(|| {
+            let city = self
+                .cities
+                .iter()
+                .find(|city| city.owner == unit.owner && (city.x, city.y) == (unit.x, unit.y))?;
+            if !self.has_training_facility(city, unit.kind) {
+                return None;
+            }
+            let target = self
+                .buildable_unit_successor(city, unit.kind)
+                .filter(|_| self.can_upgrade_here(unit))?;
+            Some((target, self.upgrade_price(unit.owner, unit.kind, target)))
+        })
     }
 
     fn upgrade_price(&self, owner: usize, original: UnitKind, target: UnitKind) -> i32 {
