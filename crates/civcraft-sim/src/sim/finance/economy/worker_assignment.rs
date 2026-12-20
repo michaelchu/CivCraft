@@ -278,7 +278,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn reconcile_city_workers(&mut self) {
-        let mut occupied = std::collections::HashSet::new();
+        let mut occupied = std::collections::HashSet::with_capacity(self.cities.len() * 24);
         // Preserve existing assignments before placing any newly available workers.
         for index in 0..self.cities.len() {
             let city = &self.cities[index];
