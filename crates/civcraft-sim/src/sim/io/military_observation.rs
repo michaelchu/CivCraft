@@ -476,18 +476,22 @@ impl Simulation {
             return Vec::new();
         }
         let mut roles = std::collections::BTreeSet::new();
-        for kind in UnitKind::all() {
-            let role = military_unit_role(kind);
-            if matches!(role, "civilian" | "other" | "leader" | "army") || roles.contains(role) {
-                continue;
+        // One flood of each city's trade network answers for every unit type.
+        self.ai.advisor_cache.with_memos(|| {
+            for kind in UnitKind::all() {
+                let role = military_unit_role(kind);
+                if matches!(role, "civilian" | "other" | "leader" | "army") || roles.contains(role)
+                {
+                    continue;
+                }
+                if owned_cities
+                    .iter()
+                    .any(|city| self.unit_buildable(city, kind))
+                {
+                    roles.insert(role);
+                }
             }
-            if owned_cities
-                .iter()
-                .any(|city| self.unit_buildable(city, kind))
-            {
-                roles.insert(role);
-            }
-        }
+        });
         roles.into_iter().collect()
     }
 }

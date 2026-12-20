@@ -149,7 +149,12 @@ impl Simulation {
     /// those outside them, and each city's surplus. `None` counts the nation.
     fn spare_units(&self, choosing: &City, land: Option<usize>, role: Role) -> i32 {
         let owner = choosing.owner;
-        let in_play = |x, y| land.is_none() || self.landmass(x, y) == land;
+        // Fetched once: every city and unit of the nation is asked about.
+        let labels = land.map(|_| self.continent_labels());
+        let in_play = |x, y| match (&labels, land) {
+            (Some(labels), Some(land)) => land != 0 && labels[self.map_wrap.index(x, y)] == land,
+            _ => true,
+        };
         let cities: Vec<&City> = self
             .cities_owned_by(owner)
             .filter(|city| in_play(city.x, city.y))

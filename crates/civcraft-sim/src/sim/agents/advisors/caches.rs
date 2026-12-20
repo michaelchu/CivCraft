@@ -15,7 +15,13 @@ pub(in crate::sim) struct AdvisorCaches {
     spatial: RefCell<spatial::SpatialSnapshot>,
     memos: memos::AdvisorMemos,
     threats: ThreatCaches,
+    /// For each owner, the water its trade could cross when its Harbor links
+    /// were last labelled, and those labels. Outlives advisor passes: a reader
+    /// reuses the labels only after checking that the water is the same.
+    pub(in crate::sim) trade_water: RefCell<Vec<Option<TradeWater>>>,
 }
+
+pub(in crate::sim) type TradeWater = (Vec<bool>, std::sync::Arc<[Option<u32>]>);
 
 impl AdvisorCaches {
     pub(in crate::sim) fn active(&self) -> bool {
@@ -38,6 +44,20 @@ impl AdvisorCaches {
     pub(in crate::sim) fn finish_memos(&self) {
         self.memos_only.set(false);
         self.memos.clear();
+    }
+
+    /// Runs `read` with memos on, for a caller that only reads the game: the
+    /// game cannot change under a shared borrow, so what one question works
+    /// out holds for the next. Inside a scope already open this adds nothing.
+    pub(in crate::sim) fn with_memos<R>(&self, read: impl FnOnce() -> R) -> R {
+        struct Scope<'a>(&'a AdvisorCaches);
+        impl Drop for Scope<'_> {
+            fn drop(&mut self) {
+                self.0.finish_memos();
+            }
+        }
+        let _scope = self.begin_memos().then(|| Scope(self));
+        read()
     }
 
     pub(in crate::sim) fn clear_memos(&self) {

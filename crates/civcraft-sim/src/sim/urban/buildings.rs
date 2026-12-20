@@ -3,11 +3,11 @@
 use super::spaceship;
 use crate::rules::native::{HurryMethod, LABOR_RULES};
 use crate::rules::{Genus, Requirement};
-use crate::sim::CityId;
 use crate::sim::{
     BARBARIANS, Building, City, Government, Production, Resource, Simulation, Tech, Terrain,
     UnitKind, trace,
 };
+use crate::sim::{CityId, PLAYER_SLOTS};
 
 /// Why a city cannot hurry its build, each with its Civ III line
 /// (`script.txt`).
@@ -603,7 +603,25 @@ impl Simulation {
         city: &City,
         mut visit: impl FnMut(i32, i32, &crate::sim::Tile, bool) -> std::ops::ControlFlow<()>,
     ) -> Vec<bool> {
-        let open = |other: usize| !self.trade_closed(city.owner, other);
+        // A walk asks about the same few nations at every tile: look each up
+        // in the treaty table once.
+        let known: [std::cell::Cell<Option<bool>>; PLAYER_SLOTS] =
+            std::array::from_fn(|_| std::cell::Cell::new(None));
+        let open = |other: usize| match known.get(other) {
+            Some(slot) => slot.get().unwrap_or_else(|| {
+                let answer = !self.trade_closed(city.owner, other);
+                slot.set(Some(answer));
+                answer
+            }),
+            None => !self.trade_closed(city.owner, other),
+        };
+        // Which city stands on each tile. City tiles are unique; filling in
+        // reverse keeps the first of the list should two ever share one.
+        const NO_CITY: u32 = u32::MAX;
+        let mut city_on = vec![NO_CITY; self.tiles.len()];
+        for (slot, other) in self.cities.iter().enumerate().rev() {
+            city_on[self.map_wrap.index(other.x, other.y)] = slot as u32;
+        }
         let mut reached = vec![false; self.tiles.len()];
         let mut queue = std::collections::VecDeque::new();
         reached[self.map_wrap.index(city.x, city.y)] = true;
@@ -611,17 +629,17 @@ impl Simulation {
 
         // Harbor links depend on which water bodies the owner may cross.
         // Label it on the first Harbor reached; expand each body once.
-        let mut harbor_water: Option<Vec<Option<u32>>> = None;
+        let mut harbor_water: Option<std::sync::Arc<[Option<u32>]>> = None;
         let mut expanded_water: Vec<u32> = Vec::new();
         let mut air_network_expanded = false;
         while let Some((x, y)) = queue.pop_front() {
-            // City tiles are unique, so the indexed lookup (O(1) while an
-            // advisor or planning index is active) matches the old scan.
+            let here = self.map_wrap.index(x, y);
             let hub = self
-                .city_at_cached(x, y)
+                .cities
+                .get(city_on[here] as usize)
                 .filter(|candidate| open(candidate.owner));
             let own = hub.is_some_and(|hub| hub.owner == city.owner);
-            if visit(x, y, self.tile(x, y), own).is_break() {
+            if visit(x, y, &self.tiles[here], own).is_break() {
                 break;
             }
             if let Some(hub) = hub {
@@ -636,9 +654,9 @@ impl Simulation {
                         for peer in self.cities.iter().filter(|peer| {
                             open(peer.owner)
                                 && peer.has_building(Building::HARBOR)
-                                && self
-                                    .harbor_water_labels_beside(labels, peer.x, peer.y)
-                                    .contains(&body)
+                                && self.map_wrap.eight_way_neighbors(peer.x, peer.y).any(
+                                    |(nx, ny)| labels[self.map_wrap.index(nx, ny)] == Some(body),
+                                )
                         }) {
                             let idx = self.map_wrap.index(peer.x, peer.y);
                             if !reached[idx] {
@@ -665,8 +683,8 @@ impl Simulation {
             }
             for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
                 let index = self.map_wrap.index(nx, ny);
-                let next = self.tile(nx, ny);
-                if next.owner.is_none_or(&open) && next.road && !reached[index] {
+                let next = &self.tiles[index];
+                if next.road && !reached[index] && next.owner.is_none_or(&open) {
                     reached[index] = true;
                     queue.push_back((nx, ny));
                 }

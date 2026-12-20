@@ -260,14 +260,19 @@ impl Simulation {
 
     /// The defender the city would build: the strongest, then the cheapest.
     pub(in crate::sim) fn best_city_defender(&self, city: &City) -> Option<UnitKind> {
-        UnitKind::all()
-            .filter(|&kind| kind.has_ai_strategy(Role::Defense) && self.unit_buildable(city, kind))
-            .min_by_key(|&kind| {
-                (
-                    std::cmp::Reverse(kind.conquests_rule().defense),
-                    self.production_cost(city.owner, Production::Unit(kind)),
-                )
-            })
+        // One flood of the city's trade network answers for every unit type.
+        self.ai.advisor_cache.with_memos(|| {
+            UnitKind::all()
+                .filter(|&kind| {
+                    kind.has_ai_strategy(Role::Defense) && self.unit_buildable(city, kind)
+                })
+                .min_by_key(|&kind| {
+                    (
+                        std::cmp::Reverse(kind.conquests_rule().defense),
+                        self.production_cost(city.owner, Production::Unit(kind)),
+                    )
+                })
+        })
     }
 
     /// The garrison the original wants in a city (function 0x438d60). It also

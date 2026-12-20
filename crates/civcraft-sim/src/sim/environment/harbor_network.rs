@@ -9,7 +9,8 @@
 //! (docs/civ3-rules-audit/trade.md).
 
 use crate::rules::unit_capabilities::Capability;
-use crate::sim::{BARBARIANS, Building, Pact, Simulation, Tech, Terrain};
+use crate::sim::{BARBARIANS, Building, PLAYER_SLOTS, Pact, Simulation, Tech, Terrain};
+use std::{cell::Cell, sync::Arc};
 
 /// The lowest tier whose Harbors may link across `terrain`, or `None` for
 /// land.
@@ -55,14 +56,57 @@ impl Simulation {
     /// Like [`Self::harbor_water_labels`], for the water `owner`'s trade may
     /// cross now (`0x58c600-0x58cce0`): deep enough for its advances, explored,
     /// and neither owned nor blockaded by a nation at war with it.
-    pub(in crate::sim) fn trade_water_labels(&self, owner: usize) -> Vec<Option<u32>> {
+    ///
+    /// Every trade network walk that reaches a Harbor asks for these, so the
+    /// last labelling for each owner is kept. It is reused only when the tiles
+    /// the trade may cross are exactly the ones it was made from, which is
+    /// everything the labels depend on.
+    pub(in crate::sim) fn trade_water_labels(&self, owner: usize) -> Arc<[Option<u32>]> {
+        let usable = self.trade_water(owner);
+        let kept = &self.ai.advisor_cache.trade_water;
+        if let Some((water, labels)) = kept.borrow().get(owner).and_then(Option::as_ref)
+            && *water == usable
+        {
+            return labels.clone();
+        }
+        let labels: Arc<[Option<u32>]> = self.water_labels(|index| usable[index]).into();
+        let mut kept = kept.borrow_mut();
+        if kept.len() <= owner {
+            kept.resize(owner + 1, None);
+        }
+        kept[owner] = Some((usable, labels.clone()));
+        labels
+    }
+
+    /// The tiles `owner`'s trade may cross by water now.
+    fn trade_water(&self, owner: usize) -> Vec<bool> {
         let tier = self.harbor_water_tier(owner);
+        // Each nation is asked at most once whether it closes its waters.
+        let known: [Cell<Option<bool>>; PLAYER_SLOTS] = std::array::from_fn(|_| Cell::new(None));
+        let closed = |other: usize| match known.get(other) {
+            Some(slot) => slot.get().unwrap_or_else(|| {
+                let answer = self.trade_closed(owner, other);
+                slot.set(Some(answer));
+                answer
+            }),
+            None => self.trade_closed(owner, other),
+        };
+        let mut usable: Vec<bool> = self
+            .tiles
+            .iter()
+            .map(|tile| {
+                harbor_water_tier_of(tile.terrain).is_some_and(|needed| needed <= tier)
+                    && tile.known_by[owner]
+                    && !tile.owner.is_some_and(&closed)
+            })
+            .collect();
         // 0x579cc0 returns the first ordinary combat owner on a tile.
         // A foreign privateer or barbarian is a fallback if none is found.
+        // Only tiles still usable matter, and those are all water.
         let mut occupants = std::collections::BTreeMap::new();
         for unit in self.units.iter().filter(|unit| unit.kind.keeps_order()) {
             let index = self.map_wrap.index(unit.x, unit.y);
-            if !self.tiles[index].terrain.is_water() {
+            if !usable[index] {
                 continue;
             }
             let apparent = occupants.entry(index).or_insert(BARBARIANS);
@@ -76,21 +120,17 @@ impl Simulation {
                 *apparent = unit.owner;
             }
         }
-        self.water_labels(|index| {
-            let tile = &self.tiles[index];
-            harbor_water_tier_of(tile.terrain).is_some_and(|needed| needed <= tier)
-                && tile.known_by[owner]
-                && !tile
-                    .owner
-                    .is_some_and(|other| self.trade_closed(owner, other))
-                && !occupants.get(&index).is_some_and(|&other| {
-                    if other == BARBARIANS {
-                        owner != BARBARIANS
-                    } else {
-                        self.trade_closed(owner, other)
-                    }
-                })
-        })
+        for (index, other) in occupants {
+            let blocked = if other == BARBARIANS {
+                owner != BARBARIANS
+            } else {
+                closed(other)
+            };
+            if blocked {
+                usable[index] = false;
+            }
+        }
+        usable
     }
 
     fn water_labels(&self, usable: impl Fn(usize) -> bool) -> Vec<Option<u32>> {
@@ -227,6 +267,25 @@ mod tests {
         let (x, y) = offset_native_by_map(game.cities[0].x, game.cities[0].y, 2, 0);
         game.tile_mut(x, y).known_by.set(HUMAN, false);
         assert!(!network_links(&game));
+    }
+
+    #[test]
+    fn water_labels_are_kept_until_the_water_trade_may_cross_changes() {
+        let mut game = channel(Terrain::Coast, [HUMAN, HUMAN]);
+        let first = game.trade_water_labels(HUMAN);
+        assert!(Arc::ptr_eq(&first, &game.trade_water_labels(HUMAN)));
+
+        let (x, y) = offset_native_by_map(game.cities[0].x, game.cities[0].y, 2, 0);
+        let blocked = game.map_wrap.index(x, y);
+        assert!(first[blocked].is_some());
+        game.spawn_unit(BARBARIANS, UnitKind::Galley, x, y);
+        let second = game.trade_water_labels(HUMAN);
+        assert!(second[blocked].is_none());
+        // A copy of the game checks the water for itself.
+        let mut copy = game.clone();
+        copy.units.clear();
+        assert!(copy.trade_water_labels(HUMAN)[blocked].is_some());
+        assert!(game.trade_water_labels(HUMAN)[blocked].is_none());
     }
 
     #[test]
