@@ -343,9 +343,10 @@ fn under_way(cities: &[OwnCity], city: &OwnCity) -> (usize, usize) {
 }
 
 /// What a city builds for `attackers` attackers and `guns` siege units
-/// wanted, given what is under way elsewhere: a siege unit while those are
-/// short (they take longest to matter, bombarding before every assault),
-/// else an attacker.
+/// wanted, given what is under way elsewhere: the kind that is further
+/// short, and a siege unit when they are level (it bombards before every
+/// assault). So one city building the whole force alternates between the
+/// two, and the attackers do not wait for the last siege unit.
 fn wanted_kind(
     cities: &[OwnCity],
     city: &OwnCity,
@@ -353,13 +354,22 @@ fn wanted_kind(
     guns: usize,
 ) -> Option<UnitKind> {
     let (building, building_guns) = under_way(cities, city);
-    if building_guns < guns
+    let short = attackers.saturating_sub(building);
+    let short_guns = guns.saturating_sub(building_guns);
+    if short_guns > 0
+        && short_guns >= short
         && let Some(kind) = best_siege(city)
     {
         return Some(kind);
     }
-    if building < attackers {
-        return best_attacker(city);
+    if short > 0
+        && let Some(kind) = best_attacker(city)
+    {
+        return Some(kind);
+    }
+    // No attacker here: a siege unit still wanted is better than nothing.
+    if short_guns > 0 {
+        return best_siege(city);
     }
     None
 }
