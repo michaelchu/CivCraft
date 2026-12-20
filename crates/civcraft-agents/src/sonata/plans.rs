@@ -112,6 +112,15 @@ impl Survey {
     }
 
     /// Whether a seen enemy could reach the city within `THREAT_TURNS`.
+    /// A unit of a nation at war with us can reach the city, or it lies on
+    /// the front of one at war or preparing war. A unit of a nation at
+    /// peace within reach is not this: it raises the garrison the city
+    /// wants, which is built before any strike unit, and no more.
+    pub(crate) fn at_risk(&self, city: CityId) -> bool {
+        self.threat_of(city)
+            .is_some_and(|threat| threat.war_arrival.is_some() || threat.front > 0)
+    }
+
     pub(crate) fn threatened(&self, city: CityId) -> bool {
         self.threat_of(city)
             .is_some_and(|threat| threat.arrival.is_some())
@@ -1004,7 +1013,7 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // from a city no seen enemy can reach and whose garrison is whole.
     if matches!(memory.posture, Posture::Build | Posture::Expand)
         && !saving
-        && !survey.threatened(city.id)
+        && !survey.at_risk(city.id)
         && let Some(state) = survey.state(city.id)
         && let Some(kind) = campaigns::strike_unit(
             memory,
@@ -1057,7 +1066,7 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // beyond the share of cities (wave 4A): its shields have no other use.
     if matches!(memory.posture, Posture::Build | Posture::Expand)
         && !saving
-        && !survey.threatened(city.id)
+        && !survey.at_risk(city.id)
         && let Some(state) = survey.state(city.id)
         && let Some(kind) = campaigns::strike_unit(
             memory,
