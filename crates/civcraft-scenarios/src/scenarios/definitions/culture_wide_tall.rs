@@ -7,10 +7,10 @@
 use super::{Check, Scenario, ScenarioRun};
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
 use crate::{
-    rules::Building,
+    rules::{Building, Tech},
     sim::{
-        Government, HUMAN, Production, Simulation,
-        fixtures::{CivPreset, WorldBuilder},
+        Government, HUMAN, Production, Simulation, UnitKind,
+        fixtures::{CivPreset, TileSurface, WorldBuilder},
     },
     world::GeneratedMap,
 };
@@ -44,7 +44,7 @@ const TALL_SITES: [(i32, i32); 4] = [(24, 32), (27, 32), (24, 35), (27, 35)];
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "culture-wide-vs-tall",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -54,22 +54,35 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
 .turns(40);
 
 fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    // Both nations know the government they start in, so neither leaves it
+    // for Despotism, and the unit that garrisons their cities.
+    let technologies = [
+        Tech::ALPHABET,
+        Tech::BRONZE_WORKING,
+        Tech::CEREMONIAL_BURIAL,
+        Tech::WRITING,
+        Tech::MONARCHY,
+    ];
     let mut game = WorldBuilder::ocean_campaign(
         map,
-        &[
-            CivPreset {
-                id: "rome",
-                technologies: None,
-            },
-            CivPreset {
-                id: "inca",
-                technologies: None,
-            },
-        ],
+        &["rome", "inca"].map(|id| CivPreset {
+            id,
+            technologies: Some(&technologies),
+        }),
     );
     let mut world = WorldBuilder::new(&mut game);
     world.clear_units_and_cities();
     world.fertile_tiles(None, None);
+    // Roads and rivers give every worked tile commerce. Without them a city
+    // of this size cannot pay for a Temple and a Library at the science rate
+    // a computer keeps (LAT-25), whatever the number of cities, and a
+    // computer spends its treasury freely, so the income has to carry the
+    // buildings on its own.
+    world.map_surface(TileSurface {
+        road: Some(true),
+        river: Some(true),
+        ..Default::default()
+    });
     for (owner, sites) in [(WIDE, &WIDE_SITES[..]), (TALL, &TALL_SITES[..])] {
         world.government_state(owner, Government::MONARCHY);
         world.treasury(owner, 600);
@@ -77,6 +90,9 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             let city = world.founding_city(owner, site);
             world.city_population(city, CITY_SIZE, None);
             world.production_stock(city, Production::Building(Building::COINAGE), 0);
+            // A city without a defender hurries one, and twelve of them at
+            // once is a bill the comparison is not about.
+            world.unit(owner, UnitKind::Spearman, site);
             for building in CULTURE_SET {
                 world.culture_building(city, building);
             }
