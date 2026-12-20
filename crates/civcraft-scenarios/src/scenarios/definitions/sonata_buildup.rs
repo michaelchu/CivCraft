@@ -69,7 +69,7 @@ pub(super) const BUILDUP: Scenario = Scenario::new(
 
 pub(super) const BUILDUP_SIEGE: Scenario = Scenario::new(
     "sonata-buildup-siege",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -168,6 +168,12 @@ fn staged(map: GeneratedMap, walled: bool) -> (Simulation, Box<dyn ScenarioRun>)
     };
     let target = world.city(HUMAN, target_at, size);
     world.city_workers(target, size as usize);
+    if walled {
+        // One citizen entertains, so the town holds its size through the
+        // 70 turns: at size 4 Sonata would assume a second defender.
+        world.city_workers(target, size as usize - 1);
+        world.city_population(target, size, Some([1, 0, 0]));
+    }
     // Seat 0 is passive: Coinage keeps its garrison at the one defender.
     world.production_stock(target, Production::Building(Building::COINAGE), 0);
     let defender = world.unit(HUMAN, guard, target_at);
