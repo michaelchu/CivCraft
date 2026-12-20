@@ -91,7 +91,7 @@ impl Simulation {
             };
             let lacking = !self.resource_connected_to_city(home, resource);
             if needed && !(resource.is_strategic() && lacking)
-                || self.worker_in_danger(actor.owner, (probe.x, probe.y))
+                || self.worker_in_danger_on(&continents, actor.owner, (probe.x, probe.y))
             {
                 continue;
             }
@@ -256,7 +256,8 @@ impl Simulation {
             .filter_map(|(index, _)| {
                 (probe.x, probe.y) = self.map_wrap.position(index);
                 let found = judge(&probe)?;
-                (!self.worker_in_danger(actor.owner, (probe.x, probe.y))).then_some((index, found))
+                (!self.worker_in_danger_on(&continents, actor.owner, (probe.x, probe.y)))
+                    .then_some((index, found))
             })
             .collect()
     }

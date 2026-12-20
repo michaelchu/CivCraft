@@ -219,6 +219,7 @@ impl Simulation {
     }
 
     pub(super) fn effect_value(&self, city: &City, facts: &Facts, effect: Effect) -> i32 {
+        let lands = self.landmasses();
         let owner = facts.owner;
         let rates = self.players[owner].rates;
         let size = city.size;
@@ -242,7 +243,7 @@ impl Simulation {
         let link = |effect| {
             let partner = self.cities_owned_by(owner).any(|other| {
                 other.id != city.id
-                    && self.landmass(other.x, other.y) == self.landmass(city.x, city.y)
+                    && lands.at(other.x, other.y) == lands.at(city.x, city.y)
                     && self.city_has_effect(other, effect)
             });
             (facts.linked && !facts.capital, partner)

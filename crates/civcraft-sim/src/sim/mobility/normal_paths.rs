@@ -512,11 +512,14 @@ impl NormalPaths {
                 {
                     continue;
                 }
-                if sim.corner_stops_ship(self.actor.kind, (x, y), (nx, ny), |x, y| {
-                    let tile = sim.tile(x, y);
-                    (self.omniscient || tile.known_by[self.actor.owner])
-                        .then(|| tile.terrain.is_water())
-                }) {
+                // A step across an edge never squeezes past a corner.
+                if !crate::sim::Simulation::movement_direction_is_cardinal(direction)
+                    && sim.corner_stops_ship(self.actor.kind, (x, y), (nx, ny), |x, y| {
+                        let tile = sim.tile(x, y);
+                        (self.omniscient || tile.known_by[self.actor.owner])
+                            .then(|| tile.terrain.is_water())
+                    })
+                {
                     continue;
                 }
                 let step = match access {

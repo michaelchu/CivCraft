@@ -222,8 +222,18 @@ impl Simulation {
 
     /// Whether an enemy fighting unit is within three tiles on the same land
     /// (`0x45eae3`). An escort does not count.
-    pub(super) fn worker_in_danger(&self, owner: usize, (x, y): (i32, i32)) -> bool {
-        let continents = self.continent_labels();
+    pub(super) fn worker_in_danger(&self, owner: usize, at: (i32, i32)) -> bool {
+        self.worker_in_danger_on(&self.continent_labels(), owner, at)
+    }
+
+    /// [`Self::worker_in_danger`] for a caller that asks about many tiles and
+    /// fetched the landmass labels once.
+    pub(super) fn worker_in_danger_on(
+        &self,
+        continents: &[usize],
+        owner: usize,
+        (x, y): (i32, i32),
+    ) -> bool {
         let here = continents[self.map_wrap.index(x, y)];
         self.units.iter().any(|unit| {
             unit.owner != owner
@@ -235,8 +245,7 @@ impl Simulation {
         })
     }
 
-    fn same_land(&self, a: (i32, i32), b: (i32, i32)) -> bool {
-        let continents = self.continent_labels();
+    fn same_land_on(&self, continents: &[usize], a: (i32, i32), b: (i32, i32)) -> bool {
         continents[self.map_wrap.index(a.0, a.1)] == continents[self.map_wrap.index(b.0, b.1)]
     }
 
@@ -244,9 +253,11 @@ impl Simulation {
     /// land (`0x45ebf5`).
     pub(super) fn worker_home(&self, actor: &Unit) -> Option<&City> {
         let here = (actor.x, actor.y);
+        let continents = self.continent_labels();
+        let continents = &continents;
         let ours = || {
             self.cities_owned_by(actor.owner)
-                .filter(move |city| self.same_land(here, (city.x, city.y)))
+                .filter(move |city| self.same_land_on(continents, here, (city.x, city.y)))
         };
         ours()
             .find(|city| actor.home_city == Some(city.id))
@@ -308,13 +319,14 @@ impl Simulation {
 
     /// Our land in a city's radius with nothing left to do (`0x4382a0`).
     fn finished_tiles(&mut self, actor: &Unit, city: &City) -> i32 {
+        let continents = self.continent_labels();
         let tiles: Vec<_> = self
             .map_city_radius(city)
             .map(|(_, _, x, y)| (x, y))
             .filter(|&at| {
                 at != (city.x, city.y)
                     && self.tile(at.0, at.1).owner == Some(city.owner)
-                    && self.same_land(at, (city.x, city.y))
+                    && self.same_land_on(&continents, at, (city.x, city.y))
             })
             .collect();
         tiles
@@ -340,10 +352,12 @@ impl Simulation {
             .collect();
         let mut best = None;
         let mut best_score = 0;
+        // Nothing below changes land into water, so one fetch serves all.
+        let continents = self.continent_labels();
         for at in tiles {
             if self.tile(at.0, at.1).owner != Some(city.owner)
-                || !self.same_land((actor.x, actor.y), at)
-                || self.worker_in_danger(actor.owner, at)
+                || !self.same_land_on(&continents, (actor.x, actor.y), at)
+                || self.worker_in_danger_on(&continents, actor.owner, at)
                 || self.workers_at(actor, at) >= WORKERS_PER_TILE
             {
                 continue;
@@ -422,6 +436,7 @@ impl Simulation {
         actor: &Unit,
         within: impl Fn((i32, i32)) -> bool,
     ) -> Option<WorkerPlan> {
+        let continents = self.continent_labels();
         let sites = self
             .tiles
             .iter()
@@ -432,8 +447,8 @@ impl Simulation {
             .filter_map(|(index, _)| {
                 let at = self.map_wrap.position(index);
                 if !within(at)
-                    || !self.same_land((actor.x, actor.y), at)
-                    || self.worker_in_danger(actor.owner, at)
+                    || !self.same_land_on(&continents, (actor.x, actor.y), at)
+                    || self.worker_in_danger_on(&continents, actor.owner, at)
                 {
                     return None;
                 }
@@ -477,6 +492,7 @@ impl Simulation {
     /// or anywhere, where one it lacks counts as half as far (`0x45f558`).
     fn resource_road(&self, actor: &Unit, home: &City, within_borders: bool) -> Option<WorkerPlan> {
         let reach = crate::sim::culture::city_culture_border_radius(self.city_culture_score(home));
+        let continents = self.continent_labels();
         let mut ways: Vec<(i32, usize, (i32, i32))> = self
             .tiles
             .iter()
@@ -491,7 +507,7 @@ impl Simulation {
                 })?;
                 let at = self.map_wrap.position(index);
                 let lacking = !self.resource_connected_to_city(home, resource);
-                if !self.same_land((home.x, home.y), at)
+                if !self.same_land_on(&continents, (home.x, home.y), at)
                     || within_borders
                         && (!lacking
                             || self.map_wrap.step_distance(home.x, home.y, at.0, at.1) > reach)
@@ -513,11 +529,12 @@ impl Simulation {
         let (_, network) = self.city_resource_flood(home);
         let mut probe = actor.clone();
         let mut buildable = vec![None; self.tiles.len()];
+        let continents = self.continent_labels();
         let mut can_build = |index: usize| {
             *buildable[index].get_or_insert_with(|| {
                 let (x, y) = self.map_wrap.position(index);
                 (probe.x, probe.y) = (x, y);
-                !self.worker_in_danger(actor.owner, (x, y))
+                !self.worker_in_danger_on(&continents, actor.owner, (x, y))
                     && self.worker_projection(&probe, WorkKind::Road).is_some()
             })
         };
@@ -599,9 +616,13 @@ impl Simulation {
     /// Another of our cities with two Workers or fewer and something to do,
     /// preferring the near and the short-handed (`0x460082`).
     fn help_plan(&mut self, actor: &Unit, home: CityId) -> Option<WorkerPlan> {
+        let continents = self.continent_labels();
         let others: Vec<_> = self
             .cities_owned_by(actor.owner)
-            .filter(|city| city.id != home && self.same_land((actor.x, actor.y), (city.x, city.y)))
+            .filter(|city| {
+                city.id != home
+                    && self.same_land_on(&continents, (actor.x, actor.y), (city.x, city.y))
+            })
             .map(|city| {
                 (
                     self.map_wrap.index(city.x, city.y),

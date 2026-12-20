@@ -59,8 +59,16 @@ impl Simulation {
 
     /// The landmass of a tile; `None` on water.
     pub(in crate::sim) fn landmass(&self, x: i32, y: i32) -> Option<usize> {
-        let label = self.continent_labels()[self.map_wrap.index(x, y)];
-        (label != 0).then_some(label)
+        self.landmasses().at(x, y)
+    }
+
+    /// The landmass labels, for a caller that asks about many tiles: each
+    /// call of [`Self::landmass`] checks the whole map before answering.
+    pub(in crate::sim) fn landmasses(&self) -> Landmasses {
+        Landmasses {
+            labels: self.continent_labels(),
+            map: self.map_wrap,
+        }
     }
 
     pub(in crate::sim) fn disband_situation(&self, owner: usize) -> Situation {
@@ -346,6 +354,19 @@ fn worker_worth(workers: i32, cities: i32) -> i32 {
         32
     } else {
         64
+    }
+}
+
+/// The landmass of every tile, as [`Simulation::landmass`] gives it.
+pub(in crate::sim) struct Landmasses {
+    labels: std::sync::Arc<[usize]>,
+    map: crate::world::topology::MapWrap,
+}
+
+impl Landmasses {
+    pub(in crate::sim) fn at(&self, x: i32, y: i32) -> Option<usize> {
+        let label = self.labels[self.map.index(x, y)];
+        (label != 0).then_some(label)
     }
 }
 

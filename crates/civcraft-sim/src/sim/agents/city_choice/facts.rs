@@ -193,9 +193,10 @@ impl Simulation {
     }
 
     pub(super) fn city_facts(&self, city: &City) -> Facts {
+        let lands = self.landmasses();
         let owner = city.owner;
         let seas = self.ocean_labels();
-        let land = self.landmass(city.x, city.y);
+        let land = lands.at(city.x, city.y);
         let sea = self.city_sea(city);
         let on_sea = |other: &City| {
             sea.is_some_and(|(sea, _)| self.seas_beside(other, &seas).contains(&sea))
@@ -220,7 +221,7 @@ impl Simulation {
             if at == (city.x, city.y) {
                 here.count(roles);
             }
-            let place = self.landmass(unit.x, unit.y);
+            let place = lands.at(unit.x, unit.y);
             if place.is_some() && place == land {
                 landmass.count(roles);
                 // 0x44bf00 counts live charges separately from all orders.
@@ -258,7 +259,7 @@ impl Simulation {
             let roles = self.ordered_roles(other.id, kind);
             nation.count(roles);
             ordered.count(roles);
-            if self.landmass(other.x, other.y) == land {
+            if lands.at(other.x, other.y) == land {
                 landmass.count(roles);
             }
             if on_sea(other) {
@@ -272,7 +273,7 @@ impl Simulation {
                 .filter(|other| other.owner != owner && other.owner != BARBARIANS)
         };
         let mut rivals: Vec<usize> = foreign()
-            .filter(|other| self.landmass(other.x, other.y) == land)
+            .filter(|other| lands.at(other.x, other.y) == land)
             .map(|other| other.owner)
             .collect();
         rivals.sort_unstable();
@@ -302,7 +303,7 @@ impl Simulation {
             cities,
             landmass_cities: own
                 .iter()
-                .filter(|other| self.landmass(other.x, other.y) == land)
+                .filter(|other| lands.at(other.x, other.y) == land)
                 .count() as i32,
             landmass_tiles: labels.iter().filter(|&&label| Some(label) == land).count() as i32,
             rivals: rivals.len() as i32,
@@ -366,13 +367,14 @@ impl Simulation {
     /// Whether a combat unit of a nation at war with the city's stands on its
     /// landmass within `steps`.
     pub(in crate::sim) fn enemy_in_sight(&self, city: &City, steps: i32) -> bool {
-        let land = self.landmass(city.x, city.y);
+        let lands = self.landmasses();
+        let land = lands.at(city.x, city.y);
         self.units.iter().any(|unit: &Unit| {
             unit.owner != BARBARIANS
                 && self.at_war(city.owner, unit.owner)
                 && is_combat_unit(unit.kind)
                 && self.map_distance(city.x, city.y, unit.x, unit.y) <= steps
-                && self.landmass(unit.x, unit.y) == land
+                && lands.at(unit.x, unit.y) == land
         })
     }
 
