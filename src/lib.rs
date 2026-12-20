@@ -58,7 +58,7 @@ pub use desktop::run_desktop;
 
 /// Window configuration for the desktop executable's Macroquad entry point.
 #[cfg(feature = "desktop")]
-pub fn desktop_window_conf() -> macroquad::prelude::Conf {
+pub fn desktop_window_conf() -> macroquad::conf::Conf {
     client::window_conf()
 }
 
