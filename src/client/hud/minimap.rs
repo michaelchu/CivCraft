@@ -55,6 +55,9 @@ pub(in crate::client) struct MinimapCache {
     revision: Option<u64>,
     texture: Option<Texture2D>,
     pixels: Option<Image>,
+    upload_band: Option<Image>,
+    owner_colors: Vec<Option<Color>>,
+    tile_colors: Vec<[u8; 4]>,
     lookup: Vec<usize>,
     dimensions: Option<(i32, i32)>,
     cities: Vec<crate::sim::MinimapCityView>,
@@ -88,19 +91,22 @@ fn paint(sim: &ClientSimulation, cache: &mut MinimapCache) -> std::ops::Range<us
     let map_w = wrap.width();
     let map_h = wrap.height();
     let half_w = 2 * map_w;
-    let mut owner_colors = Vec::new();
-    let mut tile_colors = Vec::with_capacity((map_w * map_h) as usize);
+    let owner_colors = &mut cache.owner_colors;
+    owner_colors.clear();
+    let tile_colors = &mut cache.tile_colors;
+    tile_colors.clear();
+    tile_colors.reserve(wrap.tile_count());
     for y in 0..map_h {
         for x in 0..map_w {
             let tile = sim.minimap_tile_view(x, y);
             let color = if !tile.seen {
                 Color::from_rgba(7, 13, 17, 255)
             } else if tile.visible {
-                tile_color(&mut owner_colors, sim, &tile)
+                tile_color(owner_colors, sim, &tile)
             } else {
-                fog_tint(tile_color(&mut owner_colors, sim, &tile))
+                fog_tint(tile_color(owner_colors, sim, &tile))
             };
-            tile_colors.push(color);
+            tile_colors.push(color.into());
         }
     }
     // Render at ~2:1 aspect matching world proportions (TILE_W:TILE_H = 2:1) so
@@ -110,6 +116,7 @@ fn paint(sim: &ClientSimulation, cache: &mut MinimapCache) -> std::ops::Range<us
     if cache.dimensions != Some((map_w, map_h)) {
         cache.dimensions = Some((map_w, map_h));
         cache.lookup.clear();
+        cache.lookup.reserve((img_w * img_h) as usize);
         for py in 0..img_h {
             let v = (py as f32 + 0.5) * map_h as f32 / img_h as f32;
             for px in 0..img_w {
@@ -124,7 +131,7 @@ fn paint(sim: &ClientSimulation, cache: &mut MinimapCache) -> std::ops::Range<us
     let pixels = cache.pixels.as_mut().unwrap().get_image_data_mut();
     let mut changed = 0..0;
     for (i, (&tile, pixel)) in cache.lookup.iter().zip(pixels).enumerate() {
-        let color: [u8; 4] = tile_colors[tile].into();
+        let color = tile_colors[tile];
         if *pixel != color {
             *pixel = color;
             let row = i / img_w as usize;
@@ -137,6 +144,18 @@ fn paint(sim: &ClientSimulation, cache: &mut MinimapCache) -> std::ops::Range<us
     changed
 }
 
+// Macroquad requires Image-backed bytes for partial uploads. Reserve space on
+// the first partial upload so even a taller band can reuse the same allocation.
+fn copy_rows(image: &Image, rows: std::ops::Range<usize>, band: &mut Image) {
+    let stride = usize::from(image.width) * 4;
+    band.width = image.width;
+    band.height = rows.len() as u16;
+    band.bytes.clear();
+    band.bytes.reserve_exact(image.bytes.len());
+    band.bytes
+        .extend_from_slice(&image.bytes[rows.start * stride..rows.end * stride]);
+}
+
 #[cfg(test)]
 fn minimap_image(sim: &ClientSimulation) -> Image {
     let mut cache = MinimapCache::default();
@@ -147,11 +166,13 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
 impl Game {
     fn refresh_minimap(&self) {
         let mut cache = self.presentation.minimap_cache.borrow_mut();
-        if cache.revision == Some(self.sim.view_revision()) {
+        let revision = self.sim.minimap_revision();
+        if cache.revision == Some(revision) {
             return;
         }
         let started = crate::client::world::profile_start();
-        let changed = paint(&self.sim, &mut cache);
+        let cache = &mut *cache;
+        let changed = paint(&self.sim, cache);
         let image = cache.pixels.as_ref().unwrap();
         let rows;
         if let Some(texture) = cache.texture.as_ref() {
@@ -159,14 +180,10 @@ impl Game {
             if rows == image.height as usize {
                 texture.update(image);
             } else if rows > 0 {
-                let stride = image.width as usize * 4;
-                let band = Image {
-                    width: image.width,
-                    height: rows as u16,
-                    bytes: image.bytes[changed.start * stride..changed.end * stride].to_vec(),
-                };
+                let band = cache.upload_band.get_or_insert_with(Image::empty);
+                copy_rows(image, changed.clone(), band);
                 texture.update_part(
-                    &band,
+                    band,
                     0,
                     changed.start as i32,
                     i32::from(band.width),
@@ -179,12 +196,15 @@ impl Game {
             uploaded.set_filter(FilterMode::Nearest);
             cache.texture = Some(uploaded);
         }
-        cache.cities = self.sim.minimap_city_views();
-        cache.revision = Some(self.sim.view_revision());
+        cache.cities.clear();
+        cache.cities.extend(self.sim.minimap_city_markers());
+        cache.revision = Some(revision);
         if let Some(started) = started {
             eprintln!(
-                "minimap_cpu_us={} uploaded_rows={rows}",
-                started.elapsed().as_micros()
+                "minimap_cpu_us={} uploaded_rows={rows} uploaded_bytes={} tiles={}",
+                started.elapsed().as_micros(),
+                rows * usize::from(image.width) * 4,
+                cache.tile_colors.len(),
             );
         }
     }
@@ -228,18 +248,16 @@ impl Game {
         let scale = self.minimap_scale(rect);
         self.draw_minimap_texture(rect);
         let city_overrides = self.presentation.playback.city_overrides();
-        let override_views: Vec<_> = city_overrides
-            .values()
-            .map(|city| self.sim.minimap_city_override_view(city))
-            .collect();
+        let override_tiles = city_overrides.values().map(|city| (city.x, city.y));
         let cache = self.presentation.minimap_cache.borrow();
         let cities = cache
             .cities
             .iter()
             .filter(|city| !city_overrides.contains_key(&city.id))
-            .chain(override_views.iter());
-        for city in cities {
-            self.draw_minimap_dot(rect, (city.x, city.y), WHITE);
+            .map(|city| (city.x, city.y))
+            .chain(override_tiles);
+        for tile in cities {
+            self.draw_minimap_dot(rect, tile, WHITE);
         }
 
         let viewport = Self::viewport_rect();
@@ -300,6 +318,41 @@ mod tests {
         image.set_pixel(5, 6, crate::client::BLANK);
         assert_eq!(paint(&sim, &mut cache), 3..7);
         assert_eq!(cache.pixels.unwrap().bytes, minimap_image(&sim).bytes);
+    }
+
+    #[test]
+    fn minimap_band_reuses_storage_and_copies_only_changed_rows() {
+        let mut image = Image::gen_image_color(7, 6, BLACK);
+        image.set_pixel(4, 2, WHITE);
+        image.set_pixel(2, 5, WHITE);
+        let stride = usize::from(image.width) * 4;
+        let mut band = Image::empty();
+        copy_rows(&image, 2..3, &mut band);
+        assert_eq!((band.width, band.height), (7, 1));
+        assert_eq!(band.bytes, &image.bytes[2 * stride..3 * stride]);
+        let ptr = band.bytes.as_ptr();
+        copy_rows(&image, 1..6, &mut band);
+        assert_eq!(band.bytes.as_ptr(), ptr);
+        assert_eq!((band.width, band.height), (7, 5));
+        assert_eq!(band.bytes, &image.bytes[stride..]);
+        copy_rows(&image, 0..1, &mut band);
+        assert_eq!(band.bytes, &image.bytes[..stride]);
+    }
+
+    #[test]
+    fn minimap_reuses_color_buffers_and_refreshes_owner_colors() {
+        let mut sim = ClientSimulation::new(crate::test_support::seeded_map());
+        sim.review_fixture().leader_army();
+        let mut cache = MinimapCache::default();
+        paint(&sim, &mut cache);
+        assert!(!cache.owner_colors.is_empty());
+        let tiles = cache.tile_colors.as_ptr();
+        let owners = cache.owner_colors.as_ptr();
+        cache.owner_colors.fill(Some(crate::client::BLANK));
+        assert!(paint(&sim, &mut cache).is_empty());
+        assert_eq!(cache.tile_colors.as_ptr(), tiles);
+        assert_eq!(cache.owner_colors.as_ptr(), owners);
+        assert_eq!(cache.tile_colors.len(), sim.map_wrap().tile_count());
     }
 
     #[test]
