@@ -111,10 +111,11 @@ VIC-02, WON-04, LAT-36 and ENV-03 have regression tests and corrections.
   built the whole force. Now only a unit at war within reach, or a front, bars it
   (`Survey::at_risk`). Run for 70 turns, the walled fixture then declares war on turn
   73 and takes the town on turn 78 on seeds 42, 7 and 99.
-- Open: `sonata-buildup` fails on seed 42 since that change (7 of 12 seeds pass, 11
-  before). War now starts eight turns earlier with the same two Archers. One attacks
-  seat 0's Warrior parked beside the capital and loses, the campaign aborts, and that
-  lone enemy Warrior then keeps the other attackers at home as guards to the end.
+- Sonata's attackers at war (2026-12-20). Once war began, the attackers built for a
+  strike went into the garrisons of newly founded cities, because they were kept out
+  of garrisons in peace only. They are now kept out while a campaign target still
+  wants attackers as well (`offensive` in `sonata/plans.rs`). `sonata-buildup` passes
+  on 12 of 12 seeds with both changes (11 before either, 7 with the first alone).
   `air-counter-defense` starts its cities on Wealth, so that the first order of an undefended
   city (AI-02, a Mobile SAM) no longer counts. Rome then orders a Jet Fighter on 42 and no air
   defense within the run on 7 and 99. Its control passes.

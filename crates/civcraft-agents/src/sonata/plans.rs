@@ -676,12 +676,15 @@ pub(crate) fn citizens_free(memory: &Memory, survey: &Survey, city: &OwnCity) ->
 /// Whether attackers are wanted for a strike force in peace that the
 /// treasury carries in full: they then hold garrisons only under threat, and
 /// do not count as a city's defenders when it chooses what to build (wave
-/// 4A). A force we cannot yet pay for leaves the garrisons as they are, and
-/// at war they keep their usual rules.
+/// 4A). A force we cannot yet pay for leaves the garrisons as they are.
+/// At war the same holds while a campaign target still wants attackers
+/// (`campaigns.demand`): the force built for the strike would otherwise be
+/// spent on the garrisons of newly founded cities as soon as war began.
 fn offensive(memory: &Memory) -> bool {
     memory
         .strike
         .is_some_and(|note| !note.outmatched && note.wanted <= note.afford)
+        || memory.campaigns.demand.is_some()
 }
 
 /// Military land units in the city or on their way to garrison it (while
