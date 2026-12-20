@@ -29,7 +29,7 @@ struct Chunk {
 
 impl Chunk {
     fn validate(&mut self, game: &Game, x: i32, y: i32) -> bool {
-        let revision = game.sim.view_revision();
+        let revision = game.sim.map_revision();
         if self.revision == Some(revision) {
             return false;
         }

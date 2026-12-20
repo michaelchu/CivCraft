@@ -97,7 +97,7 @@ impl Game {
         let wrap = self.sim.map_wrap();
         let width = wrap.width();
         let height = wrap.height();
-        let revision = self.sim.view_revision();
+        let revision = self.sim.visibility_revision();
         if self
             .presentation
             .fog_snapshot

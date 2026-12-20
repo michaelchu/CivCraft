@@ -3,6 +3,7 @@
 //! Screen code receives read-only projections and submits gameplay commands
 //! through this type. The underlying campaign model stays private to `sim`.
 
+mod revisions;
 mod viewport;
 use super::client::{
     CaptureDecision, CityManagerView, ConversionOffer, CultureView, DealVerdict, DemographicsView,
@@ -98,12 +99,12 @@ impl CompletedTurn {
 /// keeping screen code independent of campaign entity storage.
 pub struct ClientSimulation {
     simulation: Simulation,
-    view_revision: u64,
+    revisions: revisions::Revisions,
     views: ViewCaches,
 }
 
-/// Every memoized projection. Each one reads the campaign, so any state change
-/// discards them all at once: add new caches here, never beside `views`.
+/// All projections are discarded on campaign changes except the viewport
+/// parts known to be unaffected by specific commands (see `revisions`).
 #[derive(Default)]
 struct ViewCaches {
     unit_actions: ProjectionCache<UnitId, UnitActionView>,
@@ -135,7 +136,7 @@ impl ClientSimulation {
         simulation.enable_visual_events();
         Self {
             simulation,
-            view_revision: 0,
+            revisions: revisions::Revisions::default(),
             views: ViewCaches::default(),
         }
     }
@@ -196,15 +197,6 @@ impl ClientSimulation {
 
     pub fn world_seed(&self) -> u64 {
         self.simulation.world_seed
-    }
-
-    fn invalidate_views(&mut self) {
-        self.view_revision = self.view_revision.wrapping_add(1);
-        self.views = ViewCaches::default();
-    }
-
-    pub fn view_revision(&self) -> u64 {
-        self.view_revision
     }
 
     /// Freezes the UI copy and hands the authoritative simulation to the returned
@@ -284,7 +276,7 @@ impl ClientSimulation {
 
     fn apply_command(&mut self, command: Command) -> Result<(), CommandRefusal> {
         // Failed commands can also emit feedback or partially update client state.
-        self.invalidate_views();
+        self.invalidate_for_command(&command);
         self.simulation.apply_for_result(self.viewer(), command)
     }
 

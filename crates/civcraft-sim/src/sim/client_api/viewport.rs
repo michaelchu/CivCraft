@@ -1,4 +1,4 @@
-//! Viewer-specific indexes. ViewCaches drops all of these together on mutation.
+//! Viewer-specific indexes. See revisions for the invalidation rules.
 //! Planning membership is temporary and uses arrival order; the painter needs
 //! stable simulation order to break ties between units on the same tile.
 use super::{
@@ -18,6 +18,16 @@ pub(super) struct Viewport {
     blocks: OnceCell<Vec<OnceCell<Box<Block>>>>,
     cities: OnceCell<Index<CitySource, RenderedCityView>>,
     units: OnceCell<Index<usize, RenderedUnitView>>,
+}
+
+impl Viewport {
+    pub(super) fn invalidate_entities(&mut self, units_changed: bool) {
+        // A governor may change a city forecast after any accepted order.
+        self.cities.take();
+        if units_changed {
+            self.units.take();
+        }
+    }
 }
 
 struct CitySource {
@@ -119,16 +129,16 @@ impl ClientSimulation {
     }
 
     pub fn minimap_city_views(&self) -> Vec<MinimapCityView> {
-        self.city_sources()
-            .entries
-            .iter()
-            .map(|e| MinimapCityView {
-                id: e.key.id,
-                x: e.position.0,
-                y: e.position.1,
-                owner: e.key.owner,
-            })
-            .collect()
+        self.minimap_city_markers().collect()
+    }
+
+    pub fn minimap_city_markers(&self) -> impl Iterator<Item = MinimapCityView> + '_ {
+        self.city_sources().entries.iter().map(|e| MinimapCityView {
+            id: e.key.id,
+            x: e.position.0,
+            y: e.position.1,
+            owner: e.key.owner,
+        })
     }
 
     /// Borrow projected labels and sprites until the campaign changes.
@@ -163,7 +173,7 @@ impl ClientSimulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{HUMAN, Simulation, UnitKind};
+    use crate::sim::{Command, HUMAN, Simulation, UnitKind};
 
     fn compare(client: &ClientSimulation, tiles: &HashSet<Position>) {
         let sim = &client.simulation;
@@ -203,6 +213,32 @@ mod tests {
                 .map(marker)
                 .collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn panel_commands_retain_warm_blocks_and_only_drop_affected_entities() {
+        let mut sim = Simulation::empty_grassland_world();
+        let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+        sim.refresh_visibility();
+        let mut client = ClientSimulation::from_simulation(sim);
+        let tiles = HashSet::from([(10, 20)]);
+        client.render_tile_view(10, 20);
+        compare(&client, &tiles);
+        assert!(!client.apply(Command::DismissOutbreak));
+        let view = &client.views.viewport;
+        assert!(view.blocks.get().is_some());
+        assert!(view.units.get().is_some());
+        assert!(view.cities.get().is_none());
+        assert!(client.apply(Command::Sentry(id)));
+        let view = &client.views.viewport;
+        assert!(view.blocks.get().is_some());
+        assert!(view.units.get().is_none());
+        compare(&client, &tiles);
+        assert!(client.set_viewer(1));
+        let view = &client.views.viewport;
+        assert!(view.blocks.get().is_none());
+        assert!(view.units.get().is_none());
+        assert!(view.cities.get().is_none());
     }
 
     #[test]
