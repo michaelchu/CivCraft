@@ -99,12 +99,13 @@ VIC-02, WON-04, LAT-36 and ENV-03 have regression tests and corrections.
   second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the
   rules before held it on all eight. `naval-ship-combat` gives each side an island city, since a
   nation without a city or Settler is out of the game, and passes on 42, 7, 99 and 1 to 3.
-- Three scenarios fail on 42, 7 and 99 for causes outside their fixtures.
-  `city-governor-unrest-shock-control`: `City::confused_citizens` counts down below zero, which
-  makes citizens happy. `sonata-buildup-siege`: Sonata builds Catapults and no attackers.
-  `air-counter-defense`: with its cities started on Wealth, so that the first order of an
-  undefended city (AI-02, a Mobile SAM) no longer counts, Rome orders no air defense in 20 turns
-  of raids. Its control passes.
+- `City::confused_citizens` used to count down below zero, which gave every city a content
+  citizen more each turn. It now stops at none. Games run before that fix had far happier cities,
+  so do not compare their pace with later ones: `space-victory` needed 55 turns then and up to 140 now.
+- `sonata-buildup-siege` fails on 42, 7 and 99: Sonata builds Catapults and no attackers.
+  `air-counter-defense` starts its cities on Wealth, so that the first order of an undefended
+  city (AI-02, a Mobile SAM) no longer counts. Rome then orders a Jet Fighter on 42 and no air
+  defense within the run on 7 and 99. Its control passes.
 - `wartime-upkeep-shock` checks the science floor of LAT-25 and the frontier, and reports forced
   upkeep losses. `sonata-siege-control` passes with a veteran guard. `sonata-siege` and
   `sonata-air-strike` turn on bombardment luck: they pass on 42, 7 and 99 but not on every seed.
