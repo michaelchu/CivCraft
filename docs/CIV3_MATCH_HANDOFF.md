@@ -97,14 +97,21 @@ VIC-02, WON-04, LAT-36 and ENV-03 have regression tests and corrections.
 - `naval-ai-assault`, `naval-second-wave` and `overseas-offensive` pass on seeds 42, 7, 99 and
   1 to 5. LAT-30 changed what the last two check, so do not compare them with older results: the
   second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the
-  rules before held it on all eight. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
-- Four scenarios fail on 42, 7 and 99, before and after
-  LAT-38: `air-counter-defense-control`, `sonata-buildup-siege`, `sonata-siege-control` and
-  `wartime-upkeep-shock`. Their causes are not investigated.
+  rules before held it on all eight. `naval-ship-combat` gives each side an island city, since a
+  nation without a city or Settler is out of the game, and passes on 42, 7, 99 and 1 to 3.
+- Three scenarios fail on 42, 7 and 99 for causes outside their fixtures.
+  `city-governor-unrest-shock-control`: `City::confused_citizens` counts down below zero, which
+  makes citizens happy. `sonata-buildup-siege`: Sonata builds Catapults and no attackers.
+  `air-counter-defense`: with its cities started on Wealth, so that the first order of an
+  undefended city (AI-02, a Mobile SAM) no longer counts, Rome orders no air defense in 20 turns
+  of raids. Its control passes.
+- `wartime-upkeep-shock` checks the science floor of LAT-25 and the frontier, and reports forced
+  upkeep losses. `sonata-siege-control` passes with a veteran guard. `sonata-siege` and
+  `sonata-air-strike` turn on bombardment luck: they pass on 42, 7 and 99 but not on every seed.
+  `sonata-outclassed` fails on 7, where the neighbour never attacks.
 - LAT-42 rewrote `border-offensive`, `distant-offensive` and `overseas-offensive` for planned wars;
   all pass on 42, 7 and 99. `border-reinforcements` is gone with the muster it tested.
-  `space-industrial-loss` passes on its own seed 83 but, since then, not on 42 and 7: the nation wins, though a city
-  already at the lost part finishes it, which the check does not count.
+  `space-industrial-loss` now destroys only a city that is alone on its part, and passes on 83, 42, 7 and 99.
 - Sonata, our own agent, was warned of wars prepared against it. No rule warns it now.
 - Computer nations in Republic often cannot pay for their units and lose some. The program does not
   hold back attackers, defenders or Settlers for their cost either (LAT-31).
