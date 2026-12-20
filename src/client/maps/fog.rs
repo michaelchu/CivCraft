@@ -81,7 +81,7 @@ impl FogBatch {
         }
     }
 
-    pub(in crate::client) fn flush(mut self) {
+    pub(in crate::client) fn flush(&mut self) {
         self.flush_in_place();
     }
 }

@@ -59,32 +59,28 @@ impl Game {
         self.fog_knowledge(x, y)
     }
 
-    pub(super) fn draw_edge_water(&self, assets: &Assets, view: super::painter::WorldMapView) {
-        let viewport = view.viewport;
+    pub(super) fn draw_edge_water(
+        &self,
+        assets: &Assets,
+        view: super::painter::WorldMapView,
+        edges: &[super::ProjectedTile],
+    ) {
         let tile_w = TILE_W * view.zoom;
         let tile_h = TILE_H * view.zoom;
-        let width = self.sim.map_wrap().width();
-        for y in self.edge_water_rows() {
-            for x in 0..width {
-                let center = view.project(self.sim.map_wrap(), x, y);
-                if center.x < viewport.x - tile_w
-                    || center.x > viewport.right() + tile_w
-                    || center.y < viewport.y - tile_h
-                    || center.y > viewport.bottom() + tile_h
-                {
-                    continue;
-                }
-                if !self
-                    .sim
-                    .render_tile_view(x, y.clamp(0, self.sim.map_wrap().height() - 1))
-                    .seen
-                {
-                    continue;
-                }
-                assets
-                    .art_tileset
-                    .queue_base(self, x, y, center, vec2(tile_w, tile_h));
+        for &(x, y, center) in edges {
+            if y == self.sim.map_wrap().height() + map_view::EDGE_WATER_ROWS {
+                continue;
             }
+            if !self
+                .sim
+                .render_tile_view(x, y.clamp(0, self.sim.map_wrap().height() - 1))
+                .seen
+            {
+                continue;
+            }
+            assets
+                .art_tileset
+                .queue_base(self, x, y, center, vec2(tile_w, tile_h));
         }
     }
 

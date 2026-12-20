@@ -100,14 +100,13 @@ impl Game {
             zoom: layout.tile_w / TILE_W,
             interactive: false,
         };
-        let tiles = view.tiles(self.sim.map_wrap());
         world::WorldPainter::new(self, assets).draw_view(
             assets,
             view,
-            || {
+            |tiles| {
                 // Cover the entire terrain underlay, including the fog fringe.
                 // Fog masks this optional city-ownership emphasis afterward.
-                for &(x, y, center) in &tiles {
+                for &(x, y, center) in tiles {
                     if self.sim.territory_geometry_owner_view(x, y) != Some(city.owner) {
                         draw_diamond(
                             center,

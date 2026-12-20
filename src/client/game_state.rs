@@ -126,6 +126,7 @@ pub(crate) struct Presentation {
     pub(super) ceremonies: Ceremonies,
     pub(super) unit_audio: UnitAudio,
     pub(super) turn_flow: TurnFlow,
+    pub(super) world_scratch: std::cell::RefCell<super::world::WorldScratch>,
     pub(super) minimap_cache: std::cell::RefCell<hud::MinimapCache>,
     pub(crate) hud_elements_drawn: usize,
     /// Notices said above their tiles on the map.
@@ -176,6 +177,7 @@ impl Presentation {
             },
             unit_audio: Default::default(),
             turn_flow: Default::default(),
+            world_scratch: Default::default(),
             minimap_cache: Default::default(),
             hud_elements_drawn: 0,
             captions: Vec::new(),
