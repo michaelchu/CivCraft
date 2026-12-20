@@ -5,8 +5,8 @@
 //! registers it.
 //!
 //! - `sonata-air-strike`: the `sonata-siege` stage (a city of five on Hills
-//!   behind City Walls, six tiles away, holding a fortified Spearman and
-//!   watched by a Sonata Warrior; six Archers in Sonata's reserve) with two
+//!   behind City Walls, six tiles away, holding two fortified Spearmen and
+//!   watched by a Sonata Warrior; six Archers in Sonata's reserve) with three
 //!   Bombers in Sonata's city instead of Catapults. Six Archers alone are no
 //!   campaign against the walled Spearman (`sonata-siege-control`). Passes
 //!   when the Bombers strike the city, a campaign launches, and the city
@@ -44,7 +44,7 @@ const HOME: (i32, i32) = (10, 24);
 
 pub(super) const STRIKE: Scenario = Scenario::new(
     "sonata-air-strike",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -161,7 +161,8 @@ const STRIKE_TURNS: u32 = 30;
 const TARGET_STEPS: i32 = 6;
 const ARCHERS: usize = 6;
 const TARGET_SIZE: i32 = 5;
-const BOMBERS: usize = 2;
+const BOMBERS: usize = 3;
+const GUARDS: usize = 2;
 
 fn setup_strike(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut game, _) = stage(
@@ -184,15 +185,19 @@ fn setup_strike(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         world.city_workers(target, TARGET_SIZE as usize);
         world.city_improvement(target, Building::CITY_WALLS);
         world.production_stock(target, Production::Building(Building::COINAGE), 0);
-        let guard = world.unit(HUMAN, UnitKind::Spearman, target_at);
-        world.unit_readiness(
-            guard,
-            UnitReadiness {
-                moves_left: 0,
-                fuel: 0,
-                state: UnitState::Fortified,
-            },
-        );
+        // Two guards: Bombers kill, and with one the strike could leave the
+        // city empty, with nothing left for a campaign to be planned against.
+        for _ in 0..GUARDS {
+            let guard = world.unit(HUMAN, UnitKind::Spearman, target_at);
+            world.unit_readiness(
+                guard,
+                UnitReadiness {
+                    moves_left: 0,
+                    fuel: 0,
+                    state: UnitState::Fortified,
+                },
+            );
+        }
         // A Warrior beside the city watches it.
         let lookout_at = offset_native_by_map(HOME.0, HOME.1, TARGET_STEPS - 1, 0);
         world.unit(SONATA, UnitKind::Warrior, lookout_at);
