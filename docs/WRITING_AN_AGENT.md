@@ -235,7 +235,7 @@ copied or loaded game must play exactly as the original (the
 `crates/civcraft-agents/tests/sonata.rs` check this).
 
 - Encode it yourself, **version byte first**. Bump the version whenever the layout
-  changes and keep a round-trip test per block. Sonata writes version 12.
+  changes and keep a round-trip test per block. Sonata writes version 13.
   It reads versions 8 and 9 with the baseline policy and version 10 with the
   saved tuning values and default planning options. Version 11 keeps the
   four original planning options with flexible science disabled.

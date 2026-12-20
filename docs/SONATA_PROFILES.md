@@ -93,7 +93,8 @@ target/release/headless_sim --seed 42 --turns 8 \
   tax ceiling and fixed planning budgets. Paths supplied for this run appear in
   `run.configuration.agent_profile_files`. Use the settings to identify a policy.
   Two files may have the same name.
-- Sonata saves the resolved settings in its seat's version 12 memory. Versions 8
+- Sonata saves the resolved settings in its seat's version 13 memory. Version 12
+  has the same settings without the list of refused city sites. Versions 8
   and 9 use the baseline. Version 10 keeps its five original groups and uses
   the defaults for planning. Version 11 also keeps its four planning settings
   with flexible science off. A reload needs no profile file. Giving a new file on
