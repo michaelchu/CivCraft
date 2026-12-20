@@ -69,6 +69,8 @@ pub(crate) struct SiteContext {
     /// Tiles in one of our cities' crosses.
     claimed: BTreeSet<(i32, i32)>,
     capital: Option<(i32, i32)>,
+    /// Tiles where a city we cannot see is suspected (`suspect_cities`).
+    refused: Vec<(i32, i32)>,
     seat: usize,
     /// Wave 6B: cities of rivals menacing us, with the menace (E7).
     menacing: Vec<((i32, i32), u8)>,
@@ -151,6 +153,7 @@ impl SiteContext {
                 .filter_map(|position| grid.normalize(position))
                 .collect(),
             capital: capital(view),
+            refused: memory.refused_sites.clone(),
             seat,
             menacing,
             hostile,
@@ -204,6 +207,12 @@ impl SiteContext {
                 .cities
                 .iter()
                 .any(|&city| grid.distance(city, site) < self.policy.min_city_spacing)
+            // Where a city we cannot see is suspected (`suspect_cities`):
+            // the spacing rule bars the tiles around it.
+            || self
+                .refused
+                .iter()
+                .any(|&tile| grid.distance(tile, site) < self.policy.min_city_spacing)
             || self
                 .menacing
                 .iter()
@@ -274,6 +283,50 @@ impl SiteContext {
             total -= self.policy.distance_penalty * f64::from(grid.distance(capital, site));
         }
         Some(total)
+    }
+}
+
+/// Where a city we cannot see may stand, after the game refused a founding
+/// at `site` that our own check allowed. The site is nobody's land, so the
+/// city is two tiles off, on a tile we do not know or know as another
+/// nation's, and the tiles between it and the site that we know are all
+/// that nation's land. With no such tile (a border we have not seen), the
+/// site itself stands in for the city.
+pub(crate) fn suspect_cities(view: &SeatView<'_>, site: (i32, i32)) -> Vec<(i32, i32)> {
+    let grid = Grid::new(view);
+    let seat = view.seat();
+    let foreign = |tile: (i32, i32)| {
+        view.tile(tile.0, tile.1)
+            .map(|seen| seen.owner.filter(|&owner| owner != seat))
+    };
+    let suspects: Vec<(i32, i32)> = grid
+        .ring(site, 2)
+        .into_iter()
+        .filter(|&tile| {
+            // Unknown, or known as foreign land.
+            let owner = match foreign(tile) {
+                None => None,
+                Some(Some(owner)) => Some(owner),
+                Some(None) => return false,
+            };
+            let between: Vec<Option<Option<usize>>> = grid
+                .ring(tile, 1)
+                .into_iter()
+                .filter(|&near| grid.distance(near, site) == 1)
+                .map(foreign)
+                .collect();
+            let known: Vec<usize> = between.iter().filter_map(|seen| seen.flatten()).collect();
+            // Every tile between that we know is foreign, one at least is,
+            // and all belong to the one nation.
+            !known.is_empty()
+                && between.iter().all(|seen| !matches!(seen, Some(None)))
+                && known.iter().all(|&near| near == owner.unwrap_or(known[0]))
+        })
+        .collect();
+    if suspects.is_empty() {
+        vec![site]
+    } else {
+        suspects
     }
 }
 

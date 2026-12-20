@@ -83,8 +83,20 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
             }
             Goal::Tile(x, y) => {
                 if (unit.x, unit.y) == (x, y) {
+                    // Refused where our own check allows it and the unit
+                    // can still act: a city we cannot see stands too near.
+                    let surprise = unit.moves_left > 0 && actor.view().can_found_at(x, y);
                     if found_here(actor, &unit) {
                         return;
+                    }
+                    if surprise {
+                        for suspect in super::sites::suspect_cities(&actor.view(), (x, y)) {
+                            memory.note_refused_site(suspect);
+                        }
+                        actor.turn.trace(
+                            "site_refused",
+                            &format!("({x}, {y}) unit {}", unit.id.get()),
+                        );
                     }
                 } else if actor.view().can_found_at(x, y) {
                     if unit.moves_left <= 0 {

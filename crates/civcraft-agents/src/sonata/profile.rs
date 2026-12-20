@@ -421,6 +421,18 @@ mod tests {
         }
     }
 
+    /// The memory as layouts before version 13 wrote it: without the
+    /// empty refused-sites count that now precedes the profile.
+    fn without_refused_sites(memory: &Memory) -> Vec<u8> {
+        assert!(memory.refused_sites.is_empty());
+        let mut bytes = memory.encode();
+        let mut profile = Vec::new();
+        memory.profile.append(&mut profile);
+        let count = bytes.len() - profile.len() - 1;
+        assert_eq!(bytes.remove(count), 0);
+        bytes
+    }
+
     #[test]
     fn v10_custom_settings_and_notes_survive_migration() {
         let mut old = Memory {
@@ -430,7 +442,7 @@ mod tests {
         old.profile.name = "custom-v10".into();
         old.profile.economy.science_floor = 50;
         old.profile.campaign.siege_imagining = false;
-        let mut bytes = old.encode();
+        let mut bytes = without_refused_sites(&old);
         bytes[0] = 10;
         let len = Profile::codec()
             .serialized_size(&Planning::default())
@@ -438,7 +450,7 @@ mod tests {
         bytes.truncate(bytes.len() - len);
         let loaded = Memory::decode(&bytes).unwrap();
         assert_eq!(loaded, old);
-        assert_eq!(loaded.encode()[0], 12);
+        assert_eq!(loaded.encode()[0], 13);
         assert_eq!(Memory::decode(&bytes[..bytes.len() - 1]), None);
         bytes.push(0);
         assert_eq!(Memory::decode(&bytes), None);
@@ -452,7 +464,7 @@ mod tests {
                 .unwrap(),
             ..Memory::default()
         };
-        let mut bytes = old.encode();
+        let mut bytes = without_refused_sites(&old);
         assert_eq!(bytes.pop(), Some(0));
         assert_eq!(Memory::decode(&bytes), None);
         bytes[0] = 11;

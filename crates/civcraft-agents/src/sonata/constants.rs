@@ -966,6 +966,9 @@ pub(crate) const CITIZEN_REST_TURNS: u32 = 20;
 /// them counts as old. Half of `MAX_OWN_CITIES`, so a full memory stays
 /// within the memory budget.
 pub(crate) const MAX_CITY_NOTES: usize = 128;
+/// Tiles remembered where the game refused a founding our own check
+/// allowed (a city we cannot see stands within reach of each).
+pub(crate) const MAX_REFUSED_SITES: usize = 16;
 
 // --- Wave 14: the Despotism trap ---
 

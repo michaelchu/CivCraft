@@ -116,6 +116,16 @@ VIC-02, WON-04, LAT-36 and ENV-03 have regression tests and corrections.
   of garrisons in peace only. They are now kept out while a campaign target still
   wants attackers as well (`offensive` in `sonata/plans.rs`). `sonata-buildup` passes
   on 12 of 12 seeds with both changes (11 before either, 7 with the first alone).
+- Sonata's Settlers and unseen cities (2026-12-20). A unit sees one tile on flat
+  land, so a Settler can stand two tiles from a city it does not know; the game
+  then refuses the founding that Sonata's own check allowed. Sonata kept only the
+  last refused tile and tried the next one beside it: in the small seed-99 game a
+  Settler was refused three times beside one Egyptian city and took 24 turns to
+  found. It now infers where the city stands from the foreign border it sees
+  (`sites::suspect_cities`), keeps up to 16 such tiles in its memory (layout 13) and
+  scores no site within the spacing rule of one. That Settler founds 11 turns sooner.
+  Sonata still picks sites whose surroundings are half unexplored and far from home,
+  and is still eliminated in that game (turn 240, was 223).
   `air-counter-defense` starts its cities on Wealth, so that the first order of an undefended
   city (AI-02, a Mobile SAM) no longer counts. Rome then orders a Jet Fighter on 42 and no air
   defense within the run on 7 and 99. Its control passes.

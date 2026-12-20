@@ -25,6 +25,7 @@
 //! | air block (wave 8B): count, then each | u8, [`SamSuspect`] |
 //! | naval block (wave 10) | [`NavalNotes`] |
 //! | city block (wave 13): count, then each | u16, [`CityNote`] |
+//! | refused sites (version 13): count, then each tile | u8, two i32 |
 //! | resolved tuning profile | fixed-width bincode fields, name length and UTF-8 name |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
@@ -103,7 +104,9 @@
 //! `u16::MAX`. A version-8 buffer (the same layout
 //! without this block) still decodes, with no city notes. Versions 8 and 9
 //! use the baseline profile. Version 10 stores the original five policy groups.
-//! Version 11 adds planning. Version 12 adds flexible science. Older saves
+//! Version 11 adds planning. Version 12 adds flexible science. Version 13
+//! adds the refused sites (at most `MAX_REFUSED_SITES`, the newest kept)
+//! between the city block and the profile. Older saves
 //! keep their existing settings and use defaults for later additions.
 //!
 //! Anything that does not decode exactly (an unknown version, a short or long
@@ -112,8 +115,8 @@
 
 use super::constants::{
     MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_CITY_NOTES, MAX_GARRISONS, MAX_HOME_GUARDS,
-    MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS, MAX_SAM_SUSPECTS, MAX_VOYAGE_SHIPS,
-    MAX_VOYAGES,
+    MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS, MAX_REFUSED_SITES, MAX_RIVALS, MAX_SAM_SUSPECTS,
+    MAX_VOYAGE_SHIPS, MAX_VOYAGES,
 };
 use super::profile::Profile;
 use civcraft_sim::agent_api::Turn;
@@ -122,7 +125,9 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 12;
+pub(crate) const VERSION: u8 = 13;
+/// The layout before the refused sites, still read.
+const VERSION_WITHOUT_REFUSED_SITES: u8 = 12;
 const VERSION_WITHOUT_FLEXIBLE_SCIENCE: u8 = 11;
 const VERSION_WITHOUT_PLANNING: u8 = 10;
 const VERSION_WITHOUT_PROFILE: u8 = 9;
@@ -643,6 +648,10 @@ pub(crate) struct Memory {
     pub(crate) naval: NavalNotes,
     /// The city block (wave 13): our cities' age, size and citizens paid.
     pub(crate) cities: Vec<CityNote>,
+    /// Where a city we cannot see is suspected, after the game refused a
+    /// founding our own check allowed (`sites::suspect_cities`). The newest
+    /// `MAX_REFUSED_SITES` are kept.
+    pub(crate) refused_sites: Vec<(i32, i32)>,
     /// Allocation failures for the current turn's trace only.
     pub(crate) refused_plans: Vec<(PlanKind, Goal)>,
     /// Wave 11: campaign members given another job this turn, by plan, for
@@ -1058,6 +1067,13 @@ impl Memory {
             out.u8(note.size);
             out.u16(turn(note.paid));
         }
+        let refused = &self.refused_sites;
+        let refused = &refused[refused.len().saturating_sub(MAX_REFUSED_SITES)..];
+        out.u8(refused.len() as u8);
+        for &(x, y) in refused {
+            out.i32(x);
+            out.i32(y);
+        }
         self.profile.append(&mut out.0);
         out.0
     }
@@ -1282,7 +1298,12 @@ impl Memory {
                 });
             }
         }
-        if version == VERSION {
+        if version >= VERSION {
+            for _ in 0..input.u8()? {
+                memory.refused_sites.push((input.i32()?, input.i32()?));
+            }
+        }
+        if version >= VERSION_WITHOUT_REFUSED_SITES {
             memory.profile = Profile::decode(&bytes[input.at..])?;
         } else if version == VERSION_WITHOUT_FLEXIBLE_SCIENCE {
             memory.profile = Profile::decode_v11(&bytes[input.at..])?;
@@ -1292,6 +1313,17 @@ impl Memory {
             return None;
         }
         Some(memory)
+    }
+}
+
+impl Memory {
+    /// Records a tile where a city we cannot see is suspected, dropping
+    /// the oldest past `MAX_REFUSED_SITES`.
+    pub(crate) fn note_refused_site(&mut self, site: (i32, i32)) {
+        self.refused_sites.retain(|&old| old != site);
+        self.refused_sites.push(site);
+        let extra = self.refused_sites.len().saturating_sub(MAX_REFUSED_SITES);
+        self.refused_sites.drain(..extra);
     }
 }
 
@@ -1499,6 +1531,7 @@ mod tests {
             size: 3,
             paid: 40,
         }];
+        memory.refused_sites = vec![(35, 47)];
         memory
     }
 
@@ -1553,6 +1586,20 @@ mod tests {
     }
 
     #[test]
+    fn refused_sites_keep_the_newest_and_no_tile_twice() {
+        let mut memory = Memory::default();
+        for x in 0..MAX_REFUSED_SITES as i32 + 3 {
+            memory.note_refused_site((x, 0));
+        }
+        assert_eq!(memory.refused_sites.len(), MAX_REFUSED_SITES);
+        assert_eq!(memory.refused_sites[0], (3, 0));
+        memory.note_refused_site((5, 0));
+        assert_eq!(memory.refused_sites.len(), MAX_REFUSED_SITES);
+        assert_eq!(memory.refused_sites.last(), Some(&(5, 0)));
+        assert_eq!(Memory::decode(&memory.encode()), Some(memory));
+    }
+
+    #[test]
     fn old_memories_use_the_baseline_and_version_8_has_no_city_notes() {
         let memory = sample();
         let mut bytes = memory.encode();
@@ -1560,7 +1607,13 @@ mod tests {
         memory.profile.append(&mut profile);
         bytes.truncate(bytes.len() - profile.len());
         assert_eq!(Memory::decode(&bytes), None);
+        // Drop the refused sites (a u8 count and one 8-byte tile).
+        bytes.truncate(bytes.len() - 1 - 8);
         bytes[0] = VERSION_WITHOUT_PROFILE;
+        let memory = Memory {
+            refused_sites: Vec::new(),
+            ..memory
+        };
         assert_eq!(Memory::decode(&bytes), Some(memory.clone()));
         // Drop the city block (a u16 count and one 9-byte note).
         bytes.truncate(bytes.len() - 2 - 9);
