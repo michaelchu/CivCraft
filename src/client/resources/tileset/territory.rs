@@ -6,7 +6,7 @@ use super::{ArtTileset, locate_default_art};
 use crate::client::asset_error::{AssetError, AssetResult};
 use crate::client::media::MediaResolver;
 use crate::client::{
-    DrawTextureParams, Image, ImageFormat, Rect, Texture2D, Vec2, WHITE, WORLD_ART_SCALE,
+    BLANK, DrawTextureParams, Image, ImageFormat, Rect, Texture2D, Vec2, WHITE, WORLD_ART_SCALE,
     draw_texture_ex, vec2,
 };
 use std::{
@@ -118,9 +118,25 @@ impl TerritorySheet {
 
 type TerritoryColorPair = ([u8; 3], [u8; 3]);
 
+// Allocate eight recoloured sheets at a time. Entries never move, even
+// when a new colour appears partway through an already queued border pass.
+#[derive(Default)]
+struct BorderAtlas {
+    slots: HashMap<TerritoryColorPair, usize>,
+    pages: Vec<Texture2D>,
+}
+
+fn border_slot(index: usize) -> (usize, i32, i32) {
+    (
+        index / 8,
+        (index % 4) as i32 * 256,
+        (index / 4 % 2) as i32 * 288,
+    )
+}
+
 pub(super) struct TerritoryArt {
     source: TerritorySheet,
-    textures: RefCell<HashMap<TerritoryColorPair, Texture2D>>,
+    atlas: RefCell<BorderAtlas>,
     cache_hits: Cell<u64>,
     cache_misses: Cell<u64>,
 }
@@ -139,26 +155,35 @@ impl TerritoryArt {
     fn new(source: TerritorySheet) -> Self {
         Self {
             source,
-            textures: RefCell::default(),
+            atlas: RefCell::default(),
             cache_hits: Cell::new(0),
             cache_misses: Cell::new(0),
         }
     }
 
     fn draw(&self, center: Vec2, row: usize, hilly: bool, colors: TerritoryColorPair, zoom: f32) {
-        let mut textures = self.textures.borrow_mut();
-        let texture = match textures.entry(colors) {
-            std::collections::hash_map::Entry::Vacant(e) => {
-                let image = self.source.rasterize(colors.0, colors.1);
-                let texture = nearest_texture(&image);
-                self.cache_misses.set(self.cache_misses.get() + 1);
-                &*e.insert(texture)
+        let mut atlas = self.atlas.borrow_mut();
+        let next = atlas.slots.len();
+        let index = *atlas.slots.entry(colors).or_insert(next);
+        let (page, left, top) = border_slot(index);
+        if index == next {
+            if page == atlas.pages.len() {
+                atlas
+                    .pages
+                    .push(nearest_texture(&Image::gen_image_color(1024, 576, BLANK)));
             }
-            std::collections::hash_map::Entry::Occupied(e) => {
-                self.cache_hits.set(self.cache_hits.get() + 1);
-                e.into_mut()
-            }
-        };
+            let image = self.source.rasterize(colors.0, colors.1);
+            let image = if (image.width, image.height) == (256, 288) {
+                image
+            } else {
+                image.sub_image(Rect::new(0., 0., 256., 288.))
+            };
+            atlas.pages[page].update_part(&image, left, top, 256, 288);
+            self.cache_misses.set(self.cache_misses.get() + 1);
+        } else {
+            self.cache_hits.set(self.cache_hits.get() + 1);
+        }
+        let texture = &atlas.pages[page];
         let rect = territory_sprite_rect(center, zoom);
         let size = vec2(rect.w, rect.h);
         let position = vec2(rect.x, rect.y);
@@ -170,8 +195,8 @@ impl TerritoryArt {
             DrawTextureParams {
                 dest_size: Some(size),
                 source: Some(Rect::new(
-                    if hilly { 128.0 } else { 0.0 },
-                    row as f32 * 72.0,
+                    left as f32 + if hilly { 128.0 } else { 0.0 },
+                    top as f32 + row as f32 * 72.0,
                     128.0,
                     72.0,
                 )),
@@ -185,7 +210,7 @@ impl TerritoryArt {
         (
             self.cache_hits.get(),
             self.cache_misses.get(),
-            self.textures.borrow().len(),
+            self.atlas.borrow().slots.len(),
         )
     }
 }
@@ -283,6 +308,18 @@ mod tests {
         DecodedPcx, TERRITORY_PCX_TRANSPARENT_INDICES, TerritorySheet, territory_sprite_rect,
     };
     use crate::client::{TILE_H, TILE_W, WORLD_ART_SCALE, vec2};
+
+    #[test]
+    fn border_pages_have_unique_in_bounds_slots() {
+        let mut slots = std::collections::HashSet::new();
+        for i in 0..33 {
+            let (page, x, y) = super::border_slot(i);
+            assert!(slots.insert((page, x, y)));
+            assert_eq!(page, i / 8);
+            assert!(x % 256 == 0 && x + 256 <= 1024);
+            assert!(y % 288 == 0 && y + 288 <= 576);
+        }
+    }
 
     #[test]
     fn source_diamond_vertices_match_the_tile_grid_at_every_zoom() {

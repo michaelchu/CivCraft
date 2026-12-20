@@ -1,11 +1,10 @@
 //! Terrain drawn over the ground: forests, hills, mountains, irrigation, rivers.
-use super::sprite::{draw_sprite, nearest_texture, prepare_keyed_overlay};
+use super::atlas::{AtlasSheet, Sheet, upload};
+use super::sprite::prepare_keyed_overlay;
 use super::theme::Theme;
 use super::{ArtTileset, HEIGHT, WIDTH};
 use crate::client::asset_error::AssetResult;
-use crate::client::{
-    DrawTextureParams, Game, Rect, Terrain, Texture2D, Vec2, WHITE, draw_texture_ex, vec2,
-};
+use crate::client::{DrawTextureParams, Game, Rect, Terrain, Vec2, WHITE, draw_texture_ex, vec2};
 use crate::{sim::RenderTileView, world::TerrainBase};
 
 /// Neighbor data used to choose Civ III's connected landform and vegetation
@@ -133,43 +132,58 @@ fn bonus_grassland_variant(x: i32, y: i32) -> usize {
 
 /// Forest, hill and mountain sheets, bonus grassland, irrigation and river sheets.
 pub(super) struct OverlayArt {
-    overlays: Vec<Option<Texture2D>>,
-    bonus_grassland: Texture2D,
-    irrigation: Vec<Option<Texture2D>>,
-    river_delta: Texture2D,
-    river_mountain: Texture2D,
+    overlays: Vec<Option<AtlasSheet>>,
+    bonus_grassland: AtlasSheet,
+    irrigation: Vec<Option<AtlasSheet>>,
+    river_delta: AtlasSheet,
+    river_mountain: AtlasSheet,
 }
 
 impl OverlayArt {
     pub(super) fn load(theme: &Theme) -> AssetResult<Self> {
         let required = |key: &str, file: &str, size| theme.required_terrain_sheet(key, file, size);
-        let optional = |key, file, size| -> AssetResult<_> {
+        let optional = |key, file, w, h, cell| -> AssetResult<_> {
             Ok(theme
-                .image(key, &format!("Terrain/{file}.png"), size, false)?
+                .image(key, &format!("Terrain/{file}.png"), (w, h), false)?
                 .map(|mut image| {
                     if key == "floodplains" || key.starts_with("volcano") {
                         prepare_keyed_overlay(&mut image);
                     }
-                    nearest_texture(&image)
+                    Sheet::new(image, w, h, cell)
                 }))
         };
-        let overlays = OVERLAYS
+        let mut land = OVERLAYS
             .iter()
-            .map(|(key, file, w, h, _)| optional(key, file, (*w, *h)))
-            .collect::<Result<_, _>>()?;
-        let bonus_grassland_image = required("bonus-grassland", "tnt", (384, 384))?;
-        let bonus_grassland = nearest_texture(&bonus_grassland_image);
-        let irrigation = IRRIGATION
+            .map(|&(key, file, w, h, cell)| optional(key, file, w, h, cell))
+            .collect::<Result<Vec<_>, _>>()?;
+        let bonus = required("bonus-grassland", "tnt", (384, 384))?.sub_image(Rect::new(
+            0.,
+            (BONUS_GRASSLAND_ROW * HEIGHT) as f32,
+            384.,
+            64.,
+        ));
+        land.push(Some(Sheet::new(bonus, 384, 64, HEIGHT)));
+        let mut overlays = upload(land);
+        let bonus_grassland = overlays.pop().flatten().expect("required bonus grassland");
+
+        let mut water = IRRIGATION
             .iter()
-            .map(|(key, file)| optional(key, file, (512, 256)))
-            .collect::<Result<_, _>>()?;
-        let river_texture = |key, file| -> AssetResult<Texture2D> {
-            let image = required(key, file, (512, 256))?;
-            let texture = nearest_texture(&image);
-            Ok(texture)
-        };
-        let river_delta = river_texture("river-delta", "deltaRivers")?;
-        let river_mountain = river_texture("river-mountain", "mtnRivers")?;
+            .map(|&(key, file)| optional(key, file, 512, 256, HEIGHT))
+            .collect::<Result<Vec<_>, _>>()?;
+        for (key, file) in [
+            ("river-delta", "deltaRivers"),
+            ("river-mountain", "mtnRivers"),
+        ] {
+            water.push(Some(Sheet::new(
+                required(key, file, (512, 256))?,
+                512,
+                256,
+                HEIGHT,
+            )));
+        }
+        let mut irrigation = upload(water);
+        let river_mountain = irrigation.pop().flatten().expect("required mountain river");
+        let river_delta = irrigation.pop().flatten().expect("required delta river");
         Ok(Self {
             overlays,
             bonus_grassland,
@@ -222,13 +236,13 @@ impl OverlayArt {
             RiverSheet::Mountain => &self.river_mountain,
         };
         draw_texture_ex(
-            texture,
+            &texture.texture,
             center.x,
             center.y - size.y * 0.5,
             WHITE,
             DrawTextureParams {
                 dest_size: Some(size),
-                source: Some(crate::client::rivers::river_sprite(index)),
+                source: Some(texture.source(crate::client::rivers::river_sprite(index))),
                 ..Default::default()
             },
         );
@@ -247,13 +261,12 @@ impl OverlayArt {
             // The official sheet has three cells for this marker; vary among
             // them by map position without consuming gameplay RNG.
             let variant = bonus_grassland_variant(x, y);
-            draw_sprite(
-                &self.bonus_grassland,
+            self.bonus_grassland.draw(
                 center,
                 size,
                 Rect::new(
                     variant as f32 * WIDTH as f32,
-                    BONUS_GRASSLAND_ROW as f32 * HEIGHT as f32,
+                    0.0,
                     WIDTH as f32,
                     HEIGHT as f32,
                 ),
@@ -274,8 +287,7 @@ impl OverlayArt {
         let height = OVERLAYS[index].4 as f32;
         let col = col as f32;
         let dest = vec2(size.x, size.y * height / HEIGHT as f32);
-        draw_sprite(
-            texture,
+        texture.draw(
             center + vec2(0.0, (size.y - dest.y) * 0.5),
             dest,
             Rect::new(
@@ -304,7 +316,7 @@ impl OverlayArt {
         let Some(texture) = &self.irrigation[terrain_index] else {
             return false;
         };
-        draw_sprite(texture, center, size, irrigation_source(index));
+        texture.draw(center, size, irrigation_source(index));
         true
     }
 }

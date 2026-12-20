@@ -17,6 +17,7 @@
 //! Shared plumbing: `theme` (manifest and sheet lookup), `unit_sources` (unit
 //! INI expansion), `pcx` (decoding), `sprite` (texture and draw helpers) and
 //! `fog_atlas`.
+mod atlas;
 mod cities;
 mod effects;
 mod fog_atlas;

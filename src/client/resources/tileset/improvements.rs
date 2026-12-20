@@ -1,4 +1,5 @@
 //! Tile improvements: roads, rails, fortresses, mines, villages, pollution, airfields.
+use super::atlas::{AtlasSheet, Sheet, upload};
 use super::sprite::{draw_sprite, nearest_texture, prepare_keyed_overlay, shadow_pixel};
 use super::theme::Theme;
 use super::{ArtTileset, HEIGHT, WIDTH, locate_default_art};
@@ -122,8 +123,8 @@ pub(in crate::client) enum TerrainBuilding {
 
 /// Textures for roads, rails and the tile improvements drawn over terrain.
 pub(super) struct ImprovementArt {
-    roads: Option<Texture2D>,
-    railroads: Option<Texture2D>,
+    roads: Option<AtlasSheet>,
+    railroads: Option<AtlasSheet>,
     terrain_buildings: Option<Texture2D>,
     villages: Option<Texture2D>,
     pollution: Option<Texture2D>,
@@ -136,28 +137,29 @@ pub(super) fn load_improvement_art(
     media: &MediaResolver,
 ) -> AssetResult<ImprovementArt> {
     let mut fallback_theme = None;
-    let route_texture = |key: &str,
-                         file: &str,
-                         fallback_theme: &mut Option<Theme>|
-     -> AssetResult<Option<Texture2D>> {
-        let default = format!("Terrain/{file}.png");
-        let image = theme.image(key, &default, (2048, 1024), false)?;
-        let image = if image.is_some() {
-            image
-        } else {
-            if fallback_theme.is_none() {
-                *fallback_theme =
-                    Some(Theme::read_images_only(&locate_default_art(media)?, media)?);
-            }
-            fallback_theme
-                .as_ref()
-                .unwrap()
-                .image(key, &default, (2048, 1024), false)?
+    let route_texture =
+        |key: &str, file: &str, fallback_theme: &mut Option<Theme>| -> AssetResult<Option<Sheet>> {
+            let default = format!("Terrain/{file}.png");
+            let image = theme.image(key, &default, (2048, 1024), false)?;
+            let image = if image.is_some() {
+                image
+            } else {
+                if fallback_theme.is_none() {
+                    *fallback_theme =
+                        Some(Theme::read_images_only(&locate_default_art(media)?, media)?);
+                }
+                fallback_theme
+                    .as_ref()
+                    .unwrap()
+                    .image(key, &default, (2048, 1024), false)?
+            };
+            Ok(image.map(|image| Sheet::new(image, 2048, 1024, HEIGHT)))
         };
-        Ok(image.map(|image| nearest_texture(&image)))
-    };
     let roads = route_texture("roads", "roads", &mut fallback_theme)?;
     let railroads = route_texture("railroads", "railroads", &mut fallback_theme)?;
+    let mut routes = upload(vec![roads, railroads]).into_iter();
+    let roads = routes.next().flatten();
+    let railroads = routes.next().flatten();
     let improvement_texture = |key: &str,
                                file: &str,
                                size: (u16, u16),
@@ -261,7 +263,7 @@ impl ImprovementArt {
         let Some(texture) = &self.roads else {
             return false;
         };
-        draw_sprite(texture, center, size, route_source(index));
+        texture.draw(center, size, route_source(index));
         true
     }
 
@@ -269,7 +271,7 @@ impl ImprovementArt {
         let Some(texture) = &self.railroads else {
             return false;
         };
-        draw_sprite(texture, center, size, route_source(index));
+        texture.draw(center, size, route_source(index));
         true
     }
 
