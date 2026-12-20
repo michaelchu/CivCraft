@@ -10,6 +10,7 @@ pub(in crate::client) enum Knowledge {
 
 #[derive(Clone, Debug)]
 pub(in crate::client) struct FogSnapshot {
+    revision: u64,
     pub(super) width: i32,
     pub(super) height: i32,
     pub(super) tiles: Vec<Knowledge>,
@@ -39,31 +40,13 @@ impl FogBatch {
         }
     }
 
-    pub(in crate::client) fn push_intersection(
-        &mut self,
-        wrap: crate::world::topology::MapWrap,
-        center: Vec2,
-        w: f32,
-        h: f32,
-        tile: (i32, i32),
-        at: impl Fn(i32, i32) -> Knowledge,
-    ) {
-        let neighbor = |direction| neighbor_knowledge(wrap, tile, direction, &at);
-        let north = neighbor(0);
-        let south = fog_status(tile, &at);
-        let east = neighbor(1);
-        let west = neighbor(7);
-        self.push_corners(center, w, h, [north, south, east, west]);
-    }
-
-    pub(in crate::client) fn push_corners(
+    pub(in crate::client) fn push_cell(
         &mut self,
         center: Vec2,
         w: f32,
         h: f32,
-        [north, south, east, west]: [Knowledge; 4],
+        (row, col): (usize, usize),
     ) {
-        let (row, col) = source_fog_cell(north, south, east, west);
         if (row, col) == (8, 8) {
             return;
         }
@@ -98,7 +81,7 @@ impl FogBatch {
         }
     }
 
-    pub(in crate::client) fn flush(mut self) {
+    pub(in crate::client) fn flush(&mut self) {
         self.flush_in_place();
     }
 }
@@ -114,6 +97,15 @@ impl Game {
         let wrap = self.sim.map_wrap();
         let width = wrap.width();
         let height = wrap.height();
+        let revision = self.sim.view_revision();
+        if self
+            .presentation
+            .fog_snapshot
+            .as_ref()
+            .is_some_and(|s| s.revision == revision && s.width == width && s.height == height)
+        {
+            return;
+        }
         let mut tiles = self
             .presentation
             .fog_snapshot
@@ -124,10 +116,18 @@ impl Game {
         tiles.reserve((width * height) as usize);
         for y in 0..height {
             for x in 0..width {
-                tiles.push(self.live_fog_knowledge(x, y));
+                let (seen, visible) = self.sim.fog_state(x, y);
+                tiles.push(if !seen {
+                    Knowledge::Unknown
+                } else if visible {
+                    Knowledge::Visible
+                } else {
+                    Knowledge::Remembered
+                });
             }
         }
         self.presentation.fog_snapshot = Some(FogSnapshot {
+            revision,
             width,
             height,
             tiles,
@@ -151,7 +151,7 @@ impl Game {
         self.live_fog_knowledge(x, y)
     }
 
-    fn live_fog_knowledge(&self, x: i32, y: i32) -> Knowledge {
+    pub(in crate::client) fn live_fog_knowledge(&self, x: i32, y: i32) -> Knowledge {
         let tile = self.sim.render_tile_view(x, y);
         if !tile.seen {
             Knowledge::Unknown
@@ -161,6 +161,15 @@ impl Game {
             Knowledge::Remembered
         }
     }
+}
+
+pub(in crate::client) fn intersection(
+    wrap: crate::world::topology::MapWrap,
+    tile: (i32, i32),
+    at: impl Fn(i32, i32) -> Knowledge,
+) -> (usize, usize) {
+    let neighbor = |direction| neighbor_knowledge(wrap, tile, direction, &at);
+    source_fog_cell(neighbor(0), fog_status(tile, &at), neighbor(1), neighbor(7))
 }
 
 fn neighbor_knowledge(

@@ -17,11 +17,12 @@
 //! Shared plumbing: `theme` (manifest and sheet lookup), `unit_sources` (unit
 //! INI expansion), `pcx` (decoding), `sprite` (texture and draw helpers) and
 //! `fog_atlas`.
+mod atlas;
 mod cities;
 mod effects;
 mod fog_atlas;
 mod ground;
-pub(in crate::client) use ground::GroundPattern;
+pub(in crate::client) use ground::{Junction, PolarCap};
 
 /// SplitMix64 finalizer. Mix the full tile index, seed and layer separately
 /// from gameplay RNG so nearby junctions do not alternate in lockstep.
@@ -36,7 +37,7 @@ mod markers;
 mod overlay_variants;
 mod overlays;
 mod pcx;
-pub(in crate::client) use overlay_variants::{OverlayCache, edge_linked, overlay_choice};
+pub(in crate::client) use overlay_variants::{OverlayChoice, edge_linked, overlay_choice};
 mod sprite;
 mod territory;
 mod theme;
@@ -48,7 +49,7 @@ pub(in crate::client) use cities::city_picture;
 pub(crate) use fog_atlas::load_source_fog_atlas;
 pub(in crate::client) use improvements::{FULL_CROSSINGS, TerrainBuilding};
 pub(in crate::client) use markers::{CityIcon, CityMarker};
-pub(in crate::client) use overlays::TerrainOverlayContext;
+pub(in crate::client) use overlays::{RiverArt, TerrainOverlayContext, river_art};
 pub(in crate::client) use pcx::decode_pcx;
 #[cfg(test)]
 pub(in crate::client) use pcx::is_team_entry;

@@ -11,7 +11,6 @@ use crate::{sim::RenderTileView, world::TerrainBase};
 use std::{cell::RefCell, collections::HashMap};
 
 mod repeats;
-pub(in crate::client) use repeats::Pattern as GroundPattern;
 
 const CELL_W: usize = WIDTH + 2;
 const CELL_H: usize = HEIGHT + 2;
@@ -41,7 +40,7 @@ pub(super) const LAND_SHEETS: [(&str, &str, [Ground; 3]); 6] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct Junction {
+pub(in crate::client) struct Junction {
     ground: [Ground; 4],
     variant: u8,
 }
@@ -420,7 +419,7 @@ impl GroundArt {
 /// The straight fronts use paired rows, mirrored north/south. Beyond the
 /// map, mirror the solid half of the north cap over the decorative ocean.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum PolarCap {
+pub(in crate::client) enum PolarCap {
     Front(usize, u8),
     Solid(u8),
 }
@@ -605,14 +604,18 @@ impl BaseTerrain {
         }
     }
 
-    fn junctions(&self, game: &Game, x: i32, y: i32) -> [(Junction, Option<PolarCap>); 4] {
+    fn junctions(
+        game: &Game,
+        x: i32,
+        y: i32,
+        biome_hills: bool,
+    ) -> [(Junction, Option<PolarCap>); 4] {
         let wrap = game.sim.map_wrap();
         let px = 2 * x + y.rem_euclid(2);
-        let mut pattern = game.presentation.ground_pattern.borrow_mut();
-        pattern.prepare(game, &self.art, self.biome_hills);
+
         let ground = |gx: i32, gy: i32| {
             wrap.normalize(gx.div_euclid(2), gy)
-                .map_or(Ocean, |(nx, ny)| pattern.ground[wrap.index(nx, ny)])
+                .map_or(Ocean, |(nx, ny)| repeats::ground(game, nx, ny, biome_hills))
         };
         // A tile's four corner junctions share the center and four diagonal
         // neighbors; sample the 9 distinct tiles once instead of 16 lookups.
@@ -641,7 +644,7 @@ impl BaseTerrain {
             // Bake the cap into water before fog and units. Keep the water's
             // own variant separate from the polar ice cell variant so row 1
             // never gets clamped to row 0 of wSSS/wOOO.
-            let cap = if self.polar.is_some() && tiles.into_iter().all(is_water) {
+            let cap = if tiles.into_iter().all(is_water) {
                 PolarCap::at(
                     jy,
                     wrap.height(),
@@ -650,11 +653,8 @@ impl BaseTerrain {
             } else {
                 None
             };
-            let variant = if (2..wrap.height()).contains(&(jy + 1)) {
-                pattern.variants[index as usize]
-            } else {
-                ground_variant(game.world_seed(), index as usize, tiles)
-            };
+            let variant =
+                repeats::variant(game.world_seed(), index as usize, jy, wrap.height(), tiles);
             (
                 Junction {
                     ground: tiles,
@@ -666,7 +666,16 @@ impl BaseTerrain {
     }
 
     fn queue_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
-        for (side, (key, cap)) in self.junctions(game, x, y).into_iter().enumerate() {
+        self.queue_junctions(Self::junctions(game, x, y, self.biome_hills), center, size);
+    }
+    fn queue_junctions(
+        &self,
+        corners: [(Junction, Option<PolarCap>); 4],
+        center: Vec2,
+        size: Vec2,
+    ) {
+        for (side, (key, cap)) in corners.into_iter().enumerate() {
+            let cap = cap.filter(|_| self.polar.is_some());
             #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
             if side == 1 {
                 crate::client::island::showcase::record(
@@ -688,6 +697,24 @@ impl BaseTerrain {
 }
 
 impl ArtTileset {
+    pub(in crate::client) fn junctions(
+        game: &Game,
+        x: i32,
+        y: i32,
+        biome_hills: bool,
+    ) -> [(Junction, Option<PolarCap>); 4] {
+        BaseTerrain::junctions(game, x, y, biome_hills)
+    }
+
+    pub(in crate::client) fn queue_junctions(
+        &self,
+        corners: [(Junction, Option<PolarCap>); 4],
+        center: Vec2,
+        size: Vec2,
+    ) {
+        self.ground.queue_junctions(corners, center, size);
+    }
+
     pub(in crate::client) fn queue_base(
         &self,
         game: &Game,

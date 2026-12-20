@@ -3,6 +3,7 @@
 //! Screen code receives read-only projections and submits gameplay commands
 //! through this type. The underlying campaign model stays private to `sim`.
 
+mod viewport;
 use super::client::{
     CaptureDecision, CityManagerView, ConversionOffer, CultureView, DealVerdict, DemographicsView,
     DiplomacyMeetingView, DiplomacyRivalView, DomesticView, Election, ElectionQuestion,
@@ -119,9 +120,7 @@ struct ViewCaches {
     spaceship_assembly: ProjectionCache<usize, SpaceshipAssemblyView>,
     diplomacy_overview: ProjectionCache<(), Vec<DiplomacyRivalView>>,
     espionage_rivals: ProjectionCache<(), Vec<EspionageRivalView>>,
-    /// Every tile's render view; the painter reads each tile and its
-    /// neighbors several times a frame.
-    render_tiles: ProjectionCache<(), Vec<RenderTileView>>,
+    viewport: viewport::Viewport,
 }
 
 impl ClientSimulation {
@@ -547,15 +546,6 @@ impl ClientSimulation {
         self.simulation.territory_geometry_owner_view(x, y)
     }
 
-    /// What the painter shows at `(x, y)`. The whole map is built once per
-    /// view revision and read from there.
-    pub fn render_tile_view(&self, x: i32, y: i32) -> RenderTileView {
-        let tiles = cached_projection_value(&self.views.render_tiles, (), || {
-            self.simulation.render_tile_grid()
-        });
-        tiles[self.simulation.map_wrap.index(x, y)]
-    }
-
     pub fn tile_info_view(&self, x: i32, y: i32) -> Option<TileInfoView> {
         self.simulation.tile_info_view(x, y)
     }
@@ -830,10 +820,6 @@ impl ClientSimulation {
         })
     }
 
-    pub fn minimap_city_views(&self) -> Vec<MinimapCityView> {
-        self.simulation.minimap_city_views()
-    }
-
     pub fn minimap_city_override_view(&self, city: &RenderedCityView) -> MinimapCityView {
         self.simulation.minimap_city_override_view(city)
     }
@@ -846,14 +832,14 @@ impl ClientSimulation {
         &self,
         tiles: &std::collections::HashSet<(i32, i32)>,
     ) -> Vec<RenderedCityView> {
-        self.simulation.rendered_city_views_in(tiles)
+        self.viewport_cities(tiles).into_iter().cloned().collect()
     }
 
     pub fn rendered_unit_views_in(
         &self,
         tiles: &std::collections::HashSet<(i32, i32)>,
     ) -> Vec<RenderedUnitView> {
-        self.simulation.rendered_unit_views_in(tiles)
+        self.viewport_units(tiles).into_iter().cloned().collect()
     }
 
     pub fn rendered_unit_views(&self) -> Vec<RenderedUnitView> {

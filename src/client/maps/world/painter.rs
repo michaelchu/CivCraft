@@ -4,12 +4,13 @@ use super::super::{
     Assets, Color, Game, TargetingMode, Terrain, TileGeometry, draw_line, draw_rectangle, get_time,
     map_layers, map_view,
 };
+use super::cache::TileArt;
 use super::{
     MapWrap, Rect, TILE_H, TILE_W, Vec2, WORLD_ART_SCALE, unit_draw_priority, vec2,
     visible_world_tiles,
 };
 use crate::rules::TechEra;
-use crate::sim::{Base, RenderTileView, RenderedUnitView, UnitState, WorkKind};
+use crate::sim::{Base, RenderedUnitView, UnitState, WorkKind};
 
 fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::UnitArtAction {
     use super::super::tileset::UnitArtAction as Action;
@@ -114,9 +115,6 @@ impl WorldMapView {
     pub fn project(self, wrap: MapWrap, x: i32, y: i32) -> Vec2 {
         super::projected_screen_position(wrap, self.viewport, self.camera, self.zoom, x, y)
     }
-    pub fn tiles(self, wrap: MapWrap) -> Vec<(i32, i32, Vec2)> {
-        visible_world_tiles(wrap, self.viewport, self.camera, self.zoom)
-    }
 }
 
 /// Owns the Civ III world-pass orchestration for one frame.
@@ -133,7 +131,7 @@ pub(in crate::client) struct WorldPainter<'a> {
 
 /// One of 16 cells from the four diagonal neighbor flags, in the order NW, NE,
 /// SW, SE. The Civ III Conquests map routine builds the same index.
-fn irrigation_sprite_index(diagonals: [bool; 4]) -> usize {
+pub(super) fn irrigation_sprite_index(diagonals: [bool; 4]) -> usize {
     diagonals
         .into_iter()
         .zip([0x1, 0x2, 0x4, 0x8])
@@ -142,7 +140,7 @@ fn irrigation_sprite_index(diagonals: [bool; 4]) -> usize {
         })
 }
 
-fn route_sprite_index(neighbors: [bool; 8]) -> usize {
+pub(super) fn route_sprite_index(neighbors: [bool; 8]) -> usize {
     // OpenCiv3 TileOverlayLayer::GetRoadFlag uses the 16x16 atlas's bit order.
     const FLAGS: [usize; 8] = [0x80, 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40];
     neighbors
@@ -183,7 +181,7 @@ impl<'a> WorldPainter<'a> {
             interactive: true,
         };
         self.game.screens.espionage.clear_badges();
-        self.draw_view(assets, view, || {}, || {});
+        self.draw_view(assets, view, |_| {}, || {});
     }
 
     pub(super) fn draw_map_base(&self, x: i32, y: i32, center: Vec2, width: f32, height: f32) {
@@ -197,6 +195,7 @@ impl<'a> WorldPainter<'a> {
     pub(in crate::client) fn draw_tile_picture(&self, x: i32, y: i32, center: Vec2, size: Vec2) {
         use map_layers::MapLayer;
         self.draw_map_base(x, y, center, size.x, size.y);
+        let art = TileArt::new(self.game, x, y, self.assets.art_tileset.has_biome_hills());
         for layer in [
             MapLayer::Deltas,
             MapLayer::Terrain,
@@ -207,7 +206,7 @@ impl<'a> WorldPainter<'a> {
             MapLayer::Resources,
         ] {
             let geometry = TileGeometry::new(center, size.x, size.y);
-            self.draw_map_layer(layer, x, y, geometry, false);
+            self.draw_map_layer(layer, (x, y), geometry, false, &art);
         }
         let tile = self.game.sim.render_tile_view(x, y);
         if let Some(defense) =
@@ -219,28 +218,26 @@ impl<'a> WorldPainter<'a> {
         }
     }
 
-    pub(super) fn draw_map_layer(
+    fn draw_map_layer(
         &self,
         layer: map_layers::MapLayer,
-        x: i32,
-        y: i32,
+        (x, y): (i32, i32),
         geometry: TileGeometry,
         has_city: bool,
+        art: &TileArt,
     ) {
         match layer {
             map_layers::MapLayer::Blend => {}
             // Relief and trees can overhang a neighboring water diamond.
             // Paint the fan first so those silhouettes occlude it.
             map_layers::MapLayer::Deltas => self.assets.art_tileset.draw_river(
-                self.game,
-                x,
-                y,
+                art.river,
                 geometry.center,
                 geometry.size(),
                 crate::client::rivers::RiverSheet::Delta,
             ),
             map_layers::MapLayer::Terrain | map_layers::MapLayer::RaisedTerrain => {
-                let tile = self.game.sim.render_tile_view(x, y);
+                let tile = art.tile;
                 // Paint peaks and trees together in depth order above inland water.
                 let canopy = matches!(tile.terrain, Terrain::Forest | Terrain::Jungle);
                 let relief = matches!(
@@ -252,23 +249,8 @@ impl<'a> WorldPainter<'a> {
                     return;
                 }
                 let wrap = self.game.sim.map_wrap();
-                let small = matches!(
-                    tile.terrain,
-                    Terrain::Forest | Terrain::Jungle | Terrain::Marsh
-                ) && [7, 1, 5, 3].into_iter().any(|dir| {
-                    let Some((nx, ny)) = wrap.eight_way_neighbor(x, y, dir) else {
-                        return false;
-                    };
-                    let t = self.game.sim.render_tile_view(nx, ny);
-                    t.seen
-                        && (matches!(t.terrain, Terrain::Coast | Terrain::Lake)
-                            || matches!(dir, 7 | 1)
-                                && matches!(
-                                    t.terrain,
-                                    Terrain::Hills | Terrain::Mountains | Terrain::Volcano
-                                ))
-                });
-                let choice = super::super::tileset::overlay_choice(self.game, wrap.index(x, y));
+                let small = art.small;
+                let choice = art.overlay;
                 // CivCraft's biome-hill tileset shifts/scales raised overlays away
                 // from diagonal river edges; legacy Civ3 tilesets draw them as-is.
                 let banks = if raised && self.assets.art_tileset.has_biome_hills() {
@@ -311,9 +293,9 @@ impl<'a> WorldPainter<'a> {
                     size,
                 );
             }
-            map_layers::MapLayer::Water => self.draw_water_layer(x, y, geometry, has_city),
+            map_layers::MapLayer::Water => self.draw_water_layer(art, geometry, has_city),
             map_layers::MapLayer::Roads => {
-                self.draw_road_layer(x, y, geometry);
+                self.draw_road_layer(x, y, geometry, art);
             }
             map_layers::MapLayer::Special1 => self.draw_special1(x, y, geometry, has_city),
             map_layers::MapLayer::Airfields => self.draw_airfield(x, y, geometry),
@@ -328,7 +310,21 @@ impl<'a> WorldPainter<'a> {
                 }
             }
             map_layers::MapLayer::Special2 => self.draw_special2(x, y, geometry),
-            map_layers::MapLayer::Grid => self.game.draw_grid_layer(self.assets, x, y, geometry),
+            map_layers::MapLayer::Grid => {
+                let border = if self
+                    .game
+                    .presentation
+                    .playback
+                    .border_owner(self.game.sim.map_wrap().index(x, y))
+                    .is_some()
+                    && art.ground.is_some()
+                {
+                    self.game.border(x, y, true)
+                } else {
+                    art.border
+                };
+                self.game.draw_grid_layer(self.assets, border, geometry);
+            }
             map_layers::MapLayer::City => {}
         }
     }
@@ -454,28 +450,11 @@ impl<'a> WorldPainter<'a> {
         }
     }
 
-    fn draw_water_layer(&self, x: i32, y: i32, geometry: TileGeometry, has_city: bool) {
-        let game = self.game;
-        let TileGeometry { center, .. } = geometry;
-        let tile = game.sim.render_tile_view(x, y);
+    fn draw_water_layer(&self, art: &TileArt, geometry: TileGeometry, has_city: bool) {
+        let tile = art.tile;
+        let center = geometry.center;
         if !has_city && tile.irrigation {
-            let wrap = game.sim.map_wrap();
-            let diagonal_directions = [7, 1, 5, 3]; // NW, NE, SW, SE
-            let diagonals = diagonal_directions.map(|direction| {
-                wrap.eight_way_neighbor(x, y, direction)
-                    .is_some_and(|(nx, ny)| {
-                        let neighbor = game.sim.render_tile_view(nx, ny);
-                        neighbor.seen
-                            && neighbor.irrigation
-                            && super::super::tileset::edge_linked(
-                                wrap,
-                                wrap.index(x, y),
-                                wrap.index(nx, ny),
-                                matches!(direction, 1 | 5),
-                            )
-                    })
-            });
-            let index = irrigation_sprite_index(diagonals);
+            let index = art.irrigation;
             self.assets.art_tileset.draw_irrigation(
                 tile.base_terrain,
                 center,
@@ -484,47 +463,21 @@ impl<'a> WorldPainter<'a> {
             );
         }
         self.assets.art_tileset.draw_river(
-            game,
-            x,
-            y,
+            art.river,
             center,
             geometry.size(),
             crate::client::rivers::RiverSheet::Mountain,
         );
     }
 
-    fn draw_road_layer(&self, x: i32, y: i32, geometry: TileGeometry) -> bool {
+    fn draw_road_layer(&self, x: i32, y: i32, geometry: TileGeometry, art: &TileArt) -> bool {
         let game = self.game;
         let tileset = &self.assets.art_tileset;
-        let tile = game.sim.render_tile_view(x, y);
+        let tile = art.tile;
         if !tile.road && !tile.railroad {
             return true;
         }
-        let neighbors: [Option<RenderTileView>; 8] = std::array::from_fn(|direction| {
-            game.sim
-                .map_wrap()
-                .eight_way_neighbor(x, y, direction)
-                .map(|(nx, ny)| game.sim.render_tile_view(nx, ny))
-        });
-        let road_connections = std::array::from_fn(|direction| {
-            neighbors[direction]
-                .is_some_and(|neighbor| neighbor.seen && (neighbor.road || neighbor.railroad))
-        });
-        let railroad_connections = std::array::from_fn(|direction| {
-            neighbors[direction].is_some_and(|neighbor| neighbor.seen && neighbor.railroad)
-        });
-        let (road_index, railroad_index) = if tile.railroad {
-            let road_only_connections = std::array::from_fn(|direction| {
-                neighbors[direction]
-                    .is_some_and(|neighbor| neighbor.seen && neighbor.road && !neighbor.railroad)
-            });
-            (
-                route_sprite_index(road_only_connections),
-                route_sprite_index(railroad_connections),
-            )
-        } else {
-            (route_sprite_index(road_connections), 0)
-        };
+        let (road_index, railroad_index) = art.roads;
         if tile.railroad
             && road_index != 0
             && !tileset.draw_road(road_index, geometry.center, geometry.size())
@@ -548,7 +501,7 @@ impl<'a> WorldPainter<'a> {
         &self,
         assets: &Assets,
         view: WorldMapView,
-        mut over_land: impl FnMut(),
+        mut over_land: impl FnMut(&[super::ProjectedTile]),
         mut before_cities: impl FnMut(),
     ) {
         let game = self.game;
@@ -563,48 +516,64 @@ impl<'a> WorldPainter<'a> {
 
         let tile_w = TILE_W * view.zoom;
         let tile_h = TILE_H * view.zoom;
-        // Native rows are already in painter order. Cull before collecting and
-        // project each visible tile once for both terrain passes.
-        let order = visible_world_tiles(game.sim.map_wrap(), viewport, view.camera, view.zoom);
+        let started = super::profile_start();
+        let wrap = game.sim.map_wrap();
+        let mut scratch = game.presentation.world_scratch.borrow_mut();
+        let super::WorldScratch {
+            art,
+            order,
+            edges,
+            visible,
+            fog,
+        } = &mut *scratch;
+        // Preserve native painter order and share projected positions across passes.
+        let candidates = visible_world_tiles(wrap, view, order);
+        let bottom = wrap.height() + map_view::EDGE_WATER_ROWS;
+        let edge_candidates = super::project_rows(
+            wrap,
+            view,
+            game.edge_water_rows().chain([bottom]),
+            tile_h,
+            edges,
+        );
+        let order = order.as_slice();
+        let dirty_chunks = art.prepare(game, order, assets.art_tileset.has_biome_hills());
+        visible.clear();
+        visible.extend(order.iter().map(|&(x, y, _)| (x, y)));
         let mut cities = std::collections::HashMap::new();
         let city_overrides = game.presentation.playback.city_overrides();
-        let visible_tiles: std::collections::HashSet<_> =
-            order.iter().map(|&(x, y, _)| (x, y)).collect();
-        let observed_cities: Vec<_> = game
-            .sim
-            .rendered_city_views_in(&visible_tiles)
-            .into_iter()
-            .filter(|city| !city_overrides.contains_key(&city.id))
-            .collect();
-        // A city appears when its Settler has finished building it.
         let founding: std::collections::HashSet<_> =
             game.presentation.playback.founding().collect();
-        let overridden_cities: Vec<_> = city_overrides
-            .values()
-            .filter(|city| visible_tiles.contains(&(city.x, city.y)))
-            .cloned()
-            .collect();
+        let observed_cities = game.sim.viewport_cities(visible);
         for city in observed_cities
-            .iter()
-            .filter(|city| !founding.contains(&(city.x, city.y)))
-            .chain(overridden_cities.iter())
+            .into_iter()
+            .filter(|city| {
+                !city_overrides.contains_key(&city.id) && !founding.contains(&(city.x, city.y))
+            })
+            .chain(
+                city_overrides
+                    .values()
+                    .filter(|city| visible.contains(&(city.x, city.y))),
+            )
         {
             cities.entry((city.x, city.y)).or_insert(city);
         }
         let overrides = game.presentation.playback.overrides();
-        let overridden_units: Vec<_> = overrides.values().cloned().collect();
-        let units = game
-            .sim
-            .rendered_unit_views_in(&visible_tiles)
+        let observed_units = game.sim.viewport_units(visible);
+        let units = observed_units
             .into_iter()
             .filter(|unit| !overrides.contains_key(&unit.id))
-            .chain(overridden_units)
+            .chain(
+                overrides
+                    .values()
+                    .filter(|unit| visible.contains(&(unit.x, unit.y))),
+            )
             .filter(|unit| {
                 unit.visible
                     && (unit.transport.is_none()
                         || Some(unit.id) == game.play.selection.active_unit())
             });
-        let mut stacks: std::collections::HashMap<(i32, i32), (RenderedUnitView, usize)> =
+        let mut stacks: std::collections::HashMap<(i32, i32), (&RenderedUnitView, usize)> =
             std::collections::HashMap::new();
         for unit in units {
             let priority = |u: &RenderedUnitView| {
@@ -624,35 +593,23 @@ impl<'a> WorldPainter<'a> {
             };
             if let Some(entry) = stacks.get_mut(&(unit.x, unit.y)) {
                 entry.1 += 1;
-                if priority(&unit) < priority(&entry.0) {
+                if priority(unit) < priority(entry.0) {
                     entry.0 = unit;
                 }
             } else {
                 stacks.insert((unit.x, unit.y), (unit, 1));
             }
         }
-        game.draw_edge_water(assets, view);
+        game.draw_edge_water(assets, view, edges);
         // Draw every tile base first in a single batched pass per atlas page.
         // Tall terrain sprites are a separate layer so later diamond bases
         // cannot cut horizontal bands through forests, hills, and mountains.
-        let wrap = game.sim.map_wrap();
-        for &(x, y, center) in &order {
-            let tile = game.sim.render_tile_view(x, y);
-            // OpenCiv3's terrain pass contributes neighboring base sprites
-            // before fog. CivCraft's base sprites don't have that same overlap,
-            // so provide a one-tile underlay around the entire known boundary.
-            // The fog atlas masks this fringe into black; deeper unknown
-            // terrain remains hidden.
-            if !tile.seen
-                && !wrap
-                    .eight_way_neighbors(x, y)
-                    .any(|(nx, ny)| game.sim.render_tile_view(nx, ny).seen)
-            {
-                continue;
+        for &(x, y, center) in order {
+            if let Some(corners) = art.get(x, y).ground {
+                assets
+                    .art_tileset
+                    .queue_junctions(corners, center, vec2(tile_w, tile_h));
             }
-            assets
-                .art_tileset
-                .queue_base(game, x, y, center, vec2(tile_w, tile_h));
         }
         assets.art_tileset.flush_base_batch();
         if view.interactive
@@ -706,25 +663,12 @@ impl<'a> WorldPainter<'a> {
                 continue;
             }
             if layer == map_layers::MapLayer::City {
-                over_land();
+                over_land(order);
                 before_cities();
             }
-            for &(x, y, center) in &order {
-                if !game.sim.render_tile_view(x, y).seen {
-                    if layer == map_layers::MapLayer::Grid
-                        && game
-                            .sim
-                            .map_wrap()
-                            .eight_way_neighbors(x, y)
-                            .any(|(nx, ny)| game.sim.render_tile_view(nx, ny).seen)
-                    {
-                        game.draw_grid_layer(
-                            assets,
-                            x,
-                            y,
-                            TileGeometry::new(center, tile_w, tile_h),
-                        );
-                    }
+            for &(x, y, center) in order {
+                let cached = art.get(x, y);
+                if !cached.tile.seen && layer != map_layers::MapLayer::Grid {
                     continue;
                 }
                 let city = cities.get(&(x, y)).copied();
@@ -735,50 +679,47 @@ impl<'a> WorldPainter<'a> {
                 } else {
                     self.draw_map_layer(
                         layer,
-                        x,
-                        y,
+                        (x, y),
                         TileGeometry::new(center, tile_w, tile_h),
                         city.is_some(),
+                        cached,
                     );
                 }
             }
         }
         // Blend corners after terrain/cities and before units, labels and focus
         // sprites. Visual water inherits polar-row fog.
-        let mut fog_batch = super::super::fog::FogBatch::new(assets, order.len());
-        for &(x, y, center) in &order {
-            fog_batch.push_intersection(wrap, center, tile_w, tile_h, (x, y), |nx, ny| {
-                game.world_fog_knowledge(nx, ny)
-            });
+        let frozen = game.turn_busy()
+            || !game.presentation.playback.is_idle()
+            || game.presentation.playback.holding();
+        let fog_batch =
+            fog.get_or_insert_with(|| super::super::fog::FogBatch::new(assets, order.len()));
+        for &(x, y, center) in order {
+            let cell = if frozen {
+                super::super::fog::intersection(wrap, (x, y), |nx, ny| {
+                    game.world_fog_knowledge(nx, ny)
+                })
+            } else {
+                art.get(x, y).fog
+            };
+            fog_batch.push_cell(center, tile_w, tile_h, cell);
         }
         // Complete corner fog for the decorative rows and their southern edge.
-        let bottom = wrap.height() + map_view::EDGE_WATER_ROWS;
-        let bottom_corner = Some(bottom);
-        for y in game.edge_water_rows().chain(bottom_corner) {
-            for x in 0..wrap.width() {
-                let center = view.project(wrap, x, y);
-                if center.x < viewport.x - tile_w
-                    || center.x > viewport.right() + tile_w
-                    || center.y > viewport.bottom() + tile_h
-                    || center.y < viewport.y - tile_h
-                {
-                    continue;
-                }
-                let odd = y.rem_euclid(2);
-                let w = wrap.width();
-                let knowledge = |nx: i32, ny: i32| game.world_fog_knowledge(nx.rem_euclid(w), ny);
-                fog_batch.push_corners(
-                    center,
-                    tile_w,
-                    tile_h,
-                    [
-                        knowledge(x, y - 2),
-                        knowledge(x, y),
-                        knowledge(x + odd, y - 1),
-                        knowledge(x + odd - 1, y - 1),
-                    ],
-                );
-            }
+        for &(x, y, center) in edges.iter() {
+            let odd = y.rem_euclid(2);
+            let knowledge =
+                |nx: i32, ny: i32| game.world_fog_knowledge(nx.rem_euclid(wrap.width()), ny);
+            fog_batch.push_cell(
+                center,
+                tile_w,
+                tile_h,
+                super::super::fog::source_fog_cell(
+                    knowledge(x, y - 2),
+                    knowledge(x, y),
+                    knowledge(x + odd, y - 1),
+                    knowledge(x + odd - 1, y - 1),
+                ),
+            );
         }
         fog_batch.flush();
         // The team ring shows under each unit that has no selection marker or
@@ -791,7 +732,7 @@ impl<'a> WorldPainter<'a> {
                 && cities.contains_key(&(x, y))
         };
         if preferences.is_on(crate::client::preferences_screen::Toggle::TeamDisc) {
-            for &(x, y, center) in &order {
+            for &(x, y, center) in order {
                 if let Some((unit, _)) = stacks.get(&(x, y))
                     && !hidden_in_city(x, y)
                     && Some(unit.id) != game.play.selection.active_unit()
@@ -802,7 +743,7 @@ impl<'a> WorldPainter<'a> {
                 }
             }
         }
-        for &(x, y, center) in &order {
+        for &(x, y, center) in order {
             if let Some(city) = cities.get(&(x, y)).copied()
                 && game.sim.render_tile_view(x, y).seen
             {
@@ -810,13 +751,13 @@ impl<'a> WorldPainter<'a> {
             }
         }
         let mut selected_draw = None;
-        for &(x, y, center) in &order {
-            if let Some((unit, count)) = stacks.get(&(x, y)) {
+        for &(x, y, center) in order {
+            if let Some(&(unit, count)) = stacks.get(&(x, y)) {
                 // All visible city stacks use their representative unit, including
                 // idle defenders. Focused units have a later foreground layer.
                 if Some(unit.id) == game.play.selection.active_unit() {
                     if !game.presentation.playback.is_active(unit.id) {
-                        selected_draw = Some((unit, center, *count));
+                        selected_draw = Some((unit, center, count));
                     }
                 } else if !game.presentation.playback.is_active(unit.id) && !hidden_in_city(x, y) {
                     let action = unit_animation_action(unit);
@@ -831,12 +772,12 @@ impl<'a> WorldPainter<'a> {
                             .copied(),
                     );
                     game.draw_unit_at_zoom(
-                        assets, unit, center, *count, action, progress, duration, view.zoom,
+                        assets, unit, center, count, action, progress, duration, view.zoom,
                     );
                 }
             }
         }
-        for &(x, y, center) in &order {
+        for &(x, y, center) in order {
             game.draw_visible_base_foreground(assets, x, y, center, tile_w, tile_h);
         }
         if let Some((unit, center, count)) = selected_draw {
@@ -859,6 +800,17 @@ impl<'a> WorldPainter<'a> {
         game.draw_map_captions(view);
         if view.interactive {
             game.draw_goto_preview(assets);
+        }
+        if let Some(started) = started {
+            eprintln!(
+                "frame_ms={:.2} map_cpu_us={} dirty_chunks={dirty_chunks} candidates={candidates} visible={} edge_candidates={edge_candidates} edges={} cities={} stacks={}",
+                macroquad::prelude::get_frame_time() * 1000.0,
+                started.elapsed().as_micros(),
+                order.len(),
+                edges.len(),
+                cities.len(),
+                stacks.len()
+            );
         }
     }
 }

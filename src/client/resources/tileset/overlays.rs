@@ -1,13 +1,12 @@
 //! Terrain drawn over the ground: forests, hills, mountains, irrigation, rivers.
-use super::sprite::{draw_sprite, nearest_texture, prepare_keyed_overlay};
+use super::atlas::{AtlasSheet, Sheet, upload};
+use super::sprite::prepare_keyed_overlay;
 use super::theme::Theme;
 use super::vegetation::Vegetation;
 use super::{ArtTileset, HEIGHT, WIDTH};
 use crate::client::asset_error::AssetResult;
 use crate::client::rivers::RiverSheet;
-use crate::client::{
-    DrawTextureParams, Game, Rect, Terrain, Texture2D, Vec2, WHITE, draw_texture_ex, vec2,
-};
+use crate::client::{DrawTextureParams, Game, Rect, Terrain, Vec2, WHITE, draw_texture_ex, vec2};
 use crate::{sim::RenderTileView, world::TerrainBase};
 
 /// Neighbor data used to choose Civ III's connected landform and vegetation
@@ -227,11 +226,59 @@ fn channel_sheet(pass: RiverSheet, cell: usize, flood: usize, variant: u8) -> Ri
 /// Forest, hill and mountain sheets, bonus grassland, irrigation and river sheets.
 pub(super) struct OverlayArt {
     vegetation: Vegetation,
-    overlays: Vec<Option<Texture2D>>,
-    bonus_grassland: Texture2D,
-    irrigation: Vec<Option<Texture2D>>,
-    river_delta: Texture2D,
-    river_mountain: Texture2D,
+    overlays: Vec<Option<AtlasSheet>>,
+    bonus_grassland: AtlasSheet,
+    irrigation: Vec<Option<AtlasSheet>>,
+    river_delta: AtlasSheet,
+    river_mountain: AtlasSheet,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::client) struct RiverArt {
+    flood: usize,
+    delta: Option<(RiverSheet, usize)>,
+    inland: Option<(RiverSheet, usize)>,
+}
+
+pub(in crate::client) fn river_art(game: &Game, x: i32, y: i32, variant: u8) -> Option<RiverArt> {
+    let wrap = game.sim.map_wrap();
+    let at = |direction| {
+        wrap.eight_way_neighbor(x, y, direction)
+            .map(|(nx, ny)| game.sim.render_tile_view(nx, ny))
+    };
+    let north = at(1)?;
+    let east = at(2)?;
+    let south = at(3)?;
+    let west = game.sim.render_tile_view(x, y);
+    if !west.seen {
+        return None;
+    }
+    let edges = |tile: &RenderTileView| if tile.seen { tile.river_edges } else { 0 };
+    let index = crate::client::rivers::river_junction_index(
+        edges(&north),
+        edges(&east),
+        edges(&south),
+        edges(&west),
+    )?;
+    // Floodplains follow the incident edges belonging to floodplain banks.
+    let [n, e, s, w] = [&north, &east, &south, &west].map(|t| {
+        if t.terrain == Terrain::FloodPlains {
+            edges(t)
+        } else {
+            0
+        }
+    });
+    let flood = crate::client::rivers::river_junction_index(n, e, s, w).unwrap_or(0);
+    let banks = [&north, &east, &south, &west].map(|t| t.seen.then(|| t.terrain.is_water()));
+    let pick = |pass| {
+        let cell = crate::client::rivers::river_cell(index, banks, pass)?;
+        Some((channel_sheet(pass, cell, flood, variant), cell))
+    };
+    Some(RiverArt {
+        flood,
+        delta: pick(RiverSheet::Delta),
+        inland: pick(RiverSheet::Mountain),
+    })
 }
 
 impl OverlayArt {
@@ -252,30 +299,66 @@ impl OverlayArt {
                     if key == "floodplains" || key.starts_with("volcano") {
                         prepare_keyed_overlay(&mut image);
                     }
-                    nearest_texture(&image)
+                    image
                 }))
         };
         let overlays = OVERLAYS
             .iter()
-            .map(|(key, file, w, h, _)| {
+            .enumerate()
+            .map(|(index, (key, file, w, h, _))| {
                 // Older packs can be missing the last small vegetation row.
                 let minimum = match *key {
                     "vegetation" | "vegetation-plains" => 616,
                     "marsh" => 264,
                     _ => *h,
                 };
-                optional(key, file, (*w, minimum))
+                Ok::<_, crate::client::asset_error::AssetError>(
+                    optional(key, file, (*w, minimum))?.map(|image| {
+                        let cell = overlay_height(index, image.height as usize);
+                        let (width, height) = if matches!(*key, "hills" | "hills-plains")
+                            && (image.width, image.height) == (2048, 1152)
+                        {
+                            (2048, 1152)
+                        } else if matches!(*key, "vegetation" | "vegetation-plains" | "marsh") {
+                            (*w, image.height.min(880))
+                        } else {
+                            (*w, (*h as usize / OVERLAYS[index].4 * cell) as u16)
+                        };
+                        Sheet::new(image, width, height, cell)
+                    }),
+                )
             })
-            .collect::<Result<_, _>>()?;
-        let bonus_grassland_image = required("bonus-grassland", "tnt", (384, 384))?;
-        let bonus_grassland = nearest_texture(&bonus_grassland_image);
-        let irrigation = IRRIGATION
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut land = overlays;
+        land.push(Some(Sheet::new(
+            required("bonus-grassland", "tnt", (384, 384))?,
+            384,
+            384,
+            HEIGHT,
+        )));
+        let mut overlays = upload(land);
+        let bonus_grassland = overlays.pop().flatten().expect("required terrain details");
+        let mut water = IRRIGATION
             .iter()
-            .map(|(key, file)| optional(key, file, (512, 256)))
-            .collect::<Result<_, _>>()?;
-        let delta = required("river-delta", "deltaRivers", (512, 256))?;
-        let river_delta = nearest_texture(&delta);
-        let river_mountain = nearest_texture(&required("river-mountain", "mtnRivers", (512, 256))?);
+            .map(|(key, file)| {
+                optional(key, file, (512, 256))
+                    .map(|image| image.map(|im| Sheet::new(im, 512, 256, HEIGHT)))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        for (key, file) in [
+            ("river-delta", "deltaRivers"),
+            ("river-mountain", "mtnRivers"),
+        ] {
+            water.push(Some(Sheet::new(
+                required(key, file, (512, 256))?,
+                512,
+                256,
+                HEIGHT,
+            )));
+        }
+        let mut irrigation = upload(water);
+        let river_mountain = irrigation.pop().flatten().expect("required river");
+        let river_delta = irrigation.pop().flatten().expect("required delta");
         Ok(Self {
             vegetation,
             overlays,
@@ -286,37 +369,8 @@ impl OverlayArt {
         })
     }
 
-    fn draw_river(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2, pass: RiverSheet) {
-        let wrap = game.sim.map_wrap();
-        let at = |direction| {
-            wrap.eight_way_neighbor(x, y, direction)
-                .map(|(nx, ny)| game.sim.render_tile_view(nx, ny))
-        };
-        let Some(north) = at(1) else { return };
-        let Some(east) = at(2) else { return };
-        let Some(south) = at(3) else { return };
-        let west = game.sim.render_tile_view(x, y);
-        if !west.seen {
-            return;
-        }
-        let edges = |tile: &RenderTileView| if tile.seen { tile.river_edges } else { 0 };
-        let Some(index) = crate::client::rivers::river_junction_index(
-            edges(&north),
-            edges(&east),
-            edges(&south),
-            edges(&west),
-        ) else {
-            return;
-        };
-        // Floodplains follow the incident edges belonging to floodplain banks.
-        let [n, e, s, w] = [&north, &east, &south, &west].map(|t| {
-            if t.terrain == Terrain::FloodPlains {
-                edges(t)
-            } else {
-                0
-            }
-        });
-        let flood = crate::client::rivers::river_junction_index(n, e, s, w).unwrap_or(0);
+    fn draw_river(&self, river: RiverArt, center: Vec2, size: Vec2, pass: RiverSheet) {
+        let flood = river.flood;
         if pass == RiverSheet::Delta
             && flood != 0
             && let Some(texture) = &self.overlays[4]
@@ -325,6 +379,7 @@ impl OverlayArt {
             crate::client::island::showcase::record(center + vec2(size.x * 0.5, 0.), || {
                 format!("floodplains {flood}")
             });
+            let (texture, source) = texture.source(crate::client::rivers::river_sprite(flood));
             draw_texture_ex(
                 texture,
                 center.x,
@@ -332,24 +387,18 @@ impl OverlayArt {
                 WHITE,
                 DrawTextureParams {
                     dest_size: Some(size),
-                    source: Some(crate::client::rivers::river_sprite(flood)),
+                    source: Some(source),
                     ..Default::default()
                 },
             );
         }
-        let water = |t: &RenderTileView| t.seen.then(|| t.terrain.is_water());
-        let banks = [water(&north), water(&east), water(&south), water(&west)];
-        let Some(cell) = crate::client::rivers::river_cell(index, banks, pass) else {
+        let Some((sheet, cell)) = (if pass == RiverSheet::Delta {
+            river.delta
+        } else {
+            river.inland
+        }) else {
             return;
         };
-        // Keep the shoreline pass and anchor. Both sheets also contain
-        // multi-arm inland channels. Single-arm delta cells are fans only.
-        let sheet = channel_sheet(
-            pass,
-            cell,
-            flood,
-            super::overlay_choice(game, wrap.index(x, y)).channel,
-        );
         let texture = match sheet {
             RiverSheet::Delta => &self.river_delta,
             RiverSheet::Mountain => &self.river_mountain,
@@ -358,7 +407,7 @@ impl OverlayArt {
         crate::client::island::showcase::record(center + vec2(size.x * 0.5, 0.), || {
             format!("river-{sheet:?} {cell}")
         });
-        let source = crate::client::rivers::river_sprite(cell);
+        let (texture, source) = texture.source(crate::client::rivers::river_sprite(cell));
         draw_texture_ex(
             texture,
             center.x,
@@ -385,8 +434,7 @@ impl OverlayArt {
                 format!("tnt {}", row * 3 + usize::from(context.detail_variant))
             });
             let variant = usize::from(context.detail_variant);
-            draw_sprite(
-                &self.bonus_grassland,
+            self.bonus_grassland.draw(
                 center,
                 size,
                 Rect::new(
@@ -410,8 +458,8 @@ impl OverlayArt {
         let Some(texture) = &self.overlays[index] else {
             return false;
         };
-        let height = overlay_height(index, texture.height() as usize) as f32;
-        if (row + 1) as f32 * height > texture.height() {
+        let height = overlay_height(index, texture.height()) as f32;
+        if (row + 1) as f32 * height > texture.height() as f32 {
             row = row.saturating_sub(1);
         }
         #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
@@ -421,8 +469,8 @@ impl OverlayArt {
         // CivCraft has a 4×4 block of ordinary hill shapes per shoreline.
         // Legacy sheets use the original 4×4 layout.
         if matches!(OVERLAYS[index].0, "hills" | "hills-plains")
-            && texture.width() == 2048.
-            && texture.height() == 1152.
+            && texture.width() == 2048
+            && texture.height() == 1152
         {
             let water = usize::from(context.water_edges);
             col += 4 * (water % 4);
@@ -430,6 +478,12 @@ impl OverlayArt {
         }
         let col = col as f32;
         let dest = vec2(size.x, size.y * height / HEIGHT as f32);
+        let (texture, source) = texture.source(Rect::new(
+            col * WIDTH as f32,
+            row as f32 * height,
+            WIDTH as f32,
+            height,
+        ));
         draw_texture_ex(
             texture,
             center.x - size.x * 0.5,
@@ -437,12 +491,7 @@ impl OverlayArt {
             WHITE,
             DrawTextureParams {
                 dest_size: Some(dest),
-                source: Some(Rect::new(
-                    col * WIDTH as f32,
-                    row as f32 * height,
-                    WIDTH as f32,
-                    height,
-                )),
+                source: Some(source),
                 ..Default::default()
             },
         );
@@ -469,7 +518,7 @@ impl OverlayArt {
         crate::client::island::showcase::record(center, || {
             format!("{} {}", IRRIGATION[terrain_index].0, index)
         });
-        draw_sprite(texture, center, size, irrigation_source(index));
+        texture.draw(center, size, irrigation_source(index));
         true
     }
 }
@@ -497,14 +546,14 @@ impl ArtTileset {
 
     pub(in crate::client) fn draw_river(
         &self,
-        game: &Game,
-        x: i32,
-        y: i32,
+        river: Option<RiverArt>,
         center: Vec2,
         size: Vec2,
         pass: RiverSheet,
     ) {
-        self.overlays.draw_river(game, x, y, center, size, pass)
+        if let Some(river) = river {
+            self.overlays.draw_river(river, center, size, pass)
+        }
     }
 }
 
