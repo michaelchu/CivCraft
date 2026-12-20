@@ -580,6 +580,19 @@ impl Playback {
             .and_then(|owners| owners.get(index).copied())
     }
 
+    /// Only inspect the near end of the presentation queue, never hidden simulation units.
+    pub(super) fn upcoming_combatants(&self) -> impl Iterator<Item = &RenderedUnitView> {
+        self.events
+            .iter()
+            .chain(&self.held)
+            .take(4)
+            .filter_map(|event| match event {
+                PresentationEventView::Combat(c) if c.animated => Some([&c.attacker, &c.defender]),
+                _ => None,
+            })
+            .flatten()
+    }
+
     pub(super) fn city_overrides(&self) -> &BTreeMap<CityId, RenderedCityView> {
         &self.city_overrides
     }

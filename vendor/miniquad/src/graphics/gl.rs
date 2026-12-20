@@ -261,6 +261,7 @@ impl Texture {
                         pixel_type,
                         source.as_ptr() as *const _,
                     );
+                    crate::render_stats::texture(source.len());
                 }
                 TextureSource::Array(array) => {
                     if params.kind == TextureKind::CubeMap {
@@ -292,6 +293,7 @@ impl Texture {
                                 pixel_type,
                                 bytes.as_ptr() as *const _,
                             );
+                            crate::render_stats::texture(bytes.len());
                         }
                     }
                 }
@@ -352,6 +354,9 @@ impl Texture {
             );
         }
 
+        if let Some(bytes) = source {
+            crate::render_stats::texture(bytes.len());
+        }
         ctx.cache.restore_texture_binding(0);
     }
 
@@ -404,6 +409,7 @@ impl Texture {
             );
         }
 
+        crate::render_stats::texture(source.len());
         ctx.cache.restore_texture_binding(0);
     }
 
@@ -1369,6 +1375,7 @@ impl RenderingBackend for GlContext {
             if let BufferSource::Slice(data) = data {
                 debug_assert!(data.is_slice);
                 glBufferSubData(gl_target, 0, size as _, data.ptr as _);
+                crate::render_stats::buffer(size);
             }
             self.cache.restore_buffer_binding(gl_target);
         }
@@ -1405,6 +1412,7 @@ impl RenderingBackend for GlContext {
         self.cache
             .bind_buffer(gl_target, buffer.gl_buf, buffer.index_type);
         unsafe { glBufferSubData(gl_target, 0, size as _, data.ptr as _) };
+        crate::render_stats::buffer(size);
         self.cache.restore_buffer_binding(gl_target);
     }
 
@@ -1452,6 +1460,7 @@ impl RenderingBackend for GlContext {
         let pip = &self.pipelines[self.cache.cur_pipeline.unwrap().0];
         let shader = &self.shaders[pip.shader.0];
 
+        crate::render_stats::bindings(textures);
         for (n, shader_image) in shader.images.iter().enumerate() {
             let bindings_image = textures
                 .get(n)
@@ -1752,5 +1761,6 @@ impl RenderingBackend for GlContext {
                 num_instances,
             );
         }
+        crate::render_stats::draw();
     }
 }

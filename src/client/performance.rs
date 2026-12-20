@@ -1,5 +1,6 @@
 //! Opt-in desktop wall-clock measurements. Only the writer sorts samples and writes JSONL.
-use super::Game;
+pub(super) mod render;
+use super::{Assets, Game};
 use serde_json::{Value, json};
 use std::{
     fs::File,
@@ -17,7 +18,12 @@ use std::{
 const WINDOW: usize = 300;
 
 enum Sample {
-    Frame { busy: bool, elapsed: Duration },
+    Frame {
+        busy: bool,
+        elapsed: Duration,
+        render: render::Frame,
+        cache_bytes: Option<usize>,
+    },
     Record(Value),
     Finish,
 }
@@ -43,6 +49,7 @@ pub(crate) struct Session {
     sink: Sink,
     writer: Option<thread::JoinHandle<io::Result<()>>>,
     previous: Option<(Instant, bool)>,
+    frames: usize,
 }
 
 impl Session {
@@ -58,10 +65,11 @@ impl Session {
             sink: Sink { sender, dropped },
             writer: Some(writer),
             previous: None,
+            frames: 0,
         })
     }
 
-    pub(crate) fn frame(&mut self, game: &mut Game) {
+    pub(crate) fn frame(&mut self, game: &mut Game, assets: Option<&Assets>) {
         // A loaded or restarted game can replace the entire client state.
         if game.profile.is_none() {
             game.profile = Some(self.sink.clone());
@@ -76,17 +84,30 @@ impl Session {
             self.sink.send(Sample::Frame {
                 busy,
                 elapsed: now - start,
+                render: render::end(),
+                cache_bytes: self
+                    .frames
+                    .is_multiple_of(60)
+                    .then_some(assets)
+                    .flatten()
+                    .map(|a| a.art_tileset.animation_cache_bytes()),
             });
+            self.frames += 1;
+        } else {
+            self.frames = 0;
+            render::begin();
         }
     }
 
     pub(crate) fn pause(&mut self) {
+        render::stop();
         self.previous = None;
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
+        render::stop();
         // Only shutdown waits. Other senders may still exist on the frozen game.
         let _ = self.sink.sender.send(Sample::Finish);
         match self.writer.take().unwrap().join() {
@@ -107,7 +128,10 @@ fn distribution(samples: &mut [Duration]) -> Value {
     }
     samples.sort_unstable();
     let p = |percent: usize| ms(samples[(samples.len() * percent).div_ceil(100) - 1]);
-    json!({"count":samples.len(),"p50_ms":p(50),"p95_ms":p(95),"p99_ms":p(99),"max_ms":p(100)})
+    let slow = &samples[samples.len() - samples.len().div_ceil(100)..];
+    let seconds = slow.iter().map(Duration::as_secs_f64).sum::<f64>();
+    let low = (seconds > 0.).then(|| slow.len() as f64 / seconds);
+    json!({"low_1pct_fps":low,"count":samples.len(),"p50_ms":p(50),"p95_ms":p(95),"p99_ms":p(99),"max_ms":p(100)})
 }
 
 fn write_samples(
@@ -123,8 +147,11 @@ fn write_samples(
         if let Sample::Frame {
             busy: processing,
             elapsed,
+            ref render,
+            cache_bytes,
         } = sample
         {
+            writeln!(file, "{}", render.row(processing, ms(elapsed), cache_bytes))?;
             if processing {
                 busy.push(elapsed);
             } else {
@@ -170,6 +197,8 @@ mod tests {
         };
         for _ in 0..3 {
             sink.send(Sample::Frame {
+                render: Default::default(),
+                cache_bytes: None,
                 busy: false,
                 elapsed: Duration::ZERO,
             });
@@ -183,12 +212,16 @@ mod tests {
         let session = Session::start(&path).unwrap();
         for _ in 0..=WINDOW {
             session.sink.send(Sample::Frame {
+                render: Default::default(),
+                cache_bytes: None,
                 busy: true,
                 elapsed: Duration::from_millis(20),
             });
         }
         session.sink.record(json!({"kind":"campaign"}));
         session.sink.send(Sample::Frame {
+            render: Default::default(),
+            cache_bytes: None,
             busy: false,
             elapsed: Duration::from_millis(12),
         });
@@ -199,6 +232,11 @@ mod tests {
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
+        assert_eq!(
+            rows.iter().filter(|r| r["kind"] == "render").count(),
+            WINDOW + 2
+        );
+        let rows: Vec<_> = rows.iter().filter(|r| r["kind"] != "render").collect();
         assert_eq!(rows[0]["processing"]["count"], WINDOW);
         assert_eq!(rows[1]["processing"]["count"], 1);
         assert_eq!(rows[2]["kind"], "campaign");
@@ -211,7 +249,7 @@ mod tests {
         let mut samples: Vec<_> = (1..=100).rev().map(Duration::from_millis).collect();
         assert_eq!(
             distribution(&mut samples),
-            json!({"count":100,"p50_ms":50.0,"p95_ms":95.0,"p99_ms":99.0,"max_ms":100.0})
+            json!({"low_1pct_fps":10.0,"count":100,"p50_ms":50.0,"p95_ms":95.0,"p99_ms":99.0,"max_ms":100.0})
         );
         assert_eq!(distribution(&mut []), Value::Null);
     }

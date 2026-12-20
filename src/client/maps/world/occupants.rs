@@ -108,6 +108,10 @@ impl Frame<'_> {
     pub fn city_count(&self) -> usize {
         self.positions.cities.len()
     }
+    pub fn representatives(&self) -> impl Iterator<Item = &RenderedUnitView> {
+        self.positions.stacks.values().map(|&(i, _)| self.units[i])
+    }
+
     pub fn stack_count(&self) -> usize {
         self.positions.stacks.len()
     }
