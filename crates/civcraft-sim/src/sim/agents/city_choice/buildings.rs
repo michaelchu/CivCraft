@@ -219,7 +219,6 @@ impl Simulation {
     }
 
     pub(super) fn effect_value(&self, city: &City, facts: &Facts, effect: Effect) -> i32 {
-        let lands = self.landmasses();
         let owner = facts.owner;
         let rates = self.players[owner].rates;
         let size = city.size;
@@ -241,6 +240,8 @@ impl Simulation {
         let unhurried = facts.at_peace() && facts.defenders() >= 2;
         let weary = self.players[owner].government.war_weariness() != 0;
         let link = |effect| {
+            // Only the trade effects ask, so only they fetch the labels.
+            let lands = self.landmasses();
             let partner = self.cities_owned_by(owner).any(|other| {
                 other.id != city.id
                     && lands.at(other.x, other.y) == lands.at(city.x, city.y)
