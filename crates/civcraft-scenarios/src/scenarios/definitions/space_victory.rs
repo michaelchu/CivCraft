@@ -33,7 +33,7 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
 
 pub(super) const INDUSTRIAL_LOSS: Scenario = Scenario::new(
     "space-industrial-loss",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -240,11 +240,22 @@ impl ScenarioRun for IndustrialLoss {
         if self.loss.is_some() || built.iter().sum::<usize>() < 5 || game.game_over().is_some() {
             return;
         }
+        // A part is built once, so the loss must fall on the only city at
+        // work on its part: with a second city on the same part, that city's
+        // completion would be the original work and no replacement. Until
+        // such a city exists the loss waits a turn.
+        let building = |part| {
+            game.cities_owned_by(CONTENDER)
+                .filter(|city| city.production == crate::sim::Production::Building(part))
+                .count()
+        };
         let site = game
             .cities_owned_by(CONTENDER)
             .filter(|city| city.id != self.frontier && !city.has_building(Building::PALACE))
             .filter_map(|city| match city.production {
-                crate::sim::Production::Building(part) if PARTS.contains(&part) => {
+                crate::sim::Production::Building(part)
+                    if PARTS.contains(&part) && building(part) == 1 =>
+                {
                     Some((game.city_forecast(city).shield_surplus(), city.id, part))
                 }
                 _ => None,
