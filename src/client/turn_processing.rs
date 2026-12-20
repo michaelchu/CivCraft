@@ -303,12 +303,12 @@ mod tests {
         fn play(game: &mut Game, mut session: Option<&mut Session>) -> Vec<u8> {
             game.shell.preferences.autosave = true;
             if let Some(profile) = session.as_deref_mut() {
-                profile.frame(game);
+                profile.frame(game, None);
             }
             game.perform_action(UiAction::EndTurn);
             assert!(game.turn_busy());
             if let Some(profile) = session.as_deref_mut() {
-                profile.frame(game);
+                profile.frame(game, None);
             }
             let deadline = Instant::now() + Duration::from_secs(30);
             while !game.poll_background_turn_with(|_| {}).unwrap() {
@@ -316,7 +316,7 @@ mod tests {
                 std::thread::yield_now();
             }
             if let Some(profile) = session {
-                profile.frame(game);
+                profile.frame(game, None);
             }
             game.take_autosave_payload().unwrap()
         }

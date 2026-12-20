@@ -10,6 +10,7 @@ use super::unit_sources::{
     UnitSoundSource, load_unit_animation_sources,
 };
 use crate::client::asset_error::{AssetError, AssetResult};
+use crate::client::performance::render::{Miss, miss};
 use crate::client::{
     Color, DrawTextureParams, FilterMode, Image, Rect, RenderedUnitView, Texture2D, UnitKind, Vec2,
     WHITE, WORLD_ART_SCALE, draw_texture_ex, get_time, vec2,
@@ -61,6 +62,24 @@ struct UnitArt {
     normal_speed: Option<u32>,
     #[allow(dead_code)]
     fast_speed: Option<u32>,
+}
+
+impl UnitArt {
+    // Decoded frame payload plus uploaded RGBA sheets, excluding driver overhead.
+    fn payload_bytes(&self) -> usize {
+        let pixels: usize = self.flic.animations.iter().flatten().map(Vec::len).sum();
+        let palettes: usize = self
+            .flic
+            .frame_palettes
+            .iter()
+            .map(|row| std::mem::size_of_val(row.as_slice()))
+            .sum();
+        let rgba = |t: &Texture2D| t.width() as usize * t.height() as usize * 4;
+        pixels
+            + palettes
+            + self.team_textures.values().map(rgba).sum::<usize>()
+            + self.untinted.as_ref().map_or(0, |(a, b)| rgba(a) + rgba(b))
+    }
 }
 
 /// Civ III unit animation actions.
@@ -454,6 +473,7 @@ impl UnitSprites {
         if self.unit_art.borrow().contains_key(role) {
             return Ok(());
         }
+        miss(Miss::Animation);
         let source = self
             .unit_animation_sources
             .get(role)
@@ -546,6 +566,7 @@ impl UnitSprites {
             if art.team_textures.contains_key(&index) {
                 return Ok(());
             }
+            miss(Miss::Palette);
             let palette = self
                 .unit_team_palettes
                 .get(usize::from(index))
@@ -557,6 +578,7 @@ impl UnitSprites {
             let texture = nearest_texture(&image);
             art.team_textures.insert(index, texture);
         } else if art.untinted.is_none() {
+            miss(Miss::Palette);
             let (base_image, tint_image) = art
                 .flic
                 .image_atlases()
@@ -804,6 +826,15 @@ impl UnitSprites {
 }
 
 impl ArtTileset {
+    pub(in crate::client) fn animation_cache_bytes(&self) -> usize {
+        self.units
+            .unit_art
+            .borrow()
+            .values()
+            .map(UnitArt::payload_bytes)
+            .sum()
+    }
+
     /// Draws the team-colour ring centred on a tile.
     pub(in crate::client) fn draw_team_disc(&self, center: Vec2, zoom: f32, color: Color) {
         self.units.draw_team_disc(center, zoom, color)

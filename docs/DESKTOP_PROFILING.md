@@ -54,3 +54,35 @@ cleanup, and success. A superseded waiting save reports its queue time only.
 A separate writer thread receives samples through a bounded queue. Check
 `end.dropped_samples` before interpreting results. Missing end records indicate
 that a clean finish was not recorded.
+
+## Rendering
+
+With `--desktop-profile`, each completed frame interval also produces a
+`render` record. Each `frames` group includes `low_1pct_fps`, the reciprocal of
+the mean duration of its slowest 1% of frames (rounded up to a whole frame).
+For short groups that may be a single frame.
+
+```sh
+jq -c 'select(.kind=="render") | {frame_ms,draws,texture_switches,buffer_bytes,texture_bytes,map_cpu_us}' /tmp/civ-profile.jsonl
+jq -c 'select(.kind=="render" and (.animation_misses>0 or .ground_misses>0))' /tmp/civ-profile.jsonl
+```
+
+- Miniquad counts draw submissions after Macroquad batching and primary
+  texture changes between consecutive draws. Upload counts include vertex,
+  index and texture payloads supplied on creation and update. They exclude
+  empty allocations, uniforms and driver-internal copies.
+- `map_cpu_us` accumulates CPU time across world views. `prepare` includes
+  projection and cache validation. `Blend` includes edge water, terrain,
+  layer list setup and targeting. City includes callbacks before cities.
+  `entities` includes labels, units, foreground, playback and route previews.
+  These timings exclude deferred backend submission and GPU execution.
+- `animation_misses` counts on-demand role loads, `palette_misses` counts
+  additional sheets needed for resident clips, and `ground_misses` counts
+  newly rasterized junctions.
+- Every 60 frames, `animation_cache_bytes` estimates decoded frame and palette
+  data plus RGBA animation sheets. On Linux, `rss_kib` samples process resident
+  memory at writer time. Both fields are null between samples. Neither reports
+  total GPU residency.
+
+Leave `CIVCRAFT_RENDER_STATS` unset for timing comparisons. Its synchronous
+per-view diagnostics can affect frame times.

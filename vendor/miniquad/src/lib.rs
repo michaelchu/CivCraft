@@ -12,6 +12,7 @@ mod event;
 pub mod fs;
 pub mod graphics;
 pub mod native;
+pub mod render_stats;
 use std::collections::HashMap;
 use std::ops::{Index, IndexMut};
 

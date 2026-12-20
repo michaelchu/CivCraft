@@ -516,6 +516,7 @@ impl<'a> WorldPainter<'a> {
         let tile_w = TILE_W * view.zoom;
         let tile_h = TILE_H * view.zoom;
         let started = super::profile_start();
+        let mut timer = crate::client::performance::render::Timer::start();
         let wrap = game.sim.map_wrap();
         let mut scratch = game.presentation.world_scratch.borrow_mut();
         let super::WorldScratch {
@@ -542,6 +543,7 @@ impl<'a> WorldPainter<'a> {
         visible.clear();
         visible.extend(order.iter().map(|&(x, y, _)| (x, y)));
         let frame = occupants.prepare(game, visible);
+        timer.prepared();
         game.draw_edge_water(assets, view, edges);
         // Draw every tile base first in a single batched pass per atlas page.
         // Tall terrain sprites are a separate layer so later diamond bases
@@ -611,6 +613,7 @@ impl<'a> WorldPainter<'a> {
                 }
             }
         }
+        timer.layer(map_layers::MapLayer::Blend);
         for layer in map_layers::MAP_LAYERS {
             if layer == map_layers::MapLayer::Blend {
                 continue;
@@ -639,6 +642,7 @@ impl<'a> WorldPainter<'a> {
                     );
                 }
             }
+            timer.layer(layer);
         }
         // Blend corners after terrain/cities and before units, labels and focus
         // sprites. Visual water inherits polar-row fog.
@@ -675,6 +679,7 @@ impl<'a> WorldPainter<'a> {
             );
         }
         fog_batch.flush();
+        timer.fog();
         // The team ring shows under each unit that has no selection marker or
         // playback of its own.
         let preferences = game.shell.preferences;
@@ -757,6 +762,7 @@ impl<'a> WorldPainter<'a> {
         if view.interactive {
             game.draw_goto_preview(assets);
         }
+        timer.entities();
         if let Some(started) = started {
             eprintln!(
                 "frame_ms={:.2} map_cpu_us={} dirty_chunks={dirty_chunks} candidates={candidates} visible={} edge_candidates={edge_candidates} edges={} cities={} stacks={} layer_visits={}",

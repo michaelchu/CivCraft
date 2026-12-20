@@ -244,7 +244,7 @@ pub async fn run_desktop() {
 
     loop {
         if let Some(profile) = &mut profile {
-            profile.frame(&mut game);
+            profile.frame(&mut game, Some(&assets));
         }
         let was_processing_turn = game.turn_busy();
         let completed_turn = match game.poll_background_turn(&assets) {

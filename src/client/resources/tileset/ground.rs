@@ -553,6 +553,8 @@ impl BaseTerrain {
         }
         let mesh = &mut atlas.pages[page];
         if index == next {
+            use crate::client::performance::render::{Miss, miss};
+            miss(Miss::Ground);
             let mut image = self.art.rasterize_base(key);
             if let (Some(cap), Some(sheet)) = (cap, self.polar.as_ref()) {
                 cap.paint(sheet, &mut image);

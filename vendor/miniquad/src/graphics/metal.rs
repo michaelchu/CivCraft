@@ -729,7 +729,10 @@ impl RenderingBackend for MetalContext {
     fn new_buffer(&mut self, _: BufferType, _usage: BufferUsage, data: BufferSource) -> BufferId {
         let mut raw = [nil; BUFFERS_IN_ROTATION];
         let size = match &data {
-            BufferSource::Slice(data) => data.size,
+            BufferSource::Slice(data) => {
+                crate::render_stats::buffer(data.size);
+                data.size
+            }
             BufferSource::Empty { size, .. } => *size,
         };
         #[allow(clippy::needless_range_loop)]
@@ -783,6 +786,7 @@ impl RenderingBackend for MetalContext {
             #[cfg(target_os = "macos")]
             msg_send_![buffer.raw[buffer.next_value], didModifyRange:NSRange::new(0, data.size as u64)];
         }
+        crate::render_stats::buffer(data.size);
         buffer.value = buffer.next_value;
     }
 
@@ -954,6 +958,7 @@ impl RenderingBackend for MetalContext {
                             },
                         };
                         assert!(bytes.len() as u32 == params.width * params.height * 4);
+                        crate::render_stats::texture(bytes.len());
                         unsafe {
                             msg_send_![raw_texture, replaceRegion:region
                                   mipmapLevel:mipmap_level
@@ -998,6 +1003,7 @@ impl RenderingBackend for MetalContext {
                        withBytes:bytes.as_ptr()
                        bytesPerRow:(width * 4) as u64];
         }
+        crate::render_stats::texture(bytes.len());
     }
 
     fn new_pipeline(
@@ -1221,6 +1227,7 @@ impl RenderingBackend for MetalContext {
             self.index_buffer = Some(index_buffer.raw[index_buffer.value]);
             index_buffer.next_value = index_buffer.value + 1;
 
+            crate::render_stats::bindings(textures);
             let img_count = textures.len();
             if img_count > 0 {
                 for (n, img) in textures.iter().enumerate() {
@@ -1390,6 +1397,7 @@ impl RenderingBackend for MetalContext {
                        baseInstance:0
             ];
         }
+        crate::render_stats::draw();
     }
 
     fn delete_shader(&mut self, _shader: ShaderId) {
