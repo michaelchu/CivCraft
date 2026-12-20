@@ -5,12 +5,10 @@ use super::super::{
     map_layers, map_view,
 };
 use super::cache::TileArt;
-use super::{
-    MapWrap, Rect, TILE_H, TILE_W, Vec2, WORLD_ART_SCALE, unit_draw_priority, vec2,
-    visible_world_tiles,
-};
+use super::passes::terrain_layer;
+use super::{MapWrap, Rect, TILE_H, TILE_W, Vec2, WORLD_ART_SCALE, vec2, visible_world_tiles};
 use crate::rules::TechEra;
-use crate::sim::{Base, RenderedUnitView, UnitState, WorkKind};
+use crate::sim::{Base, RenderTileView, RenderedUnitView, UnitState, WorkKind};
 
 fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::UnitArtAction {
     use super::super::tileset::UnitArtAction as Action;
@@ -127,6 +125,7 @@ impl WorldMapView {
 pub(in crate::client) struct WorldPainter<'a> {
     game: &'a Game,
     assets: &'a Assets,
+    human_era: TechEra,
 }
 
 /// One of 16 cells from the four diagonal neighbor flags, in the order NW, NE,
@@ -169,7 +168,11 @@ fn contamination_sprite_index(diagonal_neighbors: [bool; 4], variation: usize) -
 
 impl<'a> WorldPainter<'a> {
     pub(in crate::client) fn new(game: &'a Game, assets: &'a Assets) -> Self {
-        Self { game, assets }
+        Self {
+            game,
+            assets,
+            human_era: game.human_era(),
+        }
     }
 
     pub(super) fn draw(&self) {
@@ -198,8 +201,7 @@ impl<'a> WorldPainter<'a> {
         let art = TileArt::new(self.game, x, y, self.assets.art_tileset.has_biome_hills());
         for layer in [
             MapLayer::Deltas,
-            MapLayer::Terrain,
-            MapLayer::RaisedTerrain,
+            terrain_layer(art.tile.terrain),
             MapLayer::Water,
             MapLayer::Roads,
             MapLayer::Special1,
@@ -208,14 +210,7 @@ impl<'a> WorldPainter<'a> {
             let geometry = TileGeometry::new(center, size.x, size.y);
             self.draw_map_layer(layer, (x, y), geometry, false, &art);
         }
-        let tile = self.game.sim.render_tile_view(x, y);
-        if let Some(defense) =
-            super::super::tileset::TerrainBuilding::defense(tile.base, self.game.human_era())
-        {
-            self.assets
-                .art_tileset
-                .draw_terrain_building(defense, center, size);
-        }
+        self.draw_defense(art.tile.base, TileGeometry::new(center, size.x, size.y));
     }
 
     fn draw_map_layer(
@@ -244,10 +239,7 @@ impl<'a> WorldPainter<'a> {
                     tile.terrain,
                     Terrain::Hills | Terrain::Mountains | Terrain::Volcano
                 );
-                let raised = canopy || relief;
-                if raised != (layer == map_layers::MapLayer::RaisedTerrain) {
-                    return;
-                }
+                let raised = layer == map_layers::MapLayer::RaisedTerrain;
                 let wrap = self.game.sim.map_wrap();
                 let small = art.small;
                 let choice = art.overlay;
@@ -297,11 +289,15 @@ impl<'a> WorldPainter<'a> {
             map_layers::MapLayer::Roads => {
                 self.draw_road_layer(x, y, geometry, art);
             }
-            map_layers::MapLayer::Special1 => self.draw_special1(x, y, geometry, has_city),
-            map_layers::MapLayer::Airfields => self.draw_airfield(x, y, geometry),
-            map_layers::MapLayer::Contamination => self.draw_tile_contamination(x, y, geometry),
+            map_layers::MapLayer::Special1 => {
+                self.draw_special1(x, y, geometry, has_city, &art.tile)
+            }
+            map_layers::MapLayer::Airfields => self.draw_airfield(x, y, geometry, art.tile.base),
+            map_layers::MapLayer::Contamination => {
+                self.draw_tile_contamination(x, y, geometry, &art.tile)
+            }
             map_layers::MapLayer::Resources => {
-                if let Some(resource) = self.game.sim.render_tile_view(x, y).resource {
+                if let Some(resource) = art.tile.resource {
                     self.assets.art_tileset.draw_resource(
                         resource,
                         geometry.center,
@@ -309,7 +305,7 @@ impl<'a> WorldPainter<'a> {
                     );
                 }
             }
-            map_layers::MapLayer::Special2 => self.draw_special2(x, y, geometry),
+            map_layers::MapLayer::Special2 => self.draw_defense(art.tile.base, geometry),
             map_layers::MapLayer::Grid => {
                 let border = if self
                     .game
@@ -329,11 +325,16 @@ impl<'a> WorldPainter<'a> {
         }
     }
 
-    fn draw_special1(&self, x: i32, y: i32, geometry: TileGeometry, has_city: bool) {
+    fn draw_special1(
+        &self,
+        x: i32,
+        y: i32,
+        geometry: TileGeometry,
+        has_city: bool,
+        tile: &RenderTileView,
+    ) {
         use super::super::tileset::TerrainBuilding;
-        let game = self.game;
         let assets = self.assets;
-        let tile = game.sim.render_tile_view(x, y);
         let art = &assets.art_tileset;
         if tile.mine {
             art.draw_terrain_building(TerrainBuilding::Mine, geometry.center, geometry.size());
@@ -356,7 +357,7 @@ impl<'a> WorldPainter<'a> {
         }
         if tile.colony {
             art.draw_terrain_building(
-                TerrainBuilding::Colony(game.human_era()),
+                TerrainBuilding::Colony(self.human_era),
                 geometry.center,
                 geometry.size(),
             );
@@ -368,10 +369,15 @@ impl<'a> WorldPainter<'a> {
         }
     }
 
-    fn draw_tile_contamination(&self, x: i32, y: i32, geometry: TileGeometry) {
+    fn draw_tile_contamination(
+        &self,
+        x: i32,
+        y: i32,
+        geometry: TileGeometry,
+        tile: &RenderTileView,
+    ) {
         let game = self.game;
         let assets = self.assets;
-        let tile = game.sim.render_tile_view(x, y);
         let contamination_index = |pollution: bool| {
             let diagonal_directions = [7, 1, 3, 5]; // NW, NE, SE, SW
             let diagonals = diagonal_directions.map(|direction| {
@@ -412,14 +418,10 @@ impl<'a> WorldPainter<'a> {
         }
     }
 
-    fn draw_airfield(&self, x: i32, y: i32, geometry: TileGeometry) {
+    fn draw_airfield(&self, x: i32, y: i32, geometry: TileGeometry, base: Option<Base>) {
         let assets = self.assets;
-        let tile = self.game.sim.render_tile_view(x, y);
-        let era = || {
-            let built = self.game.sim.structure_era(x, y);
-            built.unwrap_or_else(|| self.game.human_era())
-        };
-        let role = match tile.base {
+        let era = || self.game.sim.structure_era(x, y).unwrap_or(self.human_era);
+        let role = match base {
             // Both change with their owner's age (`0x4cbf80`, `0x4cc140`).
             Some(Base::Airfield) if era() == TechEra::Modern => "airbase",
             Some(Base::Airfield) => "airstrip",
@@ -436,17 +438,14 @@ impl<'a> WorldPainter<'a> {
             .draw_optional_improvement(role, geometry.center, geometry.size());
     }
 
-    fn draw_special2(&self, x: i32, y: i32, geometry: TileGeometry) {
+    fn draw_defense(&self, base: Option<Base>, geometry: TileGeometry) {
         use super::super::tileset::TerrainBuilding;
-        let game = self.game;
-        let assets = self.assets;
-        let tile = game.sim.render_tile_view(x, y);
-        if !tile.visible
-            && let Some(defense) = TerrainBuilding::defense(tile.base, game.human_era())
-        {
-            assets
-                .art_tileset
-                .draw_terrain_building(defense, geometry.center, geometry.size());
+        if let Some(defense) = TerrainBuilding::defense(base, self.human_era) {
+            self.assets.art_tileset.draw_terrain_building(
+                defense,
+                geometry.center,
+                geometry.size(),
+            );
         }
     }
 
@@ -520,7 +519,9 @@ impl<'a> WorldPainter<'a> {
         let wrap = game.sim.map_wrap();
         let mut scratch = game.presentation.world_scratch.borrow_mut();
         let super::WorldScratch {
+            occupants,
             art,
+            passes,
             order,
             edges,
             visible,
@@ -540,72 +541,24 @@ impl<'a> WorldPainter<'a> {
         let dirty_chunks = art.prepare(game, order, assets.art_tileset.has_biome_hills());
         visible.clear();
         visible.extend(order.iter().map(|&(x, y, _)| (x, y)));
-        let mut cities = std::collections::HashMap::new();
-        let city_overrides = game.presentation.playback.city_overrides();
-        let founding: std::collections::HashSet<_> =
-            game.presentation.playback.founding().collect();
-        let observed_cities = game.sim.viewport_cities(visible);
-        for city in observed_cities
-            .into_iter()
-            .filter(|city| {
-                !city_overrides.contains_key(&city.id) && !founding.contains(&(city.x, city.y))
-            })
-            .chain(
-                city_overrides
-                    .values()
-                    .filter(|city| visible.contains(&(city.x, city.y))),
-            )
-        {
-            cities.entry((city.x, city.y)).or_insert(city);
-        }
-        let overrides = game.presentation.playback.overrides();
-        let observed_units = game.sim.viewport_units(visible);
-        let units = observed_units
-            .into_iter()
-            .filter(|unit| !overrides.contains_key(&unit.id))
-            .chain(
-                overrides
-                    .values()
-                    .filter(|unit| visible.contains(&(unit.x, unit.y))),
-            )
-            .filter(|unit| {
-                unit.visible
-                    && (unit.transport.is_none()
-                        || Some(unit.id) == game.play.selection.active_unit())
-            });
-        let mut stacks: std::collections::HashMap<(i32, i32), (&RenderedUnitView, usize)> =
-            std::collections::HashMap::new();
-        for unit in units {
-            let priority = |u: &RenderedUnitView| {
-                let city_tile = cities.contains_key(&(u.x, u.y));
-                // A city's selected/playback unit wins; otherwise prefer its
-                // fortified garrison over ordinary inactive units.
-                (
-                    u8::from(city_tile && Some(u.id) != game.play.selection.active_unit()),
-                    u8::from(!game.presentation.playback.is_active(u.id)),
-                    u8::from(!game.play.selection.units().contains(&u.id)),
-                    u8::from(
-                        city_tile
-                            && !matches!(u.state, UnitState::Fortifying | UnitState::Fortified),
-                    ),
-                    unit_draw_priority(u, game.play.selection.active_unit()),
-                )
-            };
-            if let Some(entry) = stacks.get_mut(&(unit.x, unit.y)) {
-                entry.1 += 1;
-                if priority(unit) < priority(entry.0) {
-                    entry.0 = unit;
-                }
-            } else {
-                stacks.insert((unit.x, unit.y), (unit, 1));
-            }
-        }
+        let frame = occupants.prepare(game, visible);
         game.draw_edge_water(assets, view, edges);
         // Draw every tile base first in a single batched pass per atlas page.
         // Tall terrain sprites are a separate layer so later diamond bases
         // cannot cut horizontal bands through forests, hills, and mountains.
-        for &(x, y, center) in order {
-            if let Some(corners) = art.get(x, y).ground {
+        passes.clear();
+        for (index, &(x, y, center)) in order.iter().enumerate() {
+            let cached = art.get(x, y);
+            passes.push(
+                index,
+                cached,
+                frame.city((x, y)).is_some(),
+                game.presentation
+                    .playback
+                    .border_owner(wrap.index(x, y))
+                    .is_some(),
+            );
+            if let Some(corners) = cached.ground {
                 assets
                     .art_tileset
                     .queue_junctions(corners, center, vec2(tile_w, tile_h));
@@ -666,23 +619,23 @@ impl<'a> WorldPainter<'a> {
                 over_land(order);
                 before_cities();
             }
-            for &(x, y, center) in order {
-                let cached = art.get(x, y);
-                if !cached.tile.seen && layer != map_layers::MapLayer::Grid {
-                    continue;
-                }
-                let city = cities.get(&(x, y)).copied();
+            for &index in passes.tiles(layer) {
+                let (x, y, center) = order[index];
                 if layer == map_layers::MapLayer::City {
-                    if let Some(city) = city {
+                    if let Some(city) = frame.city((x, y)) {
                         game.draw_observed_city(assets, city, center, view.zoom);
                     }
                 } else {
+                    let has_city = matches!(
+                        layer,
+                        map_layers::MapLayer::Water | map_layers::MapLayer::Special1
+                    ) && frame.city((x, y)).is_some();
                     self.draw_map_layer(
                         layer,
                         (x, y),
                         TileGeometry::new(center, tile_w, tile_h),
-                        city.is_some(),
-                        cached,
+                        has_city,
+                        art.get(x, y),
                     );
                 }
             }
@@ -729,11 +682,11 @@ impl<'a> WorldPainter<'a> {
         // unless one of them is selected.
         let hidden_in_city = |x: i32, y: i32| {
             !preferences.is_on(crate::client::preferences_screen::Toggle::UnitsOverCities)
-                && cities.contains_key(&(x, y))
+                && frame.city((x, y)).is_some()
         };
         if preferences.is_on(crate::client::preferences_screen::Toggle::TeamDisc) {
             for &(x, y, center) in order {
-                if let Some((unit, _)) = stacks.get(&(x, y))
+                if let Some((unit, _)) = frame.stack((x, y))
                     && !hidden_in_city(x, y)
                     && Some(unit.id) != game.play.selection.active_unit()
                     && !game.play.selection.units().contains(&unit.id)
@@ -743,16 +696,15 @@ impl<'a> WorldPainter<'a> {
                 }
             }
         }
-        for &(x, y, center) in order {
-            if let Some(city) = cities.get(&(x, y)).copied()
-                && game.sim.render_tile_view(x, y).seen
-            {
+        for &index in passes.tiles(map_layers::MapLayer::City) {
+            let (x, y, center) = order[index];
+            if let Some(city) = frame.city((x, y)) {
                 game.draw_city_label_at_zoom(assets, city, center, view.zoom);
             }
         }
         let mut selected_draw = None;
         for &(x, y, center) in order {
-            if let Some(&(unit, count)) = stacks.get(&(x, y)) {
+            if let Some((unit, count)) = frame.stack((x, y)) {
                 // All visible city stacks use their representative unit, including
                 // idle defenders. Focused units have a later foreground layer.
                 if Some(unit.id) == game.play.selection.active_unit() {
@@ -777,8 +729,12 @@ impl<'a> WorldPainter<'a> {
                 }
             }
         }
-        for &(x, y, center) in order {
-            game.draw_visible_base_foreground(assets, x, y, center, tile_w, tile_h);
+        for &index in &passes.foreground {
+            let (x, y, center) = order[index];
+            self.draw_defense(
+                art.get(x, y).tile.base,
+                TileGeometry::new(center, tile_w, tile_h),
+            );
         }
         if let Some((unit, center, count)) = selected_draw {
             let action = unit_animation_action(unit);
@@ -803,13 +759,14 @@ impl<'a> WorldPainter<'a> {
         }
         if let Some(started) = started {
             eprintln!(
-                "frame_ms={:.2} map_cpu_us={} dirty_chunks={dirty_chunks} candidates={candidates} visible={} edge_candidates={edge_candidates} edges={} cities={} stacks={}",
+                "frame_ms={:.2} map_cpu_us={} dirty_chunks={dirty_chunks} candidates={candidates} visible={} edge_candidates={edge_candidates} edges={} cities={} stacks={} layer_visits={}",
                 macroquad::prelude::get_frame_time() * 1000.0,
                 started.elapsed().as_micros(),
                 order.len(),
                 edges.len(),
-                cities.len(),
-                stacks.len()
+                frame.city_count(),
+                frame.stack_count(),
+                passes.visits()
             );
         }
     }

@@ -60,19 +60,25 @@ impl AssetContext {
 const WINDOW_MIN_SIZE: (i32, i32) = (1376, 774);
 const WINDOW_ASPECT_RATIO: (i32, i32) = (16, 9);
 
-/// Quads one batched `draw_mesh` call may hold. Macroquad clamps a draw call
-/// at its default capacity of 10,000 vertices and 5,000 indices, warning
-/// "geometry() exceeded max drawcall size", and the rest is never drawn.
-const MAX_MESH_QUADS: usize = 5000 / 6 - 1;
+// Macroquad reserves both buffers for each draw-call slot. At six indices
+// per quad, 5,000 indices can address only 833 quads (3,332 vertices).
+const DRAW_VERTICES: usize = 4096;
+const DRAW_INDICES: usize = 5000;
 
 /// Whether a quad batch must be drawn and cleared before another quad (four
 /// vertices, six indices) is added.
 pub(crate) fn mesh_is_full(mesh: &Mesh) -> bool {
-    mesh.indices.len() >= 6 * MAX_MESH_QUADS
+    // Macroquad warns at equality and clamps oversized individual meshes.
+    mesh.vertices.len() + 4 >= DRAW_VERTICES || mesh.indices.len() + 6 >= DRAW_INDICES
 }
 
-pub(crate) fn window_conf() -> Conf {
-    window_conf_for(&std::env::args().skip(1).collect::<Vec<_>>())
+pub(crate) fn window_conf() -> macroquad::conf::Conf {
+    let window = window_conf_for(&std::env::args().skip(1).collect::<Vec<_>>());
+    macroquad::conf::Conf {
+        draw_call_vertex_capacity: DRAW_VERTICES,
+        draw_call_index_capacity: DRAW_INDICES,
+        ..window.into()
+    }
 }
 
 fn window_conf_for(args: &[String]) -> Conf {
@@ -318,22 +324,24 @@ mod tests {
 
     #[test]
     fn a_full_quad_batch_still_fits_one_macroquad_draw_call() {
-        // The desktop window uses this configuration, so its draw calls have
-        // macroquad's default capacity.
-        let conf = macroquad::conf::Conf::from(super::window_conf());
-        let quads = super::MAX_MESH_QUADS;
-        assert!(6 * quads < conf.draw_call_index_capacity);
-        assert!(4 * quads < conf.draw_call_vertex_capacity);
+        let conf = crate::desktop_window_conf();
+        let defaults = macroquad::conf::Conf::default();
+        assert!(conf.draw_call_vertex_capacity < defaults.draw_call_vertex_capacity);
+        let quads = (defaults.draw_call_index_capacity - 1) / 6;
         let mut mesh = super::Mesh {
             vertices: Vec::new(),
             indices: Vec::new(),
             texture: None,
         };
+        let vertex = macroquad::models::Vertex::new(0., 0., 0., 0., 0., macroquad::color::WHITE);
         for _ in 0..quads {
             assert!(!super::mesh_is_full(&mesh));
+            mesh.vertices.extend_from_slice(&[vertex; 4]);
             mesh.indices.extend_from_slice(&[0; 6]);
         }
         assert!(super::mesh_is_full(&mesh));
+        assert!(mesh.indices.len() < conf.draw_call_index_capacity);
+        assert!(mesh.vertices.len() < conf.draw_call_vertex_capacity);
     }
 
     use super::*;

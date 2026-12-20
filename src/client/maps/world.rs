@@ -11,9 +11,11 @@ use crate::sim::Simulation;
 use crate::sim::UnitId;
 mod cache;
 mod painter;
+mod passes;
 pub(in crate::client) use painter::{WorldMapView, WorldPainter};
 mod entities;
 mod map;
+mod occupants;
 
 /// Rendering has horizontal seams and bounded polar rows.
 fn render_neighbor(wrap: MapWrap, x: i32, y: i32, dx: i32, dy: i32) -> Option<(i32, i32)> {
@@ -102,7 +104,9 @@ type ProjectedTile = (i32, i32, Vec2);
 
 #[derive(Default)]
 pub(in crate::client) struct WorldScratch {
+    occupants: occupants::Occupants,
     art: cache::ArtCache,
+    passes: passes::Passes,
     order: Vec<ProjectedTile>,
     edges: Vec<ProjectedTile>,
     visible: std::collections::HashSet<(i32, i32)>,
