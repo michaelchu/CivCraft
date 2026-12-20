@@ -66,6 +66,7 @@ impl Simulation {
     pub(super) fn colony_job(&self, actor: &Unit, needed: bool) -> Option<WorkerPlan> {
         let home = self.worker_home(actor)?;
         let continents = self.continent_labels();
+        let threats = self.worker_threats(&continents, actor.owner);
         let land = |(x, y): (i32, i32)| continents[self.map_wrap.index(x, y)];
         let here = land((actor.x, actor.y));
         let cities = self
@@ -91,7 +92,7 @@ impl Simulation {
             };
             let lacking = !self.resource_connected_to_city(home, resource);
             if needed && !(resource.is_strategic() && lacking)
-                || self.worker_in_danger_on(&continents, actor.owner, (probe.x, probe.y))
+                || threats.near(self, (probe.x, probe.y))
             {
                 continue;
             }
@@ -243,6 +244,7 @@ impl Simulation {
     /// finds a use for.
     fn own_sites<T>(&self, actor: &Unit, judge: impl Fn(&Unit) -> Option<T>) -> Vec<(usize, T)> {
         let continents = self.continent_labels();
+        let threats = self.worker_threats(&continents, actor.owner);
         let here = continents[self.map_wrap.index(actor.x, actor.y)];
         let mut probe = actor.clone();
         self.tiles
@@ -256,8 +258,7 @@ impl Simulation {
             .filter_map(|(index, _)| {
                 (probe.x, probe.y) = self.map_wrap.position(index);
                 let found = judge(&probe)?;
-                (!self.worker_in_danger_on(&continents, actor.owner, (probe.x, probe.y)))
-                    .then_some((index, found))
+                (!threats.near(self, (probe.x, probe.y))).then_some((index, found))
             })
             .collect()
     }

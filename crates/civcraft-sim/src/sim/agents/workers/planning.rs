@@ -223,26 +223,23 @@ impl Simulation {
     /// Whether an enemy fighting unit is within three tiles on the same land
     /// (`0x45eae3`). An escort does not count.
     pub(super) fn worker_in_danger(&self, owner: usize, at: (i32, i32)) -> bool {
-        self.worker_in_danger_on(&self.continent_labels(), owner, at)
+        let continents = self.continent_labels();
+        self.worker_threats(&continents, owner).near(self, at)
     }
 
     /// [`Self::worker_in_danger`] for a caller that asks about many tiles and
-    /// fetched the landmass labels once.
-    pub(super) fn worker_in_danger_on(
+    /// fetched the landmass labels once. The enemy's fighting units are
+    /// gathered at the first question and serve every later one.
+    pub(super) fn worker_threats<'a>(
         &self,
-        continents: &[usize],
+        continents: &'a [usize],
         owner: usize,
-        (x, y): (i32, i32),
-    ) -> bool {
-        let here = continents[self.map_wrap.index(x, y)];
-        self.units.iter().any(|unit| {
-            unit.owner != owner
-                && unit.kind.stats().attack > 0
-                && self.map_wrap.step_distance(x, y, unit.x, unit.y) <= 3
-                && continents[self.map_wrap.index(unit.x, unit.y)] == here
-                && self.at_war(owner, unit.owner)
-                && self.spots(owner, unit)
-        })
+    ) -> WorkerThreats<'a> {
+        WorkerThreats {
+            continents,
+            owner,
+            units: std::cell::OnceCell::new(),
+        }
     }
 
     fn same_land_on(&self, continents: &[usize], a: (i32, i32), b: (i32, i32)) -> bool {
@@ -354,10 +351,11 @@ impl Simulation {
         let mut best_score = 0;
         // Nothing below changes land into water, so one fetch serves all.
         let continents = self.continent_labels();
+        let threats = self.worker_threats(&continents, actor.owner);
         for at in tiles {
             if self.tile(at.0, at.1).owner != Some(city.owner)
                 || !self.same_land_on(&continents, (actor.x, actor.y), at)
-                || self.worker_in_danger_on(&continents, actor.owner, at)
+                || threats.near(self, at)
                 || self.workers_at(actor, at) >= WORKERS_PER_TILE
             {
                 continue;
@@ -437,6 +435,7 @@ impl Simulation {
         within: impl Fn((i32, i32)) -> bool,
     ) -> Option<WorkerPlan> {
         let continents = self.continent_labels();
+        let threats = self.worker_threats(&continents, actor.owner);
         let sites = self
             .tiles
             .iter()
@@ -448,7 +447,7 @@ impl Simulation {
                 let at = self.map_wrap.position(index);
                 if !within(at)
                     || !self.same_land_on(&continents, (actor.x, actor.y), at)
-                    || self.worker_in_danger_on(&continents, actor.owner, at)
+                    || threats.near(self, at)
                 {
                     return None;
                 }
@@ -534,11 +533,12 @@ impl Simulation {
         let mut probe = actor.clone();
         let mut buildable = vec![None; self.tiles.len()];
         let continents = self.continent_labels();
+        let threats = self.worker_threats(&continents, actor.owner);
         let mut can_build = |index: usize| {
             *buildable[index].get_or_insert_with(|| {
                 let (x, y) = self.map_wrap.position(index);
                 (probe.x, probe.y) = (x, y);
-                !self.worker_in_danger_on(&continents, actor.owner, (x, y))
+                !threats.near(self, (x, y))
                     && self.worker_projection(&probe, WorkKind::Road).is_some()
             })
         };
@@ -716,4 +716,39 @@ fn change_pays(now: Terrain, after: Terrain) -> bool {
         (all, food + irrigation)
     };
     worth(after) > worth(now)
+}
+
+/// The enemy fighting units that can endanger one nation's Workers, with
+/// the land each stands on.
+pub(super) struct WorkerThreats<'a> {
+    continents: &'a [usize],
+    owner: usize,
+    units: std::cell::OnceCell<Vec<((i32, i32), usize)>>,
+}
+
+impl WorkerThreats<'_> {
+    /// Whether one of them is within three tiles of `at` on the same land.
+    /// The game must be the one the labels came from, its units and wars
+    /// unchanged since the first question.
+    pub(super) fn near(&self, game: &Simulation, (x, y): (i32, i32)) -> bool {
+        let units = self.units.get_or_init(|| {
+            game.units
+                .iter()
+                .filter(|unit| {
+                    unit.owner != self.owner
+                        && unit.kind.stats().attack > 0
+                        && game.at_war(self.owner, unit.owner)
+                        && game.spots(self.owner, unit)
+                })
+                .map(|unit| {
+                    let at = (unit.x, unit.y);
+                    (at, self.continents[game.map_wrap.index(at.0, at.1)])
+                })
+                .collect()
+        });
+        let here = self.continents[game.map_wrap.index(x, y)];
+        units
+            .iter()
+            .any(|&((ux, uy), land)| land == here && game.map_wrap.step_distance(x, y, ux, uy) <= 3)
+    }
 }
