@@ -105,7 +105,7 @@ pub(super) async fn capture(path: &Path, assets: &Assets) {
                 zoom: 128. / (super::super::TILE_W * scale.x),
                 interactive: false,
             };
-            WorldPainter::new(&game, assets).draw_view(assets, view, || {}, || {});
+            WorldPainter::new(&game, assets).draw_view(assets, view, |_| {}, || {});
             let shot = crate::visual_test::capture_screen().unwrap();
             assert_eq!((shot.width, shot.height), (1536, 960));
             let frame = image::RgbaImage::from_raw(1536, 960, shot.bytes).unwrap();

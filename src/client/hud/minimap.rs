@@ -54,6 +54,9 @@ fn cached_owner_color(
 pub(in crate::client) struct MinimapCache {
     revision: Option<u64>,
     texture: Option<Texture2D>,
+    pixels: Option<Image>,
+    lookup: Vec<usize>,
+    dimensions: Option<(i32, i32)>,
     cities: Vec<crate::sim::MinimapCityView>,
 }
 
@@ -80,7 +83,7 @@ fn minimap_tile_at(u: f32, v: f32, map_w: i32, map_h: i32) -> (i32, i32) {
     best
 }
 
-fn minimap_image(sim: &ClientSimulation) -> Image {
+fn paint(sim: &ClientSimulation, cache: &mut MinimapCache) -> std::ops::Range<usize> {
     let wrap = sim.map_wrap();
     let map_w = wrap.width();
     let map_h = wrap.height();
@@ -104,40 +107,85 @@ fn minimap_image(sim: &ClientSimulation) -> Image {
     // isometric diamond edges stay smooth instead of stretching into flat stripes.
     let img_h = 128.max(map_h);
     let img_w = 2 * half_w * img_h / map_h;
-    let mut image = Image::gen_image_color(img_w as u16, img_h as u16, BLACK);
-    for py in 0..img_h {
-        let v = (py as f32 + 0.5) * map_h as f32 / img_h as f32;
-        for px in 0..img_w {
-            let u = (px as f32 + 0.5) * half_w as f32 / img_w as f32;
-            let (tx, ty) = minimap_tile_at(u, v, map_w, map_h);
-            image.set_pixel(
-                px as u32,
-                py as u32,
-                tile_colors[(ty * map_w + tx) as usize],
-            );
+    if cache.dimensions != Some((map_w, map_h)) {
+        cache.dimensions = Some((map_w, map_h));
+        cache.lookup.clear();
+        for py in 0..img_h {
+            let v = (py as f32 + 0.5) * map_h as f32 / img_h as f32;
+            for px in 0..img_w {
+                let u = (px as f32 + 0.5) * half_w as f32 / img_w as f32;
+                let (tx, ty) = minimap_tile_at(u, v, map_w, map_h);
+                cache.lookup.push((ty * map_w + tx) as usize);
+            }
+        }
+        cache.pixels = Some(Image::gen_image_color(img_w as u16, img_h as u16, BLACK));
+        cache.texture = None;
+    }
+    let pixels = cache.pixels.as_mut().unwrap().get_image_data_mut();
+    let mut changed = 0..0;
+    for (i, (&tile, pixel)) in cache.lookup.iter().zip(pixels).enumerate() {
+        let color: [u8; 4] = tile_colors[tile].into();
+        if *pixel != color {
+            *pixel = color;
+            let row = i / img_w as usize;
+            if changed.is_empty() {
+                changed.start = row;
+            }
+            changed.end = row + 1;
         }
     }
-    image
+    changed
+}
+
+#[cfg(test)]
+fn minimap_image(sim: &ClientSimulation) -> Image {
+    let mut cache = MinimapCache::default();
+    paint(sim, &mut cache);
+    cache.pixels.unwrap()
 }
 
 impl Game {
-    /// Rebuilds the cached map picture after the campaign changes.
     fn refresh_minimap(&self) {
         let mut cache = self.presentation.minimap_cache.borrow_mut();
-        if cache.revision != Some(self.sim.view_revision()) {
-            let image = minimap_image(&self.sim);
-            let matches_size = cache.texture.as_ref().is_some_and(|texture| {
-                texture.width() as u16 == image.width && texture.height() as u16 == image.height
-            });
-            if matches_size {
-                cache.texture.as_ref().unwrap().update(&image);
-            } else {
-                let texture = Texture2D::from_image(&image);
-                texture.set_filter(FilterMode::Linear);
-                cache.texture = Some(texture);
+        if cache.revision == Some(self.sim.view_revision()) {
+            return;
+        }
+        let started = crate::client::world::profile_start();
+        let changed = paint(&self.sim, &mut cache);
+        let image = cache.pixels.as_ref().unwrap();
+        let rows;
+        if let Some(texture) = cache.texture.as_ref() {
+            rows = changed.len();
+            if rows == image.height as usize {
+                texture.update(image);
+            } else if rows > 0 {
+                let stride = image.width as usize * 4;
+                let band = Image {
+                    width: image.width,
+                    height: rows as u16,
+                    bytes: image.bytes[changed.start * stride..changed.end * stride].to_vec(),
+                };
+                texture.update_part(
+                    &band,
+                    0,
+                    changed.start as i32,
+                    i32::from(band.width),
+                    i32::from(band.height),
+                );
             }
-            cache.cities = self.sim.minimap_city_views();
-            cache.revision = Some(self.sim.view_revision());
+        } else {
+            rows = image.height as usize;
+            let uploaded = Texture2D::from_image(image);
+            uploaded.set_filter(FilterMode::Nearest);
+            cache.texture = Some(uploaded);
+        }
+        cache.cities = self.sim.minimap_city_views();
+        cache.revision = Some(self.sim.view_revision());
+        if let Some(started) = started {
+            eprintln!(
+                "minimap_cpu_us={} uploaded_rows={rows}",
+                started.elapsed().as_micros()
+            );
         }
     }
 
@@ -239,6 +287,19 @@ mod tests {
         let py = ((v * f32::from(image.height) / map_h as f32).floor() as i32)
             .clamp(0, i32::from(image.height) - 1) as u32;
         (px, py)
+    }
+
+    #[test]
+    fn minimap_upload_tracks_dirty_rows() {
+        let sim = ClientSimulation::new(crate::test_support::seeded_map());
+        let mut cache = MinimapCache::default();
+        paint(&sim, &mut cache);
+        assert!(paint(&sim, &mut cache).is_empty());
+        let image = cache.pixels.as_mut().unwrap();
+        image.set_pixel(0, 3, crate::client::BLANK);
+        image.set_pixel(5, 6, crate::client::BLANK);
+        assert_eq!(paint(&sim, &mut cache), 3..7);
+        assert_eq!(cache.pixels.unwrap().bytes, minimap_image(&sim).bytes);
     }
 
     #[test]

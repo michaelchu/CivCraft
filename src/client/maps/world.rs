@@ -9,6 +9,7 @@ use super::{
 #[cfg(test)]
 use crate::sim::Simulation;
 use crate::sim::UnitId;
+mod cache;
 mod painter;
 pub(in crate::client) use painter::{WorldMapView, WorldPainter};
 mod entities;
@@ -90,12 +91,49 @@ pub(in crate::client) fn projected_screen_position(
         viewport.y + viewport.h * 0.5 + dy * WORLD_ART_SCALE * zoom,
     )
 }
-fn visible_world_tiles(
-    wrap: MapWrap,
-    viewport: Rect,
-    camera: Vec2,
-    zoom: f32,
-) -> Vec<(i32, i32, Vec2)> {
+pub(in crate::client) fn profile_start() -> Option<std::time::Instant> {
+    static PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    PROFILE
+        .get_or_init(|| std::env::var_os("CIVCRAFT_RENDER_STATS").is_some())
+        .then(std::time::Instant::now)
+}
+
+type ProjectedTile = (i32, i32, Vec2);
+
+#[derive(Default)]
+pub(in crate::client) struct WorldScratch {
+    art: cache::ArtCache,
+    order: Vec<ProjectedTile>,
+    edges: Vec<ProjectedTile>,
+    visible: std::collections::HashSet<(i32, i32)>,
+    fog: Option<super::fog::FogBatch>,
+}
+
+// Split at the seam in storage order so overlapping sprites keep their original
+// painter order. Round outwards and keep the exact screen-space check below.
+fn candidate_columns(width: i32, y: i32, camera_x: f32, span: f32) -> impl Iterator<Item = i32> {
+    let middle = (camera_x - y.rem_euclid(2) as f32) * 0.5;
+    let first = (middle - span).floor() as i32;
+    let last = (middle + span).ceil() as i32;
+    let start = first.rem_euclid(width);
+    let end = last.rem_euclid(width) + 1;
+    let ranges = if last - first + 1 >= width {
+        [0..width, 0..0]
+    } else if start < end {
+        [start..end, 0..0]
+    } else {
+        [0..end, start..width]
+    };
+    ranges.into_iter().flatten()
+}
+
+fn visible_world_tiles(wrap: MapWrap, view: WorldMapView, tiles: &mut Vec<ProjectedTile>) -> usize {
+    let WorldMapView {
+        viewport,
+        camera,
+        zoom,
+        ..
+    } = view;
     let origin = viewport.y + viewport.h * 0.5;
     let step = TILE_H * 0.5 * zoom;
     let first = (camera.y + (viewport.y - 80.0 - origin) / step)
@@ -104,6 +142,25 @@ fn visible_world_tiles(
     let last = (camera.y + (viewport.bottom() + 80.0 - origin) / step)
         .ceil()
         .min((wrap.height() - 1) as f32) as i32;
+    project_rows(wrap, view, first..=last, 80.0, tiles)
+}
+
+fn project_rows(
+    wrap: MapWrap,
+    view: WorldMapView,
+    rows: impl Iterator<Item = i32>,
+    padding: f32,
+    tiles: &mut Vec<ProjectedTile>,
+) -> usize {
+    let WorldMapView {
+        viewport,
+        camera,
+        zoom,
+        ..
+    } = view;
+    tiles.clear();
+    let mut candidates = 0;
+    let span = viewport.w * 0.5 / (TILE_W * zoom) + 1.0;
     let geometry = DiamondGeometry::new(wrap.width() * 2, wrap.height(), true)
         .expect("valid Civ III world geometry");
     let camera_px = (camera.x + 1.0) * DIAMOND_CELL_W;
@@ -113,34 +170,89 @@ fn visible_world_tiles(
     let vp_cy = viewport.y + viewport.h * 0.5;
     let min_x = viewport.x - TILE_W * zoom;
     let max_x = viewport.right() + TILE_W * zoom;
-    let min_y = viewport.y - 80.0;
-    let max_y = viewport.bottom() + 80.0;
-    let mut tiles = Vec::with_capacity(((last - first + 1).max(0) * wrap.width()) as usize);
-    for y in first..=last {
+    for y in rows {
+        let (_, tile_py) = geometry.tile_center_virtual(0, y);
+        let screen_y = vp_cy + (tile_py - camera_py) * WORLD_ART_SCALE * zoom;
+        if screen_y < viewport.y - padding || screen_y > viewport.bottom() + padding {
+            continue;
+        }
         let row_parity = y.rem_euclid(2);
-        for x in 0..wrap.width() {
-            let (tile_px, tile_py) = geometry.tile_center_virtual(2 * x + row_parity, y);
+        for x in candidate_columns(wrap.width(), y, camera.x, span) {
+            candidates += 1;
+            let (tile_px, _) = geometry.tile_center_virtual(2 * x + row_parity, y);
             let dx = (tile_px - camera_px + width_px * 0.5).rem_euclid(width_px) - width_px * 0.5;
-            let dy = tile_py - camera_py;
-            let center = vec2(
-                vp_cx + dx * WORLD_ART_SCALE * zoom,
-                vp_cy + dy * WORLD_ART_SCALE * zoom,
-            );
-            if center.x < min_x || center.x > max_x || center.y < min_y || center.y > max_y {
+            let center = vec2(vp_cx + dx * WORLD_ART_SCALE * zoom, screen_y);
+            if center.x < min_x || center.x > max_x {
                 continue;
             }
             tiles.push((x, y, center));
         }
     }
-    tiles
+    candidates
 }
 #[cfg(test)]
 mod visibility_tests {
     use super::super::{MAP_H, MAP_W, MAX_ZOOM, START_ZOOM, ZOOMED_OUT};
     use super::*;
     #[test]
+    fn projection_work_depends_on_viewport_and_reuses_storage() {
+        let view = WorldMapView {
+            viewport: Rect::new(0.0, 0.0, 1280.0, 720.0),
+            camera: vec2(1.5, 48.0),
+            zoom: 1.0,
+            interactive: true,
+        };
+        let mut tiles = Vec::new();
+        let narrow =
+            visible_world_tiles(MapWrap::with_dimensions(80, 96).unwrap(), view, &mut tiles);
+        let capacity = tiles.capacity();
+        let wide =
+            visible_world_tiles(MapWrap::with_dimensions(512, 96).unwrap(), view, &mut tiles);
+        assert_eq!(narrow, wide);
+        assert!(wide > 0 && wide <= 19 * 37);
+        assert_eq!(tiles.capacity(), capacity);
+        eprintln!("512 columns: {wide} candidates, {} retained", tiles.len());
+    }
+
+    #[test]
+    fn decorative_rows_match_full_scan_and_skip_distant_poles() {
+        let wrap = MapWrap::X;
+        let h = wrap.height();
+        let rows = [-2, -1, h, h + 1, h + 2];
+        let mut tiles = Vec::new();
+        for cy in [0.0, h as f32 * 0.5, h as f32] {
+            for zoom in [0.65, 1.0, 1.25] {
+                let viewport = Rect::new(80.0, 10.0, 602.0, 320.0);
+                let view = WorldMapView {
+                    viewport,
+                    camera: vec2(-0.25, cy),
+                    zoom,
+                    interactive: false,
+                };
+                let pad = TILE_H * zoom;
+                let candidates = project_rows(wrap, view, rows.into_iter(), pad, &mut tiles);
+                let expected: Vec<_> = rows
+                    .into_iter()
+                    .flat_map(|y| (0..wrap.width()).map(move |x| (x, y, view.project(wrap, x, y))))
+                    .filter(|(_, _, p)| {
+                        p.x >= viewport.x - TILE_W * zoom
+                            && p.x <= viewport.right() + TILE_W * zoom
+                            && p.y >= viewport.y - pad
+                            && p.y <= viewport.bottom() + pad
+                    })
+                    .collect();
+                assert_eq!(tiles, expected);
+                if cy == h as f32 * 0.5 {
+                    assert_eq!(candidates, 0);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn row_culling_preserves_original_tiles_and_painter_order_at_wrap_and_poles() {
         for viewport in [
+            Rect::new(15.0, 22.0, 12000.0, 400.0),
             Rect::new(0.0, 46.0, 484.0, 426.0),
             Rect::new(0.0, 46.0, 1284.0, 726.0),
             Rect::new(0.0, 46.0, 2800.0, 1700.0),
@@ -148,9 +260,10 @@ mod visibility_tests {
             for camera in [
                 vec2(0.0, 0.0),
                 vec2(2.0 * MAP_W as f32 - 0.2, (MAP_H - 1) as f32),
+                vec2(-3.25, 9.5),
                 vec2(23.4, 18.8),
             ] {
-                for zoom in [ZOOMED_OUT, START_ZOOM, MAX_ZOOM] {
+                for zoom in [0.65, ZOOMED_OUT, START_ZOOM, MAX_ZOOM] {
                     let mut reference: Vec<_> = (0..MapWrap::X.height())
                         .flat_map(|y| (0..MapWrap::X.width()).map(move |x| (x, y)))
                         .map(|(x, y)| {
@@ -168,10 +281,15 @@ mod visibility_tests {
                             || p.y < viewport.y - 80.0
                             || p.y > viewport.bottom() + 80.0)
                     });
-                    assert_eq!(
-                        visible_world_tiles(MapWrap::X, viewport, camera, zoom,),
-                        reference
-                    );
+                    let mut tiles = Vec::new();
+                    let view = WorldMapView {
+                        viewport,
+                        camera,
+                        zoom,
+                        interactive: true,
+                    };
+                    visible_world_tiles(MapWrap::X, view, &mut tiles);
+                    assert_eq!(tiles, reference);
                 }
             }
         }

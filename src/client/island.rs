@@ -49,7 +49,7 @@ pub async fn capture_island(path: &str, art: Option<&str>, reference: bool) {
             zoom,
             interactive: false,
         };
-        WorldPainter::new(&game, &assets).draw_view(&assets, view, || {}, || {});
+        WorldPainter::new(&game, &assets).draw_view(&assets, view, |_| {}, || {});
     }
     crate::visual_test::capture_screen()
         .unwrap()

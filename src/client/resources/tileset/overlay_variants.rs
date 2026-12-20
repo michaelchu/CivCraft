@@ -3,7 +3,7 @@ use super::art_variant;
 use crate::client::{Game, Terrain};
 use crate::world::{TerrainBase, topology::MapWrap};
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(in crate::client) struct OverlayChoice {
     pub(in crate::client) mask: u8,
     pub(in crate::client) water_edges: u8,
@@ -11,58 +11,22 @@ pub(in crate::client) struct OverlayChoice {
     pub(in crate::client) vegetation: Option<Terrain>,
     pub(in crate::client) snow: bool,
     pub(in crate::client) detail: u8,
-    pub(super) channel: u8,
+    pub(in crate::client) channel: u8,
 }
 
-#[derive(Default)]
-pub(in crate::client) struct OverlayCache {
-    stamp: Option<(MapWrap, u64, u64)>,
-    cells: Vec<OverlayChoice>,
-}
-
+// Each seeded pick depends only on its tile and immediate neighbors. The
+// painter stores these choices alongside the other chunk-local decisions.
 pub(in crate::client) fn overlay_choice(game: &Game, index: usize) -> OverlayChoice {
-    let mut cache = game.presentation.overlay_cache.borrow_mut();
     let wrap = game.sim.map_wrap();
     let seed = game.world_seed();
-    let stamp = (wrap, seed, game.sim.view_revision());
-    if cache.stamp != Some(stamp) {
-        let tile = |i| {
-            let (x, y) = wrap.position(i);
-            game.sim.render_tile_view(x, y)
-        };
-        cache.cells = layout(wrap, seed, |i| {
-            let t = tile(i);
-            t.seen.then_some((t.terrain, t.base_terrain))
-        });
-        let mut details = vec![None; wrap.tile_count()];
-        let mut channels = vec![None; wrap.tile_count()];
-        for i in 0..wrap.tile_count() {
-            let t = tile(i);
-            if !t.seen {
-                continue;
-            }
-            details[i] = super::overlays::detail_row(t.terrain, true);
-            // An inland channel has two compatible sheets. Single arms,
-            // mouths and floodplains still use the mandatory bank rules.
-            let (x, y) = wrap.position(i);
-            let [n, e, s] = [1, 2, 3].map(|d| {
-                wrap.eight_way_neighbor(x, y, d)
-                    .map(|(a, b)| tile(wrap.index(a, b)))
-                    .filter(|t| t.seen)
-                    .map_or(0, |t| t.river_edges)
-            });
-            channels[i] = crate::client::rivers::river_junction_index(n, e, s, t.river_edges)
-                .filter(|mask| mask.count_ones() > 1);
-        }
-        let detail = spaced::<3, _>(wrap, seed, 64536, &details);
-        let channel = spaced::<2, _>(wrap, seed, 0x845fed, &channels);
-        for (i, cell) in cache.cells.iter_mut().enumerate() {
-            cell.detail = detail[i];
-            cell.channel = channel[i];
-        }
-        cache.stamp = Some(stamp);
-    }
-    cache.cells[index]
+    let mut choice = choice_at(wrap, seed, index, |i| {
+        let (x, y) = wrap.position(i);
+        let t = game.sim.render_tile_view(x, y);
+        t.seen.then_some((t.terrain, t.base_terrain))
+    });
+    choice.detail = art_variant(seed, index, 64536, 3) as u8;
+    choice.channel = art_variant(seed, index, 0x845fed, 2) as u8;
+    choice
 }
 
 /// Whether a mountain wears snow. Civ III stores this per mountain, over
@@ -102,84 +66,93 @@ pub(in crate::client) fn edge_linked(
     }
 }
 
+#[cfg(test)]
 fn layout(
     wrap: MapWrap,
     seed: u64,
     at: impl Fn(usize) -> Option<(Terrain, TerrainBase)>,
 ) -> Vec<OverlayChoice> {
+    (0..wrap.tile_count())
+        .map(|i| choice_at(wrap, seed, i, &at))
+        .collect()
+}
+fn choice_at(
+    wrap: MapWrap,
+    seed: u64,
+    i: usize,
+    at: impl Fn(usize) -> Option<(Terrain, TerrainBase)>,
+) -> OverlayChoice {
     use Terrain::{Forest, Hills, Jungle, Mountains, Volcano};
     let step = |i, d| {
         let (x, y) = wrap.position(i);
         wrap.eight_way_neighbor(x, y, d)
             .map(|(u, v)| wrap.index(u, v))
     };
-    let mut cells = vec![OverlayChoice::default(); wrap.tile_count()];
-    for (i, cell) in cells.iter_mut().enumerate() {
-        let Some((kind @ (Hills | Mountains | Volcano), base)) = at(i) else {
+    let mut cell = OverlayChoice::default();
+    let Some((kind @ (Hills | Mountains | Volcano), base)) = at(i) else {
+        return cell;
+    };
+    let (mut forests, mut jungles, mut open) = (0, 0, false);
+    let mut plains = 0;
+    let mut grass = 0;
+    let mut land = 0;
+    for (bit, d) in [7, 1, 5, 3].into_iter().enumerate() {
+        let Some(j) = step(i, d) else {
             continue;
         };
-        let (mut forests, mut jungles, mut open) = (0, 0, false);
-        let mut plains = 0;
-        let mut grass = 0;
-        let mut land = 0;
-        for (bit, d) in [7, 1, 5, 3].into_iter().enumerate() {
-            let Some(j) = step(i, d) else {
-                continue;
-            };
-            match at(j).map(|p| p.0) {
-                Some(Hills | Mountains | Volcano) => {
-                    if edge_linked(wrap, i, j, matches!(d, 1 | 5)) {
-                        cell.mask |= 1 << bit;
-                    }
+        match at(j).map(|p| p.0) {
+            Some(Hills | Mountains | Volcano) => {
+                if edge_linked(wrap, i, j, matches!(d, 1 | 5)) {
+                    cell.mask |= 1 << bit;
                 }
-                Some(Forest) => forests += 1,
-                Some(Jungle) => jungles += 1,
-                other => {
-                    open = true;
-                    if other.is_some_and(|terrain| terrain.is_water()) {
-                        cell.water_edges |= 1 << bit;
-                    } else if let Some(terrain) = other {
-                        land += 1;
-                        plains += usize::from(terrain == Terrain::Plains);
-                        grass += usize::from(matches!(
-                            terrain,
-                            Terrain::Grassland | Terrain::GrasslandShield
-                        ));
-                    }
+            }
+            Some(Forest) => forests += 1,
+            Some(Jungle) => jungles += 1,
+            other => {
+                open = true;
+                if other.is_some_and(|terrain| terrain.is_water()) {
+                    cell.water_edges |= 1 << bit;
+                } else if let Some(terrain) = other {
+                    land += 1;
+                    plains += usize::from(terrain == Terrain::Plains);
+                    grass += usize::from(matches!(
+                        terrain,
+                        Terrain::Grassland | Terrain::GrasslandShield
+                    ));
                 }
             }
         }
-        // Only mountains take snow from their latitude. There is no snowy
-        // hill sheet, and volcanoes are snowy on tundra and ice alone.
-        let cold = matches!(base, TerrainBase::Tundra | TerrainBase::Ice);
-        cell.snow = kind != Hills && cold || kind == Mountains && snowcapped(wrap, seed, i);
-        // Civ III draws woods on a slope only when nothing but woods and
-        // other high ground surrounds it. Unseen land counts as open.
-        cell.vegetation = if cell.snow || open || forests + jungles == 0 {
-            None
-        } else if forests > jungles || forests == jungles && art_variant(seed, i, 0x746965, 2) == 0
-        {
-            Some(Forest)
-        } else {
-            Some(Jungle)
-        };
-        // Only known open land edges vote. Keep the original soil on ties.
-        if kind == Hills && cell.vegetation.is_none() {
-            cell.hill_soil = Some(if plains * 2 > land {
-                TerrainBase::Plains
-            } else if grass * 2 > land {
-                TerrainBase::Grassland
-            } else {
-                base
-            });
-        }
     }
-    cells
+    // Only mountains take snow from their latitude. There is no snowy
+    // hill sheet, and volcanoes are snowy on tundra and ice alone.
+    let cold = matches!(base, TerrainBase::Tundra | TerrainBase::Ice);
+    cell.snow = kind != Hills && cold || kind == Mountains && snowcapped(wrap, seed, i);
+    // Civ III draws woods on a slope only when nothing but woods and
+    // other high ground surrounds it. Unseen land counts as open.
+    cell.vegetation = if cell.snow || open || forests + jungles == 0 {
+        None
+    } else if forests > jungles || forests == jungles && art_variant(seed, i, 0x746965, 2) == 0 {
+        Some(Forest)
+    } else {
+        Some(Jungle)
+    };
+    // Only known open land edges vote. Keep the original soil on ties.
+    if kind == Hills && cell.vegetation.is_none() {
+        cell.hill_soil = Some(if plains * 2 > land {
+            TerrainBase::Plains
+        } else if grass * 2 > land {
+            TerrainBase::Grassland
+        } else {
+            base
+        });
+    }
+    cell
 }
 
 // A small variant pool cannot forbid all adjacent matches. Prefer a
 // short pair over forcing an alternating stripe. Unrelated shapes never
 // compete, even if they happen to share the same variant number.
+#[cfg(test)]
 fn spaced<const N: usize, K: Eq>(
     _wrap: MapWrap,
     seed: u64,

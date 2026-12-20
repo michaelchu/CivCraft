@@ -76,6 +76,7 @@ const NODE_OVERRIDES: &[(&str, &str)] = &[
 /// folders: they sit at the root node (or their `NODE_OVERRIDES` node).
 const ROOT_MODULE_FOLDERS: &[&str] = &[
     "agent_api",
+    "client_api",
     "client_views",
     "fixtures",
     "presentation",
