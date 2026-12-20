@@ -1,4 +1,9 @@
 //! A computer nation at peace leaves Monarchy for the better Republic (AI-01).
+//!
+//! The nation is handed The Republic as the run opens. An advance that some
+//! government requires makes a computer review at once, so the revolution
+//! does not wait on the turn's chance, which a war planned early (LAT-42)
+//! could hold off for the whole run.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
@@ -6,6 +11,7 @@ use crate::{
     rules::Tech,
     sim::{
         Government, Pact, Simulation, UnitKind,
+        drive::Drive,
         fixtures::{CivPreset, TileSurface, WorldBuilder},
     },
     world::{GeneratedMap, Terrain},
@@ -15,10 +21,9 @@ use serde_json::{Value, json};
 const RIVAL: usize = 0;
 const SUBJECT: usize = 1;
 
-/// A review comes once in 16 turns on average for a Religious nation.
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "government-review",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -28,18 +33,42 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
 .turns(80);
 
 fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
-    let technologies = [
+    // Everything The Republic needs, so that the nation can be given it.
+    let named = |name| Tech::from_name(name).expect("a Civ III advance");
+    let (laws, philosophy) = (named("Code of Laws"), named("Philosophy"));
+    let subject = [
         Tech::ALPHABET,
         Tech::BRONZE_WORKING,
         Tech::MONARCHY,
+        Tech::WRITING,
+        laws,
+        Tech::CEREMONIAL_BURIAL,
+        Tech::MYSTICISM,
+        philosophy,
+    ];
+    let rival = [
+        Tech::ALPHABET,
+        Tech::BRONZE_WORKING,
+        Tech::MONARCHY,
+        Tech::WRITING,
+        laws,
+        Tech::CEREMONIAL_BURIAL,
+        Tech::MYSTICISM,
+        philosophy,
         Tech::THE_REPUBLIC,
     ];
     let mut game = WorldBuilder::ocean_campaign(
         map,
-        &["egypt", "india"].map(|id| CivPreset {
-            id,
-            technologies: Some(&technologies),
-        }),
+        &[
+            CivPreset {
+                id: "egypt",
+                technologies: Some(&rival),
+            },
+            CivPreset {
+                id: "india",
+                technologies: Some(&subject),
+            },
+        ],
     );
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(100, -1000);
@@ -67,6 +96,13 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 struct Review(Vec<Government>);
 
 impl ScenarioRun for Review {
+    fn before_turn(&mut self, game: &mut Simulation, completed_turns: u32) {
+        if completed_turns == 0 {
+            let given = game.transfer_treaty_technology(RIVAL, SUBJECT, Tech::THE_REPUBLIC);
+            assert!(given, "the subject can be given The Republic");
+        }
+    }
+
     fn observe_turn(&mut self, game: &Simulation, _turn: u32) -> Value {
         let government = game.players()[SUBJECT].government;
         if self.0.last() != Some(&government) {
