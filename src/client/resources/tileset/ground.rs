@@ -8,8 +8,16 @@ use crate::client::{
     mesh_is_full,
 };
 use crate::{sim::RenderTileView, world::TerrainBase};
-use std::{cell::RefCell, collections::HashMap};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    sync::{
+        LazyLock,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
+use crate::client::performance::render::{CacheEvent, cache_event};
 mod repeats;
 
 const CELL_W: usize = WIDTH + 2;
@@ -482,10 +490,95 @@ impl PolarCap {
     }
 }
 
+type CornerKey = (Junction, Option<PolarCap>);
+
+// Slots never move within an atlas. Even counting every combination of four
+// ground types, all variants and water-only cap keys fits in u16 pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Slot {
+    page: u16,
+    cell: u8,
+}
+
+impl Slot {
+    fn new(index: usize) -> Self {
+        Self {
+            page: u16::try_from(index / (PAGE * PAGE)).expect("ground atlas page"),
+            cell: u8::try_from(index % (PAGE * PAGE)).expect("ground atlas cell"),
+        }
+    }
+}
+
+/// A chunk can outlive a tileset or be drawn with different review assets.
+/// Cache only the most recent atlas's slots and retain the original keys.
+#[derive(Debug)]
+pub(in crate::client) struct GroundCorners {
+    keys: [CornerKey; 4],
+    resolved: Cell<Option<(usize, [Slot; 4])>>,
+}
+
+impl PartialEq for GroundCorners {
+    fn eq(&self, other: &Self) -> bool {
+        self.keys == other.keys
+    }
+}
+
+impl GroundCorners {
+    fn slots(&self, atlas_id: usize, resolve: impl FnMut(CornerKey) -> Slot) -> [Slot; 4] {
+        if let Some((id, slots)) = self.resolved.get()
+            && id == atlas_id
+        {
+            return slots;
+        }
+        let slots = self.keys.map(resolve);
+        self.resolved.set(Some((atlas_id, slots)));
+        slots
+    }
+}
+
+// Every atlas page shares the same UVs. Keep one template per cell and
+// orientation, independent of camera, zoom, map size and atlas lifetime.
+#[derive(Clone, Copy)]
+struct CornerVertex {
+    x: f32,
+    y: f32,
+    u: f32,
+    v: f32,
+}
+
+type CellGeometry = [[CornerVertex; 4]; 4];
+static GEOMETRY: LazyLock<[CellGeometry; PAGE * PAGE]> = LazyLock::new(|| {
+    std::array::from_fn(|cell| {
+        let (left, top) = (cell % PAGE * CELL_W, cell / PAGE * CELL_H);
+        std::array::from_fn(|side| {
+            let (sx, sy) = SIDES[side];
+            [(0., 0.), (0.25, -0.25), (0., -0.5), (-0.25, -0.25)].map(|(mut x, mut y)| {
+                for _ in 0..side {
+                    (x, y) = (-y, x);
+                }
+                let u = (left as f32 + 1.0 + (0.5 + x - sx as f32 * 0.5) * WIDTH as f32)
+                    / (PAGE * CELL_W) as f32;
+                let v = (top as f32 + 1.0 + (0.5 + y - sy as f32 * 0.5) * HEIGHT as f32)
+                    / (PAGE * CELL_H) as f32;
+                CornerVertex { x, y, u, v }
+            })
+        })
+    })
+});
+
 #[derive(Default)]
 struct Atlas {
-    cells: HashMap<(Junction, Option<PolarCap>), usize>,
+    cells: HashMap<CornerKey, usize>,
     pages: Vec<Mesh>,
+    warmed: usize,
+}
+
+impl Atlas {
+    // Never allocate a page speculatively. Across this atlas's lifetime, limit
+    // all speculative insertions together to at most one page worth of cells.
+    fn can_warm(&self) -> bool {
+        self.warmed < PAGE * PAGE && !self.cells.len().is_multiple_of(PAGE * PAGE)
+    }
 }
 
 /// The ground tiles and the atlas of the corner junctions drawn from them.
@@ -493,6 +586,7 @@ pub(super) struct BaseTerrain {
     art: GroundArt,
     pub(super) biome_hills: bool,
     polar: Option<Image>,
+    atlas_id: usize,
     atlas: RefCell<Atlas>,
 }
 
@@ -518,27 +612,26 @@ impl BaseTerrain {
         if let Some(sheet) = &mut polar {
             prepare_keyed_overlay(sheet);
         }
+        static NEXT_ATLAS: AtomicUsize = AtomicUsize::new(0);
         Ok(Self {
             art,
+            atlas_id: NEXT_ATLAS.fetch_add(1, Ordering::Relaxed),
             biome_hills: theme.paths.contains_key("hills-plains"),
             polar,
             atlas: RefCell::default(),
         })
     }
 
-    fn queue_corner(
-        &self,
-        key: Junction,
-        cap: Option<PolarCap>,
-        side: usize,
-        center: Vec2,
-        size: Vec2,
-    ) {
-        let mut atlas = self.atlas.borrow_mut();
+    fn resolve(&self, atlas: &mut Atlas, (key, cap): CornerKey, event: CacheEvent) -> Slot {
+        let cap = cap.filter(|_| self.polar.is_some());
         let next = atlas.cells.len();
         let index = *atlas.cells.entry((key, cap)).or_insert(next);
-        let page = index / (PAGE * PAGE);
-        let cell = index % (PAGE * PAGE);
+        let slot = Slot::new(index);
+        if index != next {
+            return slot;
+        }
+        let page = usize::from(slot.page);
+        let cell = usize::from(slot.cell);
         let (left, top) = (cell % PAGE * CELL_W, cell / PAGE * CELL_H);
         if page == atlas.pages.len() {
             let image =
@@ -552,34 +645,29 @@ impl BaseTerrain {
             });
         }
         let mesh = &mut atlas.pages[page];
-        if index == next {
-            let mut image = self.art.rasterize_base(key);
-            if let (Some(cap), Some(sheet)) = (cap, self.polar.as_ref()) {
-                cap.paint(sheet, &mut image);
-            }
-            mesh.texture.as_ref().unwrap().update_part(
-                &image,
-                left as i32,
-                top as i32,
-                CELL_W as i32,
-                CELL_H as i32,
-            );
+        cache_event(event);
+        let mut image = self.art.rasterize_base(key);
+        if let (Some(cap), Some(sheet)) = (cap, self.polar.as_ref()) {
+            cap.paint(sheet, &mut image);
         }
+        mesh.texture.as_ref().unwrap().update_part(
+            &image,
+            left as i32,
+            top as i32,
+            CELL_W as i32,
+            CELL_H as i32,
+        );
+        slot
+    }
+
+    fn queue_corner(mesh: &mut Mesh, geometry: &[CornerVertex; 4], center: Vec2, size: Vec2) {
         if mesh_is_full(mesh) {
             draw_mesh(mesh);
             mesh.vertices.clear();
             mesh.indices.clear();
         }
         let base = mesh.vertices.len() as u16;
-        let (sx, sy) = SIDES[side];
-        for (mut x, mut y) in [(0.0, 0.0), (0.25, -0.25), (0.0, -0.5), (-0.25, -0.25)] {
-            for _ in 0..side {
-                (x, y) = (-y, x);
-            }
-            let u = (left as f32 + 1.0 + (0.5 + x - sx as f32 * 0.5) * WIDTH as f32)
-                / (PAGE * CELL_W) as f32;
-            let v = (top as f32 + 1.0 + (0.5 + y - sy as f32 * 0.5) * HEIGHT as f32)
-                / (PAGE * CELL_H) as f32;
+        for &CornerVertex { x, y, u, v } in geometry {
             mesh.vertices.push(Vertex::new(
                 center.x + x * size.x,
                 center.y + y * size.y,
@@ -604,12 +692,7 @@ impl BaseTerrain {
         }
     }
 
-    fn junctions(
-        game: &Game,
-        x: i32,
-        y: i32,
-        biome_hills: bool,
-    ) -> [(Junction, Option<PolarCap>); 4] {
+    fn junctions(game: &Game, x: i32, y: i32, biome_hills: bool) -> GroundCorners {
         let wrap = game.sim.map_wrap();
         let px = 2 * x + y.rem_euclid(2);
 
@@ -634,7 +717,7 @@ impl BaseTerrain {
             [c, se, ss, sw],
             [nw, c, sw, ww],
         ];
-        std::array::from_fn(|side| {
+        let keys = std::array::from_fn(|side| {
             let tiles = corner_tiles[side];
             let (dx, dy) = SIDES[side];
             let jx = (px + dx).rem_euclid(2 * wrap.width());
@@ -662,31 +745,40 @@ impl BaseTerrain {
                 },
                 cap,
             )
-        })
+        });
+        GroundCorners {
+            keys,
+            resolved: Cell::default(),
+        }
     }
 
     fn queue_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
-        self.queue_junctions(Self::junctions(game, x, y, self.biome_hills), center, size);
+        self.queue_junctions(&Self::junctions(game, x, y, self.biome_hills), center, size);
     }
-    fn queue_junctions(
-        &self,
-        corners: [(Junction, Option<PolarCap>); 4],
-        center: Vec2,
-        size: Vec2,
-    ) {
-        for (side, (key, cap)) in corners.into_iter().enumerate() {
+    fn queue_junctions(&self, corners: &GroundCorners, center: Vec2, size: Vec2) {
+        #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+        {
+            let (key, cap) = corners.keys[1];
             let cap = cap.filter(|_| self.polar.is_some());
-            #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
-            if side == 1 {
-                crate::client::island::showcase::record(
-                    center + Vec2::new(size.x * 0.5, 0.),
-                    || match cap {
-                        Some(PolarCap::Front(row, variant)) => format!("polar {row} {variant}"),
-                        _ => format!("ground {:?} {}", key.ground, key.variant),
-                    },
-                );
-            }
-            self.queue_corner(key, cap, side, center, size);
+            crate::client::island::showcase::record(center + Vec2::new(size.x * 0.5, 0.), || {
+                match cap {
+                    Some(PolarCap::Front(row, variant)) => format!("polar {row} {variant}"),
+                    _ => format!("ground {:?} {}", key.ground, key.variant),
+                }
+            });
+        }
+        let mut atlas = self.atlas.borrow_mut();
+        let slots = corners.slots(self.atlas_id, |key| {
+            self.resolve(&mut atlas, key, CacheEvent::Ground)
+        });
+        let geometry = &*GEOMETRY;
+        for (side, slot) in slots.into_iter().enumerate() {
+            Self::queue_corner(
+                &mut atlas.pages[usize::from(slot.page)],
+                &geometry[usize::from(slot.cell)][side],
+                center,
+                size,
+            );
         }
     }
 
@@ -702,13 +794,30 @@ impl ArtTileset {
         x: i32,
         y: i32,
         biome_hills: bool,
-    ) -> [(Junction, Option<PolarCap>); 4] {
+    ) -> GroundCorners {
         BaseTerrain::junctions(game, x, y, biome_hills)
+    }
+
+    pub(in crate::client) fn prewarm_ground(&self, game: &Game, x: i32, y: i32) {
+        let mut atlas = self.ground.atlas.borrow_mut();
+        if !atlas.can_warm() {
+            return;
+        }
+        let corners = BaseTerrain::junctions(game, x, y, self.ground.biome_hills);
+        for (key, cap) in corners.keys {
+            let key = (key, cap.filter(|_| self.ground.polar.is_some()));
+            if !atlas.cells.contains_key(&key) {
+                self.ground
+                    .resolve(&mut atlas, key, CacheEvent::PrefetchedGround);
+                atlas.warmed += 1;
+                break;
+            }
+        }
     }
 
     pub(in crate::client) fn queue_junctions(
         &self,
-        corners: [(Junction, Option<PolarCap>); 4],
+        corners: &GroundCorners,
         center: Vec2,
         size: Vec2,
     ) {
@@ -748,6 +857,74 @@ mod tests {
     use super::Ground::{Coast, Desert, Grass, Ice, Ocean, Plains, Sea, Tundra};
     use super::{CELL_W, GroundArt, Junction};
     use crate::client::{BLACK, BLUE, Color, DARKBLUE, GREEN, Image};
+
+    #[test]
+    fn speculative_uploads_require_an_open_page_and_budget() {
+        use super::{Atlas, PAGE};
+        let mut atlas = Atlas::default();
+        assert!(!atlas.can_warm());
+        for i in 0..PAGE * PAGE {
+            let key = Junction {
+                ground: [Grass; 4],
+                variant: i as u8,
+            };
+            atlas.cells.insert((key, None), i);
+            assert_eq!(atlas.can_warm(), i + 1 < PAGE * PAGE);
+        }
+        atlas.cells.retain(|_, i| *i == 0);
+        atlas.warmed = PAGE * PAGE;
+        assert!(!atlas.can_warm());
+    }
+
+    #[test]
+    fn resolved_corners_belong_to_the_atlas_that_assigned_them() {
+        use super::{GroundCorners, Slot};
+        let corners = GroundCorners {
+            keys: std::array::from_fn(|i| {
+                (
+                    Junction {
+                        ground: [Sea; 4],
+                        variant: i as u8,
+                    },
+                    None,
+                )
+            }),
+            resolved: Default::default(),
+        };
+        let first = corners.slots(1, |(key, _)| Slot::new(key.variant.into()));
+        assert_eq!(corners.slots(1, |_| panic!("warm atlas lookup")), first);
+        let second = corners.slots(2, |(key, _)| {
+            Slot::new(super::PAGE * super::PAGE + usize::from(key.variant))
+        });
+        assert_ne!(first, second);
+        assert_eq!(second[3], Slot { page: 1, cell: 3 });
+        assert_eq!(corners.slots(2, |_| panic!("warm atlas lookup")), second);
+    }
+
+    #[test]
+    fn atlas_template_positions_and_uvs_match_each_rotated_diamond() {
+        use super::{CELL_H, GEOMETRY, PAGE, SIDES};
+        for (cell, sides) in GEOMETRY.iter().enumerate() {
+            for (side, vertices) in sides.iter().enumerate() {
+                let (sx, sy) = SIDES[side];
+                let (dx, dy) = (sx as f32 * 0.25, sy as f32 * 0.25);
+                let points = [
+                    (0., 0.),
+                    (dx - dy, dy + dx),
+                    (2. * dx, 2. * dy),
+                    (dx + dy, dy - dx),
+                ];
+                for (vertex, (x, y)) in vertices.iter().zip(points) {
+                    assert_eq!((vertex.x, vertex.y), (x, y));
+                    let px = (cell % PAGE * CELL_W + 1) as f32 + (0.5 + x - 2. * dx) * WIDTH as f32;
+                    let py =
+                        (cell / PAGE * CELL_H + 1) as f32 + (0.5 + y - 2. * dy) * HEIGHT as f32;
+                    assert_eq!(vertex.u, px / (PAGE * CELL_W) as f32);
+                    assert_eq!(vertex.v, py / (PAGE * CELL_H) as f32);
+                }
+            }
+        }
+    }
 
     #[test]
     fn neighboring_junctions_do_not_lock_into_alternating_sequences() {

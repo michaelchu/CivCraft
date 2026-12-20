@@ -410,8 +410,7 @@ impl Game {
                 WHITE,
             );
         }
-        self.draw_unit_health_at_zoom(assets, unit, center, zoom);
-        self.draw_unit_stack_marks(stack_count, center, zoom);
+        self.draw_unit_markers(assets, unit, center, zoom, stack_count);
     }
 }
 

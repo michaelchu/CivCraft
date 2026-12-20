@@ -516,6 +516,7 @@ impl<'a> WorldPainter<'a> {
         let tile_w = TILE_W * view.zoom;
         let tile_h = TILE_H * view.zoom;
         let started = super::profile_start();
+        let mut timer = crate::client::performance::render::Timer::start();
         let wrap = game.sim.map_wrap();
         let mut scratch = game.presentation.world_scratch.borrow_mut();
         let super::WorldScratch {
@@ -542,6 +543,23 @@ impl<'a> WorldPainter<'a> {
         visible.clear();
         visible.extend(order.iter().map(|&(x, y, _)| (x, y)));
         let frame = occupants.prepare(game, visible);
+        let playback = &game.presentation.playback;
+        let prewarm = view.interactive && !game.turn_busy();
+        let candidates_for_warmup = || {
+            let selected = game.play.selection.active_unit();
+            let units = || frame.representatives();
+            playback
+                .upcoming_combatants()
+                .chain(units().filter(move |u| Some(u.id) == selected))
+                .chain(units().filter(move |u| Some(u.id) != selected))
+                .map(|u| (u, game.sim.player_team_palette_view(u.owner)))
+        };
+        if prewarm {
+            assets
+                .art_tileset
+                .prewarm_unit_animations(candidates_for_warmup());
+        }
+        timer.prepared();
         game.draw_edge_water(assets, view, edges);
         // Draw every tile base first in a single batched pass per atlas page.
         // Tall terrain sprites are a separate layer so later diamond bases
@@ -558,13 +576,16 @@ impl<'a> WorldPainter<'a> {
                     .border_owner(wrap.index(x, y))
                     .is_some(),
             );
-            if let Some(corners) = cached.ground {
+            if let Some(corners) = &cached.ground {
                 assets
                     .art_tileset
                     .queue_junctions(corners, center, vec2(tile_w, tile_h));
             }
         }
         assets.art_tileset.flush_base_batch();
+        if prewarm && playback.is_idle() && !playback.holding() {
+            art.prewarm(game, &assets.art_tileset, order, visible, view);
+        }
         if view.interactive
             && let Some(unit_id) = game.play.selection.active_unit()
             && let Some((targets, color)) = match game.play.targeting {
@@ -611,6 +632,7 @@ impl<'a> WorldPainter<'a> {
                 }
             }
         }
+        timer.layer(map_layers::MapLayer::Blend);
         for layer in map_layers::MAP_LAYERS {
             if layer == map_layers::MapLayer::Blend {
                 continue;
@@ -639,6 +661,7 @@ impl<'a> WorldPainter<'a> {
                     );
                 }
             }
+            timer.layer(layer);
         }
         // Blend corners after terrain/cities and before units, labels and focus
         // sprites. Visual water inherits polar-row fog.
@@ -675,6 +698,13 @@ impl<'a> WorldPainter<'a> {
             );
         }
         fog_batch.flush();
+        timer.fog();
+        // A first clip may already be ready by the time terrain has been drawn.
+        if prewarm {
+            assets
+                .art_tileset
+                .poll_unit_animations(candidates_for_warmup());
+        }
         // The team ring shows under each unit that has no selection marker or
         // playback of its own.
         let preferences = game.shell.preferences;
@@ -757,6 +787,7 @@ impl<'a> WorldPainter<'a> {
         if view.interactive {
             game.draw_goto_preview(assets);
         }
+        timer.entities();
         if let Some(started) = started {
             eprintln!(
                 "frame_ms={:.2} map_cpu_us={} dirty_chunks={dirty_chunks} candidates={candidates} visible={} edge_candidates={edge_candidates} edges={} cities={} stacks={} layer_visits={}",

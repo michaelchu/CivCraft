@@ -1,7 +1,7 @@
 //! Native vector overlays for units on the world map.
 use super::{
-    Assets, BLACK, Color, Game, HUMAN, RenderedUnitView, UnitState, Vec2, WHITE, draw_rectangle,
-    draw_rectangle_lines, vec2,
+    Assets, BLACK, Color, Game, HUMAN, Rect, RenderedUnitView, UnitState, Vec2, WHITE,
+    draw_rectangle, draw_rectangle_lines, vec2,
 };
 use crate::sim::UnitKind;
 
@@ -30,6 +30,17 @@ pub(in crate::client) fn draw_health_segments(
     hp: i32,
     max_hp: i32,
 ) {
+    health_segments(foot, segment, gap, hp, max_hp, draw_rectangle);
+}
+
+fn health_segments(
+    foot: Vec2,
+    segment: Vec2,
+    gap: f32,
+    hp: i32,
+    max_hp: i32,
+    mut rect: impl FnMut(f32, f32, f32, f32, Color),
+) {
     let fraction = hp as f32 / max_hp.max(1) as f32;
     let color = if fraction >= 0.67 {
         Color::from_rgba(0, 255, 0, 255)
@@ -40,30 +51,24 @@ pub(in crate::client) fn draw_health_segments(
     };
     for index in 0..hp.min(MAX_HP_SEGMENTS) {
         let y = foot.y - segment.y - index as f32 * (segment.y + gap);
-        draw_rectangle(foot.x, y, segment.x, segment.y, color);
+        rect(foot.x, y, segment.x, segment.y, color);
     }
+}
+
+// Macroquad's draw_rectangle_lines(..., 1.0, ...) insets its inner
+// vertices by half a pixel. Keep the same ring around the bar.
+fn fortified_outline(x: f32, y: f32, width: f32, height: f32) -> [Rect; 4] {
+    [
+        Rect::new(x - 0.5, y - 0.5, width + 1.0, 0.5),
+        Rect::new(x - 0.5, y + height, width + 1.0, 0.5),
+        Rect::new(x - 0.5, y, 0.5, height),
+        Rect::new(x + width, y, 0.5, height),
+    ]
 }
 
 impl Game {
     pub(in crate::client) fn unit_has_health_bar(unit: &RenderedUnitView) -> bool {
         unit.attack > 0 || unit.defense > 0
-    }
-
-    /// Civ III's short white lines under the health bar, showing that more
-    /// units share the tile.
-    pub(in crate::client) fn draw_unit_stack_marks(&self, units: usize, center: Vec2, zoom: f32) {
-        let pixel = 1.0 / zoom.clamp(0.5, 1.0);
-        // As wide as the bar with its outline, which ends one pixel below it.
-        let left = center.x - 26.0 - pixel;
-        for mark in 0..stack_marks(units) {
-            draw_rectangle(
-                left,
-                center.y - 8.0 + (2.0 + 2.0 * mark as f32) * pixel,
-                4.0 * pixel,
-                pixel,
-                WHITE,
-            );
-        }
     }
 
     pub(in crate::client) fn draw_unit_health_at_zoom(
@@ -73,6 +78,28 @@ impl Game {
         center: Vec2,
         zoom: f32,
     ) {
+        self.draw_unit_markers(assets, unit, center, zoom, 0);
+    }
+
+    pub(in crate::client) fn draw_unit_markers(
+        &self,
+        assets: &Assets,
+        unit: &RenderedUnitView,
+        center: Vec2,
+        zoom: f32,
+        stack_count: usize,
+    ) {
+        // Preserve painter order even when another sprite overlaps this
+        // marker. Only human units have an LED to batch the rectangles with.
+        let rect = |x, y, w, h, color| {
+            if unit.owner == HUMAN {
+                assets
+                    .art_tileset
+                    .draw_unit_marker_rect(Rect::new(x, y, w, h), color);
+            } else {
+                draw_rectangle(x, y, w, h, color);
+            }
+        };
         let camera_zoom = zoom.clamp(0.5, 1.0);
         let max_hp = unit.max_hp.max(1);
         let shown_max_hp = max_hp.min(MAX_HP_SEGMENTS);
@@ -91,11 +118,11 @@ impl Game {
         };
 
         if has_health_bar {
-            draw_rectangle(x, y, width, total_height, BLACK);
+            rect(x, y, width, total_height, BLACK);
 
             let segment = vec2(width, segment_height);
             let foot = vec2(x, y + total_height);
-            draw_health_segments(foot, segment, gap, current_hp, max_hp);
+            health_segments(foot, segment, gap, current_hp, max_hp, rect);
 
             let fortified = unit.state == UnitState::Fortified
                 || unit.transport.is_some_and(|transport_id| {
@@ -104,14 +131,20 @@ impl Game {
                     })
                 });
             if fortified {
-                draw_rectangle_lines(
-                    x - 0.5,
-                    y - 0.5,
-                    width + 1.0,
-                    total_height + 1.0,
-                    1.0,
-                    WHITE,
-                );
+                if unit.owner == HUMAN {
+                    for edge in fortified_outline(x, y, width, total_height) {
+                        rect(edge.x, edge.y, edge.w, edge.h, WHITE);
+                    }
+                } else {
+                    draw_rectangle_lines(
+                        x - 0.5,
+                        y - 0.5,
+                        width + 1.0,
+                        total_height + 1.0,
+                        1.0,
+                        WHITE,
+                    );
+                }
             }
         }
 
@@ -121,6 +154,17 @@ impl Game {
                 unit.moves_left,
                 unit.movement_rate,
                 camera_zoom,
+            );
+        }
+
+        // Stack marks extend under the bar, as wide as its outline.
+        for mark in 0..stack_marks(stack_count) {
+            rect(
+                x - gap,
+                center.y - 8.0 + (2.0 + 2.0 * mark as f32) * gap,
+                4.0 * gap,
+                gap,
+                WHITE,
             );
         }
     }
@@ -162,6 +206,47 @@ mod tests {
             clearing: None,
             visible: true,
             context: None,
+        }
+    }
+
+    #[test]
+    fn batched_health_segments_keep_their_positions_and_color() {
+        let mut rects = Vec::new();
+        health_segments(
+            vec2(20.0, 45.0),
+            vec2(2.0, 4.0),
+            1.0,
+            2,
+            4,
+            |x, y, w, h, color| rects.push((Rect::new(x, y, w, h), color)),
+        );
+        let yellow = Color::from_rgba(255, 255, 0, 255);
+        assert_eq!(
+            rects,
+            [
+                (Rect::new(20.0, 41.0, 2.0, 4.0), yellow),
+                (Rect::new(20.0, 36.0, 2.0, 4.0), yellow),
+            ]
+        );
+    }
+
+    #[test]
+    fn fortified_outline_covers_the_ring_without_covering_health_segments() {
+        for zoom in [0.5, 0.75, 1.0] {
+            let (x, y, w, h) = (15.0, 10.5, 2.0 / zoom, 19.0 / zoom);
+            let edges = fortified_outline(x, y, w, h);
+            let inner = Rect::new(x, y, w, h);
+            let outer = Rect::new(x - 0.5, y - 0.5, w + 1.0, h + 1.0);
+            for i in -4..32 {
+                for j in -4..160 {
+                    let point = vec2(x + i as f32 * 0.25 + 0.125, y + j as f32 * 0.25 + 0.125);
+                    let count = edges.iter().filter(|r| r.contains(point)).count();
+                    assert_eq!(
+                        count,
+                        usize::from(outer.contains(point) && !inner.contains(point))
+                    );
+                }
+            }
         }
     }
 

@@ -6,7 +6,7 @@ use super::{ArtTileset, locate_default_art};
 use crate::client::asset_error::{AssetError, AssetResult};
 use crate::client::media::MediaResolver;
 use crate::client::{
-    DrawTextureParams, Image, Rect, Resource, Texture2D, Vec2, WHITE, draw_texture_ex, vec2,
+    Color, DrawTextureParams, Image, Rect, Resource, Texture2D, Vec2, WHITE, draw_texture_ex, vec2,
 };
 use std::fs;
 
@@ -63,6 +63,14 @@ pub(super) struct MarkerArt {
     resources: Option<ResourceArt>,
 }
 
+// The LEDs start at (1, 1). Their unused grid corner can provide a solid
+// fill without switching textures between a health bar, LED and stack.
+const SOLID: Rect = Rect::new(0.5, 0.5, 0.0, 0.0);
+
+fn prepare_movement_sheet(image: &mut Image) {
+    image.get_image_data_mut()[0] = WHITE.into();
+}
+
 pub(super) fn load_marker_art(theme: &Theme, media: &MediaResolver) -> AssetResult<MarkerArt> {
     let movement_image = theme.image(
         "movement-indicators",
@@ -70,7 +78,7 @@ pub(super) fn load_marker_art(theme: &Theme, media: &MediaResolver) -> AssetResu
         (36, 8),
         false,
     )?;
-    let movement_image = if let Some(image) = movement_image {
+    let mut movement_image = if let Some(image) = movement_image {
         image
     } else {
         Theme::read_images_only(&locate_default_art(media)?, media)?
@@ -82,6 +90,7 @@ pub(super) fn load_marker_art(theme: &Theme, media: &MediaResolver) -> AssetResu
             )?
             .expect("required unit movement indicator texture")
     };
+    prepare_movement_sheet(&mut movement_image);
     let movement_indicators = nearest_texture(&movement_image);
     let icons_path = theme
         .media
@@ -311,6 +320,21 @@ impl ArtTileset {
         self.markers.draw_city_marker(marker, center, scale)
     }
 
+    pub(in crate::client) fn draw_unit_marker_rect(&self, rect: Rect, color: Color) {
+        draw_texture_ex(
+            &self.markers.movement_indicators,
+            rect.x,
+            rect.y,
+            color,
+            DrawTextureParams {
+                dest_size: Some(rect.size()),
+                source: Some(SOLID),
+                pivot: Some(Vec2::ZERO),
+                ..Default::default()
+            },
+        );
+    }
+
     pub(in crate::client) fn draw_unit_movement_indicator(
         &self,
         bar_origin: Vec2,
@@ -338,8 +362,23 @@ impl ArtTileset {
 
 #[cfg(test)]
 mod tests {
-    use super::prepare_resource_sheet;
+    use super::{SOLID, prepare_movement_sheet, prepare_resource_sheet};
     use crate::client::{BLACK, BLANK, Image};
+
+    #[test]
+    fn marker_fill_samples_only_the_unused_grid_corner() {
+        let mut image = Image::gen_image_color(36, 8, BLANK);
+        let pixels = image.get_image_data_mut();
+        for (i, p) in pixels.iter_mut().enumerate() {
+            *p = [i as u8, 7, 10, 90];
+        }
+        let original = pixels.to_vec();
+        prepare_movement_sheet(&mut image);
+        let pixels = image.get_image_data();
+        assert_eq!(SOLID, super::Rect::new(0.5, 0.5, 0., 0.));
+        assert_eq!(pixels[0], [255; 4]);
+        assert_eq!(pixels[1..], original[1..]);
+    }
 
     #[test]
     fn resources_keep_art_and_shadows_without_sampling_the_grid() {
