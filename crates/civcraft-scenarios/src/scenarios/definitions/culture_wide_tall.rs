@@ -44,7 +44,7 @@ const TALL_SITES: [(i32, i32); 4] = [(24, 32), (27, 32), (24, 35), (27, 35)];
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "culture-wide-vs-tall",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -120,6 +120,10 @@ struct Run {
     wide_upkeep_losses: usize,
     tall_upkeep_losses: usize,
     trace_dropped: bool,
+    /// The largest share of the wide nation's cities in disorder after a
+    /// turn, in percent. Turns of Anarchy are left out: a revolution takes
+    /// the military police away, and when it comes is not what is compared.
+    wide_disorder_share: usize,
 }
 
 fn sample(game: &Simulation, owner: usize) -> Sample {
@@ -170,6 +174,10 @@ impl ScenarioRun for Run {
         if turn == 1 {
             self.first = Some(now);
         }
+        if game.players()[WIDE].government != Government::ANARCHY {
+            let share = now[0].disorder * 100 / now[0].cities.max(1);
+            self.wide_disorder_share = self.wide_disorder_share.max(share);
+        }
         self.last = Some(now);
         json!({"turn": turn, "wide": describe("wide", now[0]), "tall": describe("tall", now[1])})
     }
@@ -185,7 +193,6 @@ impl ScenarioRun for Run {
         // The compact nation also founds new cities during the run, so compare
         // totals against the starting city ratio rather than per-city rates.
         // The Palace adds one point to each capital.
-        let disorder_share = |s: Sample| s.disorder * 100 / s.cities.max(1);
         let (wide_start, tall_start) = (wide0.cities as i64, tall0.cities as i64);
         vec![
             Check {
@@ -214,10 +221,10 @@ impl ScenarioRun for Run {
             },
             Check {
                 name: "wide_empire_stays_orderly",
-                passed: disorder_share(wide) <= 25,
+                passed: self.wide_disorder_share <= 25,
                 detail: format!(
-                    "{}% of the wide nation's cities are in disorder",
-                    disorder_share(wide)
+                    "At most {}% of the wide nation's cities were in disorder after a turn outside Anarchy",
+                    self.wide_disorder_share
                 ),
             },
             Check {

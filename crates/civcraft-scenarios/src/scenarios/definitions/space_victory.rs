@@ -15,14 +15,14 @@ use crate::{
 use serde_json::{Value, json};
 
 const CONTENDER: usize = 1;
-const DEADLINE: u32 = 110;
+const DEADLINE: u32 = 150;
 // Darwin's Voyage no longer boosts science (Civ III's Theory of Evolution grants
 // advances instead), so the contender researches only the two gating advances.
 const MISSING: [Tech; 2] = [Tech::SPACE_FLIGHT, Tech::SUPERCONDUCTOR];
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "space-victory",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,

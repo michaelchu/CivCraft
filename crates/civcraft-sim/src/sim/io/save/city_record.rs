@@ -190,7 +190,7 @@ impl<'a> SavedCity<'a> {
             worked_tiles: worked_tiles.into_owned(),
             was_happy,
             anarchy,
-            confused_citizens,
+            confused_citizens: confused_citizens.max(0),
             history,
             culture_buildings: culture_buildings.into_owned(),
             foreign_citizens: foreign_citizens.into_owned(),

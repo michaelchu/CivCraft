@@ -19,7 +19,7 @@ const GERMANY: usize = 1;
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "nuclear-warfare",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -106,6 +106,14 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.unit(GERMANY, UnitKind::MechInfantry, germany_sdi_city);
     // Forward enemy target within Cruise Missile bombard range (2 tiles from rome_front).
     world.unit(GERMANY, UnitKind::Tank, (18, 22));
+    // Germany moves first and its Tank attacks, and the nuclear strikes may
+    // clear its front city, so neither is a sure target for the Cruise
+    // Missile. A town in its range, too small to be worth a nuclear weapon,
+    // holds a veteran: a missile fires only at what is worth more than it.
+    let outpost = (18, 25);
+    world.city(GERMANY, outpost, 1);
+    let sentry = world.unit(GERMANY, UnitKind::MechInfantry, outpost);
+    world.unit_experience_rank(sentry, 2);
 
     let rome_icbm = world.unit(ROME, UnitKind::ICBM, rome_silo);
     let rome_tactical = world.unit(ROME, UnitKind::TacticalNuke, rome_front);

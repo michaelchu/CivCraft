@@ -1654,3 +1654,14 @@ fn a_virtual_city_does_not_invent_road_trade_on_a_bare_river() {
         2
     );
 }
+
+#[test]
+fn propaganda_confusion_wears_off_and_stops_at_none() {
+    let (mut game, _) = leader_test_game();
+    game.cities[0].confused_citizens = 2;
+    for expected in [1, 0, 0, 0] {
+        game.process_player_cities(HUMAN);
+        assert_eq!(game.cities[0].confused_citizens, expected);
+        assert!(game.temporarily_unhappy(&game.cities[0]) >= 0);
+    }
+}

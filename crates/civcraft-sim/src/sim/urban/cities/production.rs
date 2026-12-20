@@ -445,7 +445,9 @@ impl Simulation {
                 && self.cities[index].owner == owner
             {
                 let city = &mut self.cities[index];
-                city.confused_citizens = city.confused_citizens.saturating_sub(1);
+                // Propaganda's confusion wears off a citizen a turn and stops
+                // at none: a count below zero would make citizens content.
+                city.confused_citizens = (city.confused_citizens - 1).max(0);
                 city.record_citizen_ages(city.size, self.turn);
             }
         }
