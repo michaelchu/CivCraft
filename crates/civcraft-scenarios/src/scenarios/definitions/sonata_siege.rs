@@ -2,19 +2,24 @@
 //! E5 and E18), staged on open grassland with Sonata in seat 1 and a
 //! passive nation in seat 0 at war with it. The passive nation's city of
 //! five, six tiles away on Hills behind City Walls, holds one fortified
-//! Spearman, watched by a Sonata Warrior beside it. Sonata's city holds a
+//! veteran Spearman, watched by a Sonata Warrior beside it. Sonata's city holds a
 //! garrison of Spearmen and a reserve of six Archers and a spare Spearman.
-//! Against a fortified Spearman on Hills behind Walls an Archer wins about
-//! one fight in nine, below `ASSAULT_FLOOR_ODDS`, so the Archers alone are
-//! no campaign; with the Walls down it is one in four, and wave 6A's walk,
-//! carrying each loser's damage to the next attacker, then takes the city.
+//! Against a fortified veteran Spearman on Hills behind Walls an Archer
+//! wins about one fight in thirteen, below `ASSAULT_FLOOR_ODDS`, so the
+//! Archers alone are no campaign; with the Walls down the odds are far
+//! better, and wave 6A's walk, carrying each loser's damage to the next
+//! attacker, then takes the city. (A regular Spearman is no longer enough:
+//! under the present combat rules an Archer beats it more than one time in
+//! six, and the control launched.) The Walls of a town take every shot of
+//! a land gun until they fall, and Sonata fires one volley before it
+//! attacks, so the reserve holds six Catapults to bring them down in it.
 //! (Before wave 6A the city had no Walls: the old walk counted nothing for
 //! an attacker below `SIEGE_MIN_ODDS`. Five Archers take an unwalled city
 //! nearly every time, so the Walls keep the control a control; a sixth
-//! Archer brings the walk with four Catapults over the launch margin.) The runner
+//! Archer brings the walk with the Catapults over the launch margin.) The runner
 //! seats the agent, so these need a binary that registers it.
 //!
-//! - `sonata-siege`: the reserve also holds four Catapults. Passes when
+//! - `sonata-siege`: the reserve also holds six Catapults. Passes when
 //!   Sonata launches a campaign with them, bombards the city and takes it.
 //! - `sonata-siege-control`: the same without the Catapults. Passes when
 //!   Sonata launches no campaign and the city stays with its owner, so the
@@ -43,11 +48,13 @@ const ARCHERS: usize = 6;
 /// to take (taking a city of one destroys it, and Sonata stops firing at a
 /// city below size 3).
 const TARGET_SIZE: i32 = 5;
-const CATAPULTS: usize = 4;
+const CATAPULTS: usize = 6;
+/// The guard's rank: a veteran's fourth hit point.
+const VETERAN: usize = 2;
 
 pub(super) const SIEGE: Scenario = Scenario::new(
     "sonata-siege",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -59,7 +66,7 @@ pub(super) const SIEGE: Scenario = Scenario::new(
 
 pub(super) const CONTROL: Scenario = Scenario::new(
     "sonata-siege-control",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -119,6 +126,7 @@ fn staged(map: GeneratedMap, catapults: bool) -> (Simulation, Box<dyn ScenarioRu
     world.city_improvement(target, Building::CITY_WALLS);
     world.production_stock(target, Production::Building(Building::COINAGE), 0);
     let guard = world.unit(HUMAN, UnitKind::Spearman, target_at);
+    world.unit_experience_rank(guard, VETERAN);
     world.unit_readiness(
         guard,
         UnitReadiness {
