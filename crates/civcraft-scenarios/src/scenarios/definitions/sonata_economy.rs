@@ -152,7 +152,7 @@ pub(super) const ANARCHY_TAXMEN: Scenario = Scenario::new(
 
 pub(super) const THIN_GAIN: Scenario = Scenario::new(
     "sonata-thin-gain",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -1132,11 +1132,13 @@ fn taxmen_world(
 
 /// The cities of `sonata-anarchy-taxmen` with no irrigation, so that
 /// Despotism's tile penalty takes almost nothing, a fourth Spearman in
-/// two of them (two more gold under Monarchy, free under Despotism), and
-/// `THIN_TREASURY` gold: Monarchy's gain in E10's `V` is about 1 in 74, under `GOV_MIN_GAIN`, as
-/// in the wave-13 games that never left Despotism.
+/// one of them (one more gold under Monarchy, free under Despotism), and
+/// `THIN_TREASURY` gold: Monarchy's gain in E10's `V` is small, under
+/// `GOV_MIN_GAIN`, as in the wave-13 games that never left Despotism. With
+/// a fourth Spearman in two cities the gain is nothing at all under the
+/// present upkeep rules, and no nation should revolt for that.
 fn thin_gain_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
-    let game = taxmen_world(map, |_, _| false, 2, THIN_TREASURY);
+    let game = taxmen_world(map, |_, _| false, 1, THIN_TREASURY);
     (
         game,
         Box::new(AnarchyTaxmen::new(
