@@ -197,9 +197,55 @@ pub struct SeatView<'a> {
     /// Set for the views an agent is handed; a view the game reads for
     /// itself has none and cannot imagine.
     planning: Option<Planning<'a>>,
+    report: Option<&'a std::cell::OnceCell<String>>,
+}
+
+/// Aggregate races from the public victory screen. Disabled races are absent.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct VictoryProgress {
+    /// Running scores (us, strongest living rival).
+    pub scores: (i64, i64),
+    /// Empire culture (us, strongest rival, target).
+    pub culture: Option<(i64, i64, i64)>,
+    /// Our land and population percentages and the required percentage.
+    pub domination: Option<(i64, i64, i64)>,
 }
 
 impl<'a> SeatView<'a> {
+    pub fn victory_progress(&self) -> VictoryProgress {
+        use crate::rules::engine_rules::VictoryCondition::{Culture, Domination};
+        let sim = self.sim;
+        let seat = self.seat();
+        let standings = sim.score_standings();
+        let rivals = standings
+            .iter()
+            .filter(|(other, _)| *other != seat && sim.player_alive(*other));
+        VictoryProgress {
+            scores: (
+                i64::from(sim.civilization_score(seat)),
+                rivals
+                    .clone()
+                    .map(|(_, score)| i64::from(*score))
+                    .max()
+                    .unwrap_or_default(),
+            ),
+            culture: sim.victory_enabled(Culture).then(|| {
+                (
+                    sim.civilization_culture(seat),
+                    rivals
+                        .map(|(other, _)| sim.civilization_culture(*other))
+                        .max()
+                        .unwrap_or_default(),
+                    sim.culture_empire_target(),
+                )
+            }),
+            domination: sim.victory_enabled(Domination).then(|| {
+                let (land, people) = sim.world_shares(seat);
+                (land, people, crate::sim::score::DOMINATION_PERCENT)
+            }),
+        }
+    }
+
     /// The view of `seat`, a campaign civilization.
     pub(in crate::sim) fn new(sim: &'a Simulation, seat: usize) -> Self {
         debug_assert!(seat < sim.players.len());
@@ -208,6 +254,7 @@ impl<'a> SeatView<'a> {
             seat,
             cities: None,
             planning: None,
+            report: None,
         }
     }
 
@@ -220,6 +267,18 @@ impl<'a> SeatView<'a> {
         }
     }
 
+    pub(super) fn with_report(mut self, report: &'a std::cell::OnceCell<String>) -> Self {
+        self.report = Some(report);
+        self
+    }
+    /// One bounded, write-only diagnostic per production prompt.
+    pub fn report_production(&self, detail: &str) {
+        if let Some(report) = self.report {
+            let end = detail
+                .floor_char_boundary(detail.len().min(super::session::MAX_TRACE_DETAIL_BYTES));
+            let _ = report.set(detail[..end].to_owned());
+        }
+    }
     pub(super) fn with_city_cache(mut self, cache: &'a std::cell::OnceCell<Vec<OwnCity>>) -> Self {
         self.cities = Some(cache);
         self
@@ -314,6 +373,45 @@ impl<'a> SeatView<'a> {
 
     pub fn researching(&self) -> Tech {
         self.sim.players[self.seat].researching
+    }
+
+    /// Advances on our science screen, including ones gained through trade.
+    /// A missing research choice alone does not imply knowledge across eras.
+    pub fn knows_advance(&self, tech: Tech) -> bool {
+        self.sim.has_tech(self.seat, tech)
+    }
+
+    /// The seat's science-screen route, including mandatory earlier eras.
+    pub fn research_path(&self, goal: Tech) -> std::sync::Arc<[Tech]> {
+        let _profile = self.profile();
+        self.sim.shared_research_path(self.seat, goal)
+    }
+
+    /// Project completion at a given science output using this seat's
+    /// stored progress, minimum research duration and maximum duration.
+    pub fn research_turns_left(&self, tech: Tech, science: i32) -> Option<i32> {
+        if !tech.is_researchable_advance() || self.knows_advance(tech) {
+            return None;
+        }
+        self.sim
+            .research_turns_left(self.seat, tech, science.min(self.tech_cost(tech).max(1)))
+    }
+
+    /// Published strategic inputs for a unit. Their locations remain
+    /// subject to the normal reveal rules.
+    pub fn unit_inputs(&self, kind: UnitKind) -> Vec<Resource> {
+        kind.required_resources()
+    }
+
+    /// Revealed resources available at our capital, including active imports.
+    /// This exposes the supply result, never the network through foreign land.
+    pub fn has_resource(&self, resource: Resource) -> bool {
+        let _profile = self.profile();
+        self.sim.resource_visible_to(self.seat, resource)
+            && self
+                .sim
+                .capital_of(self.seat)
+                .is_some_and(|capital| self.sim.resource_connected_to_city(capital, resource))
     }
 
     /// Advances the seat may research now.

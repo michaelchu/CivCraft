@@ -123,6 +123,7 @@ pub(super) struct Planning {
     pub(super) government_budget: bool,
     pub(super) timely_relief: bool,
     pub(super) flexible_science: bool,
+    pub(super) wartime: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -172,6 +173,9 @@ impl Profile {
     }
 
     fn validate(&self) -> Result<(), String> {
+        if self.planning.wartime && !self.planning.timely_relief {
+            return Err("wartime requires timely_relief".into());
+        }
         if self.version != VERSION {
             return Err(format!(
                 "unsupported profile version {} (expected {VERSION})",
@@ -223,13 +227,60 @@ impl Profile {
     }
 
     pub(super) fn append(&self, out: &mut Vec<u8>) {
+        // Preserve the exact v12/v13 profile bytes. The wartime flag is
+        // represented by the presence of the v14 assessment in Memory.
+        let p = self.planning;
         Self::codec()
-            .serialize_into(out, self)
+            .serialize_into(
+                out,
+                &(
+                    self.version,
+                    &self.name,
+                    &self.expansion,
+                    &self.economy,
+                    &self.defense,
+                    &self.diplomacy,
+                    &self.campaign,
+                    (
+                        p.forecast,
+                        p.corruption_weight,
+                        p.government_budget,
+                        p.timely_relief,
+                        p.flexible_science,
+                    ),
+                ),
+            )
             .expect("a validated profile fits the memory block");
     }
 
     pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
-        let profile: Self = Self::codec().deserialize(bytes).ok()?;
+        let (
+            version,
+            name,
+            expansion,
+            economy,
+            defense,
+            diplomacy,
+            campaign,
+            (forecast, corruption_weight, government_budget, timely_relief, flexible_science),
+        ) = Self::codec().deserialize(bytes).ok()?;
+        let profile = Self {
+            version,
+            name,
+            expansion,
+            economy,
+            defense,
+            diplomacy,
+            campaign,
+            planning: Planning {
+                forecast,
+                corruption_weight,
+                government_budget,
+                timely_relief,
+                flexible_science,
+                wartime: false,
+            },
+        };
         profile.validate().ok()?;
         Some(profile)
     }
@@ -261,6 +312,7 @@ impl Profile {
                 government_budget,
                 timely_relief,
                 flexible_science: false,
+                wartime: false,
             },
         };
         profile.validate().ok()?;
@@ -447,7 +499,8 @@ mod tests {
         let len = Profile::codec()
             .serialized_size(&Planning::default())
             .unwrap() as usize;
-        bytes.truncate(bytes.len() - len);
+        // The v14 opt-in flag lives outside the planning block.
+        bytes.truncate(bytes.len() - (len - 1));
         let loaded = Memory::decode(&bytes).unwrap();
         assert_eq!(loaded, old);
         assert_eq!(loaded.encode()[0], 13);

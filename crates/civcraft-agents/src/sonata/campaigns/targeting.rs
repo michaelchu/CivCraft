@@ -182,9 +182,8 @@ pub(super) fn appraise(
 }
 
 /// Our land attackers and siege units free for a campaign: in the reserve
-/// and not healing. Units in a running campaign also count when
-/// `campaigns` is set (E13's opportunity looks at every attacker not
-/// holding a city).
+/// and not healing. Only assessments of an existing war may count
+/// deployed units. Opening another front requires fresh reserves.
 ///
 /// Wave 7B: less the home guard (`defense::home_guard`): for each city short
 /// of the defenders E7 keeps there, that many of these units nearest it
@@ -208,6 +207,17 @@ pub(super) fn free_force<'u>(
     let held = defense::guarded_units(grid, &memory.home_guard, &free);
     free.into_iter()
         .filter(|unit| !held.contains(&unit.id))
+        // Leave the immediate approaches to an endangered city covered
+        // when lifting the empire-wide hold. Include mobile strike units.
+        .filter(|unit| {
+            campaigns
+                || !memory.profile.planning.wartime
+                || !memory.relief_due
+                || !memory.home_guard.iter().any(|guard| {
+                    grid.distance((unit.x, unit.y), guard.tile)
+                        <= crate::sonata::constants::PRESSURE_RADIUS
+                })
+        })
         .collect()
 }
 
@@ -218,7 +228,7 @@ pub(super) fn free_force<'u>(
 // Read by the E13 war decision (diplomacy), which lands separately.
 pub(crate) fn opportunity(view: &SeatView<'_>, memory: &Memory, rival: usize) -> f64 {
     let units = view.units();
-    let force = free_force(Grid::new(view), memory, &units, true);
+    let force = free_force(Grid::new(view), memory, &units, at_war_with(view, rival));
     if force.is_empty() {
         return 0.0;
     }
@@ -242,4 +252,57 @@ pub(crate) fn opportunity(view: &SeatView<'_>, memory: &Memory, rival: usize) ->
     }
     let ratio = military_ratio(view, memory, rival);
     best / WAR_MIN_SCORE * (ratio / WAR_RATIO).min(2.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sonata::memory::HomeGuard;
+    use civcraft_sim::agent_api::{UnitId, UnitKind};
+
+    #[test]
+    fn a_new_front_cannot_borrow_the_home_guard_healing_or_committed_units() {
+        let units: Vec<_> = (1..=4)
+            .map(|id| OwnUnit {
+                id: UnitId::new(id),
+                kind: UnitKind::Archer,
+                x: id as i32 * 2,
+                y: 4,
+                hp: 3,
+                moves_left: 1,
+                busy: false,
+                uses_support: true,
+                can_attack: true,
+            })
+            .collect();
+        let mut memory = Memory::default();
+        for unit in &units {
+            memory.assign(unit.id, Role::Reserve, None);
+        }
+        memory.assign(units[1].id, Role::Campaign, None);
+        memory.assignment_mut(units[2].id).unwrap().status = Status::Healing;
+        memory.home_guard.push(HomeGuard {
+            tile: (2, 4),
+            missing: 1,
+        });
+        let ids = |existing| {
+            free_force(Grid::default(), &memory, &units, existing)
+                .into_iter()
+                .map(|u| u.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(false), [units[3].id]);
+        assert_eq!(ids(true), [units[1].id, units[3].id]);
+
+        memory.profile.planning.wartime = true;
+        memory.relief_due = true;
+        memory.assign(units[1].id, Role::Reserve, None);
+        // The nearest archer stays as home guard. Its neighbour also
+        // stays within interception range while the far reserve can act.
+        let free = free_force(Grid::default(), &memory, &units, false);
+        assert_eq!(free, [&units[3]]);
+        memory.relief_due = false;
+        let free = free_force(Grid::default(), &memory, &units, false);
+        assert_eq!(free, [&units[1], &units[3]]);
+    }
 }

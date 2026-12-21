@@ -48,9 +48,21 @@ impl trace::Payload for CommandLimitReached {
     const KIND: &'static str = "agent.command_limit";
 }
 
+pub(super) fn prompt_trace(sim: &mut Simulation, seat: usize, detail: String) {
+    sim.trace.emit(
+        sim.turn,
+        || vec![trace::Entity::Civilization(seat)],
+        || AgentTrace {
+            seat,
+            kind: "production_prompt".into(),
+            detail,
+        },
+    );
+}
+
 /// An agent's report on its own play (`SeatTurn::trace`).
 #[derive(serde::Serialize)]
-struct AgentTrace {
+pub(super) struct AgentTrace {
     seat: usize,
     kind: String,
     detail: String,

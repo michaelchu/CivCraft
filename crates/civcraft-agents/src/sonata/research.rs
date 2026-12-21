@@ -52,53 +52,25 @@ use super::memory::{Memory, Posture};
 use super::plans::best_defender;
 use super::strategy;
 use civcraft_sim::agent_api::{Building, Government, Pact, SeatView, Tech, UnitKind};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-/// What the seat knows, worked out from what it may research: the view has
-/// no list of known advances. An advance is taken as known when it is not
-/// open to research, is not being researched, and all its prerequisites are
-/// known. Era gates can make this wrong in rare cases; the result is only a
-/// research preference.
+/// Snapshot our own advances once for repeated unit and diplomacy checks.
+/// Research choices omit locked eras as well as completed technologies.
 pub(crate) struct Knowledge {
-    choices: BTreeSet<usize>,
-    researching: Tech,
-    known: Vec<Option<bool>>,
+    known: Vec<bool>,
 }
 
 impl Knowledge {
     pub(crate) fn new(view: &SeatView<'_>) -> Self {
-        Self {
-            choices: view.research_choices().iter().map(|tech| tech.0).collect(),
-            researching: view.researching(),
-            known: vec![None; Tech::storage_len()],
+        let mut known = vec![false; Tech::storage_len()];
+        for tech in Tech::all() {
+            known[tech.0] = view.knows_advance(tech);
         }
+        Self { known }
     }
 
-    pub(crate) fn knows(&mut self, tech: Tech) -> bool {
-        if let Some(Some(known)) = self.known.get(tech.0) {
-            return *known;
-        }
-        let known = !self.choices.contains(&tech.0)
-            && tech != self.researching
-            && tech.is_researchable_advance()
-            && tech
-                .prerequisites()
-                .iter()
-                .all(|&prerequisite| self.knows(prerequisite));
-        if let Some(slot) = self.known.get_mut(tech.0) {
-            *slot = Some(known);
-        }
-        known
-    }
-
-    /// The unknown advances on the way to `goal`, the goal included.
-    pub(crate) fn missing(&mut self, goal: Tech, found: &mut BTreeSet<usize>) {
-        if self.knows(goal) || !found.insert(goal.0) {
-            return;
-        }
-        for &prerequisite in goal.prerequisites() {
-            self.missing(prerequisite, found);
-        }
+    pub(crate) fn knows(&self, tech: Tech) -> bool {
+        self.known.get(tech.0).copied().unwrap_or(false)
     }
 }
 
@@ -121,14 +93,14 @@ pub(crate) fn military_ladder() -> Vec<Tech> {
 }
 
 /// Wave 4A: the advance that unlocks each attacker any civilization may
-/// build (a strike force's kind of unit), weakest attacker first, read from
+/// build (a strike force's kind of unit), lowest assault capability first, read from
 /// the unit rules (`UnitKind::required_tech`).
 pub(crate) fn attack_ladder() -> Vec<(Tech, UnitKind)> {
     let mut ladder: Vec<(Tech, UnitKind)> = UnitKind::all()
         .filter(|&kind| kind.is_common() && campaigns::is_strike_kind(kind))
         .filter_map(|kind| Some((kind.required_tech()?, kind)))
         .collect();
-    ladder.sort_by_key(|&(tech, kind)| (kind.stats().attack, tech.0, kind.index()));
+    ladder.sort_by_key(|&(tech, kind)| (campaigns::strike_value(kind), tech.0, kind.index()));
     ladder
 }
 
@@ -173,7 +145,7 @@ pub(crate) fn defence_ladder() -> Vec<(Tech, UnitKind)> {
 fn defence_values(
     view: &SeatView<'_>,
     memory: &Memory,
-    knowledge: &mut Knowledge,
+    knowledge: &Knowledge,
     menaced: bool,
 ) -> Vec<(Tech, f64)> {
     let share = if !menaced {
@@ -263,7 +235,7 @@ pub(crate) struct Research {
     /// Wave 4A: the next unknown advance up the attack ladder unlocking an
     /// attacker stronger than our best, worth `STRIKE_TECH_VALUE` while the
     /// strike note says outmatched.
-    stronger_attackers: Vec<Tech>,
+    stronger_attacker: Option<(Tech, f64)>,
     /// Wave 6A: the next unknown advance up the siege ladder unlocking a
     /// siege unit better than our best, worth `SIEGE_TECH_VALUE` while a
     /// campaign or strike target exists.
@@ -283,6 +255,8 @@ impl Research {
         let grid = Grid::new(view);
         let capital = capital(view);
         let empire = EmpireState {
+            investment: Default::default(),
+            victory: memory.victory,
             posture: memory.posture,
             rates: view.rates(),
             spare_gold: spare_gold(view, memory).max(1),
@@ -311,7 +285,9 @@ impl Research {
                         return 0.0;
                     }
                     builds::value(building, state, &empire).map_or(0.0, |(category, value)| {
-                        posture_weight(memory.posture, category) * value
+                        memory.victory.weight(category)
+                            * posture_weight(memory.posture, category)
+                            * value
                     })
                 };
                 if builds::genus(building) == Genus::Great {
@@ -337,11 +313,11 @@ impl Research {
             || memory.strike.is_some();
         let outmatched =
             memory.posture != Posture::War && memory.strike.is_some_and(|note| note.outmatched);
-        let best_attack = view
+        let best_capability = view
             .cities()
             .iter()
             .filter_map(campaigns::best_attacker)
-            .map(|kind| kind.stats().attack)
+            .map(campaigns::strike_value)
             .max()
             .unwrap_or(0);
         // Only the next step up each ladder, so that the leans stay modest.
@@ -349,7 +325,7 @@ impl Research {
         // still to research they keep `LEAN_GOVERNMENT_SHARE` of their
         // value, so the government stays first.
         let government_gains = strategy::government_gains(view, memory);
-        let mut knowledge = Knowledge::new(view);
+        let knowledge = Knowledge::new(view);
         let government_ahead = government_gains.iter().any(|&(government, gain)| {
             gain > 0.0
                 && government
@@ -363,17 +339,28 @@ impl Research {
         };
         // Wave 7A: a target to take leans towards the next attacker too, not
         // only an outmatched strike force (wave 4A).
-        let stronger_attackers = if outmatched || target {
-            attack_ladder()
-                .into_iter()
-                .filter(|(_, kind)| kind.stats().attack > best_attack)
-                .map(|(tech, _)| tech)
-                .find(|&tech| !knowledge.knows(tech))
-                .into_iter()
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let stronger_attacker = (outmatched || target)
+            .then(|| {
+                attack_ladder()
+                    .into_iter()
+                    .find(|&(tech, kind)| {
+                        campaigns::strike_value(kind) > best_capability && !knowledge.knows(tech)
+                    })
+                    .map(|(tech, kind)| {
+                        // Missing inputs reduce immediate value. Keep the option to
+                        // obtain them later, especially if they are not revealed yet.
+                        let missing = view
+                            .unit_inputs(kind)
+                            .into_iter()
+                            .filter(|&r| {
+                                r.visibility_tech().is_none_or(|t| knowledge.knows(t))
+                                    && !view.has_resource(r)
+                            })
+                            .count();
+                        (tech, 1.0 / (1 + missing) as f64)
+                    })
+            })
+            .flatten();
         // Wave 6A: a target to take leans towards the next siege unit.
         let best_siege = view
             .cities()
@@ -393,7 +380,7 @@ impl Research {
         } else {
             Vec::new()
         };
-        let defence = defence_values(view, memory, &mut knowledge, menaced(view, memory));
+        let defence = defence_values(view, memory, &knowledge, menaced(view, memory));
         Self {
             posture: memory.posture,
             building_values,
@@ -401,7 +388,7 @@ impl Research {
             government_gains,
             despotism: view.government() == Government::DESPOTISM,
             military: military_ladder(),
-            stronger_attackers,
+            stronger_attacker,
             stronger_siege,
             lean_share,
             defence,
@@ -423,11 +410,12 @@ impl Research {
         } else {
             0.0
         };
-        let attacker = if self.stronger_attackers.contains(&tech) {
-            self.lean_share * STRIKE_TECH_VALUE
-        } else {
-            0.0
-        };
+        let attacker = self
+            .stronger_attacker
+            .filter(|&(unlock, _)| unlock == tech)
+            .map_or(0.0, |(_, share)| {
+                share * self.lean_share * STRIKE_TECH_VALUE
+            });
         let siege = if self.stronger_siege.contains(&tech) {
             self.lean_share * SIEGE_TECH_VALUE
         } else {
@@ -469,19 +457,21 @@ impl Research {
         self.government_value(tech) > 0.0
     }
 
-    /// E16's goal: the best value per cost of its path within `GOAL_DEPTH`
+    /// E16's goal: the best value per forecast turn within `GOAL_DEPTH`
     /// unknown advances, or `GOVERNMENT_GOAL_DEPTH` for an advance that
     /// allows a better government (wave 8A: The Republic lies five advances
     /// from the start, out of `GOAL_DEPTH`'s reach until Alphabet is known).
     pub(crate) fn goal(&self, view: &SeatView<'_>) -> Option<Tech> {
-        let mut knowledge = Knowledge::new(view);
+        let knowledge = Knowledge::new(view);
+        // Keep the current output fixed across alternatives. With no science,
+        // fall back to cost until productive cities return.
+        let science = view.budget_at_rates(view.rates()).map_or(0, |b| b.science);
         let unknown: Vec<Tech> = Tech::all().filter(|&tech| !knowledge.knows(tech)).collect();
         unknown
             .into_iter()
             .filter_map(|tech| {
                 let government = self.unlocks_better_government(tech);
-                let mut path = BTreeSet::new();
-                knowledge.missing(tech, &mut path);
+                let path = view.research_path(tech);
                 let depth = if government {
                     GOVERNMENT_GOAL_DEPTH
                 } else {
@@ -493,8 +483,10 @@ impl Research {
                 let value = self.unlocked_value(tech);
                 let cost: i32 = path
                     .iter()
-                    .filter_map(|&index| Tech::from_index(index))
-                    .map(|step| view.tech_cost(step).max(1))
+                    .map(|&step| {
+                        view.research_turns_left(step, science)
+                            .unwrap_or_else(|| view.tech_cost(step).max(1))
+                    })
                     .sum();
                 (value > 0.0).then(|| (value / f64::from(cost.max(1)), tech))
             })
@@ -510,19 +502,16 @@ impl Research {
         goal: Option<Tech>,
         choices: &[Tech],
     ) -> Option<Tech> {
-        let mut knowledge = Knowledge::new(view);
-        let mut path = BTreeSet::new();
-        let mut bonus = 0.0;
-        if let Some(goal) = goal {
-            knowledge.missing(goal, &mut path);
-            if !path.is_empty() {
-                bonus = self.unlocked_value(goal) / path.len() as f64;
-            }
-        }
+        let path = goal
+            .map(|tech| view.research_path(tech))
+            .unwrap_or_default();
+        let bonus = goal
+            .filter(|_| !path.is_empty())
+            .map_or(0.0, |tech| self.unlocked_value(tech) / path.len() as f64);
         choices
             .iter()
             .map(|&tech| {
-                let goal_bonus = if path.contains(&tech.0) { bonus } else { 0.0 };
+                let goal_bonus = if path.contains(&tech) { bonus } else { 0.0 };
                 let cost = f64::from(view.tech_cost(tech).max(1));
                 ((self.unlocked_value(tech) + goal_bonus) / cost, tech)
             })
@@ -551,9 +540,7 @@ mod tests {
     fn the_attack_ladder_names_real_advances_and_attackers() {
         let ladder = attack_ladder();
         assert!(ladder.iter().all(|(tech, kind)| {
-            tech.is_researchable_advance()
-                && kind.stats().attack > kind.stats().defense
-                && kind.is_common()
+            tech.is_researchable_advance() && campaigns::is_strike_kind(*kind) && kind.is_common()
         }));
         // The pairs the earlier hand-written table named are all there.
         for (name, kind) in [
@@ -571,11 +558,9 @@ mod tests {
             assert!(ladder.contains(&(tech, kind)), "{name} {kind:?}");
         }
         // Weakest first; unique units are not on it.
-        assert!(
-            ladder
-                .windows(2)
-                .all(|pair| { pair[0].1.stats().attack <= pair[1].1.stats().attack })
-        );
+        assert!(ladder.windows(2).all(|pair| {
+            campaigns::strike_value(pair[0].1) <= campaigns::strike_value(pair[1].1)
+        }));
         assert!(!ladder.iter().any(|&(_, kind)| kind == UnitKind::Immortals));
     }
 

@@ -82,17 +82,60 @@ pub struct TradeTable {
 }
 
 impl<'a> SeatView<'a> {
+    fn can_meet(&self, rival: usize) -> bool {
+        rival != self.seat
+            && rival < self.sim.players.len()
+            && self.knows(rival)
+            && self.sim.player_alive(rival)
+            && self.sim.diplomatic_meeting_possible(self.seat, rival)
+    }
+
+    /// Revealed surplus resources on the other side of the trade screen.
+    /// Eligibility and the terms of any actual offer are checked on submission.
+    pub fn resource_imports(&self, rival: usize) -> Vec<Resource> {
+        let _profile = self.profile();
+        let sim = self.sim;
+        if !self.can_meet(rival)
+            || sim.diplomacy.embargoed(self.seat, rival)
+            || !sim.capitals_connected(self.seat, rival)
+        {
+            return Vec::new();
+        }
+        let Some(capital) = sim.capital_of(rival) else {
+            return Vec::new();
+        };
+        let mut imports: Vec<_> = sim
+            .connected_resources(capital)
+            .iter()
+            .copied()
+            .filter(|&resource| {
+                (resource.is_strategic() || resource.is_luxury())
+                    && sim.resource_visible_to(self.seat, resource)
+                    && sim.spare_copies(rival, resource) > 0
+            })
+            .collect();
+        imports.sort_by_key(|r| r.name());
+        imports
+    }
+
+    /// Whether the meeting permits a world map clause. Use the engine's
+    /// public clause check without exposing the other seat's research list.
+    pub fn world_map_available(&self, rival: usize) -> bool {
+        use crate::sim::{Concessions, TreatyMap};
+        self.can_meet(rival)
+            && self.sim.one_off_relational_terms_valid(
+                self.seat,
+                rival,
+                &Concessions::default().set_map(Some(TreatyMap::World)),
+            )
+    }
+
     /// The trade table with `rival`; `None` unless the seat has met it and
     /// could open the diplomacy screen with it, as a person could.
     pub fn trade_table(&self, rival: usize) -> Option<TradeTable> {
         let _profile = self.profile();
         let sim = self.sim;
-        if rival == self.seat
-            || rival >= sim.players.len()
-            || !self.knows(rival)
-            || !sim.player_alive(rival)
-            || !sim.diplomatic_meeting_possible(self.seat, rival)
-        {
+        if !self.can_meet(rival) {
             return None;
         }
         let tradeable = |giver: usize, receiver: usize| -> Vec<Tech> {

@@ -273,3 +273,88 @@ fn barbarians_met_are_not_a_rival() {
     );
     assert_eq!(view.rivals_met(), vec![HUMAN, RIVAL]);
 }
+
+#[test]
+fn seat_supply_requires_revelation_and_connection() {
+    use crate::sim::{Resource, Tech};
+    let mut sim = world();
+    let reveal = Resource::Iron.visibility_tech().unwrap();
+    sim.players[AGENT].known.clear();
+    sim.players[RIVAL].known.push(Tech::CHIVALRY);
+    let tile = sim.tile_mut(21, 10);
+    tile.owner = Some(AGENT);
+    tile.resource = Some(Resource::Iron);
+    tile.road = true;
+    let view = SeatView::new(&sim, AGENT);
+    assert!(!view.has_resource(Resource::Iron));
+    assert!(!view.research_choices().contains(&Tech::CHIVALRY));
+    assert!(!view.knows_advance(Tech::CHIVALRY));
+    sim.players[AGENT].known.extend([reveal, Tech::CHIVALRY]);
+    let view = SeatView::new(&sim, AGENT);
+    assert!(view.knows_advance(Tech::CHIVALRY));
+    assert!(view.has_resource(Resource::Iron));
+    sim.tile_mut(21, 10).road = false;
+    assert!(!SeatView::new(&sim, AGENT).has_resource(Resource::Iron));
+}
+
+#[test]
+fn seat_supply_imports_require_contact_surplus_and_a_route() {
+    use crate::sim::Resource;
+    let mut sim = world();
+    for x in 21..36 {
+        sim.tile_mut(x, 10).road = true;
+    }
+    for x in [37, 38] {
+        let tile = sim.tile_mut(x, 10);
+        tile.owner = Some(RIVAL);
+        tile.resource = Some(Resource::Wine);
+        tile.road = true;
+    }
+    let imports = |sim: &Simulation| SeatView::new(sim, AGENT).resource_imports(RIVAL);
+    assert!(imports(&sim).is_empty());
+    sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [0, 0]);
+    assert_eq!(imports(&sim), [Resource::Wine]);
+    sim.tile_mut(29, 10).road = false;
+    assert!(imports(&sim).is_empty());
+    sim.tile_mut(29, 10).road = true;
+    sim.tile_mut(38, 10).resource = None;
+    assert!(imports(&sim).is_empty());
+}
+
+#[test]
+fn world_map_requires_a_meeting_and_navigation_on_either_side() {
+    use crate::rules::Tech;
+    for (ours, theirs) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut sim = world();
+        for (id, knows) in [(AGENT, ours), (RIVAL, theirs)] {
+            sim.players[id].known.retain(|&t| t != Tech::NAVIGATION);
+            if knows {
+                sim.players[id].known.push(Tech::NAVIGATION);
+            }
+        }
+        assert!(!SeatView::new(&sim, AGENT).world_map_available(RIVAL));
+        sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [0, 0]);
+        assert_eq!(
+            SeatView::new(&sim, AGENT).world_map_available(RIVAL),
+            ours || theirs
+        );
+        assert!(!SeatView::new(&sim, AGENT).world_map_available(AGENT));
+    }
+}
+
+#[test]
+fn a_new_embargo_invalidates_a_previously_available_map() {
+    use crate::rules::Tech;
+    use crate::sim::diplomacy::deals::Deal;
+    let mut sim = world();
+    sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [0, 0]);
+    sim.players[AGENT].known.push(Tech::NAVIGATION);
+    assert!(SeatView::new(&sim, AGENT).world_map_available(RIVAL));
+    sim.add_deal(Deal {
+        parties: (HUMAN, AGENT),
+        started: sim.turn,
+        embargo: [Vec::new(), vec![RIVAL]],
+        ..Default::default()
+    });
+    assert!(!SeatView::new(&sim, AGENT).world_map_available(RIVAL));
+}

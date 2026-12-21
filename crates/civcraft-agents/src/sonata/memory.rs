@@ -126,6 +126,9 @@ use std::num::NonZeroU16;
 
 /// The layout version written as the first byte.
 pub(crate) const VERSION: u8 = 13;
+// Only the wartime profile writes this extension, after refused sites.
+// Two flags, then strike, siege and city counts for each recent turn.
+const WARTIME_VERSION: u8 = 14;
 /// The layout before the refused sites, still read.
 const VERSION_WITHOUT_REFUSED_SITES: u8 = 12;
 const VERSION_WITHOUT_FLEXIBLE_SCIENCE: u8 = 11;
@@ -612,7 +615,16 @@ pub(crate) struct CityNote {
 /// Everything Sonata saves.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Memory {
+    /// Intraturn only. Strategy proposes a rival, a city and a desire.
+    /// Campaign review consumes the proposal after home forces are reserved.
+    pub(crate) proposed_war: Option<(usize, CityId, f64)>,
+    /// Rebuilt from this turn's public standings. Never serialized.
+    pub(crate) victory: super::victory::Plan,
+    /// A currently reachable wartime city lacks timely defenders. Rebuilt
+    /// alongside the home guard every turn, never serialized.
+    pub(crate) relief_due: bool,
     pub(super) profile: Profile,
+    pub(super) wartime: super::wartime::Assessment,
     pub(crate) posture: Posture,
     pub(crate) posture_since: u32,
     pub(crate) next_review: u32,
@@ -854,7 +866,11 @@ impl Memory {
     /// always fits [`civcraft_sim::agent_api::MAX_MEMORY_BYTES`].
     pub(crate) fn encode(&self) -> Vec<u8> {
         let mut out = Writer::default();
-        out.u8(VERSION);
+        out.u8(if self.profile.planning.wartime {
+            WARTIME_VERSION
+        } else {
+            VERSION
+        });
         out.u8(self.posture.code());
         out.u32(self.posture_since);
         out.u32(self.next_review);
@@ -1074,6 +1090,15 @@ impl Memory {
             out.i32(x);
             out.i32(y);
         }
+        if self.profile.planning.wartime {
+            out.u8(u8::from(self.wartime.critical));
+            out.u8(u8::from(self.wartime.recovering));
+            for sample in self.wartime.history {
+                for count in sample {
+                    out.u16(count);
+                }
+            }
+        }
         self.profile.append(&mut out.0);
         out.0
     }
@@ -1082,7 +1107,7 @@ impl Memory {
     pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
         let mut input = Reader { bytes, at: 0 };
         let version = input.u8()?;
-        if !(VERSION_WITHOUT_CITIES..=VERSION).contains(&version) {
+        if !(VERSION_WITHOUT_CITIES..=WARTIME_VERSION).contains(&version) {
             return None;
         }
         let mut memory = Self {
@@ -1303,8 +1328,24 @@ impl Memory {
                 memory.refused_sites.push((input.i32()?, input.i32()?));
             }
         }
+        if version == WARTIME_VERSION {
+            memory.wartime.critical = input.flag()?;
+            memory.wartime.recovering = input.flag()?;
+            for sample in &mut memory.wartime.history {
+                for count in sample {
+                    *count = input.u16()?;
+                }
+            }
+            memory.wartime.demand();
+        }
         if version >= VERSION_WITHOUT_REFUSED_SITES {
             memory.profile = Profile::decode(&bytes[input.at..])?;
+            if version == WARTIME_VERSION {
+                if !memory.profile.planning.timely_relief {
+                    return None;
+                }
+                memory.profile.planning.wartime = true;
+            }
         } else if version == VERSION_WITHOUT_FLEXIBLE_SCIENCE {
             memory.profile = Profile::decode_v11(&bytes[input.at..])?;
         } else if version == VERSION_WITHOUT_PLANNING {

@@ -60,6 +60,7 @@ struct TileScore {
 
 /// What scoring a site needs to know once per search.
 pub(crate) struct SiteContext {
+    missing: Vec<civcraft_sim::agent_api::Resource>,
     policy: super::profile::Expansion,
     corruption_weight: f64,
     grid: Grid,
@@ -132,6 +133,7 @@ impl SiteContext {
             .collect();
         Self {
             grid,
+            missing: super::resources::missing(view),
             policy: super::profile::Expansion {
                 min_city_spacing: effective_spacing(
                     memory.profile.expansion.min_city_spacing,
@@ -231,6 +233,13 @@ impl SiteContext {
             .count();
         let cross = fat_cross(site);
         let mut scores = Vec::with_capacity(cross.len());
+        // One extra bonus per missing input, only for unclaimed sources.
+        let mut inputs = Vec::new();
+        if centre.owner.is_none()
+            && let Some(r) = centre.resource.filter(|r| self.missing.contains(r))
+        {
+            inputs.push(r);
+        }
         let mut resources = 0;
         let mut overlap = 0;
         for &position in &cross[1..] {
@@ -240,6 +249,13 @@ impl SiteContext {
             overlap += usize::from(self.claimed.contains(&position));
             if let Some((tile, score)) = self.tile(view, position) {
                 scores.push(score);
+                if tile.owner.is_none()
+                    && let Some(r) = tile
+                        .resource
+                        .filter(|r| self.missing.contains(r) && !inputs.contains(r))
+                {
+                    inputs.push(r);
+                }
                 resources += usize::from(
                     tile.resource
                         .is_some_and(|resource| resource.is_luxury() || resource.is_strategic()),
@@ -276,7 +292,7 @@ impl SiteContext {
         {
             total += self.policy.coast_bonus;
         }
-        total += self.policy.resource_bonus * resources as f64;
+        total += self.policy.resource_bonus * (resources + inputs.len()) as f64;
         total -= self.policy.overlap_penalty * overlap as f64;
         total -= P_MENACE_SITE * menaced as f64;
         if let Some(capital) = self.capital {

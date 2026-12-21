@@ -21,7 +21,6 @@ use super::{audit, defense, diplomacy, rivals, war};
 use civcraft_sim::agent_api::{
     BudgetForecast, Command, Government, GovernmentEstimate, Pact, Pending, SeatView, Tech,
 };
-use std::collections::BTreeSet;
 
 /// Wave 8A, E8: at war, or at peace with a rival that took cities from us
 /// in a war whose memory has not yet faded (`lost_in_war`, halved at each
@@ -84,8 +83,8 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
         return;
     }
     // E14 learns from what each rival did since the last review; E13
-    // decides war and peace before the posture, so a war declared now is
-    // the War posture's.
+    // proposes an offensive before choosing posture. Campaign review
+    // rechecks the same objective after assigning the home guard.
     rivals::learn(&view, memory);
     war::decide(actor, memory);
     let view = actor.view();
@@ -132,7 +131,11 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
     audit::expansion(actor, memory, posture, EXPAND_RADIUS);
     switch_government(actor, memory, turn, true);
     // E11: deals proposed once the stance for the coming turns is set.
-    diplomacy::propose(actor, memory);
+    // Do not sign a deal with the proposed target or spend its reserve
+    // before current garrisons and campaign feasibility have been checked.
+    if memory.proposed_war.is_none() {
+        diplomacy::propose(actor, memory);
+    }
 }
 
 /// Starts E10's revolution when one is due. At a review the wanted
@@ -216,7 +219,7 @@ fn recover_due(view: &SeatView<'_>, memory: &Memory) -> bool {
 fn decide_posture(view: &SeatView<'_>, memory: &Memory) -> Posture {
     if recover_due(view, memory) {
         Posture::Recover
-    } else if war_footing(view, memory) {
+    } else if memory.proposed_war.is_some() || war_footing(view, memory) {
         Posture::War
     } else if view.cities().is_empty()
         || good_site_remains(
@@ -745,7 +748,7 @@ pub(crate) fn choose_research(actor: &mut Actor<'_, '_>, memory: &Memory) {
     if choices.is_empty() {
         return;
     }
-    let mut knowledge = Knowledge::new(&view);
+    let knowledge = Knowledge::new(&view);
     let goal = memory
         .research_goal
         .filter(|&goal| !knowledge.knows(goal))
@@ -753,9 +756,7 @@ pub(crate) fn choose_research(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let Some(goal) = goal else {
         return;
     };
-    let mut path = BTreeSet::new();
-    knowledge.missing(goal, &mut path);
-    if path.contains(&view.researching().0) {
+    if view.research_path(goal).contains(&view.researching()) {
         return;
     }
     actor.apply(Command::Research(goal));

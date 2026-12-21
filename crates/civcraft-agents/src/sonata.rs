@@ -41,11 +41,14 @@ mod plans;
 mod profile;
 mod relief;
 mod research;
+mod resources;
 mod rivals;
 mod sites;
 mod strategy;
 mod tactics;
+mod victory;
 mod war;
+mod wartime;
 
 pub use memory::TurnStats;
 pub use plans::Fault;
@@ -126,13 +129,20 @@ impl SeatAgent for Sonata {
         for &rival in &observed.peace_with {
             actor.turn.trace("peace_made", &format!("with {rival}"));
         }
-        // Rates and entertainers first, so the review sees the cities as
-        // this turn leaves them (E10 adopts no government over a riot).
+        // Observe the economy before strategy review. Record reservations
+        // before assignments and campaign membership can change.
         economy::observe(&actor.view(), &mut memory);
+        memory.victory = victory::observe(&mut actor);
+        if memory.profile.planning.wartime {
+            wartime::observe(&actor.view(), &mut memory);
+        }
+        let reservations = audit::strategy::reservations(&memory);
         strategy::review(&mut actor, &mut memory, dropped);
-        economy::manage(&mut actor, &mut memory);
         settle_pending(&mut actor, &memory);
+        // Price the advance actually selected, including a free advance
+        // or trade that just changed the remaining path.
         strategy::choose_research(&mut actor, &memory);
+        economy::manage(&mut actor, &mut memory);
         let survey = Survey::new(&actor.view(), &memory);
         let adjusted = survey
             .threats
@@ -152,14 +162,24 @@ impl SeatAgent for Sonata {
             );
         }
         plans::organise(&actor.view(), &mut memory, &survey);
-        if memory.profile.planning.timely_relief {
+        let survey = if memory.profile.planning.timely_relief
+            && survey.threats.iter().any(|t| t.war_arrival.is_some())
+        {
             relief::dispatch(&mut actor, &mut memory, &survey);
+            // Moves can reveal attackers and change which defenders are local.
+            Survey::new(&actor.view(), &memory)
+        } else {
+            survey
+        };
+        if memory.profile.planning.wartime {
+            wartime::assess(&mut actor, &mut memory, &survey);
         }
         // E18: aircraft fly before the campaigns are judged, so recon
         // reaches the launch and strikes land before the assault.
         air::fly(&mut actor, &mut memory, &survey);
         campaigns::review(&mut actor, &mut memory);
         naval::review(&mut actor, &mut memory);
+        audit::strategy::report(&mut actor, &memory, reservations);
         choose_production(&mut actor, &memory);
         defense::prepare_front(&mut actor, &memory, &survey);
         defense::respond(&mut actor, &memory, &survey);
@@ -220,13 +240,17 @@ impl SeatAgent for Sonata {
         match prompt {
             Prompt::ChooseProduction { city } => {
                 let survey = Survey::new(view, &notes);
-                let production = survey
-                    .cities
-                    .iter()
-                    .find(|own| own.id == *city)
-                    .map_or(Production::Building(Building::COINAGE), |own| {
-                        plans::production_for(&notes, &survey, own)
-                    });
+                let production = survey.cities.iter().find(|own| own.id == *city).map_or(
+                    Production::Building(Building::COINAGE),
+                    |own| {
+                        let (pick, role, reserve) =
+                            plans::production_request(view, &notes, &survey, own);
+                        view.report_production(&plans::decision(
+                            &notes, &survey, own, pick, role, reserve,
+                        ));
+                        pick
+                    },
+                );
                 Command::Produce(*city, production)
             }
             Prompt::ChooseResearch => Command::Research(
@@ -277,7 +301,15 @@ fn settle_pending(actor: &mut Actor<'_, '_>, memory: &Memory) {
 /// production prompt chooses the next build.
 fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let mut survey = Survey::new(&actor.view(), memory);
-    for place in 0..survey.cities.len() {
+    actor
+        .turn
+        .trace("investment_budget", &survey.financial_report());
+    let support = survey.support_report(&actor.view(), memory);
+    actor.turn.trace("support_budget", &support);
+    // One bounded trace per seat, even for a large empire.
+    let mut decisions = std::collections::BTreeMap::new();
+    let demand = memory.campaigns.demand;
+    for place in survey.production_order(memory) {
         let city = &survey.cities[place];
         let current = city.production;
         let defending = matches!(current, Production::Unit(kind) if plans::is_land_military(kind));
@@ -286,6 +318,9 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
             || plans::surplus_before_revolt(memory, &survey, city);
         let urgent = !defending && plans::unguarded(&survey, city);
         if !reconsider && !urgent {
+            if demand.is_some() {
+                *decisions.entry("committed").or_insert(0usize) += 1;
+            }
             // A bombed city turns to counter-air now (wave 8B).
             if let Some(production) = air::bombed_switch(&survey, city) {
                 let id = city.id;
@@ -295,7 +330,16 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
             }
             continue;
         }
-        let production = plans::production_for(memory, &survey, city);
+        let (production, role, reserve) =
+            plans::production_request(&actor.view(), memory, &survey, city);
+        actor.turn.trace(
+            "production_review",
+            &plans::decision(memory, &survey, city, production, role, reserve),
+        );
+        if demand.is_some() {
+            let reason = plans::production_reason(memory, &survey, city, production);
+            *decisions.entry(reason).or_default() += 1;
+        }
         let defender =
             matches!(production, Production::Unit(kind) if plans::is_land_military(kind));
         if production == current || (!reconsider && !defender) {
@@ -303,8 +347,28 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
         }
         let id = city.id;
         if actor.apply(Command::Produce(id, production)) {
+            if let Some(detail) = survey.strike_trace(city, production) {
+                actor.turn.trace("strike_choice", &detail);
+            }
             survey.cities[place].production = production;
         }
+    }
+    if let Some((target, wanted)) = demand {
+        let counts = decisions
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        actor.turn.trace(
+            "campaign_production",
+            &format!(
+                "target={} wanted={wanted} siege_wanted={} spare={} room={} {counts}",
+                target.get(),
+                memory.siege.demand,
+                survey.spare_gold,
+                survey.campaign_room
+            ),
+        );
     }
     // Wave 11: a Settler under way while expanding.
     if let Some((city, production)) = plans::settler_switch(memory, &survey) {

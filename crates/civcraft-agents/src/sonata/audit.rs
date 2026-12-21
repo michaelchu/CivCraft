@@ -20,12 +20,14 @@
 //!
 //! The field names are the analyzer's contract; change both together.
 
+pub(crate) mod strategy;
+
 use super::Actor;
-use super::defense::city_defender;
+use super::defense::{city_defender, reaches_before_attack};
 use super::memory::{Goal, Memory, PlanId, PlanKind, Posture, Role};
 use super::plans::{Survey, is_land_military, is_settler, settler_options};
 use super::sites::good_site_remains;
-use civcraft_sim::agent_api::{Building, Production, SeatView};
+use civcraft_sim::agent_api::{Building, Departure, Pact, Production, SeatView};
 
 /// Members of campaign `plan` still alive in the seat's view.
 pub(crate) fn survivors(view: &SeatView<'_>, memory: &Memory, plan: PlanId) -> usize {
@@ -80,14 +82,44 @@ pub(crate) fn expansion(actor: &mut Actor<'_, '_>, memory: &Memory, posture: Pos
 }
 
 // At the end of our turn an enemy one turn away can attack before we act again.
-fn finishes_before_attack(cost: i32, stored: i32, surplus: i32, arrival: i32) -> bool {
-    arrival > 1 && stored.saturating_add(surplus.max(0).saturating_mul(arrival - 1)) >= cost
+fn finishes_before_attack(eta: i32, arrival: i32) -> bool {
+    eta > 0 && eta < arrival
+}
+
+// Even a filled shield box requires one city processing step.
+fn completion_turns(cost: i32, stored: i32, surplus: i32) -> Option<i32> {
+    if stored >= cost {
+        Some(1)
+    } else if surplus > 0 {
+        Some(1 + (cost - stored - 1) / surplus)
+    } else {
+        None
+    }
 }
 
 /// The `city_threat` traces of this turn, read once the turn's defence
 /// moves are made.
 pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Survey) {
     let view = actor.view();
+    if !survey.threats.iter().any(|t| t.war_arrival.is_some()) {
+        return;
+    }
+    let relations = view.relations();
+    let enemies: Vec<_> = view
+        .seen_units()
+        .into_iter()
+        .filter(|u| {
+            relations
+                .iter()
+                .any(|r| r.rival == u.owner && r.pact == Pact::War)
+        })
+        .collect();
+    let committed = memory
+        .assignments
+        .iter()
+        .filter(|a| a.role == Role::Campaign)
+        .count();
+    let cash = view.treasury();
     let mut lines = Vec::new();
     for threat in &survey.threats {
         let Some(arrival) = threat.war_arrival else {
@@ -106,6 +138,7 @@ pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
             .iter()
             .find(|plan| plan.kind == PlanKind::Garrison && plan.goal == Goal::City(city.id))
             .map(|plan| plan.id);
+        let mut local_power = 0;
         let capable = survey
             .units
             .iter()
@@ -114,7 +147,11 @@ pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
                     && city_defender(unit.kind)
                     && view.transport_of(unit.id).is_none()
             })
+            .inspect(|u| local_power += u.kind.stats().defense * u.hp)
             .count();
+        let mut ready_power = local_power;
+        let mut earliest = None;
+        let (mut late, mut unfit, mut blocked, mut no_time) = (0, 0, 0, 0);
         let mut timely = 0;
         let coming = survey
             .units
@@ -128,14 +165,20 @@ pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
                 })
             })
             .inspect(|unit| {
-                if arrival > 1
-                    && city_defender(unit.kind)
-                    && view.transport_of(unit.id).is_none()
-                    && view
-                        .travel_turns_next_turn(unit.id, city.x, city.y)
-                        .is_some_and(|eta| eta < arrival)
-                {
-                    timely += 1;
+                if !city_defender(unit.kind) || view.transport_of(unit.id).is_some() {
+                    unfit += 1;
+                } else if arrival <= 1 {
+                    no_time += 1;
+                } else if let Some(eta) = view.travel_turns_next_turn(unit.id, city.x, city.y) {
+                    earliest = Some(earliest.map_or(eta, |old: i32| old.min(eta)));
+                    if reaches_before_attack(Some(eta), arrival, Departure::NextTurn) {
+                        timely += 1;
+                        ready_power += unit.kind.stats().defense * unit.hp;
+                    } else {
+                        late += 1;
+                    }
+                } else {
+                    blocked += 1;
                 }
             })
             .count();
@@ -148,23 +191,35 @@ pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
             }
             _ => ("other", None),
         };
+        let mut build_eta = -1;
         let production = match cost {
             None => 0,
             Some(cost) => view.city_details(city.id).map_or(-1, |details| {
-                i32::from(
-                    !details.mood.disorder
-                        && finishes_before_attack(
-                            cost,
-                            details.shields_stored,
-                            details.shield_surplus,
-                            arrival,
-                        ),
-                )
+                if !details.mood.disorder {
+                    build_eta =
+                        completion_turns(cost, details.shields_stored, details.shield_surplus)
+                            .unwrap_or(-1);
+                }
+                i32::from(finishes_before_attack(build_eta, arrival))
             }),
         };
+        let eta = earliest.unwrap_or(-1);
+        let pressure = (threat.threat * 100.).round() as i32;
+        let rush_gold = cost.and_then(|_| view.hurry_gold(city.id)).unwrap_or(-1);
+        let (mut adjacent, mut guns) = (0, 0);
+        for u in &enemies {
+            let dist = survey.grid.distance((u.x, u.y), (city.x, city.y));
+            let stats = u.kind.stats();
+            if dist == 1 && is_land_military(u.kind) && stats.attack > 0 {
+                adjacent += 1;
+            }
+            if stats.bombard > 0 && dist <= stats.bombard_range {
+                guns += 1;
+            }
+        }
         let defended = standing > 0 || coming > 0 || building != "other";
         lines.push(format!(
-            "city {} arrival {arrival} need {} standing {standing} coming {coming} building {building} defended {} capable {capable} timely {timely} production_in_time {production}",
+            "city {} arrival {arrival} need {} standing {standing} coming {coming} building {building} defended {} capable {capable} timely {timely} production_in_time {production} local_power {local_power} ready_power {ready_power} late {late} blocked {blocked} unfit {unfit} no_time {no_time} eta {eta} build_eta {build_eta} rush_gold {rush_gold} cash {cash} pressure {pressure} adjacent {adjacent} guns {guns} committed {committed} end 1",
             city.id.get(),
             threat.need,
             u8::from(defended)
@@ -192,9 +247,14 @@ pub(crate) fn released(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
 
 #[test]
 fn production_must_finish_before_the_enemy_can_act() {
-    assert!(!finishes_before_attack(20, 0, 5, 1));
-    assert!(!finishes_before_attack(20, 0, 5, 4));
-    assert!(finishes_before_attack(20, 0, 5, 5));
-    assert!(finishes_before_attack(20, 15, 5, 2));
-    assert!(!finishes_before_attack(20, 15, 0, 2));
+    assert!(!finishes_before_attack(1, 1));
+    assert!(!finishes_before_attack(4, 4));
+    assert!(finishes_before_attack(4, 5));
+    assert!(finishes_before_attack(1, 2));
+    assert!(!finishes_before_attack(-1, 2));
+    assert_eq!(completion_turns(20, 0, 5), Some(4));
+    assert_eq!(completion_turns(20, 15, 5), Some(1));
+    assert_eq!(completion_turns(20, 15, 0), None);
+    assert_eq!(completion_turns(20, 20, 0), Some(1));
+    assert_eq!(completion_turns(20, 8, 5), Some(3));
 }

@@ -11,6 +11,10 @@
 //! The engine policy uses the seat's own budget projection directly, without
 //! applying the baseline model's learned correction a second time.
 
+pub(super) mod investment;
+mod research;
+pub(crate) use research::committed as research_commitment;
+
 use super::Actor;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
@@ -192,7 +196,8 @@ pub(crate) fn unit_capacity(view: &SeatView<'_>, memory: &Memory) -> Option<i32>
         return None;
     }
     let spare = spare_gold(view, memory);
-    let cash = (view.treasury() - RUSH_RESERVE_GOLD).max(0) / UNIT_CARRY_TURNS;
+    let cash = (view.treasury() - research_commitment(view, memory) - RUSH_RESERVE_GOLD).max(0)
+        / UNIT_CARRY_TURNS;
     if memory.profile.planning.government_budget {
         let exempt = view.units().len() as i32 - slots.eligible;
         // Spare is *after* paying for the current army. Convert it back
@@ -272,13 +277,11 @@ fn tax_cap(luxury: i32, max: i32) -> Option<i32> {
         .find(|&tax| split(luxury, tax, max).is_some())
 }
 
-/// Gold per turn left for new upkeep (E9's affordability test): the net at
-/// the tax E9 may count on, beyond the reserve's need. The reserve here
-/// leaves out E10's revolution fund (wave 8A): saving for a better
-/// government raises the tax (E15) but does not stop E7 or E9 from paying
-/// for the units a defence or a planned strike needs.
+/// Recurring spending capacity at the science floor. Account for cash
+/// financing current research and the cost of a planned revolution.
 pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
-    let ledger = Ledger::new(view);
+    let ledger = Ledger::for_seat(view, memory);
+    let cash = (view.treasury() - research_commitment(view, memory)).max(0);
     let residual = memory.economy.gold_residual;
     let luxury = view.rates()[2];
     let max = view.max_rate();
@@ -286,8 +289,8 @@ pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
         &memory.profile.economy,
         luxury,
         max,
-        view.treasury(),
-        ledger.reserve_need(view.treasury(), residual),
+        cash,
+        ledger.reserve_need(cash, residual),
         |tax| {
             if memory.profile.planning.forecast == Forecast::Engine {
                 // A new obligation lasts after a Wealth build ends. Never
@@ -341,6 +344,7 @@ pub(crate) fn manage(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         if memory.profile.planning.flexible_science {
             recover_science(actor, memory);
         }
+        research::fund(actor, memory);
         pay_anarchy(actor, memory);
         guard_treasury(actor, memory);
     }
@@ -664,6 +668,49 @@ fn funding_need(usual: i32, fund: i32, treasury: i32, until_review: u32) -> i32 
     usual.max((fund - treasury + turns - 1) / turns)
 }
 
+/// Ordinary offensives must fit the standing science floor. Only urgent
+/// defense can borrow two slider steps. Insolvency still overrides the floor.
+fn campaign_policy(mut policy: Economy, active: bool, emergency: bool) -> Economy {
+    if active && emergency {
+        let room = 20;
+        policy.science_floor = policy
+            .science_floor
+            .min((policy.science_floor - room).max(20));
+    }
+    policy
+}
+
+/// A temporary shortfall must be covered for the policy horizon, even
+/// after Wealth stops. Retain cash for a rush, upgrades and a planned revolt.
+fn war_room(policy: Economy, budget: BudgetForecast, treasury: i32, fund: i32) -> i32 {
+    let reserve = (RUSH_RESERVE_GOLD + TREASURY_FLOOR)
+        .max(fund)
+        .max(RESERVE_TURNS / 2 * (budget.building_upkeep + budget.unit_upkeep));
+    let carry = (treasury - reserve).max(0) / policy.deficit_cover_turns;
+    (budget.net_gold() - budget.coinage + carry).max(0)
+}
+
+pub(crate) fn campaign_room(view: &SeatView<'_>, memory: &Memory, emergency: bool) -> i32 {
+    if view.government() == Government::ANARCHY {
+        return 0;
+    }
+    let policy = campaign_policy(memory.profile.economy, true, emergency);
+    let luxury = view.rates()[2];
+    let max = view.max_rate();
+    let tax = build_tax(&policy, luxury, max);
+    let Some(budget) =
+        split(luxury, tax, max).and_then(|rates| view.budget_at_rates(rates.as_array()))
+    else {
+        return 0;
+    };
+    war_room(
+        policy,
+        budget,
+        (view.treasury() - research_commitment(view, memory)).max(0),
+        strategy::revolution_fund(view, memory),
+    )
+}
+
 /// E15 steps 1-3: the luxury that calms the cities most cheaply (up to
 /// `LUXURY_CAP`), the least tax that keeps the reserve, the rest science.
 fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
@@ -677,7 +724,15 @@ fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let ledger = Ledger::for_seat(&view, memory);
     let residual = memory.economy.gold_residual;
     let regular_need = ledger.reserve_need(view.treasury(), residual);
-    let policy = rate_policy(*policy, ledger.fund, view.treasury());
+    let emergency = memory.city_lost || !memory.home_guard.is_empty();
+    let active =
+        (memory.campaigns.demand.is_some() || !memory.campaigns.notes.is_empty() || emergency)
+            && strategy::at_war(&view);
+    let policy = rate_policy(
+        campaign_policy(*policy, active, emergency),
+        ledger.fund,
+        view.treasury(),
+    );
     let model = memory.profile.planning.forecast;
     let need = if model == Forecast::Engine || memory.profile.planning.government_budget {
         funding_need(
@@ -1095,6 +1150,8 @@ fn sale(
     let cities = view.cities();
     let capital = capital(view);
     let empire = EmpireState {
+        investment: Default::default(),
+        victory: memory.victory,
         posture: memory.posture,
         rates: view.rates(),
         spare_gold: 0,
@@ -1153,6 +1210,52 @@ pub(crate) fn capital(view: &SeatView<'_>) -> Option<(i32, i32)> {
 mod tests {
     use super::super::constants::SCIENCE_FLOOR;
     use super::*;
+
+    #[test]
+    fn war_spending_excludes_wealth_and_keeps_an_emergency_reserve() {
+        let budget = BudgetForecast {
+            city_gold: 10,
+            coinage: 80,
+            unit_upkeep: 10,
+            ..Default::default()
+        };
+        let policy = Economy::default();
+        assert_eq!(war_room(policy, budget, 33, 0), 0);
+        assert_eq!(war_room(policy, budget, 250, 0), 10);
+        assert_eq!(war_room(policy, budget, 250, 250), 0);
+        assert_eq!(
+            war_room(
+                policy,
+                BudgetForecast {
+                    unit_upkeep: 20,
+                    ..budget
+                },
+                250,
+                0
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn war_rates_are_temporary_and_respect_a_lower_profile_floor() {
+        let normal = Economy::default();
+        assert_eq!(campaign_policy(normal, false, false).science_floor, 40);
+        assert_eq!(campaign_policy(normal, true, false).science_floor, 40);
+        assert_eq!(campaign_policy(normal, true, true).science_floor, 20);
+        assert_eq!(
+            campaign_policy(
+                Economy {
+                    science_floor: 10,
+                    ..normal
+                },
+                true,
+                true
+            )
+            .science_floor,
+            10
+        );
+    }
 
     #[test]
     fn treasury_disbands_are_capped_independently_of_sales() {

@@ -27,7 +27,11 @@ pub(crate) fn run(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             settle(actor, memory, &unit);
         }
     }
+    let assigned = connect_input(actor);
     for unit in others {
+        if Some(unit.id) == assigned {
+            continue;
+        }
         let Some(unit) = own_unit(&actor.view(), unit.id) else {
             continue;
         };
@@ -275,6 +279,21 @@ fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
         hold(actor, memory, unit, here);
         return;
     }
+    if memory.profile.planning.wartime
+        && (memory.wartime.recovering || memory.wartime.critical || memory.relief_due)
+        && unit.can_attack
+        && unit.moves_left > 0
+        && !unit.busy
+        && campaigns::is_strike_kind(unit.kind)
+        && let Some((step, enemy)) = intercept(&actor.view(), memory, unit)
+        && actor.apply(Command::MoveByDirection(unit.id, step))
+    {
+        actor.turn.trace(
+            "reserve_intercept",
+            &format!("unit {} enemy {}", unit.id.get(), enemy.get()),
+        );
+        return;
+    }
     let grid = Grid::new(&actor.view());
     let nearest = cities
         .iter()
@@ -424,6 +443,61 @@ fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) -> Option<(i32, i32)> {
     )
 }
 
+/// Divert at most one worker, never an exposed worker or an active job.
+/// In sight of enemies the same one-turn restriction applies as in work().
+fn connect_input(actor: &mut Actor<'_, '_>) -> Option<UnitId> {
+    let view = actor.view();
+    let workers: Vec<_> = view
+        .units()
+        .into_iter()
+        .filter(|u| u.kind.stats().can_work)
+        .collect();
+    if !workers.iter().any(|u| !u.busy && u.moves_left > 0) {
+        return None;
+    }
+    let (target, resource) = super::resources::project(&view)?;
+    let grid = Grid::new(&view);
+    let threats = worker_threats(&view);
+    if exposed(&view, grid, &threats, target)
+        || workers.iter().any(|u| u.busy && (u.x, u.y) == target)
+    {
+        return None;
+    }
+    let mut candidates: Vec<_> = workers
+        .iter()
+        .filter(|u| {
+            !u.busy
+                && u.moves_left > 0
+                && grid.distance((u.x, u.y), target) <= SEARCH_RADIUS
+                && !exposed(&view, grid, &threats, (u.x, u.y))
+        })
+        .collect();
+    candidates.sort_by_key(|u| (grid.distance((u.x, u.y), target), u.id));
+    let (x, y) = target;
+    let command = candidates.into_iter().take(PATH_TRIES).find_map(|u| {
+        if (u.x, u.y) == target {
+            view.worker_jobs(u.id)
+                .iter()
+                .any(|job| job.kind == WorkKind::Road)
+                .then_some((u.id, Command::Work(u.id, WorkKind::Road), "road"))
+        } else {
+            view.travel_turns(u.id, x, y)
+                .filter(|&turns| threats.is_empty() || turns <= 1)
+                .map(|_| (u.id, Command::GoTo(u.id, x, y), "move"))
+        }
+    })?;
+    let (id, order, action) = command;
+    if actor.apply(order) {
+        actor.turn.trace(
+            "resource_project",
+            &format!("resource={resource:?} x={x} y={y} action={action}"),
+        );
+        Some(id)
+    } else {
+        None
+    }
+}
+
 /// Workers take the job on their tile with the most food, shields and
 /// commerce; with none they walk to the nearest tile in our borders that
 /// lacks a road. (The scripted agent's rule; step 3 replaces it.) Wave 7B:
@@ -483,4 +557,50 @@ fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
         .take(PATH_TRIES)
         .collect();
     go_to_first(actor, unit, reachable);
+}
+
+/// A mobile field reserve can catch a lone invader threatening a friendly
+/// city without launching a conquest campaign. Never pull a unit out of a
+/// city, interrupt a go-to or attack into a stack. Leave city sorties to E7.
+fn intercept(view: &SeatView<'_>, memory: &Memory, unit: &OwnUnit) -> Option<(usize, UnitId)> {
+    if view.transport_of(unit.id).is_some() {
+        return None;
+    }
+    let grid = Grid::new(view);
+    let here = (unit.x, unit.y);
+    let seen = view.seen_units();
+    let cities = view.cities();
+    let known = view.known_cities();
+    for enemy in &seen {
+        let tile = (enemy.x, enemy.y);
+        if enemy.owner == view.seat()
+            || !campaigns::land_military(enemy.kind)
+            || grid.distance(here, tile) != 1
+            || !campaigns::at_war_with(view, enemy.owner)
+            || !cities
+                .iter()
+                .any(|city| grid.distance((city.x, city.y), tile) == 1)
+            || known.iter().any(|city| (city.x, city.y) == tile)
+            || seen.iter().any(|other| {
+                other.id != enemy.id
+                    && other.owner != view.seat()
+                    && grid.distance((other.x, other.y), tile) <= 1
+            })
+        {
+            continue;
+        }
+        let Some(odds) = view.combat_odds(unit.id, enemy.id) else {
+            continue;
+        };
+        if campaigns::should_attack(
+            odds.attacker_wins,
+            f64::from(enemy.kind.stats().cost),
+            campaigns::value_self(unit.kind, unit.hp),
+            memory.profile.defense.counter_min_odds,
+        ) && let Some(direction) = campaigns::direction(view, here, tile)
+        {
+            return Some((direction, enemy.id));
+        }
+    }
+    None
 }

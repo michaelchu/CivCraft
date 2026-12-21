@@ -336,7 +336,8 @@ impl Simulation {
         consent: Consent,
     ) -> bool {
         let previous = self.contacted_pact(a, b);
-        let accepted = self.execute_offer_inner(a, b, offer, consent);
+        let mut rejection = "validation_or_valuation_failed";
+        let accepted = self.execute_offer_inner(a, b, offer, consent, &mut rejection);
         if accepted {
             self.tell_agents_of_deal(a, b, offer);
         }
@@ -351,7 +352,7 @@ impl Simulation {
             if accepted {
                 "terms_executed"
             } else {
-                "validation_or_valuation_failed"
+                rejection
             },
             previous,
             Some(offer),
@@ -365,6 +366,7 @@ impl Simulation {
         b: usize,
         offer: &TreatyOffer,
         consent: Consent,
+        rejection: &mut &'static str,
     ) -> bool {
         if a == b || a >= self.players.len() || b >= self.players.len() {
             return false;
@@ -391,6 +393,7 @@ impl Simulation {
             return false;
         };
         if !self.brains_consent(a, b, offer, consent) {
+            *rejection = "recipient_refused";
             return false;
         }
         let key = Self::relation_key(a, b);

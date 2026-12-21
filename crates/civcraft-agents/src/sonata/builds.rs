@@ -185,6 +185,8 @@ impl CityState {
 /// The empire-wide facts E9 reads.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EmpireState {
+    pub(crate) investment: super::economy::investment::Forecast,
+    pub(crate) victory: super::victory::Plan,
     pub(crate) posture: Posture,
     /// Science, tax and luxury, in percent.
     pub(crate) rates: [i32; 3],
@@ -365,12 +367,17 @@ pub(crate) fn utility(
     empire: &EmpireState,
     current: Production,
 ) -> Option<f64> {
+    assess(building, city, empire, current).ok()
+}
+pub(super) fn assess(
+    building: Building,
+    city: &CityState,
+    empire: &EmpireState,
+    current: Production,
+) -> Result<f64, &'static str> {
     let data = building.data();
     let upkeep = city.upkeep(building);
-    if upkeep > 0 && upkeep > empire.spare_gold {
-        return None;
-    }
-    let (category, value) = value(building, city, empire)?;
+    let (category, value) = value(building, city, empire).ok_or("rule")?;
     let value = if matches!(
         building,
         Building::FORBIDDEN_PALACE | Building::SECRET_POLICE_HQ
@@ -381,9 +388,13 @@ pub(crate) fn utility(
         value
     };
     let weighted =
-        posture_weight(empire.posture, category) * value - UPKEEP_WEIGHT * f64::from(upkeep);
+        empire.victory.weight(category) * posture_weight(empire.posture, category) * value
+            - UPKEEP_WEIGHT * f64::from(upkeep);
+    if upkeep > 0 && upkeep > empire.spare_gold && !empire.investment.permits(upkeep, weighted) {
+        return Err("cash");
+    }
     if weighted <= 0.0 {
-        return None;
+        return Err("value");
     }
     let stored = if current == Production::Building(building) {
         city.shields_stored
@@ -393,7 +404,10 @@ pub(crate) fn utility(
     let remaining = f64::from((data.cost - stored).max(1));
     let rate = (city.shield_surplus + city.engineer_output).max(1);
     let turns = (remaining / f64::from(rate)).ceil();
-    (turns <= MAX_BUILD_TURNS).then_some(weighted / turns)
+    if turns > MAX_BUILD_TURNS || !empire.victory.can_finish(turns) {
+        return Err("time");
+    }
+    Ok(weighted / turns)
 }
 
 /// The best building the city may build now by E9, if any is worth it.
@@ -448,6 +462,8 @@ mod tests {
 
     fn sample_empire(posture: Posture, rates: [i32; 3]) -> EmpireState {
         EmpireState {
+            investment: Default::default(),
+            victory: Default::default(),
             posture,
             rates,
             spare_gold: 10,

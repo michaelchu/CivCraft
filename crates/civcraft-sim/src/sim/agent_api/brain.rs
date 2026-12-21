@@ -95,11 +95,17 @@ fn ask(
         profiler: &profiler,
     };
     let cities = std::cell::OnceCell::new();
+    let report = std::cell::OnceCell::new();
     let answer = agent.answer(
-        &SeatView::planning(sim, owner, planning).with_city_cache(&cities),
+        &SeatView::planning(sim, owner, planning)
+            .with_city_cache(&cities)
+            .with_report(&report),
         &mut memory,
         prompt,
     );
+    if let (Prompt::ChooseProduction { .. }, Some(detail)) = (prompt, report.into_inner()) {
+        super::session::prompt_trace(sim, owner, detail);
+    }
     sim.close_imagining(owner, &budget);
     store_memory(sim, owner, memory, kept);
     Some(answer)

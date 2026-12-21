@@ -1,0 +1,6 @@
+version = 1
+name = "wartime"
+
+[planning]
+timely_relief = true
+wartime = true

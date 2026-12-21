@@ -27,7 +27,7 @@
 //! `opportunity_r` comes from the campaign layer
 //! ([`super::campaigns::opportunity`]). `att_eff_r` lowers a neighbour's
 //! attitude by `ATT_AGGRESSION · aggression_r` inside this equation only.
-//! War is declared above `DECLARE_AT` (on the rival with the most desire,
+//! War requires a deployable campaign above `DECLARE_AT` (highest eligible desire,
 //! one a review), and peace sought below `PEACE_AT`. Declarations Mutual
 //! Protection or an alliance force on us are the game's.
 
@@ -236,16 +236,17 @@ pub(crate) fn note_asked(memory: &mut Memory, rival: usize, turn: u32, accepted:
     }
 }
 
-/// At a review: declares war on the rival we most desire war with, if its
-/// desire is above `DECLARE_AT`, and proposes peace to every rival we are
+/// At a review, nominate the highest-desire feasible target if its
+/// desire is above `DECLARE_AT`, and propose peace to every rival we are
 /// at war with whose desire is below `PEACE_AT`.
 pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let view = actor.view();
     let seat = view.seat();
     let turn = view.turn();
     let relations = view.relations();
-    let mut declare: Option<(f64, usize)> = None;
+    let mut declare = None;
     let mut peace: Vec<(usize, f64)> = Vec::new();
+    let mut assessments = Vec::new();
     let mut moods: Vec<String> = Vec::new();
     for relation in &relations {
         let rival = relation.rival;
@@ -268,30 +269,52 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         ));
         match relation.pact {
             Pact::Peace => {
-                if desire > DECLARE_AT && declare.is_none_or(|(best, _)| desire > best) {
-                    declare = Some((desire, rival));
+                if desire > DECLARE_AT && memory.victory.allows_offensive() {
+                    let (ready, detail) = if relations.iter().any(|r| r.pact == Pact::War) {
+                        (None, "reason=existing_front".to_owned())
+                    } else if memory.city_lost {
+                        (None, "reason=city_lost".to_owned())
+                    } else {
+                        campaigns::readiness(&view, memory, rival)
+                    };
+                    assessments.push(format!(
+                        "rival={rival} desire={desire:.2} opportunity={:.2} wars={} {detail}",
+                        parts.opportunity,
+                        relations.iter().filter(|r| r.pact == Pact::War).count()
+                    ));
+                    if let Some(city) = ready
+                        && declare.is_none_or(|(_, _, best)| desire > best)
+                    {
+                        declare = Some((rival, city, desire));
+                    }
                 }
             }
             Pact::War => {
-                if desire < PEACE_AT {
+                // A visibly overwhelming advance after a city loss merits
+                // a bare offer even if the grudge still outweighs E13.
+                // Keep alliance obligations, cooldown and tribute unchanged.
+                if desire < PEACE_AT
+                    || (memory.profile.planning.wartime
+                        && memory.wartime.critical
+                        && memory
+                            .diplomacy
+                            .book(rival)
+                            .is_some_and(|book| book.lost_in_war > 0)
+                        && rivals::pressure(&view, rival) > 0.0
+                        && !allied_against(&view, rival))
+                {
                     peace.push((rival, desire));
                 }
             }
         }
     }
+    for detail in &assessments {
+        actor.turn.trace("war_readiness", detail);
+    }
     for mood in &moods {
         actor.turn.trace("rival_mood", mood);
     }
-    if let Some((desire, rival)) = declare
-        && actor.apply(Command::CancelPact(rival))
-    {
-        actor
-            .turn
-            .trace("war_declared", &format!("on {rival}, desire {desire:.2}"));
-        if let Some(book) = memory.diplomacy.book_mut(rival) {
-            book.war_since = turn.max(1);
-        }
-    }
+    memory.proposed_war = declare;
     for (rival, desire) in peace {
         if !may_ask(memory, rival, turn) {
             continue;

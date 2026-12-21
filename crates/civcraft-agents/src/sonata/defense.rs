@@ -27,6 +27,8 @@
 //!   nearest the threat first. A garrison with more defenders than the city
 //!   needs counterattacks a wounded enemy next to it when E2's odds are good.
 
+mod pressure;
+
 use super::Actor;
 use super::campaigns::{direction, should_attack, value_self};
 use super::constants::{
@@ -45,8 +47,8 @@ use super::plans::{Survey, best_defender, is_land_military};
 use super::profile::Defense;
 use super::rivals;
 use civcraft_sim::agent_api::{
-    Attitude, Building, CityId, CivTrait, Command, Government, OwnCity, OwnUnit, Pact, Production,
-    Relation, SeatView, SeenUnit, Terrain, UnitId, UnitKind,
+    Attitude, Building, CityId, CivTrait, Command, Departure, Government, OwnCity, OwnUnit, Pact,
+    Production, Relation, SeatView, SeenUnit, Terrain, UnitId, UnitKind,
 };
 
 /// How far around a city a foreign border makes it a border city.
@@ -259,9 +261,9 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
         value
     };
     let relations = view.relations();
-    let hostile: Vec<SeenUnit> = view
-        .seen_units()
-        .into_iter()
+    let seen = view.seen_units();
+    let hostile: Vec<_> = seen
+        .iter()
         .filter(|unit| attacker(unit) && could_attack(seat, &relations, unit.owner))
         .collect();
     let at_war = |owner: usize| {
@@ -270,6 +272,17 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
             .find(|rel| rel.rival == owner)
             .is_none_or(|rel| rel.pact == Pact::War)
     };
+    let wartime = memory.profile.planning.wartime;
+    let guns: Vec<_> = seen
+        .iter()
+        .filter(|u| {
+            wartime
+                && u.owner != seat
+                && u.kind.stats().bombard > 0
+                && u.kind.stats().bombard_range > 0
+                && at_war(u.owner)
+        })
+        .collect();
     // Cities of neighbours that menace us (E8, wave 5B), with the menace:
     // a nation at war with us, or one that warned it prepares war, at 2.
     let mut menace_of: Vec<(usize, u8)> = Vec::new();
@@ -302,7 +315,8 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
             let mut arrival: Option<i32> = None;
             let mut war_arrival: Option<i32> = None;
             let mut enemies = Vec::new();
-            for enemy in &hostile {
+            let mut wave = Vec::new();
+            for &enemy in &hostile {
                 let moves = enemy.kind.stats().moves.max(1);
                 let steps = wrapped_distance(view, (enemy.x, enemy.y), place);
                 if steps > THREAT_TURNS * moves * THREAT_SEARCH_FACTOR {
@@ -324,9 +338,17 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
                     war_arrival = Some(war_arrival.map_or(turns, |soonest| soonest.min(turns)));
                 }
                 let chance = chance_against(view, enemy, &defenders, stand_in);
+                if wartime
+                    && turns <= 1
+                    && at_war(enemy.owner)
+                    && relations.iter().any(|r| r.rival == enemy.owner)
+                {
+                    wave.push((enemy, chance));
+                }
                 enemies.push((chance, aggression_cached(enemy.owner)));
             }
-            let threat = threat_sum(enemies);
+            let threat =
+                threat_sum(enemies) + pressure::adjustment(view, city, &defenders, wave, &guns);
             let front = menacing_cities
                 .iter()
                 .filter(|&&(theirs, _)| wrapped_distance(view, theirs, place) <= HOLD_DISTANCE)
@@ -571,6 +593,62 @@ pub(crate) fn recall_campaigns(view: &SeatView<'_>, memory: &mut Memory, survey:
     }
 }
 
+/// The travel API counts the departure turn. Before dispatch we can
+/// still move this turn. After dispatch the enemy moves before we do.
+pub(super) fn reaches_before_attack(eta: Option<i32>, arrival: i32, departure: Departure) -> bool {
+    eta.is_some_and(|turns| {
+        turns >= 0
+            && match departure {
+                Departure::CurrentTurn => turns <= arrival,
+                Departure::NextTurn => turns < arrival,
+            }
+    })
+}
+
+/// Only a present defender or an assigned unit with a timely route
+/// should be credited. The caller checks assignment for distant units.
+pub(super) fn ready_defender(
+    view: &SeatView<'_>,
+    unit: &OwnUnit,
+    city: &OwnCity,
+    arrival: i32,
+    departure: Departure,
+) -> bool {
+    if !city_defender(unit.kind) || view.transport_of(unit.id).is_some() {
+        return false;
+    }
+    if (unit.x, unit.y) == (city.x, city.y) {
+        return true;
+    }
+    let eta = match departure {
+        Departure::CurrentTurn if arrival <= 1 && unit.moves_left <= 0 => return false,
+        Departure::CurrentTurn => view.travel_turns(unit.id, city.x, city.y),
+        Departure::NextTurn if arrival <= 1 => return false,
+        Departure::NextTurn => view.travel_turns_next_turn(unit.id, city.x, city.y),
+    };
+    reaches_before_attack(eta, arrival, departure)
+}
+
+/// Once urgent dispatch is over, production and rush decisions share
+/// the same count. A remote order alone does not defend a city.
+pub(super) fn ready_garrison(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    units: &[OwnUnit],
+    city: &OwnCity,
+    arrival: i32,
+) -> usize {
+    let plan = super::plans::garrison_plan(memory, city.id).and_then(|id| memory.plan(id));
+    units
+        .iter()
+        .filter(|unit| {
+            ((unit.x, unit.y) == (city.x, city.y)
+                || plan.is_some_and(|p| p.units.contains(&unit.id)))
+                && ready_defender(view, unit, city, arrival, Departure::NextTurn)
+        })
+        .count()
+}
+
 /// Wave 7B: the garrison members of `city` that hold it in time: standing
 /// in it, or (with a seen enemy in reach) able to get there before it.
 fn garrison_in_time(
@@ -584,7 +662,13 @@ fn garrison_in_time(
         .threats
         .iter()
         .find(|threat| threat.city == city.id)
-        .and_then(|threat| threat.arrival);
+        .and_then(|threat| {
+            if memory.profile.planning.timely_relief {
+                threat.war_arrival.or(threat.arrival)
+            } else {
+                threat.arrival
+            }
+        });
     let Some(plan) = memory
         .plans
         .iter()
@@ -597,6 +681,12 @@ fn garrison_in_time(
         .iter()
         .filter(|unit| plan.units.contains(&unit.id) && city_defender(unit.kind))
         .filter(|unit| {
+            if memory.profile.planning.timely_relief {
+                return arrival.map_or_else(
+                    || view.transport_of(unit.id).is_none(),
+                    |deadline| ready_defender(view, unit, city, deadline, Departure::CurrentTurn),
+                );
+            }
             (unit.x, unit.y) == place
                 || arrival.is_none_or(|turns| {
                     view.travel_turns(unit.id, city.x, city.y)
@@ -720,12 +810,16 @@ pub(crate) fn recall_mustering(view: &SeatView<'_>, memory: &mut Memory, survey:
                 })
             })
             .filter_map(|unit| {
+                if memory.profile.planning.timely_relief && view.transport_of(unit.id).is_some() {
+                    return None;
+                }
                 let travel = if (unit.x, unit.y) == place {
                     0
                 } else {
                     view.travel_turns(unit.id, city.x, city.y)?
                 };
-                (travel <= arrival).then(|| (travel, -unit.kind.stats().defense, unit.id))
+                reaches_before_attack(Some(travel), arrival, Departure::CurrentTurn)
+                    .then(|| (travel, -unit.kind.stats().defense, unit.id))
             })
             .collect();
         members.sort();
@@ -794,26 +888,24 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
         else {
             continue;
         };
-        let place = (city.x, city.y);
-        let garrison = memory
-            .plans
-            .iter()
-            .find(|plan| plan.kind == PlanKind::Garrison && plan.goal == Goal::City(city.id));
         let units = view.units();
-        let in_time = units
-            .iter()
-            .filter(|unit| city_defender(unit.kind))
-            .filter(|unit| {
-                (unit.x, unit.y) == place
-                    || (!memory.profile.planning.timely_relief || arrival > 1)
-                        && garrison.is_some_and(|plan| {
-                            plan.units.contains(&unit.id)
-                                && view
-                                    .travel_turns(unit.id, city.x, city.y)
-                                    .is_some_and(|turns| turns <= arrival)
-                        })
-            })
-            .count();
+        let in_time = if memory.profile.planning.timely_relief {
+            ready_garrison(&view, memory, &units, &city, arrival)
+        } else {
+            let garrison =
+                super::plans::garrison_plan(memory, city.id).and_then(|id| memory.plan(id));
+            units
+                .iter()
+                .filter(|unit| city_defender(unit.kind))
+                .filter(|unit| {
+                    (unit.x, unit.y) == (city.x, city.y)
+                        || garrison.is_some_and(|plan| plan.units.contains(&unit.id))
+                            && view
+                                .travel_turns(unit.id, city.x, city.y)
+                                .is_some_and(|turns| turns <= arrival)
+                })
+                .count()
+        };
         if in_time >= threat.need {
             continue;
         }
@@ -932,12 +1024,15 @@ fn front_order(survey: &Survey) -> Vec<&CityThreat> {
     order
 }
 
-/// Gold the treasury keeps through a defensive purchase: `RUSH_RESERVE_GOLD`
-/// and `UPGRADE_RESERVE_TURNS` of upkeep.
-fn purchase_floor(view: &SeatView<'_>, memory: &Memory) -> i32 {
-    RUSH_RESERVE_GOLD
+/// Keep the larger of the emergency and revolution reserves, plus cash
+/// already committed to the current advance.
+pub(super) fn purchase_floor(view: &SeatView<'_>, memory: &Memory) -> i32 {
+    let emergency = RUSH_RESERVE_GOLD
         + memory.profile.defense.upgrade_reserve_turns
-            * Ledger::new(view).upkeep(memory.economy.gold_residual)
+            * Ledger::new(view).upkeep(memory.economy.gold_residual);
+    emergency
+        .max(super::strategy::revolution_fund(view, memory))
+        .saturating_add(economy::research_commitment(view, memory))
 }
 
 /// Wave 5B: a front city warned of a war (menace 2) that is building City
@@ -990,7 +1085,7 @@ pub(crate) fn prepare_front(actor: &mut Actor<'_, '_>, memory: &Memory, survey: 
         let Some(city) = view.cities().into_iter().find(|own| own.id == threat.city) else {
             continue;
         };
-        let wanted = super::plans::production_for(memory, survey, &city);
+        let wanted = super::plans::production_request(&view, memory, survey, &city).0;
         let defensive = match wanted {
             Production::Unit(kind) => city_defender(kind),
             Production::Building(building) => building == Building::CITY_WALLS,
@@ -1284,6 +1379,21 @@ pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, policy: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn departure_turn_changes_the_last_safe_reinforcement() {
+        use Departure::{CurrentTurn, NextTurn};
+        assert!(reaches_before_attack(Some(1), 1, CurrentTurn));
+        assert!(!reaches_before_attack(Some(1), 1, NextTurn));
+        assert!(reaches_before_attack(Some(1), 2, NextTurn));
+        assert!(reaches_before_attack(Some(2), 2, CurrentTurn));
+        assert!(!reaches_before_attack(Some(2), 2, NextTurn));
+        for departure in [CurrentTurn, NextTurn] {
+            assert!(reaches_before_attack(Some(0), 1, departure));
+            assert!(!reaches_before_attack(None, 2, departure));
+            assert!(!reaches_before_attack(Some(3), 2, departure));
+        }
+    }
 
     #[test]
     fn calm_garrison_reduction_ends_on_a_warning_or_an_incoming_unit() {

@@ -359,7 +359,12 @@ impl Simulation {
     /// The whole nation's upkeep, paid once a turn after its cities' income.
     /// Conquests pays for buildings first three times in four, else for units.
     pub(in crate::sim) fn pay_upkeep(&mut self, owner: usize) {
-        let bill = self.national_building_upkeep(owner) + self.national_unit_gold(owner);
+        let buildings = self.national_building_upkeep(owner);
+        let units = self.national_unit_gold(owner);
+        if self.is_agent(owner) {
+            self.trace_upkeep_bill(owner, buildings, units);
+        }
+        let bill = buildings + units;
         // The order only matters, and is only drawn, when the gold cannot cover both.
         let units_first = self.players[owner].gold < bill && self.rand_below(4) == 0;
         if units_first {

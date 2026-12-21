@@ -78,12 +78,20 @@ pub(super) fn our_best_defender(view: &SeatView<'_>) -> Option<UnitKind> {
 
 /// E4: `K_SIZE · size + K_RESOURCE · resources in the cross` (the view shows
 /// neither a rival's wonders nor its Palace, so `K_WONDER` and `K_CAPITAL`
-/// are not counted).
+/// are not counted). A target-owned missing military input counts twice.
 pub(crate) fn city_value(view: &SeatView<'_>, city: &SeenCity) -> f64 {
     let resources = fat_cross((city.x, city.y))
         .into_iter()
-        .filter(|&(x, y)| view.tile(x, y).is_some_and(|tile| tile.resource.is_some()))
-        .count();
+        .filter_map(|(x, y)| view.tile(x, y))
+        .filter_map(|tile| Some((tile.owner, tile.resource?)))
+        .map(|(owner, resource)| {
+            // Only assign a procurement premium to a source presently
+            // controlled by the target, never a third party's deposit.
+            1 + usize::from(
+                owner == Some(city.owner) && crate::sonata::resources::needed(view, resource),
+            )
+        })
+        .sum::<usize>();
     K_SIZE * f64::from(city.size) + K_RESOURCE * resources as f64
 }
 
@@ -481,7 +489,7 @@ pub(super) fn assumed_kind(defenders: &[Defender]) -> Option<UnitKind> {
 /// chance first; one whose chance against the first defender is below
 /// `floor` (`ASSAULT_FLOOR_ODDS` to launch, `COMMITTED_FLOOR_ODDS` once
 /// under way) is left out (a siege does not send it), and so is
-/// a unit no stronger in attack than in defence (wave 7A: a Spearman
+/// a unit outside the assault role (for example, a Spearman
 /// escorts the force but is not counted on for kills). Returns the walk and
 /// the attackers' indices in the order it took them.
 pub(super) fn walk(

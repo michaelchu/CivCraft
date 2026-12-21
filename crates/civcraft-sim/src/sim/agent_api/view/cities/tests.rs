@@ -417,3 +417,23 @@ fn recurring_budget_matches_changing_government_and_rates_on_a_copy() {
         None
     );
 }
+
+#[test]
+fn victory_progress_matches_public_standings() {
+    let (sim, _, _) = cities(true);
+    let p = SeatView::new(&sim, AGENT).victory_progress();
+    let screen = sim.standings_view(AGENT);
+    assert_eq!(p.scores, (screen.score.own, screen.score.rival));
+    assert_eq!(
+        p.culture,
+        screen
+            .culture
+            .map(|c| (c.empire.own, c.empire.rival, c.empire_target))
+    );
+    assert_eq!(
+        p.domination,
+        screen
+            .domination
+            .map(|d| (d.area.own, d.people.own, d.target))
+    );
+}

@@ -523,3 +523,50 @@ fn a_rival_citys_walls_are_shown_as_last_seen() {
     sim.refresh_visibility();
     assert_eq!(walls(&sim), Some((true, false)));
 }
+
+#[test]
+fn seat_research_path_includes_required_earlier_eras() {
+    let mut sim = fogged_world();
+    sim.players[AGENT].known.clear();
+    let view = SeatView::new(&sim, AGENT);
+    let path = view.research_path(Tech::FEUDALISM);
+    assert_eq!(path.last(), Some(&Tech::FEUDALISM));
+    assert!(path.len() > 1);
+    assert!(view.research_choices().contains(&path[0]));
+    for tech in Tech::all().filter(|t| t.era() < Tech::FEUDALISM.era() && t.is_required_for_era()) {
+        assert!(path.contains(&tech));
+    }
+    sim.players[AGENT]
+        .known
+        .extend_from_slice(&path[..path.len() - 1]);
+    let view = SeatView::new(&sim, AGENT);
+    assert_eq!(&*view.research_path(Tech::FEUDALISM), &[Tech::FEUDALISM]);
+    assert!(view.research_path(Tech::UNSET).is_empty());
+}
+
+#[test]
+fn research_forecast_uses_only_our_progress_and_respects_the_minimum() {
+    let mut sim = fogged_world();
+    let tech = Tech::FEUDALISM;
+    sim.players[AGENT].known.clear();
+    sim.players[AGENT].researching = tech;
+    sim.players[AGENT].research = 0;
+    sim.players[AGENT].research_turns = 0;
+    let view = SeatView::new(&sim, AGENT);
+    assert_eq!(view.research_turns_left(tech, 0), None);
+    assert_eq!(view.research_turns_left(Tech::UNSET, 10), None);
+    let minimum = view.research_turns_left(tech, i32::MAX).unwrap();
+    assert!(minimum > 1);
+    assert!(view.unit_inputs(UnitKind::Knight).contains(&Resource::Iron));
+    let cost = view.tech_cost(tech);
+    sim.players[AGENT].research = cost - 1;
+    sim.players[AGENT].research_turns = minimum - 1;
+    assert_eq!(
+        SeatView::new(&sim, AGENT).research_turns_left(tech, 1),
+        Some(1)
+    );
+    assert_eq!(
+        SeatView::new(&sim, AGENT).research_turns_left(tech, 20),
+        Some(1)
+    );
+}

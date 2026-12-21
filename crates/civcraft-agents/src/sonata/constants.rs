@@ -258,8 +258,8 @@ pub(crate) const MAX_CAMPAIGNS: usize = 2;
 pub(crate) const TARGET_TRIES: usize = 6;
 /// Turns a campaign waits for its units to gather before marching anyway.
 pub(crate) const MUSTER_WAIT: u32 = 4;
-/// The most attackers built for a campaign not yet in reach.
-pub(crate) const MUSTER_MAX_BUILD: usize = 4;
+/// Limit the size of the assault forecast search on very large maps.
+pub(crate) const MUSTER_MAX_BUILD: usize = 10;
 /// E5 for a defender not seen: percent added for fortifying, and for a
 /// city of 7 to 12 and of 13 or more citizens (conquests.biq RULE, as
 /// AGENTS.md records it for bombardment).

@@ -60,6 +60,131 @@ seat's civilization; it returns nothing and changes nothing in the game. At
 most 256 are kept per turn (then one `agent.trace_limit`), and the kind and
 detail are clipped to 64 and 512 bytes.
 
+Sonata reports two decisions as space-separated `key=value` pairs.
+
+- `war_readiness` covers each peaceful rival whose desire exceeds the declaration
+  threshold. Check `reason` for an existing front, a recent city loss, capacity,
+  an empty reserve, no viable target or readiness. Only `war_declared` confirms a successful voluntary declaration.
+  Match by seat, turn and rival. The preview uses a known target, deployable
+  reserves and the campaign selector. ETA before war estimates land travel.
+  Expected losses cover combat at the target and exclude losses on the march.
+  After home defense assignments the chosen city must pass a second preview.
+  A declaration should match a same-turn `campaign_launched` by seat, rival
+  and city. `war_deferred` records a failed final check or recovery. A ready
+  rival that loses to another candidate need not have a deferral event.
+  `campaign_held` indicates defensive relief took priority over a new launch.
+  Active campaigns can still receive reinforcements. This check governs direct
+  voluntary declarations, not wars triggered by opponents or alliances.
+- `resource_project` records accepted worker orders for the next missing road
+  segment from the capital towards a revealed owned military input. A move
+  or work order does not guarantee a completed road or lasting supply.
+- `resource_bid` shows the proposed one-time gold price for a strategic import.
+  Check `deal_proposed` and `deal_accepted` for `strategic_import` to measure
+  the result. Only revealed spares available on the trade screen are queried.
+- `force_balance` gives reserve assignments, campaign members and home guard
+  entries before strategy review and after campaign and naval review, as
+  before/after pairs. Emitted for changes, campaign demand or every ten turns
+  starting at turn 1. Join to `posture`, `research_goal`, `war_readiness` and
+  campaign events by seat and turn. Counts alone cannot explain reassignment.
+- `investment_budget` reports the pre-production state, cash after research
+  commitments, reserve target and refill rate. `net` includes current Wealth,
+  `buildings` and `units` are the current projected maintenance charges.
+  `floor` and `backed` exclude Wealth and refill costs, at normal budget tax
+  and at most one higher legal tax step respectively. `bridge` is the
+  per-turn draw available above reserves over the policy coverage period.
+  `pending` is the maximum queue charge seen by any one city.
+- `support_budget` joins the investment record by seat and turn.
+  Receipts are current projected net plus both upkeep charges less Wealth.
+  `free=-1` means unlimited support. `next` is the price of one more
+  eligible unit now. `queued` counts all eligible units on order,
+  `queued_cost` prices them together, and `after` prices one more beyond
+  them. `queued_buildings` is the sum of the queued building charges.
+  Research and the emergency purchase floor are separate indicators
+  (the floor already includes research). Guard and campaigns count
+  reservations and plans. Committed attack uses hundredths. War gives
+  the current footing trigger (active war, earlier losses, or neither).
+  Track the most recent unmet `city_threat` by seat in event order.
+  Compare the forecast with the next `economy.upkeep_bill` for that seat,
+  before deductions. Subtract treasury writeoffs from the bill for gold
+  paid and count forced sales and unit losses separately.
+- `offer_review` counts trade candidates, local exclusions, stale choices,
+  submissions and executions. `deal_proposed` records individual results.
+  For ordinary bilateral offers the `diplomacy.transition` reason separates
+  recipient refusal from failed validation or valuation.
+- `production_prompt` gives one answer per next-build request.
+  `production_review` is the turn pass proposal for a reconsidered city.
+  The `role` field names the selection branch before tactical overrides.
+  For the optional defender branch, `reserve` is `unused` when the decision
+  did not reach it, `cost` when a paid increment would exceed the normal
+  budget, `covered` for an idle reinforcement due in time, or `funded`
+  when the defender was selected. Required guards bypass this branch.
+  A proposal may be superseded. These are not completion events. `pick`
+  uses b or u plus native building or unit index. Match the IDs for Library,
+  University and Wealth in investment_budget. The city figures deduct
+  other queues. `funded=1` identifies a building using the extra budget.
+  Remaining entries are legal unowned building IDs and utility per turn
+  to complete, or the first failed check (rule, cash, value or time).
+  These scores are hypothetical if a unit or mandatory defense took priority.
+  The Palace and Wealth are outside normal scoring. Absent choices do not
+  identify the missing prerequisite. A missing final `end` flags clipping.
+  Join on seat and city to production.completed to measure Wealth streaks.
+- `victory_plan` samples Sonata every eight turns from halfway onward.
+  `goal` is Develop, Protect, Chase, Culture or Domination. `left` counts
+  remaining turns. `score` compares our running score with the best living
+  rival. `offensive` indicates whether a new voluntary war may be considered.
+  The usual readiness checks still apply. A sample does not imply a change.
+- `research_budget` records a successful adjustment after the ordinary rate
+  decision and city management. `tech` is the active advance. `tax`, `eta`
+  and `net` are before/after pairs for tax percentage, projected turns left
+  and forecast net gold per turn. A zero initial ETA means no science output.
+  `reserve` protects the larger of emergency cash, ten turns of current
+  upkeep and a planned revolution. `commitment` is the projected deficit
+  without Wealth over the shorter of the remaining research time and the
+  profile’s deficit horizon. It is recalculated each turn. Repeated estimates
+  cannot be added to estimate realized turn savings. The ordinary science
+  floor applies to offensives. Defense and insolvency can still override it.
+- `strategic_capacity` samples those ten-turn checkpoints before production.
+  Resources give known/owned/owned with road or railroad, including remembered
+  terrain. Roads alone do not prove access. The three `access` flags show
+  revealed supplies at the capital including imports, in horses, iron and
+  saltpeter order. Knight and Cavalry give the seat's own technology status
+  (0/1) and number of cities offering that exact unit. Older reports inferred
+  technology from the research menu, which could misclassify locked eras.
+  Sonata uses the seat's science-screen path to count and cost required
+  earlier-era advances when selecting goals and deciding whether to switch.
+  Missing choices can reflect replacements, local disconnection or
+  obsolescence. Rates give science/tax/luxury.
+  Budget gives forecast science/net gold/unit upkeep at current rates and
+  `science_plus10` repeats with ten tax points moved to science (`na` if
+  illegal). This fixed-city projection makes no affordability assumption.
+- `strike_choice` compares a successful production order with a legal
+  alternative. Read `chosen` and `runner` as unit indices, `value` and
+  `value2` as ratings, and `eta` and `eta2` as estimates. A missing runner
+  has index -1. `legal` counts candidates.
+- `campaign_production` sums city decisions during the main production pass
+  when campaign demand exists. `wanted` and `siege_wanted` are empire requests
+  before other queues. Land requests for a visible understrength campaign
+  include `reinforcement plan` in `campaign_demand`. A batch may request
+  attackers for half the capable cities rounded up, capped at ten. Available
+  cities are considered in estimated build plus travel order. Distance is
+  wrap-aware and does not predict transport waits or terrain costs.
+  `spare` is the usual upkeep budget. `room` is additional campaign gold per
+  turn before pending unit and building commitments. It uses the legal tax
+  split at the wartime science floor and excludes Wealth. Excess cash can
+  cover a deficit over the configured horizon, after protecting the largest
+  of five turns of upkeep, rush cash plus the treasury floor, and a planned
+  revolution. Active campaigns can temporarily ease the science floor by
+  ten points, or twenty for a city loss or home guard shortage. Neither
+  adjustment pushes it below 20 or raises a lower custom floor.
+  Preserved orders count as `committed`. New choices use `attacker`, `siege`,
+  `defense` (other land military), or `other`. For Wealth, the first applicable
+  campaign blocker is `posture`, `threat`, `queued`, `unavailable` (no legal
+  requested kind), `upkeep` (pending upkeep including the proposed unit
+  exceeds `room`), or `no_shields`. The queue check now precedes affordability.
+  `fallback` flags unexplained Wealth. Zero counts are omitted. A menu alone
+  cannot establish a missing technology or resource. Later defensive switches
+  and production prompts can change the resulting queues.
+
 The opt-in `seats` analyzer (`--analytics ...,seats`) publishes one record per
 civilization under `analytics.metrics["seats.civilizations"]`: forced upkeep
 losses (`economy.upkeep_shortfall` building sales and unit disbands) and
@@ -96,6 +221,27 @@ future orders, combat or changes to output. Missing or stale evidence is null.
 measures. The comparison report lists missing evidence separately under
 `losses_readiness_unknown`.
 
+Sonata appends these diagnostic pairs to `city_threat` after movement.
+Read the last warning **before** each ownership transfer in event order.
+Use owner, city ID and turn to join production reviews and emergency
+purchases, resetting the history on a transfer.
+
+- `local_power` sums base defense × current HP of capable defenders.
+  `ready_power` adds timely incoming units. Both exclude unfinished builds.
+- Assigned incoming land units split into `timely`, `unfit` (cargo or
+  unsuitable), `no_time` (enemy can act first), `blocked` (no known route)
+  and `late` (ETA at or beyond attack). `eta` is the shortest measured route
+  from next turn, or -1 if none measured. `committed` counts campaign
+  assignments across the seat.
+- `build_eta` counts city processing steps for a defender or walls including
+  one for a filled box. `rush_gold` is the current gold quote for that order,
+  before checking `cash` or reserve policy. Unavailable estimates are -1.
+- `pressure` is the planner's weighted threat sum in hundredths. `adjacent`
+  counts visible adjacent wartime land attackers. `guns` counts visible
+  wartime bombard units in geometric range. These counts require a known
+  war relation and do not predict orders or movement. A missing final
+  `end 1` on an extended record signals clipping.
+
 Version 4 adds `science` to each seat. The analyzer counts each observed
 accounting turn once while the seat is alive with cities, regardless of how
 often the report writes snapshots. `observed_turns` gives the denominator,
@@ -127,6 +273,42 @@ header lists the options and the report field behind each check.
 ```sh
 scripts/check-sonata.sh --agent scripted --seeds 42,7 --turns 30
 ```
+
+## Sonata strategic outcomes
+
+Use Python 3.11 or later with completed six-seat games from the native rules.
+Each batch root contains `original/<seed>/report.json` for Sonata seats 0, 2, 4
+and `reverse/<seed>/report.json` for seats 1, 3, 5. Keep the event and snapshot
+files beside the reports. Include cities, civilizations and research in the
+snapshots, starting at turn 1 with a ten-turn checkpoint interval.
+
+```sh
+python3 scripts/sonata/test-strategy-outcomes.py
+python3 scripts/sonata/strategy-outcomes.py "$BEFORE" "$AFTER" > outcomes.csv
+```
+
+Check matching configurations and opening snapshots separately. The script
+checks assignments, seed sets, completion, trace limits and technology replay.
+Capacity observations are seat samples by period (before turn 200, turns
+200–400 inclusive, after 400). Compare the reported technology to advances
+replayed through that exact event. An unavailable unit can have several causes.
+A zero sample count means the trace was absent.
+
+For turns 200–400, follow Sonata conquests from Classic and campaign launches
+against Classic through game end. Retention requires uninterrupted ownership
+by the conquering seat through turn of capture plus 10, 20 or 40. Divide held
+by eligible to exclude truncated follow-up. Arrival is first observed siege
+transition. Compare actual and ETA sums over the siege count only. Some
+campaigns end without this transition. Combat shields use nominal rules costs
+for completed units with attack, defense or bombardment. They exclude upkeep
+and rush prices. Score and economic snapshots sum all starting Sonata seats.
+
+Assault production compares legal options using attack, defense up to attack
+and movement beyond the first point with weights 8, 2 and 3. Discount by build
+and travel turns using the campaign ETA scale. Distance uses wrapped tile
+distance and full movement per turn. Roads, terrain and interception can
+change actual arrival. Research compares intrinsic capability without a
+specific workshop. Combat odds and support limits remain separate.
 
 ## Scenario inputs
 

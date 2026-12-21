@@ -22,7 +22,9 @@ use crate::sonata::memory::{
 };
 use crate::sonata::naval;
 use crate::sonata::odds::p_win_softened;
-use civcraft_sim::agent_api::{CityId, OwnUnit, Pact, SeatView, Turn, TurnDuration, UnitId};
+use civcraft_sim::agent_api::{
+    CityId, Command, OwnUnit, Pact, SeatView, Turn, TurnDuration, UnitId,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 // --- The campaign layer's turn ---
@@ -95,13 +97,24 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             }
         }
     }
+    let proposed = memory.proposed_war.take();
     if memory.posture == Posture::Recover {
+        if proposed.is_some() {
+            actor.turn.trace("war_deferred", "reason=recover");
+        }
         memory.campaigns.demand = None;
         memory.siege.demand = 0;
         naval::demand(memory, None);
         memory.strike = None;
         memory.siege.strike = 0;
         return;
+    }
+    if let Some((rival, city, desire)) = proposed {
+        if declare(actor, memory, rival, city, desire) {
+            return;
+        }
+        // Reconsider posture and the preparation target on the next turn.
+        memory.review_due = true;
     }
     launch(actor, memory);
 }
@@ -180,6 +193,25 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
                 .is_none_or(|job| job.status != Status::Healing)
         })
         .collect();
+    // Recall a nearby land force still leaving home when an urgent gap
+    // cannot be met by reserves. Keep sieges and embarked troops together.
+    if memory.profile.planning.wartime
+        && memory.wartime.critical
+        && matches!(plan.phase, MUSTER | MARCH)
+        && !naval::is_amphibious(memory, note.plan)
+    {
+        let grid = Grid::new(view);
+        if present.iter().any(|u| {
+            memory.home_guard.iter().any(|guard| {
+                let here = (u.x, u.y);
+                let home = grid.distance(here, guard.tile);
+                home <= crate::sonata::constants::PRESSURE_RADIUS
+                    && home < grid.distance(here, note.target)
+            })
+        }) {
+            return Outcome::End("campaign_aborted", "recall for home defense".into());
+        }
+    }
     let committed = f64::from(note.committed) / 100.0;
     // Wave 7A: units lost count, hit points do not: a wounded member heals
     // (E19) and rejoins, and bombarded stacks used to abort on their way
@@ -311,10 +343,182 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
     Outcome::Running(phase)
 }
 
+fn unavailable_targets(memory: &Memory, turn: u32) -> BTreeSet<CityId> {
+    let barred = memory
+        .campaigns
+        .barred
+        .iter()
+        .filter(|&&(_, until)| until > turn)
+        .map(|&(city, _)| city);
+    memory
+        .plans
+        .iter()
+        .filter(|plan| plan.kind == PlanKind::Campaign)
+        .filter_map(|plan| match plan.goal {
+            Goal::City(city) => Some(city),
+            _ => None,
+        })
+        .chain(barred)
+        .collect()
+}
+
+/// Preview uses only information visible to this seat. ETA before war is
+/// an estimate, since closed borders can prevent a legal path query.
+pub(crate) fn readiness(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    rival: usize,
+) -> (Option<CityId>, String) {
+    let units = view.units();
+    let (option, detail) = preview(view, memory, rival, &units, None);
+    (option.map(|(target, _)| target.city.id), detail)
+}
+
+fn eligible(launchable: bool, city: CityId, objective: Option<CityId>) -> bool {
+    launchable && objective.is_none_or(|id| id == city)
+}
+
+fn preview<'u>(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    rival: usize,
+    units: &'u [OwnUnit],
+    objective: Option<CityId>,
+) -> (Option<(Target, Chosen<'u>)>, String) {
+    let force = free_force(Grid::new(view), memory, units, false);
+    let assigned = units
+        .iter()
+        .filter(|u| {
+            memory
+                .assignment(u.id)
+                .is_some_and(|a| a.role == Role::Campaign)
+        })
+        .count();
+    let detail = format!(
+        "reserve={} committed={assigned} campaigns={} gold={}",
+        force.len(),
+        memory.campaigns.notes.len(),
+        view.treasury()
+    );
+    if memory.campaigns.notes.len() >= MAX_CAMPAIGNS
+        || memory
+            .plans
+            .iter()
+            .filter(|p| p.kind != PlanKind::Garrison)
+            .count()
+            >= crate::sonata::constants::MAX_PLANS
+    {
+        return (None, format!("{detail} reason=capacity"));
+    }
+    if force.is_empty() {
+        return (None, format!("{detail} reason=no_reserve"));
+    }
+    let land = Land::new(view);
+    let taken = unavailable_targets(memory, view.turn());
+    let mut targets = appraise(view, memory, &land, rival, &force, &taken);
+    let etas = targets.iter().map(|t| (t.city.id, t.eta)).collect();
+    targets.extend(naval::appraise(
+        view, memory, &land, rival, &force, &taken, &etas,
+    ));
+    targets.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.city.id.cmp(&b.city.id)));
+    for target in targets
+        .iter()
+        .filter(|t| eligible(t.launchable, t.city.id, objective))
+    {
+        let Some(chosen) = choose(view, memory, &force, &land, rival, target) else {
+            continue;
+        };
+        let attackers: Vec<_> = chosen.units.iter().map(|&u| Attacker::Own(u)).collect();
+        let outcome = super::forecast::forecast(
+            view,
+            &attackers,
+            &chosen.defenders,
+            &target.city,
+            ASSAULT_FLOOR_ODDS,
+        );
+        let detail = format!(
+            "{detail} reason=ready city={} eta={} sea={} troops={} siege={} defenders={} kills={:.2} losses={:.2}",
+            target.city.id.get(),
+            target.eta,
+            target.sea.is_some(),
+            chosen.units.len(),
+            chosen.siege,
+            chosen.defenders.len(),
+            outcome.kills,
+            outcome.lost.iter().sum::<f64>()
+        );
+        return (Some((target.clone(), chosen)), detail);
+    }
+    (None, format!("{detail} reason=no_viable_target"))
+}
+
+/// Revalidate the exact objective with the current free force. No turn
+/// commands intervene between cancelling peace and allocating the force.
+/// Plan capacity was checked by the same preview, and fleet fit by choose.
+fn declare(
+    actor: &mut Actor<'_, '_>,
+    memory: &mut Memory,
+    rival: usize,
+    city: CityId,
+    desire: f64,
+) -> bool {
+    let view = actor.view();
+    let turn = view.turn();
+    let relations = view.relations();
+    if memory.relief_due
+        || relations.iter().any(|r| r.pact == Pact::War)
+        || !relations
+            .iter()
+            .any(|r| r.rival == rival && r.pact == Pact::Peace)
+    {
+        actor.turn.trace(
+            "war_deferred",
+            &format!("rival={rival} city={} reason=front_changed", city.get()),
+        );
+        return false;
+    }
+    let units = view.units();
+    let (option, detail) = preview(&view, memory, rival, &units, Some(city));
+    let Some((target, chosen)) = option else {
+        actor.turn.trace(
+            "war_deferred",
+            &format!("rival={rival} city={} {detail}", city.get()),
+        );
+        return false;
+    };
+    if !actor.apply(Command::CancelPact(rival)) {
+        actor.turn.trace(
+            "war_deferred",
+            &format!("rival={rival} city={} reason=refused", city.get()),
+        );
+        return false;
+    }
+    actor
+        .turn
+        .trace("war_declared", &format!("on {rival}, desire {desire:.2}"));
+    if let Some(book) = memory.diplomacy.book_mut(rival) {
+        book.war_since = turn.max(1);
+    }
+    memory.strike = None;
+    memory.siege.strike = 0;
+    commit(actor, memory, rival, target, chosen);
+    true
+}
+
+// Home guards are excluded by free_force. A local deficit need not
+// immobilize a separate army. Critical pressure still stops new sorties.
+fn hold_offense(wartime: bool, relief_due: bool, critical: bool) -> bool {
+    if wartime { critical } else { relief_due }
+}
+
 /// Launches the best launchable target, or asks for the attackers the best
 /// target lacks.
 fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
-    reinforce(actor, memory);
+    let wartime = memory.profile.planning.wartime;
+    let hold = hold_offense(wartime, memory.relief_due, memory.wartime.critical);
+    if !(wartime && hold) && reinforce(actor, memory) {
+        return;
+    }
     let view = actor.view();
     let wars: Vec<usize> = view
         .relations()
@@ -331,24 +535,22 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     }
     memory.strike = None;
     memory.siege.strike = 0;
-    if memory.campaigns.notes.len() >= MAX_CAMPAIGNS {
+    if hold || memory.campaigns.notes.len() >= MAX_CAMPAIGNS {
+        if wartime && hold {
+            actor.turn.trace("campaign_held", "reason=critical_defense");
+        } else if memory.relief_due {
+            actor.turn.trace("campaign_held", "reason=relief_due");
+        }
+        memory.campaigns.demand = None;
+        memory.siege.demand = 0;
+        naval::demand(memory, None);
         return;
     }
     let units = view.units();
     let force = free_force(Grid::new(&view), memory, &units, false);
     let turn = view.turn();
     memory.campaigns.barred.retain(|&(_, until)| until > turn);
-    let barred = memory.campaigns.barred.iter().map(|&(city, _)| city);
-    let taken: BTreeSet<CityId> = memory
-        .plans
-        .iter()
-        .filter(|plan| plan.kind == PlanKind::Campaign)
-        .filter_map(|plan| match plan.goal {
-            Goal::City(city) => Some(city),
-            _ => None,
-        })
-        .chain(barred)
-        .collect();
+    let taken = unavailable_targets(memory, turn);
     let land = Land::new(&view);
     let mut targets: Vec<(usize, Target)> = wars
         .iter()
@@ -379,13 +581,19 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         .iter()
         .filter(|(_, target)| target.launchable)
         .find_map(|(rival, target)| {
-            choose(&view, memory, &units, &force, &land, *rival, target)
+            choose(&view, memory, &force, &land, *rival, target)
                 .map(|chosen| (*rival, target.clone(), chosen))
         });
     let Some((rival, target, chosen)) = picked else {
         // Wave 7A: the best target whose needs the cities can meet, not
         // only the best target (whose needs, past the build cap, left the
         // cities building nothing for any campaign).
+        // Only after ALL viable launches failed: prefer requests that
+        // avoid building a second fleet while replacing battlefield losses.
+        // Preserve score ordering within each group and island fallback.
+        if wartime && (memory.wartime.recovering || memory.relief_due) {
+            targets.sort_by_key(|(_, target)| target.sea.is_some());
+        }
         let wanted = targets.iter().find_map(|(rival, target)| {
             let units = demand(&view, memory, &force, *rival, target);
             match &target.sea {
@@ -436,6 +644,18 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         }
         return;
     };
+    commit(actor, memory, rival, target, chosen);
+}
+
+fn commit(
+    actor: &mut Actor<'_, '_>,
+    memory: &mut Memory,
+    rival: usize,
+    target: Target,
+    chosen: Chosen<'_>,
+) {
+    let view = actor.view();
+    let turn = view.turn();
     let tile = (target.city.x, target.city.y);
     let Chosen {
         units: chosen,
@@ -565,23 +785,18 @@ struct Chosen<'u> {
 fn choose<'u>(
     view: &SeatView<'_>,
     memory: &Memory,
-    units: &'u [OwnUnit],
     force: &[&'u OwnUnit],
     land: &Land,
     rival: usize,
     target: &Target,
 ) -> Option<Chosen<'u>> {
-    let force: Vec<&OwnUnit> = match &target.sea {
-        Some(sea) => {
-            let home = land.component(sea.port);
-            force
-                .iter()
-                .copied()
-                .filter(|unit| land.component((unit.x, unit.y)) == home)
-                .collect()
-        }
-        None => force.to_vec(),
-    };
+    // Even a land assault cannot borrow units stranded on another continent.
+    let home = land.component(target.sea.as_ref().map_or(target.staging, |sea| sea.port));
+    let force: Vec<_> = force
+        .iter()
+        .copied()
+        .filter(|u| home != 0 && land.component((u.x, u.y)) == home)
+        .collect();
     let trust_empty = target.eta <= TRUST_EMPTY_ETA;
     let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
     let mut chosen: Vec<&OwnUnit> = force
@@ -595,7 +810,7 @@ fn choose<'u>(
         bombardment(view, &guns, &defenders, &target.city)
     };
     let removed = &softening.removed;
-    // Wave 7A: only real attackers (stronger in attack than in defence)
+    // Only assault units, including mobile units with balanced stats,
     // are chosen for the kills; a defender may come along as an escort.
     let mut ranked: Vec<&OwnUnit> = force
         .iter()
@@ -644,18 +859,15 @@ fn choose<'u>(
         }
     }
     if siege > 0
-        && let Some(guard) = escort_from_reserve(memory, units, &chosen)
+        && let Some(guard) = escort_from_reserve(&force, &chosen)
     {
         chosen.push(guard);
     }
-    let Some(sea) = &target.sea else {
-        return Some(Chosen {
-            units: chosen,
-            siege,
-            defenders,
-        });
-    };
-    let chosen = naval::fit(view, sea, chosen);
+    if let Some(sea) = &target.sea {
+        chosen = naval::fit(view, sea, chosen);
+    }
+    // Appraisal includes all potential attackers. Recheck the actual
+    // deployable group after odds, reachability and transport filtering.
     let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
     let k = kills(
         view,
@@ -688,4 +900,26 @@ pub(super) fn kinds_of(units: &[&OwnUnit]) -> String {
         .map(|(name, count)| format!("{}:{count}", name.replace(' ', "_")))
         .collect::<Vec<_>>()
         .join(",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isolated_shortfalls_only_hold_the_reserved_force() {
+        assert!(hold_offense(false, true, false));
+        assert!(!hold_offense(false, false, true));
+        assert!(!hold_offense(true, true, false));
+        assert!(hold_offense(true, false, true));
+    }
+
+    #[test]
+    fn declarations_cannot_substitute_another_city_after_guard_assignment() {
+        let city = CityId::new(42);
+        assert!(eligible(true, city, None));
+        assert!(eligible(true, city, Some(city)));
+        assert!(!eligible(true, CityId::new(7), Some(city)));
+        assert!(!eligible(false, city, Some(city)));
+    }
 }

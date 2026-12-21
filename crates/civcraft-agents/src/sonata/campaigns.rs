@@ -21,17 +21,20 @@
 //!
 //! [`opportunity`] is what the war decision (E13) reads.
 
+mod capability;
 mod execution;
 mod forecast;
 mod planning;
 mod reinforcement;
 mod targeting;
 
+pub(crate) use capability::{Workshop, strike_value};
 pub(crate) use execution::{bombard_outside, end_from_sea, execute, landing_check, own, stand};
 pub(crate) use forecast::{Attacker, city_value, defenders_of, kills};
-pub(crate) use planning::review;
+pub(crate) use planning::{readiness, review};
 pub(crate) use reinforcement::{
-    best_attacker, best_siege, is_strike_kind, strike_staging, strike_unit, wanted_attacker,
+    attacker_order, best_attacker, best_siege, is_strike_kind, strike_staging, strike_unit,
+    wanted_kind,
 };
 pub(crate) use targeting::{Target, eta, opportunity};
 
