@@ -50,6 +50,16 @@ Everything is in `crates/civcraft-sim/src/sim/agent_api.rs` and its folder.
   travel turns, government estimates and the rest. Read its doc comments; Sonata's
   spec lists the queries added for it under "View additions".
 
+When planning a crossing, `SeatView::boarding_target` previews which of the
+seat's own carriers the boarding command would use. In a crowded port this
+can be an Army or another ship. `boarding_target_after` takes additional
+bookings in slots to preview later passengers. Recheck after each actual
+boarding. Use
+`is_sentry` to distinguish a standing watch from other orders and
+`sea_corner_blocked` to check a diagonal step on the known chart. Unknown
+terrain can still block the actual move. Use `sea_safety` for safe end turns
+and let the command perform the final legality check.
+
 For a reinforcement order, compare the travel duration with the warning window.
 Import these types from the agent API.
 

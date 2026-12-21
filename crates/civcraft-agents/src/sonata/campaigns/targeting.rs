@@ -203,7 +203,7 @@ pub(super) fn appraise(
 /// Wave 7B: less the home guard (`defense::home_guard`): for each city short
 /// of the defenders E7 keeps there, that many of these units nearest it
 /// stay home.
-pub(super) fn free_force<'u>(
+pub(crate) fn free_force<'u>(
     grid: Grid,
     memory: &Memory,
     units: &'u [OwnUnit],
@@ -212,6 +212,7 @@ pub(super) fn free_force<'u>(
     let free: Vec<&OwnUnit> = units
         .iter()
         .filter(|unit| is_force(unit.kind))
+        .filter(|unit| !memory.director.enabled || !naval::reserved(memory, unit.id))
         .filter(|unit| {
             memory.assignment(unit.id).is_some_and(|job| {
                 job.status != Status::Healing

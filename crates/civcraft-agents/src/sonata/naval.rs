@@ -28,6 +28,13 @@
 //!   and units to the reserve. While a voyage holds them, its ships and units are assigned to
 //!   no plan (`Role::Campaign` with `None`), so no other layer moves them.
 
+mod colonization;
+pub(crate) mod exploration;
+mod formation;
+mod maritime;
+pub(crate) mod operations;
+pub(crate) mod patrol;
+
 use super::Actor;
 use super::campaigns::{
     self, Attacker, Land, Target, can_assault, can_take, direction, is_siege, land_military, own,
@@ -46,6 +53,7 @@ use civcraft_sim::agent_api::{
     CityId, Command, OwnCity, OwnUnit, Pact, Production, SeaSafety, SeatView, SeenCity,
     TRAIT_ADVANTAGES, Terrain, UnitId, UnitKind,
 };
+pub(super) use maritime::Maritime;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// A voyage's stages ([`Voyage::stage`]).
@@ -245,7 +253,8 @@ fn free_ships(view: &SeatView<'_>, memory: &Memory) -> Vec<OwnUnit> {
     view.units()
         .into_iter()
         .filter(|unit| is_transport(unit.kind) || is_escort(unit.kind))
-        .filter(|unit| !held.contains(&unit.id))
+        .filter(|unit| !held.contains(&unit.id) && !reserved(memory, unit.id))
+        .filter(|unit| !memory.director.enabled || view.cargo(unit.id).is_empty())
         .filter(|unit| {
             memory
                 .assignment(unit.id)
@@ -377,6 +386,56 @@ impl Sea {
     /// Steps from `from` to every tile a fleet there reaches, and each
     /// tile's predecessor.
     fn flood(&self, from: (i32, i32)) -> Reached {
+        self.search(from, i32::MAX, |_, _| true)
+    }
+
+    /// Director routes follow the movement rules for charted diagonal
+    /// passages. A blocked edge can have a legal approach from another side.
+    fn charted(
+        &self,
+        view: &SeatView<'_>,
+        kind: UnitKind,
+        from: (i32, i32),
+        limit: i32,
+    ) -> Reached {
+        self.search(from, limit, |at, next| {
+            at.1.abs_diff(next.1) == 1 || !view.sea_corner_blocked(kind, at, next)
+        })
+    }
+
+    fn course(
+        &self,
+        view: &SeatView<'_>,
+        kind: UnitKind,
+        from: (i32, i32),
+        to: (i32, i32),
+    ) -> Option<Vec<(i32, i32)>> {
+        let to = self.terrain.grid().normalize(to)?;
+        Self::route(&self.charted(view, kind, from, i32::MAX), to)
+    }
+
+    fn passage(
+        &self,
+        view: &SeatView<'_>,
+        ship: &OwnUnit,
+        goal: (i32, i32),
+        directed: bool,
+    ) -> Option<Vec<(i32, i32)>> {
+        let at = (ship.x, ship.y);
+        if directed {
+            self.course(view, ship.kind, at, goal)
+        } else {
+            self.path(at, goal)
+        }
+    }
+
+    /// Stop the search at the operational radius of a project.
+    fn search(
+        &self,
+        from: (i32, i32),
+        limit: i32,
+        can_step: impl Fn((i32, i32), (i32, i32)) -> bool,
+    ) -> Reached {
         let mut reached = BTreeMap::new();
         let Some(start) = self.terrain.grid().normalize(from) else {
             return reached;
@@ -385,8 +444,11 @@ impl Sea {
         let mut queue = VecDeque::from([start]);
         while let Some(at) = queue.pop_front() {
             let steps = reached[&at].0;
+            if steps >= limit {
+                continue;
+            }
             for next in self.terrain.neighbors(at) {
-                if reached.contains_key(&next) || !self.passable(next) {
+                if reached.contains_key(&next) || !self.passable(next) || !can_step(at, next) {
                     continue;
                 }
                 reached.insert(next, (steps + 1, at));
@@ -399,7 +461,11 @@ impl Sea {
     /// The tiles from `from` (left out) to `to`, the fewest steps.
     fn path(&self, from: (i32, i32), to: (i32, i32)) -> Option<Vec<(i32, i32)>> {
         let to = self.terrain.grid().normalize(to)?;
-        let reached = self.flood(from);
+        Self::route(&self.flood(from), to)
+    }
+
+    /// Reuse a port's search when checking several embarkations or threats.
+    fn route(reached: &Reached, to: (i32, i32)) -> Option<Vec<(i32, i32)>> {
         let mut at = to;
         let mut path = Vec::new();
         while let Some(&(steps, previous)) = reached.get(&at) {
@@ -437,18 +503,44 @@ fn danger(
     tiles: &[(i32, i32)],
     defence: Option<(UnitKind, i32)>,
 ) -> f64 {
+    danger_against(view, grid, tiles, defence, None)
+}
+
+fn threat_reach(view: &SeatView<'_>, enemy: &civcraft_sim::agent_api::SeenUnit) -> i32 {
+    let seafaring = view.civilization(enemy.owner).is_some_and(|c| {
+        c.traits
+            .contains(&civcraft_sim::agent_api::CivTrait::Seafaring)
+    });
+    ship_speed(enemy.kind, seafaring) + SHIP_DANGER_REACH
+}
+
+/// A proposed declaration would make the potential opponent's currently
+/// visible warships hostile before the fleet can set sail.
+fn danger_against(
+    view: &SeatView<'_>,
+    grid: Grid,
+    tiles: &[(i32, i32)],
+    defence: Option<(UnitKind, i32)>,
+    prospective: Option<usize>,
+) -> f64 {
     let (kind, hp) = match defence {
         Some(defence) => defence,
         None => return 0.0,
     };
-    let chances: Vec<f64> = enemy_warships(view)
+    let mut hostile = enemy_warships(view);
+    if let Some(rival) = prospective
+        && !campaigns::at_war_with(view, rival)
+    {
+        hostile.extend(
+            view.seen_units()
+                .into_iter()
+                .filter(|u| u.owner == rival && u.kind.is_naval() && u.kind.stats().attack > 0),
+        );
+    }
+    let chances: Vec<f64> = hostile
         .iter()
         .filter(|enemy| {
-            let seafaring = view.civilization(enemy.owner).is_some_and(|c| {
-                c.traits
-                    .contains(&civcraft_sim::agent_api::CivTrait::Seafaring)
-            });
-            let reach = ship_speed(enemy.kind, seafaring) + SHIP_DANGER_REACH;
+            let reach = threat_reach(view, enemy);
             tiles
                 .iter()
                 .any(|&tile| grid.distance((enemy.x, enemy.y), tile) <= reach)
@@ -494,6 +586,8 @@ pub(crate) struct SeaPlan {
     pub(crate) voyage: i32,
     /// Escorts the voyage wants and the cities could build.
     pub(crate) escorts_wanted: usize,
+    /// A safe approach to observe a stale coastal objective is known.
+    pub(crate) recon: bool,
     /// The transport the cities would build for it.
     pub(crate) build: Option<UnitKind>,
 }
@@ -572,6 +666,9 @@ pub(crate) fn appraise(
     taken: &BTreeSet<CityId>,
     land_eta: &BTreeMap<CityId, i32>,
 ) -> Vec<Target> {
+    if memory.director.enabled && !operations::room_for_voyage(memory) {
+        return Vec::new();
+    }
     let ours = view.cities();
     let grid = Grid::new(view);
     let ships = free_ships(view, memory);
@@ -580,29 +677,18 @@ pub(crate) fn appraise(
         .filter(|ship| is_transport(ship.kind))
         .collect();
     let build = buildable_transport(&ours);
-    let kinds: Vec<UnitKind> = if transports.is_empty() {
-        build.into_iter().collect()
-    } else {
-        transports.iter().map(|ship| ship.kind).collect()
-    };
-    if kinds.is_empty() {
+    let directed = memory.director.enabled;
+    let seafaring = super::civilization::Strategy::read(view).seafaring;
+    let mut charts = formation::charts(view, &transports, build, directed, seafaring);
+    if charts.is_empty() {
         return Vec::new();
     }
-    let safety = safety_of(view, kinds.iter().copied());
-    let seafaring = super::civilization::Strategy::read(view).seafaring;
-    let moves = kinds
-        .iter()
-        .map(|kind| ship_speed(*kind, seafaring))
-        .min()
-        .unwrap_or(1)
-        .max(1);
-    let sea = Sea::new(view, safety);
     let ports: Vec<&OwnCity> = ours
         .iter()
         .filter(|city| {
             grid.ring((city.x, city.y), 1)
                 .into_iter()
-                .any(|tile| sea.water(tile))
+                .any(|tile| charts.iter().any(|chart| chart.sea.water(tile)))
         })
         .collect();
     if ports.is_empty() {
@@ -629,8 +715,12 @@ pub(crate) fn appraise(
     candidates.sort_by_key(|(near, city)| (*near, city.id));
     candidates.truncate(TARGET_TRIES);
     let escorts_seen = navies_seen(view, memory)
-        || (memory.director.enabled && memory.director.fronts.lost_at_sea());
-    let mut floods: BTreeMap<(i32, i32), Reached> = BTreeMap::new();
+        || (memory.director.enabled
+            && (memory.director.fronts.lost_at_sea()
+                || view
+                    .seen_units()
+                    .iter()
+                    .any(|u| u.owner == rival && u.kind.is_naval() && u.kind.stats().attack > 0)));
     let mut targets = Vec::new();
     for (_, city) in candidates {
         let target = (city.x, city.y);
@@ -639,38 +729,62 @@ pub(crate) fn appraise(
         let mut best: Option<Target> = None;
         for port in near.into_iter().take(PORT_TRIES) {
             let at = (port.x, port.y);
-            let reached = floods.entry(at).or_insert_with(|| sea.flood(at));
-            let Some((shore, anchorage, voyage)) = landing(view, &sea, reached, target, moves)
-            else {
-                continue;
+            let build = if directed {
+                buildable_transport(std::slice::from_ref(*port))
+            } else {
+                build
             };
-            let Some(appraised) = appraise_from(
-                view,
-                memory,
-                land,
-                rival,
-                force,
-                &city,
-                &PortPlan {
-                    sea: &sea,
-                    port: at,
-                    shore,
-                    anchorage,
-                    voyage,
-                    reached,
-                },
-                &transports,
-                &ships,
-                build,
-                escorts_seen,
-            ) else {
-                continue;
-            };
-            if best
-                .as_ref()
-                .is_none_or(|old| appraised.score > old.score + 1e-9)
-            {
-                best = Some(appraised);
+            for chart in &mut charts {
+                let sea = &chart.sea;
+                let reached = chart.floods.entry(at).or_insert_with(|| {
+                    if directed {
+                        sea.charted(view, chart.kind, at, i32::MAX)
+                    } else {
+                        sea.flood(at)
+                    }
+                });
+                let Some((shore, anchorage, voyage)) =
+                    landing(view, sea, reached, target, chart.moves)
+                else {
+                    continue;
+                };
+                let Some(appraised) = appraise_from(
+                    view,
+                    memory,
+                    land,
+                    rival,
+                    force,
+                    &city,
+                    &PortPlan {
+                        sea,
+                        port: at,
+                        shore,
+                        anchorage,
+                        voyage,
+                        reached,
+                    },
+                    &transports,
+                    &ships,
+                    build,
+                    escorts_seen,
+                ) else {
+                    continue;
+                };
+                // A close port on an empty island does not outrank an
+                // operational port that can actually muster the force.
+                let ready = |target: &Target| {
+                    let staffed = target.sea.as_ref().is_some_and(|s| s.force > 0);
+                    (target.launchable, staffed)
+                };
+                if best.as_ref().is_none_or(|old| {
+                    if memory.director.enabled && ready(&appraised) != ready(old) {
+                        ready(&appraised) > ready(old)
+                    } else {
+                        appraised.score > old.score + 1e-9
+                    }
+                }) {
+                    best = Some(appraised);
+                }
             }
         }
         targets.extend(best);
@@ -705,14 +819,21 @@ fn appraise_from(
     let grid = Grid::new(view);
     let port = plan.port;
     let component = land.component(port);
+    let directed = memory.director.enabled;
+    let route = Sea::route(plan.reached, plan.anchorage)?;
+    let build = build.filter(|&k| !directed || formation::fits(view, k, plan.sea, &route));
     // Transports that reach the port, the nearest first.
     let mut fleet: Vec<(i32, &OwnUnit)> = transports
         .iter()
         .filter_map(|&ship| {
             let (steps, _) = *plan.reached.get(&(ship.x, ship.y))?;
-            Some((steps, ship))
+            (!directed || formation::reaches(view, ship, plan.sea, plan.reached, &route))
+                .then_some((steps, ship))
         })
         .collect();
+    if directed && fleet.is_empty() && build.is_none() {
+        return None;
+    }
     fleet.sort_by_key(|(steps, ship)| (*steps, ship.id));
     let carried = |kind: UnitKind| fleet.iter().any(|(_, ship)| ship.kind.can_carry(kind));
     let here: Vec<&OwnUnit> = force
@@ -748,11 +869,21 @@ fn appraise_from(
         )
     });
     cargo.truncate(capacity.min(MAX_FLEET_CARGO));
-    let muster_units = campaigns::eta(view, grid, &cargo, port, port, true).unwrap_or(0);
-    let eta = muster_units.max(muster_ships) + plan.voyage + 1;
+    let on_foot = campaigns::eta(view, grid, &cargo, port, port, true);
+    let muster_units = if directed {
+        on_foot?
+    } else {
+        on_foot.unwrap_or(0)
+    };
+    let mut muster = muster_units.max(muster_ships);
     // Escorts, when enemy navies have been seen: the best defenders that
     // reach the port and may sail the route.
-    let route = plan.sea.path(port, plan.anchorage).unwrap_or_default();
+    let arrival = |ship: &OwnUnit| {
+        formation::turns(
+            plan.reached[&(ship.x, ship.y)].0,
+            ship_speed(ship.kind, seafaring),
+        )
+    };
     let mut escorts: Vec<&OwnUnit> = Vec::new();
     if escorts_seen {
         let mut candidates: Vec<&OwnUnit> = ships
@@ -760,6 +891,10 @@ fn appraise_from(
             .filter(|ship| is_escort(ship.kind))
             .filter(|ship| plan.reached.contains_key(&(ship.x, ship.y)))
             .filter(|ship| {
+                if directed {
+                    return formation::escort_in_time(muster, arrival(ship))
+                        && formation::reaches(view, ship, plan.sea, plan.reached, &route);
+                }
                 let safety = view.sea_safety(ship.kind);
                 route.iter().all(|&tile| {
                     view.tile(tile.0, tile.1)
@@ -767,8 +902,18 @@ fn appraise_from(
                 })
             })
             .collect();
-        candidates.sort_by_key(|ship| (-ship.kind.stats().defense * ship.hp, ship.id));
-        escorts = candidates.into_iter().take(MAX_FLEET_ESCORTS).collect();
+        candidates.sort_by_key(|ship| {
+            (
+                -ship.kind.stats().defense * ship.hp,
+                if directed { arrival(ship) } else { 0 },
+                ship.id,
+            )
+        });
+        let limit = if directed { 1 } else { MAX_FLEET_ESCORTS };
+        escorts = candidates.into_iter().take(limit).collect();
+        if directed && let Some(escort) = escorts.first() {
+            muster = muster.max(arrival(escort));
+        }
     }
     let fleet_units: Vec<&OwnUnit> = fleet
         .iter()
@@ -776,11 +921,34 @@ fn appraise_from(
         .map(|(_, ship)| *ship)
         .chain(escorts.iter().copied())
         .collect();
+    let voyage = if directed {
+        let speed = fleet_units
+            .iter()
+            .map(|u| ship_speed(u.kind, seafaring))
+            .chain(
+                chosen
+                    .is_empty()
+                    .then_some(build)
+                    .flatten()
+                    .map(|k| ship_speed(k, seafaring)),
+            )
+            .min()?;
+        formation::turns(route.len() as i32, speed)
+    } else {
+        plan.voyage
+    };
+    let eta = muster + voyage + 1;
     let defence = best_defence(fleet_units.iter().copied())
         .or_else(|| build.map(|kind| (kind, kind.stats().hp)));
     let mut tiles = route.clone();
     tiles.push(port);
-    let risk = danger(view, grid, &tiles, defence);
+    let risk = danger_against(
+        view,
+        grid,
+        &tiles,
+        defence,
+        memory.director.enabled.then_some(rival),
+    );
     let prior_loss = memory.director.enabled && memory.director.fronts.lost_at_sea();
     let risk_limit = launch_risk(prior_loss, !escorts.is_empty());
     let escorts_wanted =
@@ -797,7 +965,15 @@ fn appraise_from(
     );
     let kills = outcome.kills;
     let needed = memory.profile.campaign.launch_margin * defenders.len() as f64;
-    let launchable = capacity > 0
+    let recon = operations::needs_recon(memory, city, view.turn())
+        && grid.ring((city.x, city.y), 1).into_iter().any(|tile| {
+            plan.reached.contains_key(&tile)
+                && view
+                    .tile(tile.0, tile.1)
+                    .is_some_and(|t| t.terrain.is_water())
+        });
+    let launchable = !recon
+        && capacity > 0
         && cargo.iter().any(|unit| can_take(unit.kind))
         && kills + 1e-9 >= needed
         && risk <= risk_limit;
@@ -833,8 +1009,9 @@ fn appraise_from(
             capacity,
             force: here.len().min(MAX_FLEET_CARGO),
             risk,
-            voyage: plan.voyage,
+            voyage,
             escorts_wanted,
+            recon,
             build,
         }),
     })
@@ -849,15 +1026,14 @@ pub(crate) fn fit<'u>(
     chosen: Vec<&'u OwnUnit>,
     directed: bool,
 ) -> Vec<&'u OwnUnit> {
-    let kinds: Vec<UnitKind> = sea
+    let carriers: Vec<_> = sea
         .transports
         .iter()
         .filter_map(|&id| own(view, id))
-        .map(|ship| ship.kind)
         .collect();
     let mut fitted: Vec<&OwnUnit> = chosen
         .into_iter()
-        .filter(|unit| kinds.iter().any(|ship| ship.can_carry(unit.kind)))
+        .filter(|unit| carriers.iter().any(|ship| ship.kind.can_carry(unit.kind)))
         .collect();
     fitted.sort_by_key(|unit| {
         (
@@ -881,15 +1057,37 @@ pub(crate) fn fit<'u>(
                 std::cmp::Reverse(campaigns::landing_value(u.kind)),
             )
         });
-        let mut slots: Vec<_> = kinds.iter().map(|&k| (k, k.transport_capacity())).collect();
+        let mut slots: Vec<_> = carriers
+            .iter()
+            .map(|s| (s, s.kind.transport_capacity()))
+            .collect();
+        let mut bookings = Vec::new();
         fitted.retain(|u| {
-            let Some((_, space)) = slots
-                .iter_mut()
-                .find(|(k, n)| *n > 0 && k.can_carry(u.kind))
-            else {
+            // An Army, aircraft or another voyage can take precedence
+            // over our transports in a crowded port. Check the real
+            // command before a staged force can justify declaring war.
+            if view.transport_of(u.id).is_some() {
+                return false;
+            }
+            // The next carrier can change as each hull fills. An unrelated
+            // ship in between two of ours cannot be skipped by the command.
+            let next = if (u.x, u.y) == sea.port {
+                view.boarding_target_after(u.id, &bookings)
+            } else {
+                None
+            };
+            let cost = 1 + if u.kind.transport_capacity() > 0 {
+                view.cargo(u.id).len()
+            } else {
+                0
+            };
+            let Some((ship, space)) = slots.iter_mut().find(|(s, n)| {
+                next.is_none_or(|id| id == s.id) && *n >= cost && s.kind.can_carry(u.kind)
+            }) else {
                 return false;
             };
-            *space -= 1;
+            *space -= cost;
+            bookings.push((ship.id, cost));
             true
         });
     }
@@ -940,7 +1138,12 @@ fn release(memory: &mut Memory, unit: UnitId) {
 /// and the `fresh` attackers and `guns` siege units still to build, at
 /// least one and at most `MAX_FLEET_CARGO`.
 fn wanted_cargo(sea: &SeaPlan, fresh: u8, guns: u8) -> usize {
-    (sea.force + usize::from(fresh) + usize::from(guns)).clamp(1, MAX_FLEET_CARGO)
+    if sea.recon && sea.force > 0 {
+        // Verify old intelligence with a single hull first, even in war.
+        1
+    } else {
+        (sea.force + usize::from(fresh) + usize::from(guns)).clamp(1, MAX_FLEET_CARGO)
+    }
 }
 
 /// Whether the cities could build ships the voyage of `sea` lacks: more
@@ -975,6 +1178,7 @@ pub(crate) fn demand(memory: &mut Memory, wanted: Option<(&SeaPlan, u8, u8)>) {
 pub(crate) fn wanted_ship(
     memory: &Memory,
     cities: &[OwnCity],
+    units: &[OwnUnit],
     city: &OwnCity,
     spare_gold: i32,
 ) -> Option<UnitKind> {
@@ -991,7 +1195,11 @@ pub(crate) fn wanted_ship(
             .filter(|other| matches!(other.production, Production::Unit(kind) if wanted(kind)))
             .count()
     };
-    let (ships, guards) = (building(is_transport), building(is_escort));
+    let [built, protected] = operations::completed(memory, units);
+    let (ships, guards) = (
+        built + building(is_transport),
+        protected + building(is_escort),
+    );
     // In Director seats the caller prices all queues via actual support
     // slots. A free naval slot does not cost one gold by construction.
     if !memory.director.enabled && spare_gold <= (ships + guards) as i32 {
@@ -1155,7 +1363,7 @@ fn sail_fleet(actor: &mut Actor<'_, '_>, memory: &mut Memory, voyage: &Voyage, g
     let at = if start == goal {
         start
     } else {
-        match sea.path(start, goal) {
+        match sea.passage(&view, &head, goal, memory.director.enabled) {
             Some(path) => sail_along(actor, head.id, &path, pace).unwrap_or(start),
             None => start,
         }
@@ -1165,7 +1373,7 @@ fn sail_fleet(actor: &mut Actor<'_, '_>, memory: &mut Memory, voyage: &Voyage, g
             continue;
         };
         if (now.x, now.y) != at
-            && let Some(path) = sea.path((now.x, now.y), at)
+            && let Some(path) = sea.passage(&actor.view(), &now, at, memory.director.enabled)
         {
             sail_along(actor, ship.id, &path, ship_speed(now.kind, seafaring));
         }
@@ -1200,7 +1408,7 @@ pub(crate) fn muster(actor: &mut Actor<'_, '_>, memory: &mut Memory, plan: PlanI
         return;
     };
     let view = actor.view();
-    let sea = voyage_sea(&view, &voyage);
+    let mut sea = voyage_sea(&view, &voyage);
     let seafaring = super::civilization::Strategy::read(&view).seafaring;
     for &id in &voyage.ships {
         let Some(ship) = own(&actor.view(), id) else {
@@ -1209,7 +1417,13 @@ pub(crate) fn muster(actor: &mut Actor<'_, '_>, memory: &mut Memory, plan: PlanI
         if (ship.x, ship.y) == voyage.port {
             continue;
         }
-        if let Some(path) = sea.path((ship.x, ship.y), voyage.port) {
+        // Before assembly the ships travel independently. A shallow
+        // escort already in port cannot restrict a Carrack's approach.
+        if memory.director.enabled {
+            sea.safety = actor.view().sea_safety(ship.kind);
+        }
+        if let Some(path) = sea.passage(&actor.view(), &ship, voyage.port, memory.director.enabled)
+        {
             sail_along(actor, id, &path, ship_speed(ship.kind, seafaring));
             memory.set_status(id, Status::Moving);
         }
@@ -1254,6 +1468,17 @@ pub(crate) fn sail(actor: &mut Actor<'_, '_>, memory: &mut Memory, note: &Campai
         {
             continue;
         }
+        if memory.director.enabled {
+            if !view
+                .boarding_target(id)
+                .is_some_and(|carrier| voyage.ships.contains(&carrier))
+            {
+                continue;
+            }
+            if view.is_sentry(id) {
+                actor.apply(Command::Wake(id));
+            }
+        }
         if actor.apply(Command::BoardOrDeboard(id)) {
             let view = actor.view();
             match view.transport_of(id) {
@@ -1279,16 +1504,40 @@ pub(crate) fn sail(actor: &mut Actor<'_, '_>, memory: &mut Memory, note: &Campai
     let in_port = (head.x, head.y) == voyage.port;
     if in_port {
         // Members not aboard when the fleet leaves stay home.
-        let route = voyage_sea(&view, &voyage)
-            .path(voyage.port, voyage.anchorage)
-            .unwrap_or_default();
+        let route = voyage_sea(&view, &voyage).passage(
+            &view,
+            &head,
+            voyage.anchorage,
+            memory.director.enabled,
+        );
+        if memory.director.enabled {
+            // Never sail with a token force because a different ship
+            // received the troops, a transport sank or a berth was full.
+            let complete = plan.units.iter().all(|&id| {
+                view.transport_of(id)
+                    .is_some_and(|ship| voyage.ships.contains(&ship))
+            });
+            if route.is_none() || !complete {
+                campaigns::end_from_sea(
+                    actor,
+                    memory,
+                    note,
+                    if complete {
+                        "route blocked"
+                    } else {
+                        "incomplete embarkation"
+                    },
+                );
+                return;
+            }
+        }
         let fleet: Vec<OwnUnit> = voyage
             .ships
             .iter()
             .filter_map(|&id| own(&view, id))
             .collect();
         let grid = Grid::new(&view);
-        let mut tiles = route;
+        let mut tiles = route.unwrap_or_default();
         tiles.push(voyage.port);
         let risk = danger(&view, grid, &tiles, best_defence(fleet.iter()));
         let loss = memory.director.enabled && memory.director.fronts.lost_at_sea();
@@ -1336,6 +1585,14 @@ pub(crate) fn sail(actor: &mut Actor<'_, '_>, memory: &mut Memory, note: &Campai
         return;
     };
     if (head.x, head.y) != voyage.anchorage {
+        return;
+    }
+    if memory.director.enabled
+        && voyage
+            .ships
+            .iter()
+            .any(|&id| own(&view, id).is_some_and(|ship| (ship.x, ship.y) != voyage.anchorage))
+    {
         return;
     }
     // At the anchorage: E6 with the target in sight, then the landing.
@@ -1430,6 +1687,7 @@ fn land(actor: &mut Actor<'_, '_>, memory: &mut Memory, voyage: &Voyage, note: &
             .ring(at, 1)
             .into_iter()
             .filter(|tile| !foreign.contains(tile) && !cities.contains(tile))
+            .filter(|&tile| !memory.director.enabled || grid.distance(tile, note.target) == 1)
             .filter_map(|tile| {
                 let known = view.tile(tile.0, tile.1)?;
                 (!known.terrain.is_water()).then(|| {
@@ -1448,6 +1706,10 @@ fn land(actor: &mut Actor<'_, '_>, memory: &mut Memory, voyage: &Voyage, note: &
         shores.into_iter().map(|(_, tile)| tile).collect()
     };
     let Some(&shore) = shores.first() else {
+        if memory.director.enabled {
+            campaigns::end_from_sea(actor, memory, note, "landing blocked");
+            return;
+        }
         moor(actor, memory, voyage);
         return;
     };
@@ -1555,119 +1817,32 @@ pub(crate) fn campaign_ended(memory: &mut Memory, plan: PlanId, units: &[UnitId]
 
 // --- Fleets bringing campaigns home ---
 
-/// Answer repeated *observed* coastal pressure with a single free escort.
-/// Stick to adjacent, profitable interceptions and bombardment. Never send
-/// the transport, its passengers or a committed escort out hunting.
-fn coastal_watch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
-    let view = actor.view();
-    let grid = Grid::new(&view);
-    let cities = view.cities();
-    let seen = view.seen_units();
-    let relations = view.relations();
-    let at_war = |seat| {
-        relations
-            .iter()
-            .any(|r| r.rival == seat && r.pact == Pact::War)
-    };
-    let targets: Vec<_> = enemy_warships(&view)
-        .into_iter()
-        .filter(|e| {
-            at_war(e.owner)
-                && !seen
-                    .iter()
-                    .any(|u| (u.x, u.y) == (e.x, e.y) && !at_war(u.owner))
-        })
-        .filter(|e| {
-            cities
-                .iter()
-                .any(|c| grid.distance((e.x, e.y), (c.x, c.y)) <= 4)
-        })
-        .filter(|e| view.tile(e.x, e.y).is_some_and(|t| t.terrain.is_water()))
-        .collect();
-    if targets.is_empty() {
-        return;
-    }
-    let available: Vec<_> = free_ships(&view, memory)
-        .into_iter()
-        .filter(|s| {
-            let battery =
-                is_transport(s.kind) && s.kind.can_bombard() && memory.naval.transports == 0;
-            (is_escort(s.kind) || battery) && view.cargo(s.id).is_empty()
-        })
-        .collect();
-    if available.is_empty() {
-        if !memory.director.crisis && !view.units().iter().any(|u| is_escort(u.kind)) {
-            memory.naval.escorts = memory.naval.escorts.max(1);
-            actor
-                .turn
-                .trace("coastal_watch", "request=escort reason=repeated_incursions");
-        }
-        return;
-    }
-    let action = available
-        .iter()
-        .filter(|u| u.moves_left > 0 && u.can_attack)
-        .take(PORT_TRIES)
-        .find_map(|u| {
-            targets.iter().find_map(|target| {
-                let dst = (target.x, target.y);
-                let step = direction(&view, (u.x, u.y), dst);
-                if let Some(step) = step
-                    && is_escort(u.kind)
-                    && view
-                        .sea_safety(u.kind)
-                        .allows(view.tile(dst.0, dst.1)?.terrain)
-                    && targets.iter().filter(|e| (e.x, e.y) == dst).all(|e| {
-                        view.combat_odds(u.id, e.id).is_some_and(|odds| {
-                            campaigns::should_attack(
-                                odds.attacker_wins,
-                                f64::from(e.kind.stats().cost),
-                                campaigns::value_self(u.kind, u.hp),
-                                memory.profile.defense.counter_min_odds,
-                            )
-                        })
-                    })
-                {
-                    return Some((u, Command::MoveByDirection(u.id, step), "intercept"));
-                }
-                if u.kind.can_bombard()
-                    && grid.distance((u.x, u.y), dst) <= u.kind.stats().bombard_range
-                    && view
-                        .bombard_odds(u.id, target.id)
-                        .is_some_and(|odds| odds.expected_hp_removed > 0.)
-                {
-                    return Some((
-                        u,
-                        Command::Bombard(u.id, civcraft_sim::agent_api::TilePos::new(dst.0, dst.1)),
-                        "bombard",
-                    ));
-                }
-                None
-            })
-        });
-    if let Some((u, order, action)) = action {
-        if u.busy && !actor.apply(Command::Wake(u.id)) {
-            return;
-        }
-        memory.set_status(u.id, Status::Idle);
-        if actor.apply(order) {
-            actor.turn.trace(
-                "coastal_watch",
-                &format!("ship={} action={action}", u.id.get()),
-            );
-        }
-    }
+/// One owner per hull or passenger. Also covers non-military settlers,
+/// which do not normally have a military assignment.
+pub(super) fn reserved(memory: &Memory, id: UnitId) -> bool {
+    memory.director.enabled
+        && (colonization::reserved(memory, id) || operations::reserved(memory, id))
 }
+
+pub(super) use colonization::order as colony_order;
 
 /// Runs the fleets whose campaign has ended (stage `GATHER` or
 /// `HOMEWARD`): those that need a ride board, the fleet sails home and
 /// unloads, and ships and units return to the reserve. A voyage whose
 /// campaign vanished turns for home too. Called each turn after the
 /// campaign review, before the other layers move units.
-pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
-    scout(actor, memory);
-    if memory.director.enabled && memory.director.fronts.coastal_pressure() {
-        coastal_watch(actor, memory);
+pub(crate) fn review(
+    actor: &mut Actor<'_, '_>,
+    memory: &mut Memory,
+    survey: &super::plans::Survey,
+) {
+    if memory.director.enabled {
+        operations::act(actor, memory);
+        colonization::act(actor, memory, survey);
+        patrol::act(actor, memory);
+        exploration::act(actor, memory);
+    } else {
+        scout(actor, memory);
     }
     let turn = actor.view().turn();
     // A campaign that vanished (its units all lost) leaves its fleet.
@@ -1730,7 +1905,38 @@ fn bring_home(
         release(memory, id);
     }
     voyage.cargo = needs;
-    if voyage.ships.is_empty() || turn >= voyage.since + RETURN_MAX_TURNS {
+    let elapsed = turn.saturating_sub(voyage.since);
+    if memory.director.enabled && elapsed >= RETURN_MAX_TURNS && !voyage.ships.is_empty() {
+        // Return routes can close, or one transport can fall behind the
+        // lead. Release empty hulls, but never orphan living passengers.
+        voyage.ships.retain(|&id| {
+            if view.cargo(id).is_empty() {
+                release(memory, id);
+                false
+            } else {
+                true
+            }
+        });
+        if !voyage.ships.is_empty() {
+            if (elapsed - RETURN_MAX_TURNS).is_multiple_of(4) {
+                for &id in &voyage.ships {
+                    if let Some(ship) = own(&actor.view(), id) {
+                        colonization::rescue(actor, &ship);
+                    }
+                }
+                if voyage
+                    .ships
+                    .iter()
+                    .all(|&id| actor.view().cargo(id).is_empty())
+                {
+                    finish(actor, memory, &voyage, "fleet_recovered");
+                    return None;
+                }
+            }
+            return Some(voyage);
+        }
+    }
+    if voyage.ships.is_empty() || elapsed >= RETURN_MAX_TURNS {
         finish(actor, memory, &voyage, "fleet_given_up");
         return None;
     }
@@ -1738,7 +1944,11 @@ fn bring_home(
         // The port was lost: the nearest of our cities the fleet reaches.
         let sea = voyage_sea(&view, &voyage);
         if let Some(head) = lead(&view, &voyage) {
-            let reached = sea.flood((head.x, head.y));
+            let reached = if memory.director.enabled {
+                sea.charted(&view, head.kind, (head.x, head.y), i32::MAX)
+            } else {
+                sea.flood((head.x, head.y))
+            };
             if let Some((_, port)) = view
                 .cities()
                 .iter()
@@ -1789,9 +1999,20 @@ fn bring_home(
         let home = lead(&actor.view(), &voyage).is_some_and(|head| (head.x, head.y) == voyage.port);
         if home {
             for &ship in &voyage.ships {
-                if !actor.view().cargo(ship).is_empty() {
+                if !actor.view().cargo(ship).is_empty()
+                    && (!memory.director.enabled
+                        || own(&actor.view(), ship).is_some_and(|s| cities.contains(&(s.x, s.y))))
+                {
                     actor.apply(Command::UnloadAll(ship));
                 }
+            }
+            if memory.director.enabled
+                && voyage
+                    .ships
+                    .iter()
+                    .any(|&id| !actor.view().cargo(id).is_empty())
+            {
+                return Some(voyage);
             }
             finish(actor, memory, &voyage, "fleet_home");
             return None;
@@ -1936,6 +2157,9 @@ mod tests {
             blocked: BTreeSet::new(),
             safety: coast_only,
         };
+        assert_eq!(sea.search((5, 2), 0, |_, _| true).len(), 1);
+        let one = sea.search((5, 2), 1, |_, _| true);
+        assert!(one.contains_key(&(0, 2)) && !one.contains_key(&(1, 2)));
         // Wraps cleanly across seam from (5, 2) to (1, 2).
         assert_eq!(sea.path((5, 2), (1, 2)), Some(vec![(0, 2), (1, 2)]));
         // Coastal safety refuses Ocean at (2, 2); Ocean safety permits it.
@@ -1947,6 +2171,17 @@ mod tests {
             safety: open_ocean,
         };
         assert_eq!(ocean_sea.path((1, 2), (2, 2)), Some(vec![(2, 2)]));
+        // An independent approach can use the deep channel. The same
+        // chart must close it again for the assembled shallow fleet.
+        let mut approach = Sea {
+            terrain: terrain.clone(),
+            harbours: BTreeSet::new(),
+            blocked: BTreeSet::new(),
+            safety: open_ocean,
+        };
+        assert!(approach.path((0, 2), (2, 2)).is_some());
+        approach.safety = coast_only;
+        assert!(approach.path((0, 2), (2, 2)).is_none());
         // Harbour (4, 2) is reachable westward across the seam around the fog at (3, 2).
         assert_eq!(
             ocean_sea.path((1, 2), (4, 2)),

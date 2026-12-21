@@ -320,6 +320,9 @@ pub(super) enum Bid {
     Garrison(UnitKind),
     Strike(UnitKind),
     Naval(UnitKind),
+    Expedition(UnitKind),
+    Colony(UnitKind),
+    Patrol(UnitKind),
     Aircraft(Production),
     Investment(Building),
     Replacement(UnitKind),
@@ -340,6 +343,9 @@ impl Bid {
             Self::Garrison(u) => (Unit(u), "garrison"),
             Self::Strike(u) => (Unit(u), "strike"),
             Self::Naval(u) => (Unit(u), "naval"),
+            Self::Expedition(u) => (Unit(u), "expedition"),
+            Self::Colony(u) => (Unit(u), "colony"),
+            Self::Patrol(u) => (Unit(u), "patrol"),
             Self::Aircraft(aircraft) => (aircraft, "aircraft"),
             Self::Investment(b) => (Production::Building(b), "building"),
             Self::Replacement(u) => (Unit(u), "replacement"),
@@ -410,7 +416,23 @@ impl<'a> Orders<'a> {
             Bid::Investment(b) => return self.investment(b, role),
             Bid::Replacement(_) => 50 + i32::from(military) / 2 + suited(role == Arsenal),
             Bid::Reserve(_) => 24 + i32::from(p.defense) / 2 + suited(role == Frontier),
-            Bid::SeaExplore(_) => 35 + i32::from(p.maritime) / 2 + suited(role == Port),
+            Bid::Expedition(_) => {
+                73 + i32::from(p.offense.max(p.maritime)) / 2 + suited(role == Port)
+            }
+            Bid::Colony(k) => {
+                76 + i32::from(p.expansion.max(p.maritime)) / 2
+                    + suited(if k.is_naval() {
+                        role == Port
+                    } else {
+                        matches!(role, Settlers | Arsenal)
+                    })
+            }
+            Bid::Patrol(_) => 57 + i32::from(p.defense.max(p.maritime)) / 2 + suited(role == Port),
+            Bid::SeaExplore(_) => {
+                35 + i32::from(p.maritime) / 2
+                    + suited(role == Port)
+                    + crate::sonata::naval::exploration::bonus(self.memory)
+            }
         };
         let Production::Unit(kind) = bid.order().0 else {
             return base;

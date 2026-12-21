@@ -108,6 +108,8 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 }
                 if kind != "campaign_captured" {
                     bar(memory, &note, turn);
+                } else if memory.director.enabled {
+                    naval::operations::supply(actor, memory, &note, true);
                 }
                 // Wave 11: the members alive as it closes (the harness's
                 // orderly-end check).
@@ -327,7 +329,12 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
             }
         }
         let phase = match plan.phase {
-            MUSTER if naval::ready_to_sail(view, voyage, &present) => SAIL,
+            MUSTER
+                if naval::ready_to_sail(view, voyage, &present)
+                    && (!memory.director.enabled || naval::operations::assembled(view, voyage)) =>
+            {
+                SAIL
+            }
             SAIL if voyage.stage == naval::LANDED => {
                 if present
                     .iter()
@@ -643,6 +650,9 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 .map(|chosen| (*rival, target.clone(), chosen))
         });
     let Some((rival, target, chosen)) = picked else {
+        if memory.director.enabled {
+            naval::operations::watch(memory, &targets);
+        }
         // Wave 7A: the best target whose needs the cities can meet, not
         // only the best target (whose needs, past the build cap, left the
         // cities building nothing for any campaign).
@@ -653,6 +663,15 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             targets.sort_by_key(|(_, target)| target.sea.is_some());
         }
         let wanted = targets.iter().find_map(|(rival, target)| {
+            // A stale report calls for a look before ordering more
+            // troops or hulls. Keep escorts available for dangerous water.
+            if let Some(sea) = target.sea.as_ref().filter(|s| s.recon && s.force > 0) {
+                return naval::ships_short(sea, 0, 0).then_some((
+                    (target.city.id, 0, 0),
+                    *rival,
+                    target,
+                ));
+            }
             let staged = memory
                 .director
                 .enabled
@@ -719,7 +738,7 @@ fn commit(
     actor: &mut Actor<'_, '_>,
     memory: &mut Memory,
     rival: usize,
-    target: Target,
+    mut target: Target,
     chosen: Chosen<'_>,
 ) {
     let view = actor.view();
@@ -730,6 +749,11 @@ fn commit(
         siege,
         defenders,
     } = chosen;
+    if memory.director.enabled
+        && let Some(sea) = &target.sea
+    {
+        target.sea = Some(naval::operations::deployment(&view, sea, &chosen));
+    }
     let expiry = Turn::new(turn).saturating_add(TurnDuration::new(
         (target.eta.max(1) as u32)
             .saturating_mul(2)

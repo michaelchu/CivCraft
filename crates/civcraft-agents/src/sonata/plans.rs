@@ -71,7 +71,11 @@ impl Survey {
         let units = view.units();
         let threats = defense::assess(view, memory, &cities);
         let air = air::AirSurvey::new(view, memory, &cities);
-        let sea_frontier = naval::exploration_needed(view, &units, &cities);
+        let sea_frontier = if memory.director.enabled {
+            naval::exploration::needed(view, &units, &cities, memory)
+        } else {
+            naval::exploration_needed(view, &units, &cities)
+        };
         let frontier = frontier_near(view, &cities, &units);
         let grid = Grid::new(view);
         let capital = capital(view);
@@ -159,7 +163,7 @@ impl Survey {
         survey
     }
 
-    fn state(&self, city: CityId) -> Option<&CityState> {
+    pub(super) fn state(&self, city: CityId) -> Option<&CityState> {
         self.states
             .iter()
             .find(|(id, _)| *id == city)
@@ -395,7 +399,7 @@ impl Survey {
         order
     }
 
-    fn can_train(&self, city: CityId, kind: UnitKind) -> bool {
+    pub(super) fn can_train(&self, city: CityId, kind: UnitKind) -> bool {
         if self.allocation.is_some()
             && let Some(slots) = self.support
         {
@@ -497,6 +501,11 @@ fn relief_due(memory: &Memory, survey: &Survey) -> bool {
 
 fn plan_settlers(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
     for settler in survey.units.iter().filter(|unit| is_settler(unit.kind)) {
+        if naval::reserved(memory, settler.id)
+            || (memory.director.enabled && view.transport_of(settler.id).is_some())
+        {
+            continue;
+        }
         if memory
             .plan_of(settler.id)
             .is_some_and(|plan| plan.kind == PlanKind::Settle)
@@ -607,6 +616,7 @@ pub(crate) fn assign_military(
         .units
         .iter()
         .filter(|unit| unit.kind.is_military() || campaigns::is_siege(unit.kind))
+        .filter(|unit| !naval::reserved(memory, unit.id))
         .collect();
     // Garrisons: trim surplus, fill each city's first defender, then an
     // explorer, then the rest of each garrison.
@@ -856,14 +866,14 @@ fn explorer(city: &OwnCity, directed: bool) -> Option<UnitKind> {
     })
 }
 
-fn cheapest_unit(city: &OwnCity, wanted: impl Fn(UnitKind) -> bool) -> Option<UnitKind> {
+pub(super) fn cheapest_unit(city: &OwnCity, wanted: impl Fn(UnitKind) -> bool) -> Option<UnitKind> {
     best_unit(city, |kind| wanted(kind).then_some((0, -kind.stats().cost)))
 }
 
 /// Whether the city can pay `kind`'s citizens without stalling: by the
 /// time its shields finish the unit, the city (growing at its food surplus)
 /// keeps at least `leaves` citizens once it has paid.
-fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind, leaves: i32) -> bool {
+pub(super) fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind, leaves: i32) -> bool {
     let stats = kind.stats();
     if stats.pop_cost <= 0 {
         return true;
@@ -915,7 +925,7 @@ pub(crate) fn note_cities(view: &SeatView<'_>, memory: &mut Memory) {
 }
 
 /// E9's citizens a city keeps after paying for a Settler.
-fn settler_leaves(memory: &Memory, survey: &Survey) -> i32 {
+pub(super) fn settler_leaves(memory: &Memory, survey: &Survey) -> i32 {
     if survey.cities.len() < memory.profile.expansion.settler_leaves_from {
         1
     } else {
@@ -1440,6 +1450,30 @@ fn select_production(
     {
         return pick;
     }
+    if memory.director.enabled
+        && have >= need
+        && !saving
+        && !memory.director.crisis
+        && !survey.threatened(city.id)
+        && !survey.at_risk(city.id)
+    {
+        if let Some(kind) = naval::operations::order(memory, &survey.cities, &survey.units, city)
+            && survey.can_train(city.id, kind)
+        {
+            orders.consider(Bid::Expedition(kind));
+        }
+        if let Some(kind) = naval::colony_order(memory, survey, city)
+            && survey.can_train(city.id, kind)
+        {
+            orders.consider(Bid::Colony(kind));
+        }
+        if !survey.peace_restored
+            && let Some(kind) = naval::patrol::wanted(memory, &survey.cities, &survey.units, city)
+            && survey.can_train(city.id, kind)
+        {
+            orders.consider(Bid::Patrol(kind));
+        }
+    }
     // Wave 10: transports and escorts an amphibious target still needs
     // (E20), within the same affordability.
     if memory.posture == Posture::War
@@ -1448,7 +1482,13 @@ fn select_production(
             || memory.campaigns.demand.is_none()
             || survey.assault_target.is_some())
         && !survey.threatened(city.id)
-        && let Some(kind) = naval::wanted_ship(memory, &survey.cities, city, survey.spare_gold)
+        && let Some(kind) = naval::wanted_ship(
+            memory,
+            &survey.cities,
+            &survey.units,
+            city,
+            survey.spare_gold,
+        )
         && survey.can_train(city.id, kind)
         && let Some(pick) = orders.consider(Bid::Naval(kind))
     {
@@ -1499,7 +1539,11 @@ fn select_production(
         && port == city.id
         && !survey.at_risk(city.id)
         && !survey.threatened(city.id)
-        && let Some(kind) = naval::explorer(&survey.cities, city)
+        && let Some(kind) = (if memory.director.enabled {
+            naval::exploration::hull(memory, &survey.cities, city)
+        } else {
+            naval::explorer(&survey.cities, city)
+        })
         && survey.reserve_funded(&survey.cities, slots, city.id, kind)
         && let Some(pick) = orders.consider(Bid::SeaExplore(kind))
     {

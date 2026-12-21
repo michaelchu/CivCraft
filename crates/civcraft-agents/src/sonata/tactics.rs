@@ -21,8 +21,13 @@ pub(crate) fn run(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     campaigns::execute(actor, memory);
     campaigns::bombard_outside(actor, memory);
     let units = actor.view().units();
-    let (settlers, others): (Vec<&OwnUnit>, Vec<&OwnUnit>) =
-        units.iter().partition(|unit| unit.kind.stats().can_found);
+    let (settlers, others): (Vec<&OwnUnit>, Vec<&OwnUnit>) = units
+        .iter()
+        .filter(|unit| {
+            !super::naval::reserved(memory, unit.id)
+                && (!memory.director.enabled || actor.view().transport_of(unit.id).is_none())
+        })
+        .partition(|unit| unit.kind.stats().can_found);
     for unit in settlers {
         if let Some(unit) = own_unit(&actor.view(), unit.id) {
             settle(actor, memory, &unit);

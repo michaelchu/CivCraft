@@ -40,7 +40,7 @@ pub(crate) use planning::{readiness, review};
 pub(crate) use reinforcement::{
     attacker_order, best_siege, strike_staging, strike_unit, wanted_kind,
 };
-pub(crate) use targeting::{Target, eta, opportunity};
+pub(crate) use targeting::{Target, eta, free_force, opportunity};
 
 use super::constants::VETERAN_BONUS;
 use super::geometry::{Grid, TileGrid};

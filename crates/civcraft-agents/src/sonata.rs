@@ -152,6 +152,7 @@ impl<const DIRECTED: bool> SeatAgent for Sonata<DIRECTED> {
         if DIRECTED {
             campaigns::observe_fronts(&actor.view(), &mut memory);
             director::review(&mut actor, &mut memory);
+            naval::operations::observe(&actor.view(), &mut memory);
             if victory::launch(&mut actor, &memory) {
                 finish(actor, memory);
                 return;
@@ -199,7 +200,7 @@ impl<const DIRECTED: bool> SeatAgent for Sonata<DIRECTED> {
         // reaches the launch and strikes land before the assault.
         air::fly(&mut actor, &mut memory, &survey);
         campaigns::review(&mut actor, &mut memory);
-        naval::review(&mut actor, &mut memory);
+        naval::review(&mut actor, &mut memory, &survey);
         audit::strategy::report(&mut actor, &memory, reservations);
         choose_production(&mut actor, &memory);
         defense::prepare_front(&mut actor, &memory, &survey);

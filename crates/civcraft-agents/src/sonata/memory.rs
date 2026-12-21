@@ -26,7 +26,7 @@
 //! | naval block (wave 10) | [`NavalNotes`] |
 //! | city block (wave 13): count, then each | u16, [`CityNote`] |
 //! | refused sites (version 13): count, then each tile | u8, two i32 |
-//! | director only (v15): strategy and whether wartime follows | u16 byte count, fixed-int record, u8 |
+//! | director only (v15+): strategy, maritime (v16+) and whether wartime follows | u16 count per fixed-int record, u8 |
 //! | resolved tuning profile | fixed-width bincode fields, name length and UTF-8 name |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
@@ -132,7 +132,8 @@ pub(crate) const VERSION: u8 = 13;
 // Only the wartime profile writes this extension, after refused sites.
 // Two flags, then strike, siege and city counts for each recent turn.
 const WARTIME_VERSION: u8 = 14;
-const DIRECTOR_VERSION: u8 = 15;
+const VERSION_WITHOUT_MARITIME: u8 = 15;
+const DIRECTOR_VERSION: u8 = 16;
 /// The layout before the refused sites, still read.
 const VERSION_WITHOUT_REFUSED_SITES: u8 = 12;
 const VERSION_WITHOUT_FLEXIBLE_SCIENCE: u8 = 11;
@@ -629,6 +630,7 @@ pub(crate) struct Memory {
     pub(crate) relief_due: bool,
     pub(super) profile: Profile,
     pub(super) director: super::director::Director,
+    pub(super) maritime: super::naval::Maritime,
     pub(super) wartime: super::wartime::Assessment,
     pub(crate) posture: Posture,
     pub(crate) posture_since: u32,
@@ -1101,6 +1103,9 @@ impl Memory {
             let bytes = self.director.save();
             out.u16(bytes.len() as u16);
             out.0.extend_from_slice(&bytes);
+            let sea = self.maritime.save();
+            out.u16(sea.len() as u16);
+            out.0.extend_from_slice(&sea);
             out.u8(u8::from(self.profile.planning.wartime));
         }
         if self.profile.planning.wartime {
@@ -1341,11 +1346,17 @@ impl Memory {
                 memory.refused_sites.push((input.i32()?, input.i32()?));
             }
         }
-        let wartime = if version == DIRECTOR_VERSION {
+        let wartime = if version >= VERSION_WITHOUT_MARITIME {
             let len = usize::from(input.u16()?);
             let end = input.at.checked_add(len)?;
             memory.director = super::director::Director::restore(bytes.get(input.at..end)?)?;
             input.at = end;
+            if version >= DIRECTOR_VERSION {
+                let len = usize::from(input.u16()?);
+                let end = input.at.checked_add(len)?;
+                memory.maritime = super::naval::Maritime::restore(bytes.get(input.at..end)?)?;
+                input.at = end;
+            }
             input.flag()?
         } else {
             version == WARTIME_VERSION
@@ -1664,6 +1675,21 @@ mod tests {
             notes.director.priorities.defense = 92;
             let bytes = notes.encode();
             assert_eq!(bytes[0], DIRECTOR_VERSION);
+            // A v15 campaign resumes with its original priorities, profile
+            // and wartime observations, and no new missions in progress.
+            let prefix = notes.director.save();
+            let at = bytes
+                .windows(prefix.len())
+                .position(|w| w == prefix)
+                .unwrap()
+                + prefix.len();
+            let mut prior = bytes.clone();
+            prior[0] = VERSION_WITHOUT_MARITIME;
+            prior.drain(at..at + 2 + notes.maritime.save().len());
+            assert_eq!(Memory::decode(&prior), Some(notes.clone()));
+            let mut bad = bytes.clone();
+            bad[at..at + 2].copy_from_slice(&u16::MAX.to_le_bytes());
+            assert!(Memory::decode(&bad).is_none());
             assert_eq!(Memory::decode(&bytes), Some(notes.clone()));
             assert!(Memory::decode(&bytes[..bytes.len() - 1]).is_none());
             notes.director.window = 101;
@@ -1803,6 +1829,8 @@ mod tests {
         let new_bytes = directed.encode();
         let upper_bound = new_bytes.len() - directed.director.save().len()
             + crate::sonata::director::Director::MAX_BYTES
+            - directed.maritime.save().len()
+            + crate::sonata::naval::Maritime::MAX_BYTES
             + 64;
         assert!(
             upper_bound <= MAX_MEMORY_BYTES,

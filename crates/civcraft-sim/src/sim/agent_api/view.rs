@@ -498,6 +498,13 @@ impl<'a> SeatView<'a> {
             .is_some_and(|unit| self.sim.can_start_age_of_science(unit))
     }
 
+    /// A sentry must wake before it can take a step. A standing watch is
+    /// separate from work or an order in progress (OwnUnit::busy).
+    pub fn is_sentry(&self, unit: UnitId) -> bool {
+        self.own_unit(unit)
+            .is_some_and(|u| u.state == crate::sim::UnitState::Sentry)
+    }
+
     pub fn units(&self) -> Vec<OwnUnit> {
         let _profile = self.profile();
         self.sim

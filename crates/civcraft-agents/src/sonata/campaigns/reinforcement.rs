@@ -16,6 +16,7 @@ use crate::sonata::economy::{spare_gold, support};
 use crate::sonata::geometry::Grid;
 use crate::sonata::memory::{CampaignNote, Goal, Memory, Role, Status, StrikeNote};
 use crate::sonata::naval;
+use crate::sonata::naval::operations::{self, Preparation};
 use crate::sonata::rivals;
 use crate::sonata::war;
 use civcraft_sim::agent_api::{
@@ -69,13 +70,26 @@ pub(super) fn shortfall(view: &SeatView<'_>, memory: &Memory, note: &CampaignNot
 /// first, until its `K` reaches `UNSEEN_MARGIN` times the defenders it
 /// sees; meanwhile it holds (see [`execute`]) rather than abort.
 pub(super) fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) -> bool {
+    // Keep the original fleet available to extract the landing party.
+    if memory.director.enabled {
+        for note in memory.campaigns.notes.clone() {
+            if memory
+                .naval
+                .voyage(note.plan)
+                .is_some_and(|v| v.stage == naval::LANDED)
+                && shortfall(&actor.view(), memory, &note).is_some_and(|short| short < 0.)
+            {
+                operations::supply(actor, memory, &note, false);
+            }
+        }
+    }
     let mut request = None;
     let view = actor.view();
     let units = view.units();
     let grid = Grid::new(&view);
     let mut traces = Vec::new();
     for note in memory.campaigns.notes.clone() {
-        // Wave 10: no reinforcement walks to a force across the sea.
+        // No reinforcement walks to a force across the sea.
         if naval::is_amphibious(memory, note.plan) {
             continue;
         }
@@ -537,6 +551,7 @@ fn affordable_units(view: &SeatView<'_>, memory: &Memory) -> usize {
 /// A target appraised for a strike force.
 struct Strike {
     note: StrikeNote,
+    voyage: Option<Preparation>,
     /// Siege units to build beside the note's attackers.
     guns: usize,
     /// Units to build beyond the reserve's for the launch test.
@@ -553,8 +568,9 @@ struct Strike {
 /// research leans towards the next one.
 pub(super) fn prepare(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let planned = strike_plan(&actor.view(), memory);
-    let plan = planned.map(|(note, _)| note);
-    let guns = planned.map_or(0, |(_, guns)| guns);
+    operations::prepare(actor, memory, planned.as_ref().and_then(|s| s.voyage));
+    let plan = planned.as_ref().map(|s| s.note);
+    let guns = planned.map_or(0, |s| s.guns.min(usize::from(u8::MAX)) as u8);
     let before = (memory.strike, memory.siege.strike);
     memory.strike = plan;
     memory.siege.strike = guns;
@@ -589,8 +605,8 @@ pub(super) fn prepare(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     actor.turn.trace("strike_plan", &detail);
 }
 
-/// The strike note and the siege units to build beside its attackers.
-fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)> {
+/// The strike note and the extra troops and ships needed to deliver it.
+fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<Strike> {
     let d = &memory.director;
     if d.enabled && (d.crisis || d.recovering || !memory.victory.allows_offensive()) {
         return None;
@@ -634,7 +650,21 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
         let base = parts.total() - OPP_WEIGHT * parts.opportunity;
         let theirs = rival_strength(view, memory, rival).max(1e-6);
         let ratio_now = rivals::ratio(view, memory, rival);
-        for target in appraise(view, memory, &land, rival, &force, &barred) {
+        let mut targets = appraise(view, memory, &land, rival, &force, &barred);
+        if d.enabled && !memory.relief_due && !war::breaks_pact(view, memory, rival) {
+            let etas = targets
+                .iter()
+                .map(|target| (target.city.id, target.eta))
+                .collect();
+            let overseas = naval::appraise(view, memory, &land, rival, &force, &barred, &etas);
+            // In peace, only a genuinely overseas objective justifies
+            // commissioning ships. A shortcut can wait for an existing war.
+            targets.extend(overseas.into_iter().filter(|target| {
+                let far = land.component((target.city.x, target.city.y));
+                !cities.iter().any(|c| land.component((c.x, c.y)) == far)
+            }));
+        }
+        for target in targets {
             let staged = d.enabled.then(|| land.staged(&force, target.staging));
             let force = staged.as_deref().unwrap_or(&force);
             let trust_empty = target.eta <= TRUST_EMPTY_ETA;
@@ -656,7 +686,10 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
             // with the travel from there, whatever the reserve's place now.
             let moves = kind.map_or(1, |kind| kind.stats().moves).max(1);
             let steps = land.grid().distance(target.staging, target.assault);
-            let eta = (steps + moves - 1) / moves;
+            let eta = target
+                .sea
+                .as_ref()
+                .map_or((steps + moves - 1) / moves, |sea| sea.voyage + 1);
             let hold = if target.value > 0.0 {
                 target.score * (1.0 + f64::from(target.eta) / ETA_SCALE) / target.value
             } else {
@@ -689,6 +722,43 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
                     if desire <= DECLARE_AT + STRIKE_DESIRE_MARGIN {
                         continue;
                     }
+                    let probe = target
+                        .sea
+                        .as_ref()
+                        .is_some_and(|s| s.recon && !force.is_empty());
+                    let voyage = if let Some(sea) = &target.sea {
+                        let Some(port) = cities.iter().find(|c| (c.x, c.y) == sea.port) else {
+                            continue;
+                        };
+                        let passengers = expedition_size(
+                            view,
+                            memory,
+                            force,
+                            &target.city,
+                            &defenders,
+                            &[(kind, extra), (siege, guns)],
+                            needed,
+                        );
+                        // Verify a stale garrison with one empty transport
+                        // before pricing the full lift and fresh troops.
+                        let Some(order) = passengers.and_then(|n| {
+                            Preparation::for_strike(
+                                target.city.id,
+                                sea,
+                                if probe { 1 } else { n },
+                                port,
+                            )
+                        }) else {
+                            continue;
+                        };
+                        let troops = if probe { 0 } else { extra + guns };
+                        if order.orders() + troops > affordable {
+                            continue;
+                        }
+                        Some(order)
+                    } else {
+                        None
+                    };
                     // The fewer to build, the sooner the war; then the
                     // stronger desire. The target already planned counts
                     // one attacker fewer, so that the plan does not swap
@@ -696,15 +766,16 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
                     let held = memory
                         .strike
                         .is_some_and(|old| old.target == target.city.id && !old.outmatched);
-                    let total = extra + guns;
+                    let total = extra + guns + voyage.map_or(0, Preparation::orders);
                     let rank = if held { total.saturating_sub(1) } else { total };
                     let better = best
                         .as_ref()
                         .is_none_or(|old| (rank, -desire) < (old.needed, -old.desire));
                     if better {
                         best = Some(Strike {
-                            note: note(extra, false),
-                            guns,
+                            note: note(if probe { 0 } else { extra }, false),
+                            voyage,
+                            guns: if probe { 0 } else { guns },
                             needed: rank,
                             desire,
                         });
@@ -729,6 +800,7 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
                     {
                         outmatched = Some(Strike {
                             note: note(0, true),
+                            voyage: None,
                             guns: 0,
                             needed: 0,
                             desire,
@@ -739,7 +811,45 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
         }
     }
     best.or(outmatched)
-        .map(|strike| (strike.note, strike.guns.min(usize::from(u8::MAX)) as u8))
+}
+
+/// Price lift for the troops that satisfy the strike forecast. Counting
+/// every reserve unit on the continent can turn one Galley into a navy.
+fn expedition_size(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    force: &[&OwnUnit],
+    city: &SeenCity,
+    defenders: &[Defender],
+    additions: &[(Option<UnitKind>, usize)],
+    needed: f64,
+) -> Option<usize> {
+    let mut available = force.to_vec();
+    available.sort_by_key(|u| {
+        (
+            !can_assault(u.kind, true),
+            !is_siege(u.kind),
+            std::cmp::Reverse(super::landing_value(u.kind)),
+            u.id,
+        )
+    });
+    let mut party: Vec<_> = additions
+        .iter()
+        .filter_map(|&(kind, n)| Some(std::iter::repeat_n(Attacker::Fresh(kind?), n)))
+        .flatten()
+        .collect();
+    let mut available = available.into_iter();
+    for count in party.len()..=crate::sonata::constants::MAX_FLEET_CARGO {
+        if party.iter().any(|unit| can_take(unit.kind()))
+            && (defenders.is_empty()
+                || kills(view, &party, defenders, city, AssaultPolicy::launch(memory)) + 1e-9
+                    >= needed)
+        {
+            return Some(count);
+        }
+        party.push(Attacker::Own(available.next()?));
+    }
+    None
 }
 
 /// What a city builds for the strike force, if it should: attackers still

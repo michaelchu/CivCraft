@@ -114,7 +114,7 @@ pub(crate) fn weariness(view: &SeatView<'_>) -> f64 {
 /// Whether declaring on r would break a pact or deal (Civ III reputation):
 /// a running alliance or any deal with r, or a peace treaty made with it in
 /// the last `PEACE_HOLD_TURNS`.
-fn breaks_pact(view: &SeatView<'_>, memory: &Memory, rival: usize) -> bool {
+pub(super) fn breaks_pact(view: &SeatView<'_>, memory: &Memory, rival: usize) -> bool {
     fresh_peace(memory, rival, view.turn())
         || view
             .relations()

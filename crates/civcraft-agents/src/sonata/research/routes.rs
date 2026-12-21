@@ -10,6 +10,7 @@ pub(super) struct Policy {
     p: Priorities,
     victory: Plan,
     crisis: bool,
+    blocked_at_sea: bool,
 }
 
 impl Policy {
@@ -18,6 +19,7 @@ impl Policy {
             p: memory.director.priorities,
             victory: memory.victory,
             crisis: memory.director.crisis,
+            blocked_at_sea: crate::sonata::naval::exploration::tech_blocked(memory),
         }
     }
 
@@ -29,6 +31,17 @@ impl Policy {
             Tech::MAP_MAKING | Tech::MAGNETISM | Tech::NAVIGATION | Tech::ASTRONOMY
         ) {
             f64::from(p.maritime.saturating_sub(40)) / 3.
+        } else {
+            0.
+        };
+        // A real frontier blocked by safe ship range can justify a detour.
+        // Use the same value when pricing a trade or researching prerequisites.
+        let range = if self.blocked_at_sea && !self.crisis {
+            match tech {
+                Tech::ALPHABET | Tech::WRITING => 5.,
+                Tech::MAP_MAKING | Tech::ASTRONOMY | Tech::NAVIGATION | Tech::MAGNETISM => 16.,
+                _ => 0.,
+            }
         } else {
             0.
         };
@@ -48,6 +61,7 @@ impl Policy {
             + defense * weight(p.defense)
             + catch_up * exchange
             + naval
+            + range
             + contact
             + self.victory.research(tech)
     }

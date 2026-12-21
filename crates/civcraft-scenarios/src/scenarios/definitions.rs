@@ -16,6 +16,7 @@ mod culture_wide_tall;
 mod culture_wonders;
 mod diplomacy_parity;
 mod diplomatic_needs;
+mod director_naval;
 mod government_review;
 mod great_leader;
 mod harbor_trade;
@@ -165,4 +166,16 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     culture_wonders::SCENARIO,
     culture_empire_victory::SCENARIO,
     culture_wide_tall::SCENARIO,
+    director_naval::COLONY,
+    director_naval::DIVERT,
+    director_naval::ESCAPE,
+    director_naval::LOST_PORT,
+    director_naval::RETARGET,
+    director_naval::POOR,
+    director_naval::EXPLORE,
+    director_naval::INTERCEPT,
+    director_naval::BUILD,
+    director_naval::SECOND_WAVE,
+    director_naval::SIEGE,
+    director_naval::MUSTER,
 ];

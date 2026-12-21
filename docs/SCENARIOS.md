@@ -136,6 +136,42 @@ The runtime scenarios apply fixture changes before the next full turn. In a
 paired run the runner advances both campaigns. Read the comparison under
 `run.scenario.observations` and individual results under `run.scenario.checks`.
 
+## Sonata Director at sea
+
+These normal-turn cases seat `sonata-director` as Rome, a non-Seafaring
+civilization, except for the Portuguese Carrack test. Egypt stays passive.
+Each run uses a prepared map and checks actual units and cities.
+Use seed 42 with the registered turn count. The existing invasion, convoy
+and withdrawal cases also accept Director through a seat override.
+
+```sh
+cargo run --offline --release --bin headless_sim -- \
+  --scenario director-colony --seed 42 --report /tmp/director-colony.json
+cargo run --offline --release --bin headless_sim -- \
+  --scenario sonata-sea-escort --seat-agent 1=sonata-director \
+  --seed 42 --report /tmp/director-escort.json
+```
+
+| Scenario | Turns | What must happen |
+| --- | ---: | --- |
+| `director-colony` | 35 | Starting without a ship or Settler, Rome sends a founder with a guard, keeps the port defended and holds a new city on the fertile, empty island. The same guard reaches that city. |
+| `director-colony-divert` | 15 | Egypt claims the island while the party is at sea. The original founder and guard return to safety without trespassing, starting a war or boarding again. |
+| `director-colony-escape` | 10 | A hostile Frigate appears near a loaded Galley. Rome retreats on the first response and unloads the original Settler and guard at home. |
+| `director-colony-lost-port` | 12 | Egypt claims the destination and Rome loses its only port while the expedition is at sea. The same founder and guard return to the home island while its sole remaining city is inland. |
+| `director-colony-retarget` | 18 | Given a second viable island after the claim, the same expedition changes course and founds a guarded city there without first going home. |
+| `director-colony-poor` | 10 | Given a Galley, a Settler and a choice between domestic land and a desert islet, Rome uses that founder at home. |
+| `director-sea-explore` | 6 | An isolated Rome sails its Galley to chart unknown tiles while staying on safe water. |
+| `director-intercept` | 1 | A Frigate in port damages or sinks a hostile Galley on the adjacent Coast and survives. |
+| `director-overseas-build` | 20 | Rome completes a transport at peace when it has a strong land force and a known rival port across a charted channel. |
+| `director-second-wave` | 25 | Rome captures the rival port and holds it as two Egyptian Swordsmen appear nearby. A reserve still at home at capture crosses later and reinforces that city while the home port stays defended. |
+| `director-siege-relief` | 20 | Egypt reinforces the port after the initial landing. A fresh reserve from a third Galley must reach the landing party before capture while the original fleet stays offshore and the home port remains guarded. |
+| `director-mixed-muster` | 8 | With Astronomy and no ocean safety for its Curragh, Portugal brings a Carrack across deep water alone. Both ships then sail together and deliver a Swordsman along the coast. |
+
+The observations report the party's positions, ship and city identifiers or
+discoveries as applicable. These fixtures measure specific decisions under
+controlled conditions. They cannot estimate how frequently an opportunity
+arises on a generated archipelago.
+
 ## Desktop release feature footprint
 
 Measured at commit `227332b84e946f8bc58fd9159c9d8413b530c51c` on Linux x86_64

@@ -85,6 +85,50 @@ serve more than one role, but lack of resources, obsolete equipment, slow
 training or a more capable rival option can close that window. A first Golden
 Age can raise its value. It never authorizes a declaration on its own.
 
+## Overseas strategy
+
+The Director builds its chart from the seat's remembered tiles. Two stretches
+of coastline may appear separate until a scout finds a land connection. A
+known water route must respect the ships' safe depths, diagonal passages and
+occupied tiles. Meeting a new rival or losing a port can change the plan.
+
+- **Settling an island.** Compare a known, habitable shore with sites closer
+  to existing cities. Food, spacing, the cost of a hull, travel time and
+  visible threats matter. A port and a nearby supplier can share the work.
+  Reserve one expedition at a time, with a real transport, a founder and a
+  spare defender. The guard lands first. Check the site again before founding.
+  If another nation claims it, try one alternative while both passengers
+  are aboard. Otherwise look for a safe port or a beach with a walk home.
+  If the ship is already within reach of a warship, a return step inside
+  the danger zone must increase its distance from each ship that can still
+  attack the new position.
+- **Exploring.** Every civilization can scout by sea. A lack of contacts,
+  Seafaring or Expansionist traits can justify a second scout once there
+  are three cities. Seek separate frontiers, use available hulls first and
+  revisit the research and trade value of sailing advances when safe depth
+  blocks further discovery. A crisis takes precedence over that detour.
+- **Preparing an expedition.** A particular rival city can justify ordering
+  missing transports or an escort during peace. A ship under construction
+  cannot carry soldiers. Readiness checks consider the hulls that can reach
+  the port and make the crossing, their cargo limits and escort arrival.
+  An old report about the target calls for a fresh look before committing.
+- **Supporting a landing.** A second convoy can bring spare troops to a live
+  siege or a newly captured port. Check the home garrison, crossing and
+  objective again before departure. Preserve extraction capacity. A returning
+  fleet with separated transports keeps responsibility for passengers even
+  after its usual return window closes.
+- **Protecting the coast.** Track up to three local threats to ports and
+  convoys. Available warships can intercept, bombard, screen a landing or
+  withdraw to repair. A new escort competes for production against other
+  uses of the port. A sighting of an enemy transport says nothing certain
+  about its cargo.
+
+Try the [registered naval scenarios](SCENARIOS.md) before a long campaign.
+For an island start in the example above, use `--seed 47 --landform archipelago
+--ocean-coverage 80`. For a comparison between two revisions of Director,
+keep each revision frozen and reverse the same seats on the same map. The
+ordinary `sonata` seat is a separate policy.
+
 ## Interpreting traces
 
 The recorded scores are policy priorities. They are neither proportions of the
@@ -98,12 +142,19 @@ treasury nor measured probabilities of a game victory.
 | `city_roles`, `production_review`, `production_prompt` | Counts of city roles, individual choices, specialty, local constraints and ongoing commitments. A review is not a completion. |
 | `director_trade` | Candidate count before final screening and partners with a viable offer. Withheld options are filtered before submission. |
 | `regional_command`, `coastal_watch` | Threats, staffed reserves, recent setbacks and coastal orders. |
+| `sea_exploration` | Ship position after a scouting move and its intended frontier. Count distinct seats or destinations separately from orders. |
+| `colony_plan`, `colony_wait`, `colony_stage` | Selected port, supplier, valuation, missing crew and actual progress. A plan can expire before boarding. |
+| `colony_divert`, `colony_cancel`, `colony_founded` | Alternative shore, reason for stopping, or the actual new city and the party that founded it. Use city lifecycle events to measure survival. |
+| `expedition_prepare`, `expedition_recon` | A specific shortfall or a ship moving to verify a rival city. Neither establishes a declaration or landing. |
+| `expedition_supply`, `expedition_dispatch`, `expedition_reinforced`, `expedition_recall` | Follow-up request, departure, delivered troops or recall. The delivery flag `siege` distinguishes live battles from occupation. |
 | `war_readiness`, `operation_forecast` | Target and ready force, travel estimate, unique units, estimated combat success and casualties. A favorable assault can still fail to arrive. |
 | `victory_plan` | Race estimate, public rival pressure and progress. Scores, conquest, domination, city and empire culture, space and diplomatic routes depend on enabled conditions. A vote forecast uses known relations. A Sonata voter still supports itself when eligible and otherwise abstains. |
 
-The Director uses `agent_api` and the regular command checks. Its additional
-strategy record has a 640-byte serialization limit inside the existing 64 KiB
-seat allowance. Version 15 includes the strategy and optional wartime block.
+The Director uses `agent_api` and the regular command checks. Version 16
+stores bounded strategy (640 bytes) and maritime (832 bytes) records plus
+the optional wartime block inside the existing 64 KiB seat allowance.
+Loading a version 15 Director preserves its strategy and starts with empty
+maritime notes. The chart is reconstructed from seat knowledge each turn.
 Original Sonata continues to write versions 13 or 14 and read earlier layouts.
 The Director works with imagining disabled. The existing per-turn imagination
 limits also apply when it is enabled.

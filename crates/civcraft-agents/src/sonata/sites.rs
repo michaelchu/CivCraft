@@ -489,7 +489,7 @@ fn exact(
 }
 
 /// The known land joined to `starts` by known land: where a settler can
-/// walk. Sites elsewhere need a ship, which Sonata does not plan yet.
+/// walk. The Director considers unconnected shores in its naval review.
 fn land_from(view: &SeatView<'_>, grid: Grid, starts: &[(i32, i32)]) -> BTreeSet<(i32, i32)> {
     let mut land: BTreeSet<(i32, i32)> = starts.iter().copied().collect();
     let mut frontier: Vec<(i32, i32)> = starts.to_vec();
