@@ -99,6 +99,16 @@ impl UnitKind {
         crate::sim::unit_rules::experience_rank(rank).base_hit_points + rule.hit_point_bonus
     }
 
+    /// Published PRTO capability to attack from aboard a transport.
+    pub fn amphibious(self) -> bool {
+        self.conquests_rule().has_capability(Capability::Amphibious)
+    }
+
+    /// Published PRTO capability to spend movement on repeated attacks.
+    pub fn blitz(self) -> bool {
+        self.conquests_rule().has_capability(Capability::Blitz)
+    }
+
     pub fn stats(self) -> UnitStats {
         let rule = self.conquests_rule();
         let metadata = self.metadata();
@@ -135,5 +145,20 @@ impl UnitKind {
         self.bombard_strength() > 0
             && self.bombard_rate() > 0
             && crate::sim::Simulation::fixed_wing_bombard_range(self) > 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UnitKind;
+
+    #[test]
+    fn published_assault_capabilities_come_from_the_unit_catalog() {
+        assert!(UnitKind::Berserk.amphibious());
+        assert!(UnitKind::Marine.amphibious());
+        assert!(!UnitKind::Warrior.amphibious());
+        assert!(UnitKind::Panzer.blitz());
+        assert!(UnitKind::Cossack.blitz());
+        assert!(!UnitKind::Berserk.blitz());
     }
 }

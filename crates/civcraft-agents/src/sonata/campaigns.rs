@@ -24,17 +24,21 @@
 mod capability;
 mod execution;
 mod forecast;
+mod fronts;
 mod planning;
 mod reinforcement;
 mod targeting;
 
-pub(crate) use capability::{Workshop, strike_value};
+pub(crate) use capability::{
+    AssaultPolicy, Workshop, attacker_for, can_assault, defender_for, is_strike_kind,
+    landing_value, scout_value, strike_value,
+};
 pub(crate) use execution::{bombard_outside, end_from_sea, execute, landing_check, own, stand};
-pub(crate) use forecast::{Attacker, city_value, defenders_of, kills};
+pub(crate) use forecast::{Attacker, city_value, defenders_of, forecast as estimate};
+pub(crate) use fronts::{Fronts, observe_fronts};
 pub(crate) use planning::{readiness, review};
 pub(crate) use reinforcement::{
-    attacker_order, best_attacker, best_siege, is_strike_kind, strike_staging, strike_unit,
-    wanted_kind,
+    attacker_order, best_siege, strike_staging, strike_unit, wanted_kind,
 };
 pub(crate) use targeting::{Target, eta, opportunity};
 
@@ -173,6 +177,17 @@ impl Land {
         self.component.grid()
     }
 
+    /// Only the reserve able to reach the muster by known land can
+    /// contribute to the launch forecast, even when an invasion later sails.
+    fn staged<'u>(&self, force: &[&'u OwnUnit], staging: (i32, i32)) -> Vec<&'u OwnUnit> {
+        let home = self.component(staging);
+        force
+            .iter()
+            .copied()
+            .filter(|u| home != 0 && self.component((u.x, u.y)) == home)
+            .collect()
+    }
+
     pub(crate) fn component(&self, position: (i32, i32)) -> u32 {
         self.component.get(position).copied().unwrap_or(0)
     }
@@ -299,6 +314,23 @@ mod tests {
         assert_eq!(land.component((5, 1)), 1);
         assert_eq!(land.component((-1, 1)), 1);
         assert_eq!(land.component((3, 4)), 2);
+        let soldier = |id, x, y| OwnUnit {
+            id: civcraft_sim::agent_api::UnitId::new(id),
+            kind: UnitKind::Legionary,
+            x,
+            y,
+            hp: 3,
+            moves_left: 1,
+            busy: false,
+            uses_support: true,
+            can_attack: true,
+        };
+        let army = soldier(1, 5, 1);
+        let distant = soldier(2, 3, 4);
+        let force = [&army, &distant];
+        assert_eq!(land.staged(&force, (0, 1)), [&army]);
+        assert_eq!(land.staged(&force, (3, 4)), [&distant]);
+        assert!(land.staged(&force, (2, 2)).is_empty());
         // Unknown / water / off-map tiles report 0.
         assert_eq!(land.component((2, 2)), 0);
         assert_eq!(land.component((0, -1)), 0);

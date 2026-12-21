@@ -51,10 +51,17 @@ pub(crate) fn forecast(view: &SeatView<'_>, memory: &Memory) -> Forecast {
     let rates = view.rates();
     let current = view.budget_at_rates(rates).unwrap_or_default();
     let ledger = Ledger::for_seat(view, memory);
-    let cash = view
-        .treasury()
-        .saturating_sub(research_commitment(view, memory));
+    let earmarked = research_commitment(view, memory);
+    let cash = view.treasury().saturating_sub(earmarked);
+    // Cash already excludes the current research order. The common
+    // reserve includes it, so protect only the remaining balance here.
+    let shared = if memory.director.enabled {
+        memory.director.reserve.saturating_sub(earmarked)
+    } else {
+        0
+    };
     let reserve = (RESERVE_TURNS * (current.building_upkeep + current.unit_upkeep))
+        .max(shared)
         .max(ledger.fund)
         .max(TREASURY_FLOOR + RUSH_RESERVE_GOLD);
     let refill = ledger
@@ -65,7 +72,7 @@ pub(crate) fn forecast(view: &SeatView<'_>, memory: &Memory) -> Forecast {
         split(rates[2], tax, view.max_rate())
             .and_then(|r| view.budget_at_rates(r.as_array()))
             .filter(|b| b.disordered_cities <= current.disordered_cities)
-            .map(|b| b.net_gold() - b.coinage - refill)
+            .map(|b| super::recurring(b, memory.director.enabled) - refill)
     };
     let normal = project(tax);
     let floor = normal.unwrap_or(0);
@@ -105,5 +112,24 @@ mod tests {
         assert!(!f.after(1).permits(1, 2.0));
         assert!(!Forecast { cash: 99, ..f }.permits(1, 2.0));
         assert!(!Forecast { backed: 0, ..f }.permits(1, 2.0));
+    }
+
+    #[test]
+    fn wealth_and_positive_treaty_flows_are_not_permanent_income() {
+        let budget = BudgetForecast {
+            city_gold: 9,
+            coinage: 6,
+            deal_gold: 4,
+            unit_upkeep: 5,
+            building_upkeep: 3,
+            ..BudgetForecast::default()
+        };
+        assert_eq!(super::super::recurring(budget, false), 5);
+        assert_eq!(super::super::recurring(budget, true), 1);
+        let paying = BudgetForecast {
+            deal_gold: -4,
+            ..budget
+        };
+        assert_eq!(super::super::recurring(paying, true), -3);
     }
 }

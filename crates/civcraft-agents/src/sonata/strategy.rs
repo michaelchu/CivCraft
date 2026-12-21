@@ -105,17 +105,24 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
         .research_goal
         .filter(|&goal| !Knowledge::new(&view).knows(goal));
     let research = Research::new(&view, memory);
-    let fresh = research.goal(&view);
-    let goal = match (held, fresh) {
-        (Some(held), Some(fresh))
-            if research.unlocks_better_government(fresh)
-                && !research.unlocks_better_government(held) =>
-        {
-            Some(fresh)
+    let report = research.specialization(&view);
+    let goal = if memory.director.enabled {
+        let (selected, reasoning) = research.directed_goal(&view, held);
+        actor.turn.trace("research_route", &reasoning);
+        selected
+    } else {
+        match (held, research.goal(&view)) {
+            (Some(held), Some(fresh))
+                if research.unlocks_better_government(fresh)
+                    && !research.unlocks_better_government(held) =>
+            {
+                Some(fresh)
+            }
+            (Some(held), _) => Some(held),
+            (None, fresh) => fresh,
         }
-        (Some(held), _) => Some(held),
-        (None, fresh) => fresh,
     };
+    actor.turn.trace("civilization_strategy", &report);
     let new_goal = (goal != memory.research_goal).then_some(goal);
     memory.research_goal = goal;
     if posture != previous {
@@ -150,7 +157,7 @@ fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, 
         let budget_note = memory
             .diplomacy
             .government_wanted
-            .filter(|_| memory.profile.planning.government_budget)
+            .filter(|_| memory.profile.planning.government_budget || memory.director.enabled)
             .and_then(|g| {
                 let (rates, budget) = sustainable_budget(&view, memory, g)?;
                 Some(format!(
@@ -212,7 +219,8 @@ fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, 
 fn recover_due(view: &SeatView<'_>, memory: &Memory) -> bool {
     view.treasury() < 0
         || memory.economy.disorder_turns >= RECOVER_DISORDER_TURNS
-        || (memory.city_lost && !war_footing(view, memory))
+        || ((memory.city_lost || (memory.director.enabled && memory.director.recovering))
+            && !war_footing(view, memory))
 }
 
 /// E8.
@@ -221,6 +229,11 @@ fn decide_posture(view: &SeatView<'_>, memory: &Memory) -> Posture {
         Posture::Recover
     } else if memory.proposed_war.is_some() || war_footing(view, memory) {
         Posture::War
+    } else if memory.director.enabled
+        && memory.director.priorities.expansion < 30
+        && !view.cities().is_empty()
+    {
+        Posture::Build
     } else if view.cities().is_empty()
         || good_site_remains(
             view,
@@ -388,7 +401,7 @@ pub(crate) fn government_gains(view: &SeatView<'_>, memory: &Memory) -> Vec<(Gov
         .map(|government| {
             let then = weighed_value(view, memory, &view.government_estimate(government));
             let gain = then - now;
-            if memory.profile.planning.government_budget
+            if (memory.profile.planning.government_budget || memory.director.enabled)
                 && gain > 0.0
                 && sustainable_budget(view, memory, government).is_none()
             {
@@ -440,9 +453,21 @@ fn sustainable_budget(
 /// Stable ties use the same lower government index as the baseline.
 fn first_viable(
     mut candidates: Vec<(Government, f64)>,
+    preferences: Option<(Government, Government)>,
     mut check: impl FnMut(Government, f64) -> Result<(), &'static str>,
 ) -> Result<Government, &'static str> {
-    candidates.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.index().cmp(&b.0.index())));
+    // Catalog preferences can break close calls only. Payback and the
+    // ability to support today's population and units use unmodified values.
+    let rank = |&(g, value): &(Government, f64)| match preferences {
+        Some((favorite, _)) if g == favorite => value * 1.015,
+        Some((_, shunned)) if g == shunned => value * 0.985,
+        _ => value,
+    };
+    candidates.sort_by(|a, b| {
+        rank(b)
+            .total_cmp(&rank(a))
+            .then(a.0.index().cmp(&b.0.index()))
+    });
     let mut reason = None;
     for (government, value) in candidates {
         match check(government, value) {
@@ -525,8 +550,13 @@ fn government_verdict(
         };
     let anarchy = anarchy_value(view, ledger);
     let terms = repay_terms(view, memory);
-    if memory.profile.planning.government_budget {
-        return first_viable(candidates, |government, value| {
+    if memory.profile.planning.government_budget || memory.director.enabled {
+        let preferences = if memory.director.enabled {
+            view.national_preferences().map(|n| (n.favorite, n.shunned))
+        } else {
+            None
+        };
+        return first_viable(candidates, preferences, |government, value| {
             if !repays(now, value, anarchy, turns, terms) {
                 Err("no_repay")
             } else if !bearable(view, government) {
@@ -714,7 +744,8 @@ pub(crate) fn after_overthrow(view: &SeatView<'_>, memory: &mut Memory) -> Gover
             available.contains(government) && !overthrown(memory, *government)
         })
         .map(|&(government, value)| {
-            let sustainable = !memory.profile.planning.government_budget
+            let sustainable = !(memory.profile.planning.government_budget
+                || memory.director.enabled)
                 || sustainable_budget(view, memory, government).is_some();
             ((bearable(view, government), sustainable), value, government)
         })
@@ -759,6 +790,15 @@ pub(crate) fn choose_research(actor: &mut Actor<'_, '_>, memory: &Memory) {
     if view.research_path(goal).contains(&view.researching()) {
         return;
     }
+    if memory.director.enabled
+        && choices.contains(&view.researching())
+        && view
+            .budget_at_rates(view.rates())
+            .and_then(|b| view.research_turns_left(view.researching(), b.science))
+            .is_some_and(|n| n <= 2)
+    {
+        return;
+    }
     actor.apply(Command::Research(goal));
 }
 
@@ -800,7 +840,7 @@ mod tests {
             (Government::DEMOCRACY, 120.0),
         ];
         assert_eq!(
-            first_viable(candidates.clone(), |g, _| {
+            first_viable(candidates.clone(), None, |g, _| {
                 if g == Government::REPUBLIC {
                     Err("unaffordable")
                 } else if g == Government::DEMOCRACY {
@@ -812,8 +852,32 @@ mod tests {
             Ok(Government::MONARCHY)
         );
         assert_eq!(
-            first_viable(candidates, |_, _| Err("no_repay")),
+            first_viable(candidates, None, |_, _| Err("no_repay")),
             Err("no_repay")
+        );
+    }
+
+    #[test]
+    fn a_favorite_can_break_a_close_call_but_never_skip_payback() {
+        let favorite = Government::MONARCHY;
+        let better = Government::REPUBLIC;
+        let preference = Some((favorite, Government::COMMUNISM));
+        let pairs = |score| vec![(favorite, 100.), (better, score)];
+        assert_eq!(
+            first_viable(pairs(101.), preference, |_, _| Ok(())),
+            Ok(favorite)
+        );
+        assert_eq!(
+            first_viable(pairs(106.), preference, |_, _| Ok(())),
+            Ok(better)
+        );
+        assert_eq!(
+            first_viable(pairs(101.), preference, |g, _| if g == favorite {
+                Err("no_repay")
+            } else {
+                Ok(())
+            }),
+            Ok(better)
         );
     }
 

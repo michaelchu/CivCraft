@@ -63,6 +63,21 @@ const YIELD_IMPROVEMENTS: [WorkKind; 4] = [
 ];
 
 impl<'a> SeatView<'a> {
+    /// Potential city-centre advantages that differ between sites for this seat.
+    /// Fresh water protects Agricultural food only under the tile penalty.
+    /// Sea coast grants Seafaring commerce. Neither reads actual site terrain.
+    pub fn site_trait_opportunity(&self) -> (i32, i32) {
+        let Some(civ) = self.sim.ai_civilization(self.seat) else {
+            return (0, 0);
+        };
+        let amounts = crate::rules::native::TRAIT_ADVANTAGES;
+        let penalty = self.government().has_tile_penalty();
+        (
+            i32::from(civ.agricultural && penalty) * amounts.agricultural_food,
+            i32::from(civ.seafaring) * amounts.seafaring_center_commerce,
+        )
+    }
+
     pub fn map_size(&self) -> MapSize {
         let wrap = self.sim.map_wrap;
         MapSize {

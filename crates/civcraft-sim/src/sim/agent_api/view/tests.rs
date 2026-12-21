@@ -570,3 +570,50 @@ fn research_forecast_uses_only_our_progress_and_respects_the_minimum() {
         Some(1)
     );
 }
+
+#[test]
+fn every_civilization_exposes_its_own_pair_and_signature_unit() {
+    let mut sim = fogged_world();
+    let mut pairs = std::collections::BTreeSet::new();
+    let mut count = 0;
+    for civ in &crate::rules::native::civilizations().civilizations {
+        sim.players[AGENT].civilization_id = Some(civ.id.clone());
+        sim.players[AGENT].had_golden_age = false;
+        let view = SeatView::new(&sim, AGENT);
+        let traits = view.civilization(AGENT).unwrap().traits;
+        assert_eq!(traits.len(), 2);
+        pairs.insert([traits[0].name(), traits[1].name()]);
+        let (unit, base, eligible) = view.signature_unit().unwrap();
+        assert!(eligible);
+        assert_ne!(unit, base);
+        assert_eq!(unit.conquests_rule().unique_civilization, civ.noun);
+        sim.players[AGENT].had_golden_age = true;
+        assert_eq!(
+            SeatView::new(&sim, AGENT).signature_unit(),
+            Some((unit, base, false))
+        );
+        count += 1;
+    }
+    assert_eq!((count, pairs.len()), (31, 28));
+}
+
+#[test]
+fn national_preferences_are_own_catalog_data_or_absent() {
+    let mut sim = fogged_world();
+    sim.players[AGENT].civilization_id = None;
+    assert_eq!(SeatView::new(&sim, AGENT).national_preferences(), None);
+    for civ in crate::rules::civilizations::all() {
+        sim.players[AGENT].civilization_id = Some(civ.id.clone());
+        let profile = SeatView::new(&sim, AGENT).national_preferences().unwrap();
+        assert_eq!(profile.starting_techs, civ.starting_techs);
+        assert!((-2..=2).contains(&profile.aggression));
+        assert!(profile.build_often < 1 << 15);
+        assert_ne!(profile.favorite, profile.shunned);
+        if civ.id == "rome" {
+            assert_eq!(profile.aggression, 1);
+            assert_eq!(profile.build_often, 387);
+            assert_eq!(profile.favorite, crate::sim::Government::REPUBLIC);
+            assert_eq!(profile.shunned, crate::sim::Government::COMMUNISM);
+        }
+    }
+}

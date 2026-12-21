@@ -426,6 +426,13 @@ impl<'a> SeatView<'a> {
         Some(self.sim.building_prices_under(city, government))
     }
 
+    /// Shields this seat pays, including trait discounts and difficulty.
+    pub fn building_shields(&self, building: Building) -> i32 {
+        let _profile = self.profile();
+        self.sim
+            .production_cost(self.seat, crate::sim::Production::Building(building))
+    }
+
     /// The turns of anarchy a revolution started now is expected to last:
     /// the mean of the game's random length for the seat (its city count and
     /// traits, and the difficulty's cap for a computer seat), 0 when an

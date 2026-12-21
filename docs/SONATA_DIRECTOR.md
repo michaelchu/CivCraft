@@ -1,0 +1,125 @@
+# Sonata Director
+
+The headless runner has two Sonata controllers. Select one per seat. The existing
+`sonata` keeps its original policy and saved id 2. The opt-in
+`sonata-director` (id 3) coordinates the same tactical player through a
+persistent national strategy. Classic remains the default for unassigned
+computer seats. The desktop client still rejects campaigns with agent seats.
+
+## Try a short game
+
+Run from the repository root. Reports and dashboards go into a fresh directory.
+
+```sh
+OUT="$(mktemp -d)"
+cargo --offline run --release --bin headless_sim -- \
+  --map-size small --seed 44 --turns 80 --analytics none --report-detail lean \
+  --seat-agent 0=sonata-director --seat-agent 1=sonata \
+  --seat-agent 2=sonata-director --seat-agent 3=sonata \
+  --seat-agent 4=sonata-director --seat-agent 5=sonata \
+  --report "$OUT/game.json"
+python3 scripts/sonata/director-dashboard.py "$OUT/game.json" --out "$OUT/decisions.html"
+printf '%s\n' "$OUT/decisions.html"
+```
+
+Open the HTML locally. The generator reads the report and its adjacent events
+stream. The output is self-contained with no external assets. It accepts several
+reports before `--out` and refuses to overwrite a file. The dashboard shows one
+seat at a time, but the file contains the selected reports' Director traces
+for every seat. Use it for post-game review. Avoid sharing an active game's
+private plans with its players.
+
+The timeline pairs the strategy review with production, research, battles
+and conquests recorded for the same seat on that game turn. A completed
+build may have been ordered many turns earlier. The signature action button
+finds the next completion or combat event involving that unit. To open a
+particular review, append `#seed=44&seat=4&turn=21` to the page address.
+If several reports contain the same seat and seed, the first match opens.
+
+Both seats accept [Sonata profiles](SONATA_PROFILES.md). The controller name
+selects the architecture. Neither the default profile nor the optional
+`wartime` flag selects it. A profile remains a separate experiment. Leave seat
+flags off when resuming a save to keep its assignments. Replacing a controller
+resets that seat's private memory.
+
+## What a turn does
+
+1. **Observe.** Read own cities, legal build menus, supplies, visible units,
+   remembered cities, treaties, known contacts and public standings. Use
+   Conquests RACE traits, starting advances, aggression, governor build
+   preferences and favorite and shunned governments from the existing catalog.
+   The source-backed values live in
+   `crates/civcraft-rules/src/rules/civilizations.rs`. Their strategic effects
+   are Sonata policy estimates. No rules, bonuses or difficulty settings change.
+2. **Forecast.** Check the next three turns of cash exposure. Price operating
+   reserves and recurring support at the science floor. Exclude Wealth and
+   positive net foreign income from permanent commitments. Preserve current
+   research and revolution commitments. Sample city, population, troop and
+   science trends every eight turns. Compare research routes up to four
+   advances, five for selected high-impact unlocks, using estimated time to
+   completion and reducing distant benefits beyond 40 turns. Discount
+   long-term investment as the final 100 turns run out.
+3. **Prioritize.** Score nine simultaneous objectives from 0 to 100. A small
+   change in projected returns can preserve a recently selected focus for
+   12 turns. An immediate crisis takes precedence. Government preferences
+   break close calls among viable options. Affordability, anarchy repayment,
+   troop availability, terrain and enabled victory conditions remain binding.
+4. **Allocate.** Relative food, shields, trade, local risk, coast and resources
+   determine ten possible city roles. Limited settler and military workshops
+   compete on what other production the empire would forgo. Committed builds
+   consume capacity before adding orders. Workers compare useful improvements
+   and connection projects. A high unit score never makes an illegal build
+   available or releases a required guard.
+5. **Act and remember.** Field command considers hybrid attackers and defenders,
+   mobility, delivered force, siege, amphibious attacks and escorts. It tracks
+   up to four threatened regions and the three most recent failed operations.
+   Repeated sightings increase local readiness. They cannot establish another
+   player's intent. The diplomacy layer remembers breaches and reassesses
+   alliance or inherited-war commitments. Operations still require a specific
+   reachable target. No observations transfer between games.
+
+The role of a trait depends on opportunity. Seafaring can direct a coastal city
+toward exploration or maritime production. It creates no naval priority without
+a port. Scientific growth competes with defense. A balanced signature unit can
+serve more than one role, but lack of resources, obsolete equipment, slow
+training or a more capable rival option can close that window. A first Golden
+Age can raise its value. It never authorizes a declaration on its own.
+
+## Interpreting traces
+
+The recorded scores are policy priorities. They are neither proportions of the
+treasury nor measured probabilities of a game victory.
+
+| Trace | Interpretation |
+|---|---|
+| `director` | Leading and supporting priorities, crisis and recovery, fronts, cash, operating reserve, recurring room before orders, goal context and signature-unit window. The reason highlights one condition. |
+| `director_evidence`, `civilization_strategy` | Catalog identity, two starting advances, preferences, traits and signature readiness. Aggression maps the catalog range −2…2 to 1…5. |
+| `research_route` | Held, best and selected objectives. Each entry gives the advance, estimated path length in turns or beakers, and relative value per cost. The target can include prerequisites. |
+| `city_roles`, `production_review`, `production_prompt` | Counts of city roles, individual choices, specialty, local constraints and ongoing commitments. A review is not a completion. |
+| `director_trade` | Candidate count before final screening and partners with a viable offer. Withheld options are filtered before submission. |
+| `regional_command`, `coastal_watch` | Threats, staffed reserves, recent setbacks and coastal orders. |
+| `war_readiness`, `operation_forecast` | Target and ready force, travel estimate, unique units, estimated combat success and casualties. A favorable assault can still fail to arrive. |
+| `victory_plan` | Race estimate, public rival pressure and progress. Scores, conquest, domination, city and empire culture, space and diplomatic routes depend on enabled conditions. A vote forecast uses known relations. A Sonata voter still supports itself when eligible and otherwise abstains. |
+
+The Director uses `agent_api` and the regular command checks. Its additional
+strategy record has a 640-byte serialization limit inside the existing 64 KiB
+seat allowance. Version 15 includes the strategy and optional wartime block.
+Original Sonata continues to write versions 13 or 14 and read earlier layouts.
+The Director works with imagining disabled. The existing per-turn imagination
+limits also apply when it is enabled.
+
+## Check a change
+
+```sh
+cargo --offline test -p civcraft-agents --lib
+cargo --offline test -p civcraft-sim --lib agent_api
+cargo --offline test -p civcraft-agents --test sonata director_and_original
+python3 scripts/sonata/test-director-dashboard.py
+```
+
+For a comparison, reverse the two controller assignments on the same map
+while preserving the other settings and compare the same civilization in the
+same seat. Keep game outcomes and behavior separate. Check feature use only
+where a civilization had an opportunity. A closed resource window, unmet
+neighbors or a landlocked start changes the appropriate response. Follow
+the workload guidance in [AGENTS.md](../AGENTS.md#choosing-the-right-test-path).

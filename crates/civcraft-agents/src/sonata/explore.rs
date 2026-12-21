@@ -35,10 +35,30 @@ fn unknown_around(view: &SeatView<'_>, grid: Grid, position: (i32, i32)) -> usiz
         .count()
 }
 
+// Expansionist village outcomes make a modest detour worthwhile. In
+// the absence of villages, favor revealing broad frontiers over one-tile gaps.
+fn discovery(unknown: usize, hut: bool, expansionist: bool) -> f64 {
+    let reveal = unknown as f64;
+    let frontier = if expansionist && unknown >= 4 {
+        1.0
+    } else {
+        0.0
+    };
+    let village = if !hut {
+        0.0
+    } else if expansionist {
+        1.5 * HUT_BONUS
+    } else {
+        HUT_BONUS
+    };
+    reveal + frontier + village
+}
+
 /// Frontier tiles with their gain, unordered.
 fn frontier(view: &SeatView<'_>, grid: Grid) -> Vec<(f64, (i32, i32))> {
     let closed = closed_borders(view);
     let seat = view.seat();
+    let expansionist = super::civilization::Strategy::read(view).expansionist;
     view.known_tiles()
         .filter(|(_, _, tile)| {
             !tile.terrain.is_water()
@@ -51,7 +71,7 @@ fn frontier(view: &SeatView<'_>, grid: Grid) -> Vec<(f64, (i32, i32))> {
             if unknown == 0 && !tile.hut {
                 return None;
             }
-            let gain = unknown as f64 + if tile.hut { HUT_BONUS } else { 0.0 };
+            let gain = discovery(unknown, tile.hut, expansionist);
             Some((gain, (x, y)))
         })
         .collect()
@@ -102,4 +122,19 @@ pub(crate) fn milestones(view: &SeatView<'_>, log: u8) -> u8 {
         }
     }
     now & !log
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn village_detour_depends_on_traits_and_travel() {
+        let score = |bonus, turns: f64| discovery(0, true, bonus) / (1.0 + turns);
+        let near = discovery(3, false, false) / 2.0;
+        assert!(score(false, 7.) < near);
+        assert!(score(true, 7.) > near);
+        assert!(score(true, 15.) < near);
+        assert_eq!(discovery(0, false, true), 0.);
+    }
 }

@@ -266,3 +266,34 @@ impl<'a> SeatView<'a> {
 
 #[cfg(test)]
 mod tests;
+
+/// The seat's own public Conquests catalog entry. These preferences do not
+/// change the rules of play or disclose other players' intentions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NationalPreferences {
+    pub starting_techs: [Tech; 2],
+    /// RACE aggressionLevel, -2 through 2, before game settings.
+    pub aggression: i32,
+    /// RACE governor categories, in the published catalog's bit order.
+    pub build_often: u32,
+    pub favorite: crate::sim::Government,
+    pub shunned: crate::sim::Government,
+}
+
+impl SeatView<'_> {
+    pub fn national_preferences(&self) -> Option<NationalPreferences> {
+        use crate::rules::civilizations;
+        use crate::sim::Government;
+
+        let id = self.sim.players[self.seat].civilization_id.as_deref()?;
+        let entry = civilizations::all().iter().find(|c| c.id == id)?;
+        let (favorite, shunned) = civilizations::favorite_and_shunned_governments(id)?;
+        Some(NationalPreferences {
+            starting_techs: entry.starting_techs,
+            aggression: civilizations::aggression(id),
+            build_often: civilizations::build_often(id),
+            favorite: Government::from_rule_name(favorite)?,
+            shunned: Government::from_rule_name(shunned)?,
+        })
+    }
+}

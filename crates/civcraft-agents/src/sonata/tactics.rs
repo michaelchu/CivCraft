@@ -3,6 +3,7 @@
 
 use super::Actor;
 use super::campaigns;
+use super::civilization::Strategy;
 use super::constants::{PATH_TRIES, SEARCH_RADIUS, WORKER_DANGER_STEPS};
 use super::explore;
 use super::geometry::Grid;
@@ -27,9 +28,12 @@ pub(crate) fn run(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             settle(actor, memory, &unit);
         }
     }
-    let assigned = connect_input(actor);
+    let assigned = connect_input(actor, memory);
+    let mut crew =
+        super::economy::work::Crew::for_seat(&actor.view(), memory, assigned.map(|(_, tile)| tile));
+    let strategy = Strategy::read(&actor.view());
     for unit in others {
-        if Some(unit.id) == assigned {
+        if Some(unit.id) == assigned.map(|(id, _)| id) {
             continue;
         }
         let Some(unit) = own_unit(&actor.view(), unit.id) else {
@@ -39,7 +43,7 @@ pub(crate) fn run(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             // Born in the capital, a Scientific Leader is spent where he stands.
             actor.apply(Command::StartAgeOfScience(unit.id));
         } else if unit.kind.stats().can_work {
-            work(actor, &unit);
+            work(actor, &unit, &strategy, crew.as_mut());
         } else if unit.kind.is_military() || campaigns::is_siege(unit.kind) {
             soldier(actor, memory, &unit);
         }
@@ -266,8 +270,16 @@ fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
         }
         return;
     }
+    // An active regional post has first call on this uncommitted reserve,
+    // even when a peacetime objective outlived a declaration this turn.
+    if memory.director.enabled
+        && let Some(home) = memory.director.fronts.post(unit.id)
+    {
+        hold(actor, memory, unit, home);
+        return;
+    }
     // Wave 4A: the strike force waits in its staging city.
-    if (campaigns::is_strike_kind(unit.kind) || siege)
+    if (campaigns::can_assault(unit.kind, memory.director.enabled) || siege)
         && let Some(staging) = campaigns::strike_staging(&actor.view(), memory)
     {
         hold(actor, memory, unit, staging);
@@ -279,12 +291,13 @@ fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
         hold(actor, memory, unit, here);
         return;
     }
-    if memory.profile.planning.wartime
-        && (memory.wartime.recovering || memory.wartime.critical || memory.relief_due)
+    if ((memory.profile.planning.wartime
+        && (memory.wartime.recovering || memory.wartime.critical || memory.relief_due))
+        || (memory.director.enabled && memory.director.fronts.threatened_fronts() > 0))
         && unit.can_attack
         && unit.moves_left > 0
         && !unit.busy
-        && campaigns::is_strike_kind(unit.kind)
+        && campaigns::can_assault(unit.kind, memory.director.enabled)
         && let Some((step, enemy)) = intercept(&actor.view(), memory, unit)
         && actor.apply(Command::MoveByDirection(unit.id, step))
     {
@@ -445,7 +458,7 @@ fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) -> Option<(i32, i32)> {
 
 /// Divert at most one worker, never an exposed worker or an active job.
 /// In sight of enemies the same one-turn restriction applies as in work().
-fn connect_input(actor: &mut Actor<'_, '_>) -> Option<UnitId> {
+fn connect_input(actor: &mut Actor<'_, '_>, memory: &Memory) -> Option<(UnitId, (i32, i32))> {
     let view = actor.view();
     let workers: Vec<_> = view
         .units()
@@ -455,7 +468,7 @@ fn connect_input(actor: &mut Actor<'_, '_>) -> Option<UnitId> {
     if !workers.iter().any(|u| !u.busy && u.moves_left > 0) {
         return None;
     }
-    let (target, resource) = super::resources::project(&view)?;
+    let (target, resource) = super::resources::project_for(&view, memory)?;
     let grid = Grid::new(&view);
     let threats = worker_threats(&view);
     if exposed(&view, grid, &threats, target)
@@ -492,10 +505,27 @@ fn connect_input(actor: &mut Actor<'_, '_>) -> Option<UnitId> {
             "resource_project",
             &format!("resource={resource:?} x={x} y={y} action={action}"),
         );
-        Some(id)
+        Some((id, target))
     } else {
         None
     }
+}
+
+/// Score the extra output delivered during two review intervals. Worker
+/// speed and government penalties are already reflected by SeatView. Keep
+/// the ordinary yield ordering on ties or when no specialization applies.
+fn work_priority(
+    strategy: &Strategy,
+    now: (i32, i32, i32),
+    job: &WorkOption,
+) -> (i32, (i32, i32, i32)) {
+    let (food, shields, trade) = job.yields;
+    let gain = (food - now.0) * if strategy.agricultural { 5 } else { 3 }
+        + (shields - now.1) * if strategy.industrious { 4 } else { 2 }
+        + trade
+        - now.2;
+    let productive = (2 * super::constants::REVIEW_TURNS as i32 - job.turns).max(1);
+    (productive * gain, job.yields)
 }
 
 /// Workers take the job on their tile with the most food, shields and
@@ -503,7 +533,12 @@ fn connect_input(actor: &mut Actor<'_, '_>) -> Option<UnitId> {
 /// lacks a road. (The scripted agent's rule; step 3 replaces it.) Wave 7B:
 /// a worker an enemy at war with us could capture walks to the nearest of
 /// our cities instead, and none starts a job or walks to a tile so exposed.
-fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
+fn work(
+    actor: &mut Actor<'_, '_>,
+    unit: &OwnUnit,
+    strategy: &Strategy,
+    crew: Option<&mut super::economy::work::Crew>,
+) {
     if unit.moves_left <= 0 {
         return;
     }
@@ -518,13 +553,27 @@ fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
     if unit.busy {
         return;
     }
-    let job = view
-        .worker_jobs(unit.id)
+    let jobs = view.worker_jobs(unit.id);
+    let now = (jobs.len() > 1 && (strategy.industrious || strategy.agricultural || crew.is_some()))
+        .then(|| view.tile_yield(unit.x, unit.y))
+        .flatten()
+        .map(|tile| tile.now);
+    let job = jobs
         .into_iter()
         .filter(|job| improves(&view, unit, job))
-        .min_by_key(|job| std::cmp::Reverse(job.yields));
+        .min_by_key(|job| {
+            std::cmp::Reverse(now.map_or((0, job.yields), |base| {
+                crew.as_ref()
+                    .and_then(|c| c.priority(here, base, job))
+                    .unwrap_or_else(|| work_priority(strategy, base, job))
+            }))
+        });
     if let Some(job) = job {
-        actor.apply(Command::Work(unit.id, job.kind));
+        if actor.apply(Command::Work(unit.id, job.kind))
+            && let Some(crew) = crew
+        {
+            crew.reserve(here);
+        }
         return;
     }
     let cities = view.cities();
@@ -539,6 +588,9 @@ fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
         })
         .filter(|&tile| !exposed(&view, grid, &threats, tile))
         .collect();
+    if let Some(crew) = &crew {
+        crew.rank(grid, here, &mut candidates);
+    }
     candidates.truncate(3 * PATH_TRIES);
     // Wave 8C: with an enemy in sight, only a tile reached this turn: a
     // longer walk stops on tiles the check above never saw, and in seed 7
@@ -556,7 +608,11 @@ fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
         })
         .take(PATH_TRIES)
         .collect();
-    go_to_first(actor, unit, reachable);
+    if let Some(target) = go_to_first(actor, unit, reachable)
+        && let Some(crew) = crew
+    {
+        crew.reserve(target);
+    }
 }
 
 /// A mobile field reserve can catch a lone invader threatening a friendly
@@ -603,4 +659,39 @@ fn intercept(view: &SeatView<'_>, memory: &Memory, unit: &OwnUnit) -> Option<(us
         }
     }
     None
+}
+
+#[test]
+fn workers_compare_real_output_and_completion_time() {
+    let farm = Strategy {
+        agricultural: true,
+        ..Strategy::default()
+    };
+    let industry = Strategy {
+        industrious: true,
+        ..Strategy::default()
+    };
+    let irrigate = WorkOption {
+        kind: WorkKind::Irrigation,
+        turns: 3,
+        yields: (3, 0, 0),
+    };
+    let mine = WorkOption {
+        kind: WorkKind::Mine,
+        turns: 4,
+        yields: (2, 1, 0),
+    };
+    let rank = |policy: &Strategy, job: &WorkOption| work_priority(policy, (2, 0, 0), job);
+    assert!(rank(&farm, &irrigate) > rank(&farm, &mine));
+    assert!(rank(&industry, &mine) > rank(&industry, &irrigate));
+    assert!(rank(&industry, &WorkOption { turns: 12, ..mine }) < rank(&industry, &irrigate));
+    assert!(
+        rank(
+            &farm,
+            &WorkOption {
+                yields: (2, 0, 0),
+                ..irrigate
+            }
+        ) < rank(&farm, &mine)
+    );
 }

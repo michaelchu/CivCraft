@@ -17,11 +17,12 @@ An agent is a type in `crates/civcraft-agents/src/` that implements
 Register it in `AGENTS` in `crates/civcraft-agents/src/lib.rs`:
 
 ```rust
-AgentEntry { id: AgentId(3), name: "yourname", agent: &yourname::YourName },
+AgentEntry { id: AgentId(4), name: "yourname", agent: &yourname::YourName },
 ```
 
 The id is saved with every seat the agent plays, so **an id is never reused**,
-even after an agent is removed (1 is `scripted`, 2 is `sonata`). The name is what
+even after an agent is removed (1 is `scripted`, 2 is `sonata` and 3 is
+[`sonata-director`](SONATA_DIRECTOR.md)). The name is what
 `--seat-agent` and the harness use. `AGENTS` is a constant: the crate holds no
 `static`. `headless_sim` hands the whole registry to the runner
 (`src/headless_sim.rs`), so a registered agent can be seated at once.

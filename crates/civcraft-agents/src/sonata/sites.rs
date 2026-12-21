@@ -15,6 +15,7 @@
 //! city starts at size 1 with no defender, and every one founded on such a
 //! front fell.
 
+use super::civilization::Strategy;
 use super::constants::{
     FRONT_SITE_RADIUS, HOSTILE_SITE_RADIUS, P_MENACE_SITE, P_TRAVEL, PATH_TRIES, SEARCH_RADIUS,
     WEIGHTS_ANCIENT, WEIGHTS_LATER,
@@ -62,6 +63,8 @@ struct TileScore {
 pub(crate) struct SiteContext {
     missing: Vec<civcraft_sim::agent_api::Resource>,
     policy: super::profile::Expansion,
+    strategy: Strategy,
+    site_advantage: (i32, i32),
     corruption_weight: f64,
     grid: Grid,
     weights: (f64, f64, f64),
@@ -87,6 +90,31 @@ fn effective_spacing(requested: i32, rules_minimum: i32) -> i32 {
 
 fn expansion_rings(spacing: i32, radius: i32) -> std::ops::RangeInclusive<i32> {
     spacing..=radius.max(spacing)
+}
+
+/// Add only the geography-dependent part of the centre bonus. The
+/// surrounding worked tiles already include improvements and trait yields.
+/// Give early scouts' discoveries a small premium only where an unclaimed
+/// strategic input is actually missing, never per resource in the cross.
+fn site_premium(
+    strategy: &Strategy,
+    advantage: (i32, i32),
+    weights: (f64, f64, f64),
+    fresh: bool,
+    coastal: bool,
+    missing_input: bool,
+) -> f64 {
+    let mut extra = 0.;
+    if strategy.agricultural && fresh {
+        extra += weights.0 * f64::from(advantage.0);
+    }
+    if strategy.seafaring && coastal {
+        extra += weights.2 * f64::from(advantage.1);
+    }
+    if strategy.expansionist && missing_input {
+        extra += weights.1;
+    }
+    extra
 }
 
 impl SiteContext {
@@ -133,13 +161,15 @@ impl SiteContext {
             .collect();
         Self {
             grid,
-            missing: super::resources::missing(view),
+            missing: super::resources::missing_for(view, memory),
+            strategy: Strategy::read(view),
+            site_advantage: view.site_trait_opportunity(),
             policy: super::profile::Expansion {
                 min_city_spacing: effective_spacing(
                     memory.profile.expansion.min_city_spacing,
                     view.minimum_city_distance(),
                 ),
-                ..memory.profile.expansion
+                ..site_policy(memory)
             },
             corruption_weight: memory.profile.planning.corruption_weight,
             weights: tile_weights(view),
@@ -283,13 +313,22 @@ impl SiteContext {
             .filter_map(|position| self.tile(view, position))
             .map(|(tile, _)| tile.terrain)
             .collect();
-        if view.has_fresh_water(site.0, site.1) {
+        let fresh = view.has_fresh_water(site.0, site.1);
+        if fresh {
             total += self.policy.fresh_water_bonus;
         }
-        if neighbours
+        let coastal = neighbours
             .iter()
-            .any(|terrain| matches!(terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean))
-        {
+            .any(|terrain| matches!(terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean));
+        total += site_premium(
+            &self.strategy,
+            self.site_advantage,
+            self.weights,
+            fresh,
+            coastal,
+            !inputs.is_empty(),
+        );
+        if coastal {
             total += self.policy.coast_bonus;
         }
         total += self.policy.resource_bonus * (resources + inputs.len()) as f64;
@@ -300,6 +339,22 @@ impl SiteContext {
         }
         Some(total)
     }
+}
+
+/// Prefer durable growth and shipping where the strategy can use them.
+/// Expansion remains subject to real site yields, spacing and visible danger.
+fn site_policy(memory: &Memory) -> super::profile::Expansion {
+    let mut plan = memory.profile.expansion;
+    let d = &memory.director;
+    if d.enabled {
+        let p = d.priorities;
+        plan.coast_bonus *= 1.0 + f64::from(p.maritime.saturating_sub(45)) / 55.0;
+        plan.fresh_water_bonus *= 1.0 + f64::from(p.expansion.saturating_sub(60)) / 100.0;
+        if d.crisis || d.recovering {
+            plan.distance_penalty *= 1.5;
+        }
+    }
+    plan
 }
 
 /// Where a city we cannot see may stand, after the game refused a founding
@@ -500,4 +555,35 @@ fn reservation_spacing_and_expansion_rings_respect_campaign_limits() {
         assert_eq!(expansion_rings(spacing, 7), first..=last);
         assert!(!expansion_rings(spacing, 7).is_empty());
     }
+}
+
+#[test]
+fn settlement_preferences_depend_on_visible_opportunities() {
+    let delta = |strategy: &Strategy, advantage, fresh, coastal, missing| {
+        site_premium(
+            strategy,
+            advantage,
+            WEIGHTS_ANCIENT,
+            fresh,
+            coastal,
+            missing,
+        )
+    };
+    let farming = Strategy {
+        agricultural: true,
+        ..Strategy::default()
+    };
+    // Fresh water reverses a slight deficit during Despotism. Without
+    // the tile penalty, the centre bonus also applies at the dry site.
+    assert!(98. + delta(&farming, (1, 0), true, false, false) > 100.);
+    assert_eq!(delta(&farming, (1, 0), false, false, false), 0.);
+    assert_eq!(delta(&farming, (0, 0), true, false, false), 0.);
+    let portugal = Strategy {
+        expansionist: true,
+        seafaring: true,
+        ..Strategy::default()
+    };
+    assert_eq!(delta(&portugal, (0, 1), true, false, false), 0.);
+    assert_eq!(delta(&portugal, (0, 1), false, true, false), 1.);
+    assert_eq!(delta(&portugal, (0, 1), false, true, true), 3.);
 }

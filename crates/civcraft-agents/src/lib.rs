@@ -19,6 +19,11 @@ pub const AGENTS: AgentRegistry = AgentRegistry::new(&[
     AgentEntry {
         id: AgentId(2),
         name: "sonata",
-        agent: &sonata::Sonata,
+        agent: &sonata::Sonata::<false>,
+    },
+    AgentEntry {
+        id: AgentId(3),
+        name: "sonata-director",
+        agent: &sonata::Sonata::<true>,
     },
 ]);

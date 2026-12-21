@@ -1,6 +1,8 @@
 //! Sonata, the computer player of
 //! `docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, registered as
-//! `AgentId(2)`.
+//! `AgentId(2)`. `AgentId(3)` runs the same tactical player with the
+//! strategic director. The seat id selects the policy even before its
+//! first turn or when a save has no notes.
 //!
 //! Steps 2 and 3 of the design's order of work: three layers wired through
 //! [`SeatAgent::take_turn`], saved memory, every military unit assigned, the
@@ -27,9 +29,11 @@ mod air;
 mod audit;
 mod builds;
 mod campaigns;
+mod civilization;
 mod constants;
 mod defense;
 mod diplomacy;
+mod director;
 mod economy;
 mod explore;
 mod geometry;
@@ -61,7 +65,7 @@ use memory::Memory;
 use plans::Survey;
 use std::collections::BTreeSet;
 
-pub(crate) struct Sonata;
+pub(crate) struct Sonata<const DIRECTED: bool>;
 
 /// The seat's turn, with every command counted.
 pub(crate) struct Actor<'t, 'a> {
@@ -84,7 +88,7 @@ impl<'a> Actor<'_, 'a> {
     }
 }
 
-impl SeatAgent for Sonata {
+impl<const DIRECTED: bool> SeatAgent for Sonata<DIRECTED> {
     fn configure_profile(
         &self,
         memory: &mut AgentMemory,
@@ -97,6 +101,9 @@ impl SeatAgent for Sonata {
         };
         if let Some(source) = source {
             notes.profile = profile::Profile::parse(source)?;
+        }
+        if source.is_some() || notes.director.enabled != DIRECTED {
+            notes.director.enabled = DIRECTED;
             *memory = notes.encode();
         }
         Ok(Some(notes.profile.report()))
@@ -109,6 +116,7 @@ impl SeatAgent for Sonata {
             (living, view.turn())
         };
         let (mut memory, dropped) = Memory::load(turn.memory(), now, &living);
+        memory.director.enabled = DIRECTED;
         // Wave 13: our cities' age, size and citizens paid (E9).
         plans::note_cities(&turn.view(), &mut memory);
         let mut actor = Actor {
@@ -132,9 +140,22 @@ impl SeatAgent for Sonata {
         // Observe the economy before strategy review. Record reservations
         // before assignments and campaign membership can change.
         economy::observe(&actor.view(), &mut memory);
-        memory.victory = victory::observe(&mut actor);
+        let last_goal = memory.director.foreign.plan().goal;
+        let last_rival = memory.director.rival;
+        memory.victory = victory::observe(&mut actor, &mut memory);
+        if DIRECTED && (last_goal != memory.victory.goal || last_rival != memory.director.rival) {
+            memory.review_due = true;
+        }
         if memory.profile.planning.wartime {
             wartime::observe(&actor.view(), &mut memory);
+        }
+        if DIRECTED {
+            campaigns::observe_fronts(&actor.view(), &mut memory);
+            director::review(&mut actor, &mut memory);
+            if victory::launch(&mut actor, &memory) {
+                finish(actor, memory);
+                return;
+            }
         }
         let reservations = audit::strategy::reservations(&memory);
         strategy::review(&mut actor, &mut memory, dropped);
@@ -185,7 +206,7 @@ impl SeatAgent for Sonata {
         defense::respond(&mut actor, &memory, &survey);
         defense::hurry_walls(&mut actor, &memory, &survey);
         defense::upgrade_defenders(&mut actor, &memory, &survey);
-        defense::counterattack(&mut actor, &survey, &memory.profile.defense);
+        defense::counterattack(&mut actor, &survey, &memory);
         tactics::run(&mut actor, &mut memory);
         defense::retire_outdated(&mut actor, &memory, &survey);
         // Jobs can end during the turn (an explorer with nowhere left to
@@ -227,16 +248,15 @@ impl SeatAgent for Sonata {
                 ),
             }
         }
-        memory.stats = TurnStats {
-            commands: actor.commands,
-            refused: actor.refused,
-            refused_total: memory.stats.refused_total.saturating_add(actor.refused),
-        };
-        *actor.turn.memory() = memory.encode();
+        finish(actor, memory);
     }
 
     fn answer(&self, view: &SeatView<'_>, memory: &mut AgentMemory, prompt: &Prompt) -> Command {
         let mut notes = Memory::read(memory);
+        notes.director.enabled = DIRECTED;
+        if DIRECTED {
+            notes.victory = notes.director.foreign.plan();
+        }
         match prompt {
             Prompt::ChooseProduction { city } => {
                 let survey = Survey::new(view, &notes);
@@ -268,7 +288,9 @@ impl SeatAgent for Sonata {
             Prompt::FreeAdvance => Command::ChooseFreeAdvance(
                 strategy::pending_free_advance(view, &notes).unwrap_or_else(|| view.researching()),
             ),
-            Prompt::HoldElection => Command::HoldElection(false),
+            Prompt::HoldElection => {
+                Command::HoldElection(DIRECTED && victory::hold_election(view, &notes))
+            }
             Prompt::Vote { candidates } => {
                 Command::Vote(candidates.contains(&view.seat()).then_some(view.seat()))
             }
@@ -276,6 +298,15 @@ impl SeatAgent for Sonata {
             _ => Command::Vote(None),
         }
     }
+}
+
+fn finish(actor: Actor<'_, '_>, mut memory: Memory) {
+    memory.stats = TurnStats {
+        commands: actor.commands,
+        refused: actor.refused,
+        refused_total: memory.stats.refused_total.saturating_add(actor.refused),
+    };
+    *actor.turn.memory() = memory.encode();
 }
 
 /// Keeps captured cities and takes a waiting free advance.
@@ -306,6 +337,9 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
         .trace("investment_budget", &survey.financial_report());
     let support = survey.support_report(&actor.view(), memory);
     actor.turn.trace("support_budget", &support);
+    if memory.director.enabled {
+        actor.turn.trace("city_roles", &survey.allocation_report());
+    }
     // One bounded trace per seat, even for a large empire.
     let mut decisions = std::collections::BTreeMap::new();
     let demand = memory.campaigns.demand;
@@ -315,7 +349,8 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
         let defending = matches!(current, Production::Unit(kind) if plans::is_land_military(kind));
         let reconsider = current == Production::Building(Building::COINAGE)
             || !city.build_choices.contains(&current)
-            || plans::surplus_before_revolt(memory, &survey, city);
+            || plans::surplus_before_revolt(memory, &survey, city)
+            || (memory.director.enabled && survey.redeploy(memory, city));
         let urgent = !defending && plans::unguarded(&survey, city);
         if !reconsider && !urgent {
             if demand.is_some() {

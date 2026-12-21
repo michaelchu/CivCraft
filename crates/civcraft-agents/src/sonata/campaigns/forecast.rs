@@ -1,6 +1,6 @@
 //! Combat and siege forecasting for Sonata's campaign planner.
 
-use super::reinforcement::is_strike_kind;
+use super::{AssaultPolicy, can_assault};
 use super::{is_siege, land_military, own_strength, unit_strength};
 use crate::sonata::constants::{
     CITY_SIZE_PERCENT, FORTIFY_PERCENT, GARRISON_PER_SIZE, K_RESOURCE, K_SIZE,
@@ -499,7 +499,7 @@ pub(super) fn walk(
     city: &SeenCity,
     removed: &[f64],
     walls: bool,
-    floor: f64,
+    policy: AssaultPolicy,
 ) -> (Assault, Vec<usize>) {
     let terms: Vec<Vec<Fight>> = attackers
         .iter()
@@ -528,9 +528,10 @@ pub(super) fn walk(
         )
     };
     let mut order: Vec<(usize, f64)> = (0..attackers.len())
-        .filter(|&index| is_strike_kind(attackers[index].kind()))
+        .filter(|&index| can_assault(attackers[index].kind(), policy.directed))
         .map(|index| (index, first(index)))
-        .filter(|&(_, p)| p >= floor)
+        .filter(|&(_, p)| p >= policy.floor)
+        .map(|(index, p)| (index, policy.rank(attackers[index].kind(), p)))
         .collect();
     order.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     let order: Vec<usize> = order.into_iter().map(|(index, _)| index).collect();
@@ -548,58 +549,91 @@ pub(crate) fn kills(
     attackers: &[Attacker<'_>],
     defenders: &[Defender],
     city: &SeenCity,
-    floor: f64,
+    policy: AssaultPolicy,
 ) -> f64 {
-    forecast(view, attackers, defenders, city, floor).kills
+    forecast(view, attackers, defenders, city, policy).kills
+}
+
+/// Totals can be combined across different attack orders even when
+/// attributing a loss to a particular attacker would be misleading.
+#[derive(Clone, Copy)]
+pub(crate) struct Estimate {
+    pub(crate) kills: f64,
+    pub(crate) capture: f64,
+    pub(crate) losses: f64,
+}
+
+impl Estimate {
+    fn from_walk(walk: Assault) -> Self {
+        Self {
+            kills: walk.kills,
+            capture: walk.capture,
+            losses: walk.lost.iter().sum(),
+        }
+    }
+
+    fn mixed(self, standing: Self, down: f64, directed: bool) -> Self {
+        let mix = |a: f64, b: f64| down * a + (1.0 - down) * b;
+        Self {
+            kills: mix(self.kills, standing.kills),
+            capture: mix(self.capture, standing.capture),
+            // The old seat reported no loss estimate when walls could
+            // fall. Keep that diagnostic stable for baseline comparisons.
+            losses: if directed {
+                mix(self.losses, standing.losses)
+            } else {
+                0.0
+            },
+        }
+    }
+
+    /// Rank ready forces by the losses they can sustain. In particular,
+    /// half an army is an expensive trade during a rebuild even when it
+    /// could take a city. Never grant credit for imaginary surplus kills.
+    pub(crate) fn value_factor(self, memory: &Memory, defenders: usize) -> f64 {
+        let d = &memory.director;
+        if !d.enabled || defenders == 0 {
+            return 1.;
+        }
+        let cost = if d.recovering || d.crisis {
+            0.18
+        } else if d.priorities.offense >= 70 {
+            0.05
+        } else {
+            0.10
+        };
+        let losses = (self.losses / defenders as f64).clamp(0., 2.);
+        1. - 0.15 * (1. - self.capture.clamp(0., 1.)) - cost * losses
+    }
 }
 
 /// The assault walk after one bombardment, as [`kills`] weighs it.
-pub(super) fn forecast(
+pub(crate) fn forecast(
     view: &SeatView<'_>,
     attackers: &[Attacker<'_>],
     defenders: &[Defender],
     city: &SeenCity,
-    floor: f64,
-) -> Assault {
+    policy: AssaultPolicy,
+) -> Estimate {
     let softening = bombardment(view, attackers, defenders, city);
     let down = softening.walls_down;
+    let estimate = |removed: &[f64], walls| {
+        Estimate::from_walk(walk(view, attackers, defenders, city, removed, walls, policy).0)
+    };
     if down <= 0.0 {
-        return walk(
-            view,
-            attackers,
-            defenders,
-            city,
-            &softening.removed,
-            city.walls,
-            floor,
-        )
-        .0;
+        return estimate(&softening.removed, city.walls);
     }
     let after: Vec<f64> = softening
         .removed
         .iter()
         .map(|&removed| removed / down)
         .collect();
-    let fallen = walk(view, attackers, defenders, city, &after, false, floor).0;
+    let fallen = estimate(&after, false);
     if down >= 1.0 {
         return fallen;
     }
-    let none = vec![0.0; defenders.len()];
-    let standing = walk(view, attackers, defenders, city, &none, true, floor).0;
-    let mix = |a: f64, b: f64| down * a + (1.0 - down) * b;
-    Assault {
-        kills: mix(fallen.kills, standing.kills),
-        capture: mix(fallen.capture, standing.capture),
-        killed: fallen
-            .killed
-            .iter()
-            .zip(&standing.killed)
-            .map(|(&a, &b)| mix(a, b))
-            .collect(),
-        // The order may differ between the two walks: the attackers'
-        // losses are not mixed.
-        lost: Vec::new(),
-    }
+    let standing = estimate(&vec![0.0; defenders.len()], true);
+    fallen.mixed(standing, down, policy.directed)
 }
 
 // --- What the campaign layer notes of rivals ---
@@ -688,4 +722,34 @@ pub(super) fn military_ratio(view: &SeatView<'_>, memory: &Memory, rival: usize)
         .map(own_strength)
         .sum();
     ours / rival_strength(view, memory, rival).max(1e-6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uncertain_walls_carry_losses_into_directed_cost_but_not_baseline_diagnostics() {
+        let down = Estimate {
+            kills: 2.0,
+            capture: 1.,
+            losses: 0.25,
+        };
+        let up = Estimate {
+            kills: 1.0,
+            capture: 0.5,
+            losses: 1.25,
+        };
+        let mut m = Memory::default();
+        let estimate = down.mixed(up, 0.25, true);
+        assert_eq!(estimate.losses, 1.);
+        assert_eq!(estimate.kills, 1.25);
+        assert_eq!(down.mixed(up, 0.25, false).losses, 0.);
+        assert_eq!(estimate.value_factor(&m, 1), 1.);
+        m.director.enabled = true;
+        let usual = estimate.value_factor(&m, 1);
+        m.director.recovering = true;
+        assert!(estimate.value_factor(&m, 1) < usual);
+        assert!(estimate.value_factor(&m, 1) < down.value_factor(&m, 1));
+    }
 }

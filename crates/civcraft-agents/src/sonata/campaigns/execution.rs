@@ -1,5 +1,6 @@
 //! Campaign tactical execution: marching, escorting, sieging, bombardment, and assault.
 
+use super::AssaultPolicy;
 use super::forecast::{
     Attacker, Defender, Frozen, city_defenders, city_value, defenders_of, kills, walk,
 };
@@ -14,8 +15,8 @@ use crate::sonata::Actor;
 use crate::sonata::air;
 use crate::sonata::audit;
 use crate::sonata::constants::{
-    AMPHIBIOUS_HOLD_SHARE, ASSAULT_CAPTURE_ODDS, ATTACK_MIN_ODDS, COMMITTED_FLOOR_ODDS,
-    MARCH_GATHER_RADIUS, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGES_IMAGINED,
+    AMPHIBIOUS_HOLD_SHARE, ASSAULT_CAPTURE_ODDS, ATTACK_MIN_ODDS, MARCH_GATHER_RADIUS,
+    SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGES_IMAGINED,
 };
 use crate::sonata::geometry::Grid;
 use crate::sonata::heal;
@@ -172,7 +173,13 @@ pub(crate) fn landing_check(
         Some(Frozen::of(note)),
         true,
     );
-    let k = kills(view, &present, &defenders, &city, COMMITTED_FLOOR_ODDS);
+    let k = kills(
+        view,
+        &present,
+        &defenders,
+        &city,
+        AssaultPolicy::committed(memory),
+    );
     (k + 1e-9 < AMPHIBIOUS_HOLD_SHARE * defenders.len() as f64).then(|| {
         format!(
             "odds at the landing: K {k:.2} of {} units against {} seen defenders, size {}",
@@ -192,6 +199,9 @@ pub(crate) fn end_from_sea(
     reason: &str,
 ) {
     let turn = actor.view().turn();
+    if memory.director.enabled {
+        memory.director.fronts.failed(note.target, true);
+    }
     bar(memory, note, turn);
     let survivors = audit::survivors(&actor.view(), memory, note.plan);
     end_campaign(memory, note.plan, turn);
@@ -656,7 +666,11 @@ fn siege(
     // A defending escort stays with the siege units rather than attack.
     let guarding = escort
         .as_ref()
-        .filter(|guard| !guns.is_empty() && guard.kind.stats().attack <= guard.kind.stats().defense)
+        .filter(|guard| {
+            !guns.is_empty()
+                && guard.kind.stats().attack <= guard.kind.stats().defense
+                && !(memory.director.enabled && super::can_assault(guard.kind, true))
+        })
         .map(|guard| guard.id);
     let assaulting: Vec<UnitId> = present
         .iter()
@@ -665,7 +679,14 @@ fn siege(
         .collect();
     let arriving = present.len() < active.len();
     let wait = if shots > 0 {
-        next_attack(&actor.view(), &assaulting, target, value).is_none()
+        next_attack(
+            &actor.view(),
+            &assaulting,
+            target,
+            value,
+            AssaultPolicy::committed(memory),
+        )
+        .is_none()
     } else {
         let roster: Vec<UnitId> = active
             .iter()
@@ -683,7 +704,13 @@ fn siege(
         )
     };
     if !wait {
-        assault(actor, &assaulting, target, value);
+        assault(
+            actor,
+            &assaulting,
+            target,
+            value,
+            AssaultPolicy::committed(memory),
+        );
     }
     // A city the strikes or guns emptied is walked into even on a waiting
     // turn (`occupy` checks it is seen empty).
@@ -808,6 +835,7 @@ fn next_attack(
     units: &[UnitId],
     target: CityId,
     value: f64,
+    policy: AssaultPolicy,
 ) -> Option<UnitId> {
     let city = view
         .known_cities()
@@ -846,7 +874,7 @@ fn next_attack(
             let last = defenders.len() == 1 && can_take(unit.kind);
             let v_target = cost + if last { value } else { 0.0 };
             should_attack(p, v_target, value_self(unit.kind, unit.hp), SIEGE_MIN_ODDS)
-                .then_some((unit.id, p))
+                .then_some((unit.id, policy.rank(unit.kind, p)))
         })
         .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
         .map(|(id, _)| id);
@@ -861,15 +889,7 @@ fn next_attack(
     let ordered: Vec<Defender> = defenders.into_iter().map(Defender::Seen).collect();
     let attackers: Vec<Attacker<'_>> = ready.iter().map(Attacker::Own).collect();
     let none = vec![0.0; ordered.len()];
-    let (walk, order) = walk(
-        view,
-        &attackers,
-        &ordered,
-        &city,
-        &none,
-        city.walls,
-        COMMITTED_FLOOR_ODDS,
-    );
+    let (walk, order) = walk(view, &attackers, &ordered, &city, &none, city.walls, policy);
     let gained: f64 = ordered
         .iter()
         .zip(&walk.killed)
@@ -888,13 +908,19 @@ fn next_attack(
 
 /// Attacks while E2 allows, then walks a unit into the city once it is
 /// empty. Returns the attacks made.
-fn assault<B: Board>(board: &mut B, units: &[UnitId], target: CityId, value: f64) -> usize {
+fn assault<B: Board>(
+    board: &mut B,
+    units: &[UnitId],
+    target: CityId,
+    value: f64,
+    policy: AssaultPolicy,
+) -> usize {
     let mut attacks = 0;
     // Each attack spends the attacker's move or the defender, so the loop
     // ends; the bound guards against a refused command repeating.
     for _ in 0..units.len() * 2 {
         let view = board.view();
-        let Some(id) = next_attack(&view, units, target, value) else {
+        let Some(id) = next_attack(&view, units, target, value, policy) else {
             break;
         };
         let Some(unit) = own(&view, id) else {
@@ -961,7 +987,15 @@ fn choose_to_wait(
     sieges: &mut usize,
 ) -> bool {
     let view = actor.view();
-    if next_attack(&view, present, target, value).is_none() {
+    if next_attack(
+        &view,
+        present,
+        target,
+        value,
+        AssaultPolicy::committed(memory),
+    )
+    .is_none()
+    {
         return true;
     }
     let Some(city) = view
@@ -987,7 +1021,13 @@ fn choose_to_wait(
         Some(Frozen::of(note)),
         true,
     );
-    let k = kills(&view, &here, &defenders, &city, COMMITTED_FLOOR_ODDS);
+    let k = kills(
+        &view,
+        &here,
+        &defenders,
+        &city,
+        AssaultPolicy::committed(memory),
+    );
     if arriving && k + 1e-9 < memory.profile.campaign.launch_margin * defenders.len() as f64 {
         return true;
     }
@@ -995,7 +1035,14 @@ fn choose_to_wait(
         return false;
     }
     *sieges += 1;
-    let Some((now, wait)) = imagine_siege(&view, note, target, (present, roster), value) else {
+    let Some((now, wait)) = imagine_siege(
+        &view,
+        note,
+        target,
+        (present, roster),
+        value,
+        AssaultPolicy::committed(memory),
+    ) else {
         return false;
     };
     actor.turn.trace(
@@ -1018,6 +1065,7 @@ fn imagine_siege(
     target: CityId,
     force: (&[UnitId], &[UnitId]),
     value: f64,
+    policy: AssaultPolicy,
 ) -> Option<(f64, f64)> {
     let mut totals = [0.0, 0.0];
     for sample in 0..SIEGE_SAMPLES {
@@ -1028,7 +1076,7 @@ fn imagine_siege(
                 ..Assumptions::default()
             };
             let mut game = view.imagine(&assumptions)?;
-            totals[option] += play_siege(&mut game, note, target, force, value, wait);
+            totals[option] += play_siege(&mut game, note, target, force, value, wait, policy);
         }
     }
     let samples = SIEGE_SAMPLES as f64;
@@ -1046,6 +1094,7 @@ fn play_siege(
     (present, roster): (&[UnitId], &[UnitId]),
     value: f64,
     wait: bool,
+    policy: AssaultPolicy,
 ) -> f64 {
     let grid = Grid::new(&game.view());
     let ours = |game: &ImaginedGame| -> Vec<(UnitId, f64)> {
@@ -1067,7 +1116,7 @@ fn play_siege(
     let ours_before = ours(game);
     bombard(game, present, target);
     if !wait {
-        assault(game, present, target, value);
+        assault(game, present, target, value, policy);
     }
     replies(game, note.rival);
     if wait && game.advance_turn() {
@@ -1088,7 +1137,7 @@ fn play_siege(
         }
         let arrived = in_place(&game.view(), note.target, roster);
         bombard(game, &arrived, target);
-        assault(game, &arrived, target, value);
+        assault(game, &arrived, target, value, policy);
         replies(game, note.rival);
     }
     let captured = game

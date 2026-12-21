@@ -51,8 +51,8 @@ pub use view::{
     staggered_ring, unwrapped_step_distance, wrapped_step_distance,
 };
 
-pub use crate::rules::native::CivTrait;
-pub use crate::rules::{Building, Tech};
+pub use crate::rules::native::{CivTrait, TRAIT_ADVANTAGES};
+pub use crate::rules::{Building, Requirement as BuildingRequirement, Tech};
 pub use crate::sim::{
     AgentId, Base, CaptureResponse, CityId, Command, Concessions, Contamination, DealEndReason,
     DiplomaticNews, EspionageMission, EspionageRisk, Government, MAX_DIPLOMATIC_NEWS,

@@ -9,6 +9,7 @@
 //! from the rules, so a building the table does not name is worth only its
 //! culture.
 
+use super::civilization::Strategy;
 use super::constants::{
     BARRACKS_WARNED_VALUE, CONTENT_VALUE, CULTURE_VALUE, DEFENCE_WAR_WEIGHT, DEFENCE_WEIGHT,
     MAX_BUILD_TURNS, UPKEEP_WEIGHT, WALLS_FRONT_VALUE, WALLS_WARNED_VALUE, WONDER_MIN_SHIELDS,
@@ -17,9 +18,26 @@ use super::constants::{
 use super::geometry::Grid;
 use super::memory::Posture;
 use civcraft_sim::agent_api::{
-    Building, CityDetails, Government, GrowthRules, OwnCity, Production, PublishedBuildingEffects,
-    SeatView, Terrain, published_building_effects,
+    Building, CityDetails, CityId, Government, GrowthRules, OwnCity, Production,
+    PublishedBuildingEffects, SeatView, Terrain, published_building_effects,
 };
+
+/// A city's current comparative advantage. Its assignment can change while
+/// the existing production queue keeps the shields already invested.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Specialty {
+    Frontier,
+    Resource,
+    Settlers,
+    Arsenal,
+    Port,
+    Culture,
+    Industry,
+    Research,
+    Trade,
+    #[default]
+    Growth,
+}
 
 /// E9's categories for buildings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +87,13 @@ pub(crate) fn posture_weight(posture: Posture, category: Category) -> f64 {
 #[cfg_attr(test, derive(Default))]
 #[derive(Clone, Debug)]
 pub(crate) struct CityState {
+    pub(super) strategy: Strategy,
+    id: Option<CityId>,
+    pub(super) specialty: Option<Specialty>,
+    pub(super) unroaded: usize,
+    pub(super) resource_site: bool,
+    /// Only legal choices and the existing queue need a shield estimate.
+    shield_prices: Vec<(Building, i32)>,
     pub(crate) size: i32,
     pub(crate) trade: i32,
     pub(crate) shield_surplus: i32,
@@ -125,11 +150,21 @@ impl CityState {
         capital: Option<(i32, i32)>,
     ) -> Self {
         let centre = (city.x, city.y);
+        let mut resource_site = false;
         let neighbours: Vec<Terrain> = grid
             .ring(centre, 1)
             .into_iter()
             .filter_map(|(x, y)| view.tile(x, y))
-            .map(|tile| tile.terrain)
+            .map(|tile| {
+                resource_site |= tile.owner == Some(view.seat())
+                    && !tile.road
+                    && !tile.railroad
+                    && !tile.terrain.is_water()
+                    && tile
+                        .resource
+                        .is_some_and(|r| r.is_strategic() || r.is_luxury());
+                tile.terrain
+            })
             .collect();
         let mood = details.mood;
         // Anarchy charges for no building, but a building outlasts it.
@@ -141,12 +176,32 @@ impl CityState {
         let upkeep = view
             .building_prices_under(city.id, government)
             .expect("one of the seat's own cities");
+        let mut unroaded = 0;
         let water_worked = details
             .worked_tiles
             .iter()
-            .filter(|&&(x, y)| view.tile(x, y).is_some_and(|tile| tile.terrain.is_water()))
+            .filter_map(|&(x, y)| view.tile(x, y))
+            .filter(|tile| {
+                let water = tile.terrain.is_water();
+                unroaded += usize::from(!water && !tile.road && !tile.railroad);
+                water
+            })
             .count() as i32;
         Self {
+            strategy: Strategy::read(view),
+            id: Some(city.id),
+            specialty: None,
+            unroaded,
+            resource_site,
+            shield_prices: city
+                .build_choices
+                .iter()
+                .chain([&city.production])
+                .filter_map(|choice| match *choice {
+                    Production::Building(b) => Some((b, view.building_shields(b))),
+                    _ => None,
+                })
+                .collect(),
             size: details.size,
             trade: details.trade,
             shield_surplus: details.shield_surplus,
@@ -243,6 +298,9 @@ pub(crate) fn value(
     let food = f64::from(city.food_surplus.max(0));
     let growing = city.food_surplus > 0;
     let effects = published_building_effects(building, None);
+    if let Some(value) = empire.victory.project(building) {
+        return Some((Wonder, value));
+    }
     let (category, value) = match building {
         Building::TEMPLE | Building::COLOSSEUM | Building::CATHEDRAL => {
             (Happiness, happiness(city, effects.make_content))
@@ -375,7 +433,6 @@ pub(super) fn assess(
     empire: &EmpireState,
     current: Production,
 ) -> Result<f64, &'static str> {
-    let data = building.data();
     let upkeep = city.upkeep(building);
     let (category, value) = value(building, city, empire).ok_or("rule")?;
     let value = if matches!(
@@ -387,9 +444,17 @@ pub(super) fn assess(
     } else {
         value
     };
+    let weight = match (city.specialty, category) {
+        // An arsenal pays for training before a war. A science centre far
+        // from the fighting keeps useful investments open through recovery.
+        (Some(Specialty::Arsenal), Category::Military) if building == Building::BARRACKS => 1.5,
+        (Some(Specialty::Research), Category::Science) if empire.front == 0 => {
+            posture_weight(empire.posture, category).max(1.0)
+        }
+        _ => posture_weight(empire.posture, category),
+    };
     let weighted =
-        empire.victory.weight(category) * posture_weight(empire.posture, category) * value
-            - UPKEEP_WEIGHT * f64::from(upkeep);
+        empire.victory.weight(category) * weight * value - UPKEEP_WEIGHT * f64::from(upkeep);
     if upkeep > 0 && upkeep > empire.spare_gold && !empire.investment.permits(upkeep, weighted) {
         return Err("cash");
     }
@@ -401,13 +466,68 @@ pub(super) fn assess(
     } else {
         0
     } + city.engineer_shields;
-    let remaining = f64::from((data.cost - stored).max(1));
+    let cost = city
+        .shield_prices
+        .iter()
+        .find_map(|&(b, price)| (b == building).then_some(price))
+        .unwrap_or_else(|| building.data().cost);
+    let remaining = f64::from((cost - stored).max(1));
     let rate = (city.shield_surplus + city.engineer_output).max(1);
     let turns = (remaining / f64::from(rate)).ceil();
     if turns > MAX_BUILD_TURNS || !empire.victory.can_finish(turns) {
         return Err("time");
     }
-    Ok(weighted / turns)
+    // Rank only viable investments. Preferences cannot open a budget
+    // exception or relax the maximum build time. A cheaper building has
+    // already earned its shorter ETA, so never boost a discount itself.
+    let strategic = if empire
+        .victory
+        .culture_city()
+        .is_none_or(|id| Some(id) == city.id)
+    {
+        empire.victory.weighted_building(building)
+    } else {
+        1.0
+    };
+    Ok(weighted / turns
+        * specialization(city, empire, category)
+        * strategic
+        * focus(city, category, building))
+}
+
+/// Rank viable uses of this city's shields. Examples include a harbour
+/// serving a productive port, and a culture-producing Library serving two
+/// purposes in a cultural centre. The treasury test above still applies.
+fn focus(city: &CityState, category: Category, building: Building) -> f64 {
+    use Specialty::*;
+    match (city.specialty, category) {
+        (Some(Port), _) if matches!(building, Building::HARBOR | Building::COMMERCIAL_DOCK) => 1.65,
+        (Some(Culture), _) if building.data().culture_per_turn > 0 => 1.55,
+        (Some(Settlers | Growth), Category::Growth)
+        | (Some(Research), Category::Science)
+        | (Some(Trade), Category::Gold)
+        | (Some(Industry), Category::Production)
+        | (Some(Arsenal | Frontier), Category::Defence | Category::Military) => 1.5,
+        (Some(Frontier | Resource), _) if building.data().culture_per_turn > 0 => 1.25,
+        _ => 1.0,
+    }
+}
+
+fn specialization(city: &CityState, empire: &EmpireState, category: Category) -> f64 {
+    let traits = &city.strategy;
+    let [science, tax, luxury] = empire.rates;
+    let peaceful = matches!(empire.posture, Posture::Expand | Posture::Build);
+    let opportunity = match category {
+        Category::Science if traits.scientific && peaceful => city.trade * science / 100,
+        Category::Gold if traits.commercial => city.trade * (tax + luxury) / 100,
+        Category::Happiness if traits.religious => 4 * city.unrest,
+        Category::Culture if traits.religious && peaceful && empire.front > 0 => 4,
+        Category::Production if traits.industrious && peaceful => city.shield_surplus,
+        Category::Growth if traits.agricultural && peaceful => 2 * city.food_surplus,
+        Category::Military if traits.militaristic => city.shield_surplus,
+        _ => 0,
+    };
+    1.0 + 0.015 * f64::from(opportunity.clamp(0, 10))
 }
 
 /// The best building the city may build now by E9, if any is worth it.
@@ -415,6 +535,7 @@ pub(crate) fn best_building(
     city: &OwnCity,
     state: &CityState,
     empire: &EmpireState,
+    reserved: impl Fn(Building) -> bool,
 ) -> Option<Building> {
     city.build_choices
         .iter()
@@ -426,7 +547,7 @@ pub(crate) fn best_building(
             }
             _ => None,
         })
-        .filter(|&building| !state.has(building))
+        .filter(|&building| !state.has(building) && !reserved(building))
         .filter_map(|building| Some((utility(building, state, empire, city.production)?, building)))
         .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.0.cmp(&a.1.0)))
         .map(|(_, building)| building)
@@ -440,6 +561,12 @@ mod tests {
         let mut upkeep = vec![1; 128];
         upkeep[Building::CITY_WALLS.0] = 0;
         CityState {
+            strategy: Strategy::default(),
+            id: None,
+            specialty: None,
+            unroaded: 0,
+            resource_site: false,
+            shield_prices: Vec::new(),
             size: 6,
             trade: 20,
             shield_surplus: 10,
@@ -547,6 +674,42 @@ mod tests {
         let no_lux = sample_empire(Posture::Build, [60, 40, 0]);
         let (_, mkt_no_lux) = value(Building::MARKETPLACE, &city, &no_lux).unwrap();
         assert!((mkt_no_lux - 0.5 * 20.0 * 40.0 / 100.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn discounted_shields_reduce_eta_without_changing_affordability() {
+        let mut city = sample_city();
+        let empire = sample_empire(Posture::Build, [50, 50, 0]);
+        let b = Building::LIBRARY;
+        let current = Production::Building(b);
+        let base = utility(b, &city, &empire, current).unwrap();
+        city.shield_prices.push((b, b.data().cost / 2));
+        assert_eq!(utility(b, &city, &empire, current), Some(2.0 * base));
+        city.strategy.scientific = true;
+        assert!(utility(b, &city, &empire, current).unwrap() > 2.0 * base);
+        let broke = EmpireState {
+            spare_gold: 0,
+            ..empire
+        };
+        assert_eq!(assess(b, &city, &broke, current), Err("cash"));
+    }
+
+    #[test]
+    fn specialization_needs_real_local_output() {
+        let mut city = sample_city();
+        let mut empire = sample_empire(Posture::Build, [50, 50, 0]);
+        city.strategy.commercial = true;
+        city.strategy.scientific = true;
+        assert!(specialization(&city, &empire, Category::Gold) > 1.0);
+        assert!(specialization(&city, &empire, Category::Science) > 1.0);
+        empire.rates = [100, 0, 0];
+        assert_eq!(specialization(&city, &empire, Category::Gold), 1.0);
+        empire.posture = Posture::War;
+        assert_eq!(specialization(&city, &empire, Category::Science), 1.0);
+        city.strategy.religious = true;
+        assert!(specialization(&city, &empire, Category::Happiness) > 1.0);
+        city.unrest = 0;
+        assert_eq!(specialization(&city, &empire, Category::Happiness), 1.0);
     }
 
     #[test]

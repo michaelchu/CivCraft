@@ -52,7 +52,7 @@ pub(super) fn observe(view: &SeatView<'_>, memory: &mut Memory) {
         clamp(
             units
                 .iter()
-                .filter(|u| campaigns::is_strike_kind(u.kind))
+                .filter(|u| campaigns::can_assault(u.kind, memory.director.enabled))
                 .count(),
         ),
         clamp(units.iter().filter(|u| campaigns::is_siege(u.kind)).count()),

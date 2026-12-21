@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sonata · Strategic decisions</title>
+<style>
+:root{color-scheme:light;--ink:#162b33;--muted:#506971;--paper:#f4f2e9;--rule:#d0d9d4;--accent:#01675b;--warn:#ae421d}
+*{box-sizing:border-box}
+body{font:16px/1.48 system-ui,-apple-system,sans-serif;margin:0;color:var(--ink);background:var(--paper)}
+main{margin:auto;width:min(1060px,95%);padding:24px 0 40px}
+header,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1,h2,p{margin:0}h1{font:600 clamp(26px,5vw,39px) Georgia,serif}h2{font-size:17px}
+.sub,small{font-size:13px;color:var(--muted)}
+.kicker{color:var(--accent);font-size:11px;letter-spacing:1.8px;font-weight:750;text-transform:uppercase}
+section,details{background:#fffef9;border:1px solid var(--rule);padding:18px;border-radius:14px}
+section,details,.grid{margin-top:12px}
+section section,.grid section{margin:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#headline{font:600 28px Georgia,serif;margin:7px 0}
+#status{background:#e5f2e6;color:var(--accent);border-radius:12px;font-weight:660;font-size:13px;padding:4px 12px}
+#status.danger{color:var(--warn);background:#ffebe3}
+select,button{border:1px solid #a3b9b8;border-radius:9px;font:inherit;cursor:pointer;padding:7px 12px;background:#fffef9;color:var(--ink);max-width:100%}
+button{font-size:14px}
+button:disabled{opacity:.45;cursor:auto}
+button:hover:enabled,button:focus-visible{border-color:var(--accent);background:#ecf7f2}
+input{accent-color:var(--accent);width:100%;margin:6px 0}
+#timeline{display:flex;gap:0;height:39px;margin-top:12px;border-radius:5px;overflow:hidden;cursor:crosshair;background:#e4e7df}
+#timeline span{flex:1;border-bottom:7px solid transparent}
+#timeline .danger{border-color:var(--warn)}
+#timeline .here{background:#111!important}
+#legend{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:12px}
+#actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,238px),1fr));gap:10px;margin-top:9px}
+#actions div{font-size:14px;padding:10px 12px;background:#f2f3ea;border-radius:8px;overflow-wrap:anywhere}
+#actions strong{display:block;color:var(--accent);font-size:12px;margin-bottom:3px}
+#actions mark{background:#ffe1a4;color:#503b16;border-radius:4px;padding:1px 4px}
+#legend i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px}
+.bar{display:grid;grid-template-columns:95px 1fr 35px;gap:12px;align-items:center;margin:9px 0;font-size:14px}
+.track{background:#edf0ec;border-radius:5px;height:10px;overflow:hidden}
+.fill{height:100%}
+.value{text-align:right;font-variant-numeric:tabular-nums;font-weight:640}
+dl{display:grid;grid-template-columns:1fr auto;font-size:14px;margin:10px 0 0;column-gap:14px}
+dt,dd{padding:4px 0;border-bottom:1px solid #ebeee7}
+dt{color:var(--muted)}dd{margin:0;font-weight:620;text-align:right;font-variant-numeric:tabular-nums}
+.context{margin-top:9px;font-size:14px}
+.pair{margin:12px 0;}summary{cursor:pointer;font-weight:600}
+pre{font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+footer{margin:14px 2px;font-size:13px;color:var(--muted)}
+@media(max-width:680px){.grid{grid-template-columns:1fr}section,details{padding:14px}main{padding-top:12px}select{width:100%}button{padding:9px 10px}}
+</style>
+<main>
+<header>
+<div><p class="kicker">CivCraft · Sonata Director</p><h1>Inside a decision</h1></div>
+<select id="seat" aria-label="Civilization and game"></select>
+</header>
+<section>
+<div class="row"><b id="turn"></b><span class="sub" id="identity"></span><span id="status"></span></div>
+<div id="headline" aria-live="polite"></div><p id="why"></p>
+<div id="timeline" aria-hidden="true"></div>
+<input type="range" min="0" id="range" value="0" aria-label="Turn index">
+<div id="legend"></div>
+<div class="row pair"><button id="prev">← Previous</button><button id="next">Next turn →</button><button id="switch">Next change</button><button id="crisis">Next crisis</button><button id="unique">Next unit window</button><button id="campaign">Next campaign</button><button id="used">Next signature action</button></div>
+<div class="sub">Color shows the leading priority on each recorded turn. The black line marks the selected turn. A rust underline flags a crisis.</div>
+</section>
+<section><div class="row"><h2>What happened this turn</h2><span class="sub" id="signature"></span></div>
+<div id="actions"></div><p class="sub" id="closing"></p></section>
+<div class="grid">
+<section><h2>Strategic priorities</h2><div id="priorities"></div><p class="sub">Each score runs from 0 to 100. Multiple objectives can be urgent at the same time.</p></section>
+<section><h2>Commitments and risks</h2><dl id="money"></dl><p class="context" id="risk"></p></section>
+<section><h2>Research and diplomacy</h2><div id="research"></div></section>
+<section><h2>City assignments</h2><dl id="jobs"></dl><p class="context" id="workers"></p></section>
+</div>
+<section><h2>Field command</h2><p class="context" id="force"></p><p class="context" id="decision"></p></section>
+<details><summary>Recorded decisions for this turn</summary><pre id="raw"></pre></details>
+<footer>Outcomes use the recorded game turn. A campaign review can confirm a capture from an earlier turn. Combat counts include barbarians. Conquest transfers exclude cities destroyed or lost by other means. Only the selected seat’s recorded reasoning is shown. Production prompts can precede its next review. Estimates use known positions, visible supply and current rates. A high unit score does not guarantee production. GPT means gold per turn.</footer>
+</main>
+<script type="application/json" id="data">__CAMPAIGNS__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const files=JSON.parse($("data").textContent);
+const colors={Expansion:"#43754b",Science:"#275e9d",Economy:"#b18223",Industry:"#866b52",Defense:"#b4492b",
+Offense:"#82363b",Maritime:"#038099",Culture:"#875a94",Diplomacy:"#526d8a"};
+const reasons={city_loss:"A city fell. Replace losses and restore the local guard.",cash_crisis:"Even revised tax rates may leave the treasury short.",incursion:"An approaching enemy is putting a city at risk.",rebuild:"Recent losses or unrest still affect what the empire can afford.",rival_race:"A known rival threatens a victory race.",naval_loss:"An expedition lost ships. Reassess the route and its escorts.",low_income:"New upkeep would squeeze recurring income.",attrition:"The field force has shrunk since an earlier review.",war:"An active war weighs on current commitments.",unique_available:"A distinctive unit can be trained in time to be useful.",open_land:"The empire can see unclaimed land near its cities.",stagnation:"Recent snapshots show little population growth.",development:"No immediate emergency dominates the assessment."};
+const label=s=>s&&s!=="-"?s.replaceAll("_"," ").replace(/([a-z])([A-Z])/g,"$1 $2"):"—";
+const parse=s=>Object.fromEntries([...s.matchAll(/(\w+)=("[^"]*"|\S+)/g)].map(m=>[m[1],m[2].replaceAll('"','')]));
+const put=(id,t)=>{$(id).textContent=t};
+const create=(name,text,cls)=>{let el=document.createElement(name);el.textContent=text;if(cls)el.className=cls;return el};
+function list(id,items){let el=$(id);el.replaceChildren();for(let [a,b] of items)el.append(create("dt",a),create("dd",b??"—"))}
+let rows=[],index=0;
+function pick(target){
+ const file=files[Number($("seat").value)];
+ put("identity",file.traits);
+ let last={};
+ rows=[];
+ for(const [turn,events] of file.turns){
+   const current={};
+   for(const [key,text] of events){
+     current[key]=parse(text);
+     last[key]={...current[key],turn};
+   }
+   if(current.director){
+     const activity=file.activity[turn]||{},unit=last.director_evidence?.unit;
+     const signature=unit&&unit!=="none"&&Object.values(activity).some(items=>Object.hasOwn(items,unit));
+     rows.push({turn,events,p:current.director,last:{...last},current,activity,signature});
+   }
+ }
+ $("range").max=rows.length-1;
+ $("timeline").replaceChildren();
+ const names=new Set();
+ for(const {turn,p} of rows){
+    let block=create("span","","");
+    block.title="Turn "+turn+" · "+p.focus;
+    block.style.background=colors[p.focus];
+    block.classList.toggle("danger",p.crisis==="true");
+    $("timeline").append(block);names.add(p.focus);
+ }
+ $("legend").replaceChildren();
+ for(let n of names){
+   let s=create("span",n),i=create("i","");
+   i.style.background=colors[n];s.prepend(i);$("legend").append(s)
+ }
+ draw(Math.max(0,rows.findIndex(row=>row.turn===target)));
+}
+function showActivity(row){
+ const box=$("actions"),unit=row.last.director_evidence?.unit;
+ box.replaceChildren();
+ put("signature",unit&&unit!=="none"?"Signature unit · "+unit:"");
+ for(const [verb,items] of Object.entries(row.activity)){
+   let cell=create("div","");cell.append(create("strong",verb));
+   Object.entries(items).sort((a,b)=>Number(b[0]===unit)-Number(a[0]===unit)||b[1]-a[1]).forEach(([name,n],i)=>{
+     if(i)cell.append(" · ");
+     cell.append(create(name===unit?"mark":"span",name+(n>1?" × "+n:"")));
+   });
+   box.append(cell);
+ }
+ if(!box.childElementCount)box.append(create("p","No production, acquisitions, combat or conquests recorded for this seat.","sub"));
+ const end=["campaign_captured","campaign_aborted","campaign_ended","campaign_expired"];
+ put("closing",row.events.filter(([k])=>end.includes(k)).map(([k,text])=>"Review · "+label(k)+" · "+text).join(" · "));
+}
+function draw(i){
+ if(!rows.length)return;
+ index=Math.max(0,Math.min(rows.length-1,i));
+ const {turn,events,p,last,current}=rows[index];
+ showActivity(rows[index]);
+ const stats=last.director_evidence||{},roles=current.city_roles||{},vote=last.victory_plan||{};
+ $("range").value=index;
+ $("range").setAttribute("aria-valuetext","Turn "+turn);
+ put("turn","Turn "+turn+" · Range "+rows[0].turn+"–"+rows.at(-1).turn);
+ put("status",p.crisis==="true"?"Crisis":p.recovering==="true"?"Recovering":current.support_budget?.war==="active"?"At war":"Planning");
+ $("status").classList.toggle("danger",p.crisis==="true");
+ put("headline",p.focus+" leads · "+p.support.replace(","," and ").toLowerCase()+" support");
+ put("why",reasons[p.reason]||label(p.reason));
+ let bar=$("timeline");
+ if(bar.querySelector(".here"))bar.querySelector(".here").classList.remove("here");
+ bar.children[index].classList.add("here");
+ $("priorities").replaceChildren();
+ for(const [k,v] of Object.entries(colors).map(([k])=>[k,+p[k.toLowerCase()]]).sort((a,b)=>b[1]-a[1])){
+   let row=create("div","","bar"),track=create("div","","track"),fill=create("div","","fill");
+   fill.style.width=Math.min(100,Math.max(0,v))+"%";fill.style.background=colors[k];
+   track.append(fill);row.append(create("span",k),track,create("span",v,"value"));
+   $("priorities").append(row);
+ }
+ list("money",[["Victory plan",vote.goal||stats.goal],["Operating reserve",p.reserve+" gold"],
+  ["Room before new orders",p.room+" GPT"],["Recurring balance",p.net+" GPT"],["Gold after 10 turns at this rate",p.gold10],
+  ["Threatened fronts",p.fronts],["Recent setbacks",p.setbacks],["Coastal cities",p.ports],
+  [stats.unit||"Signature unit",label(p.unit_state||stats.state)+" · "+p.window+"/100"]]);
+ put("risk",(p.golden==="true"?"Golden Age still available. ":"Golden Age opportunity used. ")+(p.rival!=="-"?"Rival pressure from seat "+p.rival+". ":"")+(p.sea_loss==="true"?"Recent shipping losses. ":""));
+ const r=last.research_route,t=last.director_trade;
+ $("research").replaceChildren();
+ function note(head,text){let div=create("div","","pair");div.append(create("div",head,"kicker"),create("p",text));$("research").append(div)}
+ if(r){
+   const [tech,rate]=(r.selected||"-").split("@"), time=rate?.split(":")[0];
+   note("Research review · Turn "+r.turn,tech==="-"?"No long-term target selected.":label(tech)+" · "+time+" "+r.cost+" · "+label(r.decision));
+   if(r.held!=="-")note("Alternatives", "Held "+label(r.held?.split("@")[0])+" · Best estimate "+label(r.alternative?.split("@")[0]));
+ }
+ note("Current output",p.beakers+" beakers per turn.");
+ if(t)note("Trade review · Turn "+t.turn,"Offers considered "+t.candidates+" · Partners with viable terms "+t.partners+" · Risky technology options filtered "+t.withheld);
+ if(vote.turn)note("Victory review · Turn "+vote.turn,label(vote.goal)+(vote.urgent==="true"?" · Urgent rival pressure":""));
+ let jobs=["settlers","arsenal","industry","research","trade","culture","port","frontier","resource","growth"];
+ list("jobs",jobs.map(k=>[k.at(0).toUpperCase()+k.slice(1),roles[k]]));
+ put("workers",roles.workers?"Workers · "+roles.workers.replace("/"," of ")+" targeted":"No production review on this turn.");
+ const op=last.operation_forecast,g=current.regional_command,w=current.war_readiness;
+ const messages=[];
+ if(g)messages.push("Regional reserves assigned "+g.reserves+".");
+ if(p.coast==="true")messages.push("Recent coastal pressure.");
+ if(current.war_declared_on_us)messages.push("Another civilization declared war.");
+ if(current.war_declared)messages.push("Our civilization declared war.");
+ if(current.peace_made)messages.push("Peace concluded.");
+ if(current.amphibious_assault)messages.push("An amphibious assault was attempted.");
+ if(w)messages.push("Readiness against seat "+w.rival+" · "+label(w.reason)+".");
+ put("force",messages.join(" ")||"No new regional orders or war review recorded.");
+ put("decision",op?"Last operation estimate on turn "+op.turn+" · "+op.troops+" troops, including "+op.signature+" signature units. Target city "+op.target+" in "+op.eta+" turns. Assault estimate "+(100*Number(op.capture)).toFixed(1)+"% if the force arrives and the defenses match the forecast.":"No operation forecast yet.");
+ put("raw",events.map(([name,record])=>name+"\n"+record).join("\n\n"));
+ $("prev").disabled=index===0;$("next").disabled=index===rows.length-1;
+ for(const [id,match] of Object.entries({switch:q=>p.focus!==q.focus,crisis:(q,j)=>q.crisis==="true"&&rows[j-1].p.crisis!=="true",
+   unique:(q,j)=>+q.window>=60&&+rows[j-1].p.window<60,campaign:(q,j)=>rows[j].current.operation_forecast,used:(q,j)=>rows[j].signature})){
+  let found=rows.findIndex(({p:q},j)=>j>index&&match(q,j));
+  $(id).disabled=found===-1;$(id).onclick=()=>draw(found);
+ }
+}
+files.forEach((x,i)=>{let option=create("option",x.label);option.value=i;$("seat").append(option)});
+$("seat").onchange=()=>pick();
+$("timeline").onclick=e=>{let r=$("timeline").getBoundingClientRect();draw(Math.floor((e.clientX-r.left)/r.width*rows.length))};
+$("range").oninput=e=>draw(+e.target.value);
+$("prev").onclick=()=>draw(index-1);$("next").onclick=()=>draw(index+1);
+function openTurn(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ const i=files.findIndex(x=>String(x.seed)===params.get("seed")&&String(x.seat)===params.get("seat"));
+ if(i>=0)$("seat").value=i;
+ pick(i>=0?Number(params.get("turn")):0);
+}
+window.addEventListener("hashchange",openTurn);
+openTurn();
+</script>
+</html>

@@ -34,6 +34,7 @@ mod diplomacy;
 mod map;
 mod sea;
 mod upgrades;
+mod victory;
 
 #[cfg(test)]
 mod tests;
@@ -44,13 +45,16 @@ pub use cities::{
     PublishedBuildingEffects, UnitSupport, allocate_trade, published_building_effects,
 };
 pub use combat::{BombardCityOdds, BombardOdds, CombatOdds};
-pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
+pub use diplomacy::{
+    Attitude, NationalPreferences, Relation, RivalCivilization, SeatDeal, TradeTable,
+};
 pub use map::{
     Departure, EIGHT_WAY_DIRS, EightWayDirection, ImprovementYield, MapOffset, MapSize, TilePos,
     TileYield, eight_way_direction_between, staggered_fat_cross, staggered_offset, staggered_ring,
     unwrapped_step_distance, wrapped_step_distance,
 };
 pub use sea::SeaSafety;
+pub use victory::{CityRace, Election, VictoryRaces, spaceship_component};
 
 /// One of the seat's own cities.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -395,6 +399,19 @@ impl<'a> SeatView<'a> {
         }
         self.sim
             .research_turns_left(self.seat, tech, science.min(self.tech_cost(tech).max(1)))
+    }
+
+    /// Public unit pair from our civilization sheet, plus whether the
+    /// once-per-game Golden Age is still available. No other seats queried.
+    pub fn signature_unit(&self) -> Option<(UnitKind, UnitKind, bool)> {
+        let civ = self.sim.ai_civilization(self.seat)?;
+        let special = UnitKind::all().find(|k| {
+            let rule = k.conquests_rule();
+            rule.category == "unique" && rule.unique_civilization == civ.noun
+        })?;
+        let id = special.conquests_rule().replacement_id()?;
+        let base = UnitKind::all().find(|k| k.conquests_rule().id == id)?;
+        Some((special, base, !self.sim.players[self.seat].had_golden_age))
     }
 
     /// Published strategic inputs for a unit. Their locations remain

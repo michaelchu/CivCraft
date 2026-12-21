@@ -3,6 +3,10 @@
 //! expiry; the jobs of every military unit; and what each city builds for
 //! those plans.
 
+mod allocation;
+
+use allocation::{Bid, Orders};
+
 use super::air;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::campaigns;
@@ -28,6 +32,9 @@ const FRONTIER_RADIUS: i32 = 8;
 /// What a turn's plans need to know of the seat, read once.
 #[cfg_attr(test, derive(Default))]
 pub(crate) struct Survey {
+    allocation: Option<allocation::Allocation>,
+    /// A between-turn prompt can precede the next strategic review.
+    peace_restored: bool,
     investment: economy::investment::Forecast,
     replacements: (usize, usize),
     assault_target: Option<(i32, i32)>,
@@ -39,6 +46,7 @@ pub(crate) struct Survey {
     pub(crate) threats: Vec<CityThreat>,
     /// Known land borders unknown land near us.
     pub(crate) frontier: bool,
+    sea_frontier: Option<(CityId, UnitSupport)>,
     /// E9's view of each city, by city.
     pub(crate) states: Vec<(CityId, CityState)>,
     /// New recurring costs that the current budget can cover.
@@ -63,6 +71,7 @@ impl Survey {
         let units = view.units();
         let threats = defense::assess(view, memory, &cities);
         let air = air::AirSurvey::new(view, memory, &cities);
+        let sea_frontier = naval::exploration_needed(view, &units, &cities);
         let frontier = frontier_near(view, &cities, &units);
         let grid = Grid::new(view);
         let capital = capital(view);
@@ -83,20 +92,24 @@ impl Survey {
             .collect();
         let rates = view.rates();
         let slots = economy::support(view);
-        let mobilizing = memory.posture == Posture::War
-            && memory.campaigns.demand.is_some()
+        let war_posture = memory.posture == Posture::War;
+        let fighting = war_posture
+            && (memory.director.enabled || memory.campaigns.demand.is_some())
             && super::strategy::at_war(view);
+        let mobilizing = fighting && memory.campaigns.demand.is_some();
         // Production prompts between turns can already see completed units
         // or a peace treaty before the next strategic observation.
         let replacements = if replacing(memory) && super::strategy::at_war(view) {
-            let outstanding = |slot: usize, demand: usize, matches: fn(UnitKind) -> bool| {
+            let outstanding = |slot: usize, demand: usize, matches: &dyn Fn(UnitKind) -> bool| {
                 let observed = usize::from(memory.wartime.history[0][slot]);
                 let now = units.iter().filter(|u| matches(u.kind)).count();
                 demand.saturating_sub(now.saturating_sub(observed))
             };
             (
-                outstanding(0, memory.wartime.replacements, campaigns::is_strike_kind),
-                outstanding(1, memory.wartime.siege, campaigns::is_siege),
+                outstanding(0, memory.wartime.replacements, &|kind| {
+                    campaigns::can_assault(kind, memory.director.enabled)
+                }),
+                outstanding(1, memory.wartime.siege, &campaigns::is_siege),
             )
         } else {
             (0, 0)
@@ -110,11 +123,14 @@ impl Survey {
         } else {
             0
         };
-        Self {
+        let mut survey = Self {
+            allocation: None,
+            peace_restored: memory.director.enabled && war_posture && !fighting,
             assault_target: memory.campaigns.demand.and_then(|(id, _)| {
                 view.known_cities()
                     .into_iter()
                     .find(|c| c.id == id)
+                    .filter(|c| !memory.director.enabled || campaigns::at_war_with(view, c.owner))
                     .map(|c| (c.x, c.y))
             }),
             grid: Grid::new(view),
@@ -123,6 +139,7 @@ impl Survey {
             units,
             threats,
             frontier,
+            sea_frontier: sea_frontier.map(|id| (id, slots)),
             states,
             spare_gold: economy::spare_gold(view, memory),
             investment: economy::investment::forecast(view, memory),
@@ -131,12 +148,15 @@ impl Survey {
             paying_units: slots.gold_with(0) > 0,
             campaign_room,
             replacements,
-            support: (mobilizing
+            support: (memory.director.enabled
+                || mobilizing
                 || replacements != (0, 0)
                 || memory.profile.planning.government_budget)
                 .then_some(slots),
             air,
-        }
+        };
+        survey.allocate(memory);
+        survey
     }
 
     fn state(&self, city: CityId) -> Option<&CityState> {
@@ -215,7 +235,9 @@ impl Survey {
         }
         let other = self.queue_cost(cities, Some(slots), city, 0);
         let total = self.queue_cost(cities, Some(slots), city, 1);
-        total == other || total <= self.investment.floor.min(self.spare_gold)
+        total == other
+            || (total <= self.investment.floor.min(self.spare_gold)
+                && self.allocation.is_none_or(|a| total <= a.support_room))
     }
 
     /// A field reserve can cover one nearby city. Leave all city-based
@@ -277,8 +299,9 @@ impl Survey {
         let Production::Unit(kind) = production else {
             return None;
         };
-        (self.assault_target.is_some() && campaigns::is_strike_kind(kind))
-            .then(|| self.workshop(city).trace(city, kind))
+        let directed = self.allocation.is_some();
+        (self.assault_target.is_some() && campaigns::can_assault(kind, directed))
+            .then(|| self.workshop(city).trace(city, kind, directed))
     }
 
     /// A campaign need and a recent casualty can refer to the same unit.
@@ -305,8 +328,10 @@ impl Survey {
             self.replacements.1,
             workshop,
             limit,
+            memory.director.enabled,
         )
         .ok_or("queued_or_unavailable")?;
+        let kind = workshop.prefer_signature(city, memory, kind, limit);
         if workshop.eta(kind) > limit {
             return Err("slow");
         }
@@ -319,8 +344,17 @@ impl Survey {
     /// Price the whole queue at this government's actual support rate.
     /// A free slot is still usable when there is no new recurring income.
     fn campaign_order(&self, memory: &Memory, city: &OwnCity) -> Result<UnitKind, &'static str> {
-        if memory.posture != Posture::War || self.support.is_none() {
+        if memory.posture != Posture::War || self.peace_restored || self.support.is_none() {
             return Err("posture");
+        }
+        if memory.director.enabled
+            && memory.campaigns.demand.is_some()
+            && self.assault_target.is_none()
+        {
+            return Err("target_lost");
+        }
+        if memory.director.enabled && memory.director.crisis {
+            return Err("crisis");
         }
         if self.threatened(city.id) {
             return Err("threat");
@@ -342,7 +376,9 @@ impl Survey {
     /// Sort indices only so all later decisions see earlier accepted orders.
     pub(super) fn production_order(&self, memory: &Memory) -> Vec<usize> {
         let mut order: Vec<_> = (0..self.cities.len()).collect();
-        if self.assault_target.is_some() {
+        if memory.director.enabled {
+            order.sort_by_cached_key(|&i| self.priority(memory, &self.cities[i]));
+        } else if self.assault_target.is_some() {
             order.sort_by_cached_key(|&i| {
                 let city = &self.cities[i];
                 let workshop = self.workshop(city);
@@ -360,6 +396,11 @@ impl Survey {
     }
 
     fn can_train(&self, city: CityId, kind: UnitKind) -> bool {
+        if self.allocation.is_some()
+            && let Some(slots) = self.support
+        {
+            return self.reserve_funded(&self.cities, slots, city, kind);
+        }
         self.support.is_none()
             || !kind.requires_support()
             || self.pending_upkeep(city, 1) <= self.spare_gold.max(0)
@@ -596,9 +637,9 @@ pub(crate) fn assign_military(
         for surplus in members.iter().skip(survey.need_of(city.id)) {
             memory.assign(surplus.id, Role::Reserve, None);
         }
-        // While attackers are wanted, a city no seen enemy can reach gives
-        // its attackers back and builds its own defenders.
-        if offensive && !survey.threatened(city.id) {
+        // The legacy plan exchanges attackers for defensive recruits in
+        // calm cities. Direction only releases the actual surplus above.
+        if !memory.director.enabled && offensive && !survey.threatened(city.id) {
             for member in &members {
                 if campaigns::is_strike_kind(member.kind) {
                     memory.assign(member.id, Role::Reserve, None);
@@ -631,7 +672,12 @@ pub(crate) fn assign_military(
         .iter()
         .find(|plan| plan.kind == PlanKind::Explore)
         .map_or(0, |plan| plan.units.len());
-    if survey.frontier && garrisons_full && !survey.cities.is_empty() && explorers < EXPLORERS {
+    if survey.frontier
+        && garrisons_full
+        && !survey.cities.is_empty()
+        && explorers < EXPLORERS
+        && (!memory.director.enabled || !memory.director.crisis)
+    {
         let scout = military
             .iter()
             .copied()
@@ -651,7 +697,12 @@ pub(crate) fn assign_military(
             })
             .max_by_key(|unit| {
                 let stats = unit.kind.stats();
-                (stats.moves, -stats.defense, std::cmp::Reverse(unit.id))
+                let speed = if memory.director.enabled {
+                    campaigns::scout_value(unit.kind)
+                } else {
+                    stats.moves
+                };
+                (speed, -stats.defense, std::cmp::Reverse(unit.id))
             });
         if let Some(scout) = scout {
             let plan = memory
@@ -737,7 +788,12 @@ fn fill_garrisons(
                 .iter()
                 .copied()
                 .filter(|unit| is_land_military(unit.kind) && unit.kind.can_fortify())
-                .filter(|unit| spare_attackers || !campaigns::is_strike_kind(unit.kind))
+                .filter(|unit| {
+                    spare_attackers
+                        || !campaigns::is_strike_kind(unit.kind)
+                        || (memory.director.enabled
+                            && unit.kind.stats().defense >= unit.kind.stats().attack)
+                })
                 .filter(|unit| {
                     memory
                         .assignment(unit.id)
@@ -749,8 +805,9 @@ fn fill_garrisons(
                     // Under threat, a unit that can be there before the
                     // enemy comes first (E7), by straight distance.
                     let late = arrival.is_some_and(|turns| steps > turns * stats.moves.max(1));
-                    let attacker =
-                        offensive && arrival.is_none() && campaigns::is_strike_kind(unit.kind);
+                    let attacker = offensive
+                        && arrival.is_none()
+                        && campaigns::can_assault(unit.kind, memory.director.enabled);
                     (late, attacker, -stats.defense, steps, stats.moves, unit.id)
                 });
             let Some(unit) = free else {
@@ -785,10 +842,17 @@ pub(crate) fn best_defender(city: &OwnCity) -> Option<UnitKind> {
 }
 
 /// The fastest cheap soldier, to explore.
-fn explorer(city: &OwnCity) -> Option<UnitKind> {
+fn explorer(city: &OwnCity, directed: bool) -> Option<UnitKind> {
     best_unit(city, |kind| {
         let stats = kind.stats();
-        is_land_military(kind).then_some((stats.moves, -stats.cost))
+        is_land_military(kind).then_some((
+            if directed {
+                campaigns::scout_value(kind)
+            } else {
+                stats.moves
+            },
+            -stats.cost,
+        ))
     })
 }
 
@@ -938,14 +1002,24 @@ fn defenders(memory: &Memory, survey: &Survey, city: &OwnCity) -> usize {
         .units
         .iter()
         .filter(|unit| is_land_military(unit.kind))
-        .filter(|unit| !offensive || !campaigns::is_strike_kind(unit.kind))
         .filter(|unit| {
-            (unit.x, unit.y) == (city.x, city.y)
-                || plan.is_some_and(|plan| {
-                    memory
-                        .assignment(unit.id)
-                        .is_some_and(|job| job.role == Role::Garrison && job.plan == Some(plan))
-                })
+            let here = (unit.x, unit.y) == (city.x, city.y);
+            let assigned = plan.is_some_and(|plan| {
+                memory
+                    .assignment(unit.id)
+                    .is_some_and(|job| job.role == Role::Garrison && job.plan == Some(plan))
+            });
+            if memory.director.enabled {
+                // A campaign or an explorer passing through cannot hold
+                // this town. A hybrid assigned to it counts exactly once.
+                return assigned
+                    || (here
+                        && memory.assignment(unit.id).is_none_or(|job| {
+                            job.role == Role::Reserve
+                                && (!offensive || !campaigns::can_assault(unit.kind, true))
+                        }));
+            }
+            (!offensive || !campaigns::is_strike_kind(unit.kind)) && (here || assigned)
         })
         .fold((0, 0), |(full, old), unit| {
             if defense::outdated(unit.kind, best) {
@@ -1060,6 +1134,8 @@ pub(crate) fn settler_options(memory: &Memory, survey: &Survey) -> SettlerOption
         if survey.threatened(city.id)
             || !can_spare(survey, city, kind, leaves)
             || !citizens_free(memory, survey, city)
+            || (memory.director.enabled
+                && (memory.director.crisis || !survey.can_train(city.id, kind)))
         {
             continue;
         }
@@ -1095,7 +1171,18 @@ pub(crate) fn settler_options(memory: &Memory, survey: &Survey) -> SettlerOption
         };
         if loss <= memory.profile.expansion.settler_switch_loss {
             options.switchable += 1;
-            let priority = (state.shield_surplus, std::cmp::Reverse(city.id.get()));
+            let factory =
+                memory.director.enabled && survey.specialty(city.id) == builds::Specialty::Settlers;
+            // Prefer a city that regrows the citizens in a close race.
+            let bonus = if factory {
+                state.food_surplus.clamp(0, 3)
+            } else {
+                0
+            };
+            let priority = (
+                state.shield_surplus + bonus,
+                std::cmp::Reverse(city.id.get()),
+            );
             if fastest.is_none_or(|best| priority > best) {
                 fastest = Some(priority);
                 options.best = Some((city.id, Production::Unit(kind)));
@@ -1129,6 +1216,28 @@ pub(super) fn production_request(
         };
         false
     });
+    // A signature unit can win a Golden Age in a real war. Prefer it
+    // only within a funded assault order, with no slower delivery,
+    // weaker attack, extra support or change to the required role.
+    let order = if let Production::Unit(chosen) = order
+        && matches!(role, "campaign" | "strike" | "replacement")
+        && !memory.director.enabled
+        && campaigns::is_strike_kind(chosen)
+        && let Some((unique, _, true)) = view.signature_unit()
+        && chosen != unique
+        && campaigns::is_strike_kind(unique)
+        && city.build_choices.contains(&Production::Unit(unique))
+        && unique.stats().cost <= chosen.stats().cost
+        && unique.stats().attack >= chosen.stats().attack
+        && unique.stats().defense >= chosen.stats().defense
+        && unique.stats().moves >= chosen.stats().moves
+        && (!unique.requires_support() || chosen.requires_support())
+        && super::strategy::at_war(view)
+    {
+        Production::Unit(unique)
+    } else {
+        order
+    };
     (
         order,
         role,
@@ -1209,8 +1318,16 @@ fn select_production(
     {
         return (walls, "walls");
     }
+    let defender = || {
+        campaigns::defender_for(
+            city,
+            memory.director.enabled,
+            war_short || have == 0 || survey.at_risk(city.id) || survey.threatened(city.id),
+            survey.state(city.id).map_or(0, |s| s.shield_surplus),
+        )
+    };
     if (have < first || war_short)
-        && let Some(kind) = best_defender(city)
+        && let Some(kind) = defender()
     {
         return (
             Production::Unit(kind),
@@ -1221,6 +1338,7 @@ fn select_production(
     if let Some(production) = air::counter_air(survey, city) {
         return (production, "counter_air");
     }
+    let mut orders = Orders::new(memory, survey, city);
     let settlers = survey
         .units
         .iter()
@@ -1228,12 +1346,15 @@ fn select_production(
         .count()
         + building(&|other| matches!(other.production, Production::Unit(kind) if is_settler(kind)));
     if memory.posture == Posture::Expand
+        && (!memory.director.enabled || !memory.director.crisis)
         && settlers < 1 + survey.cities.len() / memory.profile.expansion.cities_per_extra_settler
         && let Some(kind) = cheapest_unit(city, is_settler)
         && can_spare(survey, city, kind, settler_leaves(memory, survey))
         && citizens_free(memory, survey, city)
+        && (!memory.director.enabled || survey.can_train(city.id, kind))
+        && let Some(pick) = orders.consider(Bid::Settler(kind))
     {
-        return (Production::Unit(kind), "settler");
+        return pick;
     }
     let explorers = memory
         .plans
@@ -1251,19 +1372,21 @@ fn select_production(
         && survey.turn < EXPLORE_BUILD_UNTIL
         && explorers < EXPLORERS
         && !spare
-        && let Some(kind) = explorer(city)
+        && let Some(kind) = explorer(city, memory.director.enabled)
         && survey.can_train(city.id, kind)
         && building(&|other| other.production == Production::Unit(kind)) == 0
+        && let Some(pick) = orders.consider(Bid::Explore(kind))
     {
-        return (Production::Unit(kind), "explore");
+        return pick;
     }
     // Emergency defense, walls and counter-air already had first call.
     // A complete garrison can send campaign reinforcements before growing
     // its workforce or ordering another optional defender.
     if have >= need
         && let Ok(kind) = survey.campaign_order(memory, city)
+        && let Some(pick) = orders.consider(Bid::Campaign(kind))
     {
-        return (Production::Unit(kind), "campaign");
+        return pick;
     }
     let workers = survey
         .units
@@ -1281,18 +1404,22 @@ fn select_production(
     } else {
         1
     };
-    if workers < survey.cities.len()
+    if workers < survey.worker_target()
         && memory.posture != Posture::Recover
+        && (!memory.director.enabled || !survey.at_risk(city.id))
         && let Some(kind) = cheapest_unit(city, is_worker)
         && can_spare(survey, city, kind, keeps)
         && citizens_free(memory, survey, city)
+        && (!memory.director.enabled || survey.can_train(city.id, kind))
+        && let Some(pick) = orders.consider(Bid::Worker(kind))
     {
-        return (Production::Unit(kind), "worker");
+        return pick;
     }
     if have < need
-        && let Some(kind) = best_defender(city)
+        && let Some(kind) = defender()
+        && let Some(pick) = orders.consider(Bid::Garrison(kind))
     {
-        return (Production::Unit(kind), "garrison");
+        return pick;
     }
     // Wave 4A: in peace, the strike force a worthwhile target calls for,
     // from a city no seen enemy can reach and whose garrison is whole.
@@ -1309,45 +1436,77 @@ fn select_production(
             true,
         )
         && survey.can_train(city.id, kind)
+        && let Some(pick) = orders.consider(Bid::Strike(kind))
     {
-        return (Production::Unit(kind), "strike");
+        return pick;
     }
     // Wave 10: transports and escorts an amphibious target still needs
     // (E20), within the same affordability.
     if memory.posture == Posture::War
+        && !survey.peace_restored
+        && (!memory.director.enabled
+            || memory.campaigns.demand.is_none()
+            || survey.assault_target.is_some())
         && !survey.threatened(city.id)
         && let Some(kind) = naval::wanted_ship(memory, &survey.cities, city, survey.spare_gold)
         && survey.can_train(city.id, kind)
+        && let Some(pick) = orders.consider(Bid::Naval(kind))
     {
-        return (Production::Unit(kind), "naval");
+        return pick;
     }
     // Wave 8B: bombers while a war gives them a use (E18).
-    if let Some(production) = air::strike_aircraft(survey, city)
+    if !survey.peace_restored
+        && let Some(production) = air::strike_aircraft(survey, city)
         && !matches!(production, Production::Unit(kind) if !survey.can_train(city.id, kind))
+        && let Some(pick) = orders.consider(Bid::Aircraft(production))
     {
-        return (production, "aircraft");
+        return pick;
     }
     // During mobilization keep useful infrastructure ahead of a spare
     // defender once the required garrison is in place.
     let mobilizing = memory.campaigns.demand.is_some() || survey.replacements != (0, 0);
-    if mobilizing && let Some(building) = building_for(memory, survey, city) {
-        return (Production::Building(building), "building");
+    if mobilizing
+        && let Some(building) = building_for(memory, survey, city)
+        && let Some(pick) = orders.consider(Bid::Investment(building))
+    {
+        return pick;
     }
     if have >= need
         && survey.replacements != (0, 0)
         && let Ok(kind) = survey.replacement_order(memory, city)
+        && let Some(pick) = orders.consider(Bid::Replacement(kind))
     {
-        return (Production::Unit(kind), "replacement");
+        return pick;
     }
     if memory.posture == Posture::War
+        && !survey.peace_restored
         && have <= need
-        && let Some(kind) = best_defender(city)
+        && let Some(kind) = defender()
         && allow_reserve(kind)
+        && let Some(pick) = orders.consider(Bid::Reserve(kind))
     {
-        return (Production::Unit(kind), "reserve");
+        return pick;
     }
-    if !mobilizing && let Some(building) = building_for(memory, survey, city) {
-        return (Production::Building(building), "building");
+    if !mobilizing
+        && let Some(building) = building_for(memory, survey, city)
+        && let Some(pick) = orders.consider(Bid::Investment(building))
+    {
+        return pick;
+    }
+    if !saving
+        && have >= need
+        && let Some((port, slots)) = survey.sea_frontier
+        && port == city.id
+        && !survey.at_risk(city.id)
+        && !survey.threatened(city.id)
+        && let Some(kind) = naval::explorer(&survey.cities, city)
+        && survey.reserve_funded(&survey.cities, slots, city.id, kind)
+        && let Some(pick) = orders.consider(Bid::SeaExplore(kind))
+    {
+        return pick;
+    }
+    if let Some(pick) = orders.winner() {
+        return pick;
     }
     // A city that would make Coinage builds for the strike force instead,
     // beyond the share of cities (wave 4A): its shields have no other use.
@@ -1367,6 +1526,11 @@ fn select_production(
     {
         return (Production::Unit(kind), "strike_fallback");
     }
+    if have >= need
+        && let Some(kind) = survey.field_reserve(memory, city)
+    {
+        return (Production::Unit(kind), "field_reserve");
+    }
     (Production::Building(Building::COINAGE), "wealth")
 }
 
@@ -1376,11 +1540,21 @@ fn select_production(
 fn building_for(memory: &Memory, survey: &Survey, city: &OwnCity) -> Option<Building> {
     let state = survey.state(city.id)?;
     let empire = building_budget(memory, survey, city);
-    builds::best_building(city, state, &empire)
+    builds::best_building(city, state, &empire, |b| {
+        survey.reserved_project(memory, city, b)
+    })
 }
 fn building_budget(memory: &Memory, survey: &Survey, city: &OwnCity) -> EmpireState {
     let others = || survey.cities.iter().filter(|other| other.id != city.id);
     let pending_upkeep = survey.pending_upkeep(city.id, 0);
+    let spare = if memory.director.enabled {
+        survey
+            .spare_gold
+            .min(survey.investment.floor)
+            .min(memory.director.support_room)
+    } else {
+        survey.spare_gold
+    };
     let wonder_elsewhere = others().any(|other| {
         matches!(other.production, Production::Building(building)
             if builds::genus(building) == Genus::Great)
@@ -1390,7 +1564,7 @@ fn building_budget(memory: &Memory, survey: &Survey, city: &OwnCity) -> EmpireSt
         victory: memory.victory,
         posture: memory.posture,
         rates: survey.rates,
-        spare_gold: survey.spare_gold - pending_upkeep,
+        spare_gold: spare - pending_upkeep,
         wonder_allowed: !wonder_elsewhere
             && (memory.posture != Posture::Expand
                 || survey.cities.len() >= memory.profile.expansion.wonder_min_cities),
@@ -1427,7 +1601,7 @@ pub(super) fn decision(
         selected,
         memory.posture,
         budget.spare_gold,
-        survey.spare_gold - budget.spare_gold,
+        survey.investment.floor - budget.investment.floor,
         f.floor,
         f.backed,
         f.bridge,
@@ -1436,6 +1610,9 @@ pub(super) fn decision(
         state.trade,
         state.shield_surplus
     );
+    if memory.director.enabled {
+        let _ = write!(out, " specialty={:?}", survey.specialty(city.id));
+    }
     if survey.replacements != (0, 0) {
         let reason = if role == "replacement" {
             "approved"
@@ -1456,8 +1633,23 @@ pub(super) fn decision(
         if b == Building::COINAGE || b == Building::PALACE || state.buildings.contains(&b) {
             continue;
         }
-        let score = builds::assess(b, state, &budget, city.production)
-            .map_or_else(str::to_owned, |x| format!("{x:.4}"));
+        let score = if survey.reserved_project(memory, city, b) {
+            "queued".to_owned()
+        } else {
+            builds::assess(b, state, &budget, city.production)
+                .map_or_else(str::to_owned, |x| format!("{x:.4}"))
+        };
+        if memory.director.enabled
+            && out.len()
+                + 3
+                + b.0.checked_ilog10().unwrap_or(0) as usize
+                + score.len()
+                + " more end".len()
+                > civcraft_sim::agent_api::MAX_TRACE_DETAIL_BYTES
+        {
+            out.push_str(" more");
+            break;
+        }
         let _ = write!(out, " {}:{score}", b.0);
     }
     out.push_str(" end");
@@ -1554,7 +1746,9 @@ pub(super) fn production_reason(
     order: Production,
 ) -> &'static str {
     match order {
-        Production::Unit(kind) if campaigns::is_strike_kind(kind) => "attacker",
+        Production::Unit(kind) if campaigns::can_assault(kind, memory.director.enabled) => {
+            "attacker"
+        }
         Production::Unit(kind) if campaigns::is_siege(kind) => "siege",
         Production::Unit(kind) if is_land_military(kind) => "defense",
         Production::Building(Building::COINAGE) => survey

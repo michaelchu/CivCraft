@@ -1,10 +1,10 @@
 //! Target appraisal, approach tiles, ETAs, and war opportunity scoring.
 
-use super::forecast::{Attacker, city_value, defenders_of, kills, military_ratio};
-use super::{Land, at_war_with, can_take, is_force};
+use super::forecast::{Attacker, city_value, defenders_of, forecast, military_ratio};
+use super::{AssaultPolicy, Land, at_war_with, can_take, is_force};
 use crate::sonata::constants::{
-    ASSAULT_FLOOR_ODDS, ETA_SCALE, FAR_HOLD_FACTOR, HOLD_DISTANCE, TARGET_TRIES, TRUST_EMPTY_ETA,
-    WAR_MIN_SCORE, WAR_RATIO,
+    ETA_SCALE, FAR_HOLD_FACTOR, HOLD_DISTANCE, TARGET_TRIES, TRUST_EMPTY_ETA, WAR_MIN_SCORE,
+    WAR_RATIO,
 };
 use crate::sonata::defense;
 use crate::sonata::geometry::Grid;
@@ -145,14 +145,17 @@ pub(super) fn appraise(
         .collect();
     candidates.sort_by_key(|(steps, city, _)| (*steps, city.id));
     candidates.truncate(TARGET_TRIES);
-    let attackers: Vec<Attacker<'_>> = force.iter().map(|&unit| Attacker::Own(unit)).collect();
-    let can_take_any = force.iter().any(|unit| can_take(unit.kind));
     candidates
         .into_iter()
         .filter_map(|(_, city, staging)| {
             let staging = (staging.x, staging.y);
             let target = (city.x, city.y);
             let assault = assault_tile(view, grid, target, staging)?;
+            let staged = memory.director.enabled.then(|| land.staged(force, staging));
+            let force = staged.as_deref().unwrap_or(force);
+            let attackers: Vec<Attacker<'_>> =
+                force.iter().map(|&unit| Attacker::Own(unit)).collect();
+            let can_take_any = force.iter().any(|unit| can_take(unit.kind));
             let eta = eta(view, grid, force, staging, assault, at_war)?;
             let value = city_value(view, &city);
             let held = ours
@@ -162,9 +165,21 @@ pub(super) fn appraise(
             let score = value / (1.0 + f64::from(eta) / ETA_SCALE) * hold;
             let trust_empty = eta <= TRUST_EMPTY_ETA;
             let defenders = defenders_of(view, memory, &city, rival, None, trust_empty);
-            let kills = kills(view, &attackers, &defenders, &city, ASSAULT_FLOOR_ODDS);
+            let outcome = forecast(
+                view,
+                &attackers,
+                &defenders,
+                &city,
+                AssaultPolicy::launch(memory),
+            );
             let needed = memory.profile.campaign.launch_margin * defenders.len() as f64;
+            let kills = outcome.kills;
             let launchable = can_take_any && kills + 1e-9 >= needed;
+            let score = if launchable {
+                score * outcome.value_factor(memory, defenders.len())
+            } else {
+                score
+            };
             Some(Target {
                 city,
                 value,
@@ -207,6 +222,7 @@ pub(super) fn free_force<'u>(
     let held = defense::guarded_units(grid, &memory.home_guard, &free);
     free.into_iter()
         .filter(|unit| !held.contains(&unit.id))
+        .filter(|unit| !memory.director.enabled || memory.director.fronts.post(unit.id).is_none())
         // Leave the immediate approaches to an endangered city covered
         // when lifting the empire-wide hold. Include mobile strike units.
         .filter(|unit| {
@@ -304,5 +320,13 @@ mod tests {
         memory.relief_due = false;
         let free = free_force(Grid::default(), &memory, &units, false);
         assert_eq!(free, [&units[1], &units[3]]);
+        let mut hybrids = units;
+        for u in &mut hybrids {
+            u.kind = UnitKind::Bowman;
+        }
+        memory.director.enabled = true;
+        memory.assign(hybrids[1].id, Role::Garrison, None);
+        let free = free_force(Grid::default(), &memory, &hybrids, false);
+        assert_eq!(free, [&hybrids[3]]);
     }
 }

@@ -404,7 +404,7 @@ mod tests {
             timely_relief = true
             flexible_science = true
         "#;
-        let report = Sonata
+        let report = Sonata::<false>
             .configure_profile(&mut notes, Some(input))
             .unwrap()
             .unwrap();
@@ -419,18 +419,18 @@ mod tests {
         assert_eq!(loaded.profile, Profile::parse(input).unwrap());
         assert_eq!(loaded.next_review, 67);
         assert_eq!(
-            Sonata.configure_profile(&mut notes, None).unwrap(),
+            Sonata::<false>.configure_profile(&mut notes, None).unwrap(),
             Some(report)
         );
         let before = notes.clone();
         assert!(
-            Sonata
+            Sonata::<false>
                 .configure_profile(&mut notes, Some("version = 0"))
                 .is_err()
         );
         assert_eq!(notes, before);
         // An explicit replacement starts from the baseline and keeps the notes.
-        Sonata
+        Sonata::<false>
             .configure_profile(&mut notes, Some("version=1\nname='baseline'"))
             .unwrap();
         let reset = Memory::decode(&notes).unwrap();

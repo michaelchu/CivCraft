@@ -26,6 +26,7 @@
 //! | naval block (wave 10) | [`NavalNotes`] |
 //! | city block (wave 13): count, then each | u16, [`CityNote`] |
 //! | refused sites (version 13): count, then each tile | u8, two i32 |
+//! | director only (v15): strategy and whether wartime follows | u16 byte count, fixed-int record, u8 |
 //! | resolved tuning profile | fixed-width bincode fields, name length and UTF-8 name |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
@@ -106,7 +107,9 @@
 //! use the baseline profile. Version 10 stores the original five policy groups.
 //! Version 11 adds planning. Version 12 adds flexible science. Version 13
 //! adds the refused sites (at most `MAX_REFUSED_SITES`, the newest kept)
-//! between the city block and the profile. Older saves
+//! between the city block and the profile. Version 14 includes the optional
+//! wartime assessment. Version 15 stores a bounded Director before that
+//! assessment and explicitly signals its presence. Older saves
 //! keep their existing settings and use defaults for later additions.
 //!
 //! Anything that does not decode exactly (an unknown version, a short or long
@@ -129,6 +132,7 @@ pub(crate) const VERSION: u8 = 13;
 // Only the wartime profile writes this extension, after refused sites.
 // Two flags, then strike, siege and city counts for each recent turn.
 const WARTIME_VERSION: u8 = 14;
+const DIRECTOR_VERSION: u8 = 15;
 /// The layout before the refused sites, still read.
 const VERSION_WITHOUT_REFUSED_SITES: u8 = 12;
 const VERSION_WITHOUT_FLEXIBLE_SCIENCE: u8 = 11;
@@ -624,6 +628,7 @@ pub(crate) struct Memory {
     /// alongside the home guard every turn, never serialized.
     pub(crate) relief_due: bool,
     pub(super) profile: Profile,
+    pub(super) director: super::director::Director,
     pub(super) wartime: super::wartime::Assessment,
     pub(crate) posture: Posture,
     pub(crate) posture_since: u32,
@@ -866,7 +871,9 @@ impl Memory {
     /// always fits [`civcraft_sim::agent_api::MAX_MEMORY_BYTES`].
     pub(crate) fn encode(&self) -> Vec<u8> {
         let mut out = Writer::default();
-        out.u8(if self.profile.planning.wartime {
+        out.u8(if self.director.enabled {
+            DIRECTOR_VERSION
+        } else if self.profile.planning.wartime {
             WARTIME_VERSION
         } else {
             VERSION
@@ -1090,6 +1097,12 @@ impl Memory {
             out.i32(x);
             out.i32(y);
         }
+        if self.director.enabled {
+            let bytes = self.director.save();
+            out.u16(bytes.len() as u16);
+            out.0.extend_from_slice(&bytes);
+            out.u8(u8::from(self.profile.planning.wartime));
+        }
         if self.profile.planning.wartime {
             out.u8(u8::from(self.wartime.critical));
             out.u8(u8::from(self.wartime.recovering));
@@ -1107,7 +1120,7 @@ impl Memory {
     pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
         let mut input = Reader { bytes, at: 0 };
         let version = input.u8()?;
-        if !(VERSION_WITHOUT_CITIES..=WARTIME_VERSION).contains(&version) {
+        if !(VERSION_WITHOUT_CITIES..=DIRECTOR_VERSION).contains(&version) {
             return None;
         }
         let mut memory = Self {
@@ -1328,7 +1341,16 @@ impl Memory {
                 memory.refused_sites.push((input.i32()?, input.i32()?));
             }
         }
-        if version == WARTIME_VERSION {
+        let wartime = if version == DIRECTOR_VERSION {
+            let len = usize::from(input.u16()?);
+            let end = input.at.checked_add(len)?;
+            memory.director = super::director::Director::restore(bytes.get(input.at..end)?)?;
+            input.at = end;
+            input.flag()?
+        } else {
+            version == WARTIME_VERSION
+        };
+        if wartime {
             memory.wartime.critical = input.flag()?;
             memory.wartime.recovering = input.flag()?;
             for sample in &mut memory.wartime.history {
@@ -1340,7 +1362,7 @@ impl Memory {
         }
         if version >= VERSION_WITHOUT_REFUSED_SITES {
             memory.profile = Profile::decode(&bytes[input.at..])?;
-            if version == WARTIME_VERSION {
+            if wartime {
                 if !memory.profile.planning.timely_relief {
                     return None;
                 }
@@ -1627,6 +1649,32 @@ mod tests {
     }
 
     #[test]
+    fn director_round_trip_is_distinct_from_both_older_encodings() {
+        for wartime in [false, true] {
+            let mut notes = sample();
+            notes.profile.planning.timely_relief = wartime;
+            notes.profile.planning.wartime = wartime;
+            let old = notes.encode();
+            let before = Memory::decode(&old).unwrap();
+            assert!(!before.director.enabled);
+            assert_eq!(before.encode(), old);
+            notes.director.enabled = true;
+            notes.director.aggression = 3;
+            notes.director.signature = Some(civcraft_sim::agent_api::UnitKind::Bowman);
+            notes.director.priorities.defense = 92;
+            let bytes = notes.encode();
+            assert_eq!(bytes[0], DIRECTOR_VERSION);
+            assert_eq!(Memory::decode(&bytes), Some(notes.clone()));
+            assert!(Memory::decode(&bytes[..bytes.len() - 1]).is_none());
+            notes.director.window = 101;
+            assert!(Memory::decode(&notes.encode()).is_none());
+            notes.director.window = 80;
+            notes.director.signature = Some(civcraft_sim::agent_api::UnitKind(usize::MAX));
+            assert!(Memory::decode(&notes.encode()).is_none());
+        }
+    }
+
+    #[test]
     fn refused_sites_keep_the_newest_and_no_tile_twice() {
         let mut memory = Memory::default();
         for x in 0..MAX_REFUSED_SITES as i32 + 3 {
@@ -1748,6 +1796,22 @@ mod tests {
             bytes.len()
         );
         let decoded = Memory::decode(&bytes).unwrap();
+        let mut directed = memory.clone();
+        directed.director.enabled = true;
+        directed.profile.planning.timely_relief = true;
+        directed.profile.planning.wartime = true;
+        let new_bytes = directed.encode();
+        let upper_bound = new_bytes.len() - directed.director.save().len()
+            + crate::sonata::director::Director::MAX_BYTES
+            + 64;
+        assert!(
+            upper_bound <= MAX_MEMORY_BYTES,
+            "strategy budget {upper_bound}"
+        );
+        assert_eq!(
+            Memory::decode(&new_bytes).unwrap().director,
+            directed.director
+        );
         assert_eq!(decoded.plans, memory.plans);
         assert_eq!(decoded.assignments.len(), MAX_ASSIGNMENTS);
         assert_eq!(decoded.rivals.len(), MAX_RIVALS);

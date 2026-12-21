@@ -132,10 +132,70 @@ fn fresh_peace(memory: &Memory, rival: usize, turn: u32) -> bool {
 
 /// Whether a separate peace with r would break an alliance we joined
 /// against it.
-fn allied_against(view: &SeatView<'_>, rival: usize) -> bool {
+pub(super) fn allied_against(view: &SeatView<'_>, rival: usize) -> bool {
     view.deals()
         .iter()
         .any(|deal| deal.alliance_against.contains(&rival))
+}
+
+/// A bounded preference among feasible campaigns, not permission to
+/// declare. An active opponent threatening us outweighs a distant leader.
+fn strategic(memory: &Memory, rival: usize, at_war: bool, opportunity: f64, losing: f64) -> f64 {
+    let d = &memory.director;
+    if !d.enabled {
+        return 0.;
+    }
+    if at_war {
+        if (d.crisis || d.recovering) && losing > 0. {
+            return -0.55 * losing.min(1.);
+        }
+        if d.rival.is_some_and(|leader| leader != rival) && opportunity < 0.5 {
+            return -0.25;
+        }
+    }
+    if opportunity <= 0. || d.crisis || d.recovering || losing >= 0.5 {
+        return 0.;
+    }
+    let national = (f64::from(d.aggression) - 3.) * 0.05;
+    let commitment = (f64::from(d.priorities.offense) - 50.) / 300.;
+    let balance = if d.rival == Some(rival) { 0.2 } else { 0. };
+    (national + commitment + balance) * opportunity.min(1.)
+}
+
+fn restraint(memory: &Memory, treaty: bool) -> Option<&'static str> {
+    let d = &memory.director;
+    if !d.enabled {
+        return None;
+    }
+    if d.crisis {
+        Some("survival")
+    } else if d.recovering {
+        Some("recovery")
+    } else if treaty {
+        Some("treaty")
+    } else {
+        None
+    }
+}
+
+/// An incoming Military Alliance would declare war immediately. A lucrative
+/// side payment must not bypass the same restrictions as our own proposal.
+pub(super) fn may_join(view: &SeatView<'_>, memory: &Memory, target: usize) -> bool {
+    let relations = view.relations();
+    let Some(relation) = relations.iter().find(|r| r.rival == target) else {
+        return false;
+    };
+    if relation.pact == Pact::War {
+        // Don't renew a losing war just as we seek a way out of it.
+        return desire(view, memory, target).total() >= PEACE_AT;
+    }
+    relation.master != Some(view.seat())
+        && memory.victory.allows_offensive()
+        && !memory.city_lost
+        && !relations.iter().any(|r| r.pact == Pact::War)
+        && restraint(memory, breaks_pact(view, memory, target)).is_none()
+        && desire(view, memory, target).total() > DECLARE_AT
+        && campaigns::readiness(view, memory, target).0.is_some()
 }
 
 /// E13's desire for war with `rival`.
@@ -208,8 +268,10 @@ pub(crate) fn desire(view: &SeatView<'_>, memory: &Memory, rival: usize) -> Desi
     } else {
         0.0
     };
+    let opportunity = campaigns::opportunity(view, memory, rival);
+    let temperament = temperament + strategic(memory, rival, at_war, opportunity, losing);
     Desire {
-        opportunity: campaigns::opportunity(view, memory, rival),
+        opportunity,
         attitude,
         temperament,
         other_wars,
@@ -274,6 +336,11 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                         (None, "reason=existing_front".to_owned())
                     } else if memory.city_lost {
                         (None, "reason=city_lost".to_owned())
+                    } else if let Some(reason) = restraint(
+                        memory,
+                        memory.director.enabled && breaks_pact(&view, memory, rival),
+                    ) {
+                        (None, format!("reason={reason}"))
                     } else {
                         campaigns::readiness(&view, memory, rival)
                     };
@@ -293,6 +360,9 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 // A visibly overwhelming advance after a city loss merits
                 // a bare offer even if the grudge still outweighs E13.
                 // Keep alliance obligations, cooldown and tribute unchanged.
+                if memory.director.enabled && allied_against(&view, rival) {
+                    continue;
+                }
                 if desire < PEACE_AT
                     || (memory.profile.planning.wartime
                         && memory.wartime.critical
@@ -327,11 +397,18 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         let mut paid = 0;
         if !accepted {
             // Wave 8A: refused, peace is offered again with gold.
-            let gold = tribute(
-                actor.view().treasury(),
+            let view = actor.view();
+            let mut gold = tribute(
+                view.treasury(),
                 desire,
                 memory.profile.diplomacy.deal_margin,
             );
+            if memory.director.enabled {
+                gold = gold.min(diplomacy::spendable(&view, memory));
+                if gold < MIN_TRIBUTE {
+                    gold = 0;
+                }
+            }
             if gold > 0 {
                 let mut offer = offer;
                 offer.terms[usize::from(seat > rival)].gold = gold;
@@ -363,6 +440,33 @@ pub(crate) fn tribute(treasury: i32, desire: f64, margin: f64) -> i32 {
 mod tests {
     use super::super::constants::{DEAL_MARGIN, PEACE_HOLD_TURNS};
     use super::*;
+
+    #[test]
+    fn war_pressure_is_conditional_on_readiness_and_local_survival() {
+        let mut memory = Memory::default();
+        let adjustment = |m: &Memory, enemy, at_war, opportunity, losing| {
+            strategic(m, enemy, at_war, opportunity, losing)
+        };
+        assert_eq!(adjustment(&memory, 2, false, 1., 0.), 0.);
+        memory.director.enabled = true;
+        memory.director.aggression = 5;
+        memory.director.priorities.offense = 80;
+        memory.director.rival = Some(2);
+        assert_eq!(adjustment(&memory, 2, false, 0., 0.), 0.);
+        assert!(adjustment(&memory, 2, false, 1., 0.) > adjustment(&memory, 1, false, 1., 0.));
+        assert!(adjustment(&memory, 1, true, 0.0, 0.) < 0.);
+        memory.director.crisis = true;
+        assert!(adjustment(&memory, 2, true, 0.5, 1.) < 0.);
+        assert_eq!(restraint(&memory, false), Some("survival"));
+        memory.director.crisis = false;
+        memory.director.recovering = true;
+        assert_eq!(restraint(&memory, false), Some("recovery"));
+        memory.director.recovering = false;
+        assert_eq!(restraint(&memory, true), Some("treaty"));
+        assert!(restraint(&memory, false).is_none());
+        memory.director.enabled = false;
+        assert!(restraint(&memory, true).is_none());
+    }
 
     #[test]
     fn a_grudge_keeps_an_even_war_going_and_a_beating_ends_it() {

@@ -6,6 +6,21 @@ use super::SeatView;
 use crate::sim::{UnitId, UnitKind};
 
 impl SeatView<'_> {
+    /// The signature unit has a producible successor throughout our
+    /// empire. A missing resource or locked queue alone is not obsolescence.
+    pub fn signature_superseded(&self) -> bool {
+        let Some((kind, _, _)) = self.signature_unit() else {
+            return false;
+        };
+        let mut own = self
+            .sim
+            .cities
+            .iter()
+            .filter(|c| c.owner == self.seat)
+            .peekable();
+        own.peek().is_some() && own.all(|c| self.sim.production_successor(c, kind).is_some())
+    }
+
     /// What upgrading the seat's own `unit` would give and cost now: the
     /// unit it would become and the price in gold, the same pair
     /// `Command::UpgradeUnit` must quote. `None` for another nation's unit,
@@ -26,6 +41,19 @@ mod tests {
     use super::super::SeatView;
     use super::super::tests::{AGENT, HOME, RIVAL, fogged_world};
     use crate::sim::{Command, Resource, Tech, Terrain, UnitKind};
+
+    #[test]
+    fn successor_must_be_unlocked_for_our_own_cities() {
+        let mut sim = fogged_world();
+        sim.players[AGENT].civilization_id = Some("babylon".into());
+        sim.players[AGENT].known.clear();
+        sim.players[RIVAL].known.push(Tech::FEUDALISM);
+        assert!(!SeatView::new(&sim, AGENT).signature_superseded());
+        sim.create_city(AGENT, HOME.0, HOME.1);
+        assert!(!SeatView::new(&sim, AGENT).signature_superseded());
+        sim.players[AGENT].known.extend(Tech::all());
+        assert!(SeatView::new(&sim, AGENT).signature_superseded());
+    }
 
     #[test]
     fn an_upgrade_is_quoted_for_own_units_in_own_cities_only() {

@@ -29,7 +29,8 @@ reporter changes are needed to register an analyzer or provider.
 `--seat-agent SEAT=NAME` hands the civilization in that seat to a registered
 agent; repeat it for more seats. Seats are numbered from 0 and NAME is an agent
 the binary registers (`headless_sim` registers every agent in `AGENTS`, from
-`crates/civcraft-agents`: `scripted` and `sonata`). A scenario may seat agents of its own, and a flag for
+`crates/civcraft-agents`, including `scripted`, `sonata` and
+[`sonata-director`](SONATA_DIRECTOR.md)). A scenario may seat agents of its own, and a flag for
 the same seat wins. A loaded campaign keeps its agent seats. The report lists
 the seated agents under `run.scenario.agents`, only when there are any.
 

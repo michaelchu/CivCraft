@@ -270,3 +270,34 @@ fn sonata_turn_traces_and_memory_are_deterministic_across_seeds() {
         );
     }
 }
+
+/// An old Sonata and a Director can share a campaign. Their registrations,
+/// strategic history and optional policy survive the same save without a
+/// profile file or an external planning service.
+#[test]
+fn director_and_original_resume_together_without_a_policy_file() {
+    let mut direct = mixed_game(50, AGENTS);
+    let entry = AGENTS.by_name("sonata-director").unwrap();
+    assert_eq!(entry.id, AgentId(3));
+    assert!(direct.set_agent_seat(0, entry.id));
+    let profile = direct
+        .configure_agent_profile(
+            0,
+            Some(include_str!("../../../data/agents/sonata/wartime.toml")),
+        )
+        .unwrap();
+    run(&mut direct, 24);
+    let path = std::env::temp_dir().join(format!("civcraft-director-{}.save", std::process::id()));
+    direct.save_campaign(&path).unwrap();
+    let mut resumed = Simulation::load_campaign_with_agents(&path, AGENTS).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(resumed.seat_agent_name(0), Some("sonata-director"));
+    assert_eq!(resumed.seat_agent_name(SEAT), Some("sonata"));
+    assert_eq!(resumed.configure_agent_profile(0, None).unwrap(), profile);
+    assert!(direct.cities_owned_by(0).count() > 0);
+    for _ in 0..12 {
+        direct.simulate_turn();
+        resumed.simulate_turn();
+        assert!(direct.encode_campaign().unwrap() == resumed.encode_campaign().unwrap());
+    }
+}

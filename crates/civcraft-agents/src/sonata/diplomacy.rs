@@ -32,6 +32,9 @@
 //! the rest (embassies, advances needed, a person's cooldown), as for any
 //! person.
 
+mod policy;
+use policy::Policy;
+
 use super::Actor;
 use super::constants::{
     ACCEPT_SLACK, ALLIANCE_GOLD, CITY_GOLD_PER_POINT, CONTACT_GIVE_GOLD, CONTACT_GOLD, DECLARE_AT,
@@ -50,7 +53,7 @@ use super::rivals::{self, AGGRESSION, TRADE};
 use super::war;
 use civcraft_sim::agent_api::{
     Attitude, Building, CivTrait, Command, Concessions, EspionageMission, EspionageRisk, Pact,
-    SeatView, Tech, TreatyMap, TreatyOffer,
+    Resource, SeatView, Tech, TreatyMap, TreatyOffer,
 };
 
 /// Proposals made at one review, at most.
@@ -91,15 +94,24 @@ struct Pricing<'v, 'a> {
     memory: &'v Memory,
     knowledge: Knowledge,
     military: Vec<Tech>,
+    policy: Option<Policy>,
 }
 
 impl<'v, 'a> Pricing<'v, 'a> {
-    fn new(view: &'v SeatView<'a>, memory: &'v Memory) -> Self {
+    fn new(view: &'v SeatView<'a>, memory: &'v Memory, rival: usize) -> Self {
         Self {
             view,
             memory,
             knowledge: Knowledge::new(view),
-            military: military_ladder(),
+            military: if memory.director.enabled {
+                policy::military_advances()
+            } else {
+                military_ladder()
+            },
+            policy: memory
+                .director
+                .enabled
+                .then(|| Policy::read(view, memory, rival)),
         }
     }
 
@@ -109,7 +121,13 @@ impl<'v, 'a> Pricing<'v, 'a> {
         if self.knowledge.knows(tech) {
             0.0
         } else {
-            GET_TECH_SHARE * f64::from(self.view.tech_cost(tech).max(0))
+            let cost = f64::from(self.view.tech_cost(tech).max(0));
+            GET_TECH_SHARE
+                * if self.policy.is_some() {
+                    policy::research_saved(self.view, self.memory, tech, cost)
+                } else {
+                    cost
+                }
         }
     }
 
@@ -185,8 +203,9 @@ impl<'v, 'a> Pricing<'v, 'a> {
                 worth.get += self.city_gold(city);
             }
             for &resource in side.resources() {
-                worth.get += if super::resources::needed(self.view, resource) {
-                    f64::from(input_bid(self.view.cities().len())) + RESOURCE_GOLD * turns
+                let bonus = import_interest(self.view, self.memory, resource);
+                worth.get += if bonus > 0. {
+                    f64::from(input_bid(self.view.cities().len())) + bonus * RESOURCE_GOLD * turns
                 } else {
                     RESOURCE_GOLD * turns
                 };
@@ -280,7 +299,13 @@ impl<'v, 'a> Pricing<'v, 'a> {
             .iter()
             .any(|relation| relation.rival == target && relation.pact == Pact::War);
         if at_war {
-            (desire - PEACE_AT) * ALLIANCE_GOLD
+            // Help against a verified leader is particularly valuable.
+            let support = if self.policy.is_some() && self.memory.director.rival == Some(target) {
+                0.5
+            } else {
+                0.
+            };
+            (desire - PEACE_AT + support) * ALLIANCE_GOLD
         } else {
             (desire - DECLARE_AT / 2.0) * ALLIANCE_GOLD
         }
@@ -293,7 +318,10 @@ impl<'v, 'a> Pricing<'v, 'a> {
         let mut worth = Worth::default();
         if let Some(terms) = offer.vassalage {
             // Another nation submitting to us is a gain; we submit to none.
-            if terms.master == seat {
+            if terms.master == seat
+                && (self.policy.is_none()
+                    || policy::can_take_vassal(self.view, self.memory, rival, terms.kind))
+            {
                 worth.get += 10.0 * CITY_GOLD_PER_POINT * K_SIZE;
                 return Some(worth);
             }
@@ -301,6 +329,28 @@ impl<'v, 'a> Pricing<'v, 'a> {
         }
         let ours = usize::from(seat > rival);
         let (give, get) = (&offer.terms[ours], &offer.terms[1 - ours]);
+        if let Some(policy) = self.policy {
+            if !policy.permits(&self.memory.director, give, get, &self.military)
+                || (give.gold_per_turn > 0 && !policy::sustainable(self.view, give.gold_per_turn))
+                || (offer.pact == Some(Pact::Peace) && war::allied_against(self.view, rival))
+                || give.alliances().len() > 1
+                || give
+                    .alliances()
+                    .iter()
+                    .any(|&target| !war::may_join(self.view, self.memory, target))
+            {
+                return None;
+            }
+            // Refuse to break our own trade commitments via embargo.
+            for &target in give.embargoes() {
+                if self.view.deals().iter().any(|d| d.with == target) {
+                    return None;
+                }
+                if get.embargoes().contains(&target) && self.memory.director.rival == Some(target) {
+                    worth.get += 0.5 * ALLIANCE_GOLD;
+                }
+            }
+        }
         self.side(get, rival, true, &mut worth);
         self.side(give, rival, false, &mut worth);
         // Clauses written on both sides count once.
@@ -385,7 +435,7 @@ pub(crate) fn acceptable(
     if gold > 0 && gold > spendable(view, memory) {
         return false;
     }
-    Pricing::new(view, memory)
+    Pricing::new(view, memory, from)
         .offer(from, offer)
         .is_some_and(|worth| worth.acceptable(disliked, memory.profile.diplomacy.deal_margin))
 }
@@ -469,12 +519,17 @@ fn rival_ask(view: &SeatView<'_>, rival: usize, tech: Tech) -> f64 {
 
 /// Gold we may hand over at once: the treasury beyond `RESERVE_TURNS` of
 /// upkeep and `RUSH_RESERVE_GOLD`.
-fn spendable(view: &SeatView<'_>, memory: &Memory) -> i32 {
+pub(super) fn spendable(view: &SeatView<'_>, memory: &Memory) -> i32 {
     let ledger = Ledger::new(view);
     let reserve = RESERVE_TURNS * ledger.upkeep(memory.economy.gold_residual) + RUSH_RESERVE_GOLD;
     let keep = reserve
         .max(super::strategy::revolution_fund(view, memory))
         .saturating_add(super::economy::research_commitment(view, memory));
+    let keep = if memory.director.enabled {
+        keep.max(memory.director.reserve)
+    } else {
+        keep
+    };
     (view.treasury() - keep).max(0)
 }
 
@@ -493,13 +548,41 @@ fn input_bid(cities: usize) -> i32 {
     20 * (1 + cities.min(15) as i32 / 3)
 }
 
+/// Consult the same revealed needs as the worker and settlement plans.
+/// A temporary import for a signature unit needs a near-term use.
+fn import_interest(view: &SeatView<'_>, memory: &Memory, resource: Resource) -> f64 {
+    let d = &memory.director;
+    if d.enabled && super::resources::missing_for(view, memory).contains(&resource) {
+        let immediate = d.signature.is_some_and(|k| {
+            !d.obsolete
+                && view.unit_inputs(k).contains(&resource)
+                && k.required_tech()
+                    .is_none_or(|t| view.knows_advance(t) || memory.research_goal == Some(t))
+        });
+        let space = memory.victory.goal == super::victory::Goal::Space
+            && matches!(
+                resource,
+                Resource::Aluminum | Resource::Rubber | Resource::Uranium
+            );
+        if immediate || space {
+            return 1.3;
+        }
+    }
+    if super::resources::needed(view, resource) {
+        1.
+    } else {
+        0.
+    }
+}
+
 /// The candidate deals for `rival`, each with what it is (for traces).
 fn candidates(
-    view: &SeatView<'_>,
-    memory: &Memory,
+    pricing: &Pricing<'_, '_>,
     rival: usize,
     spare: i32,
+    withheld: &mut usize,
 ) -> Vec<(&'static str, TreatyOffer)> {
+    let (view, memory) = (pricing.view, pricing.memory);
     let seat = view.seat();
     let mut out = Vec::new();
     let knowledge = Knowledge::new(view);
@@ -520,7 +603,7 @@ fn candidates(
         let bid = input_bid(view.cities().len());
         if bid <= spare {
             for resource in view.resource_imports(rival) {
-                if super::resources::needed(view, resource) {
+                if import_interest(view, memory, resource) > 0. {
                     out.push((
                         "strategic_import",
                         offer_of(
@@ -536,7 +619,7 @@ fn candidates(
         let cost = |tech: Tech| advance_cost(view, tech);
         let order = |tech: Tech| (cost(tech).round() as i64, std::cmp::Reverse(tech.0));
         let disliked = attitude < 0.0;
-        let military = military_ladder();
+        let military = &pricing.military;
         let market = Market::new(view);
         // A military advance changes hands only with a friend: we give none
         // to a rival we dislike or that is not friendly, and a nation that
@@ -545,6 +628,11 @@ fn candidates(
             .ours
             .iter()
             .copied()
+            .filter(|&tech| {
+                let allowed = pricing.policy.is_none_or(|p| p.can_sell(tech, military));
+                *withheld += usize::from(!allowed);
+                allowed
+            })
             .filter(|tech| !(military.contains(tech) && (disliked || !friendly)))
             .collect();
         let mut wanted: Vec<Tech> = table
@@ -554,7 +642,16 @@ fn candidates(
             .filter(|&tech| !knowledge.knows(tech))
             .filter(|tech| friendly || !military.contains(tech))
             .collect();
-        wanted.sort_by_key(|&tech| std::cmp::Reverse(order(tech)));
+        if pricing.policy.is_some() {
+            wanted.sort_by_cached_key(|&tech| {
+                std::cmp::Reverse((
+                    policy::research_saved(view, memory, tech, cost(tech)).round() as i64,
+                    std::cmp::Reverse(tech.0),
+                ))
+            });
+        } else {
+            wanted.sort_by_key(|&tech| std::cmp::Reverse(order(tech)));
+        }
         wanted.truncate(WANTED_CONSIDERED);
         for wanted in wanted {
             let ask = rival_ask(view, rival, wanted) * (1.0 + ACCEPT_SLACK);
@@ -659,6 +756,43 @@ fn candidates(
             ));
         }
     }
+    // With an identified runaway, start with a peaceful embargo or
+    // enlist a partner in an existing war. A pact reported as War may
+    // actually mean no contact, so require a confirmed peace between them.
+    let leader = memory.director.rival;
+    if let Some(policy) = pricing.policy
+        && !policy.risky()
+        && embassy
+        && attitude >= 0.
+        && let Some(target) = leader
+        && view.pact_between(rival, target) == Some(Pact::Peace)
+        && let Some(enemy) = relations.iter().find(|r| r.rival == target)
+        && !enemy.allied
+        && enemy.master.is_none()
+    {
+        let deals = view.deals();
+        if enemy.pact == Pact::War
+            && knowledge.knows(Tech::WRITING)
+            && !deals
+                .iter()
+                .any(|d| d.with == rival && d.alliance_against.contains(&target))
+        {
+            out.push((
+                "alliance",
+                TreatyOffer::default().with_mutual_alliance(target),
+            ));
+        } else if enemy.pact == Pact::Peace
+            && knowledge.knows(Tech::NATIONALISM)
+            && !deals
+                .iter()
+                .any(|d| d.with == target || (d.with == rival && d.embargo.0.contains(&target)))
+        {
+            out.push((
+                "containment",
+                TreatyOffer::default().with_mutual_embargo(target),
+            ));
+        }
+    }
     // The rest only with a friend: a nation that is not at least Polite
     // gives away no map, passage, protection or alliance.
     if !friendly {
@@ -676,7 +810,12 @@ fn candidates(
     ));
     if embassy {
         // Mutual Right of Passage with a friend.
-        if attitude >= memory.profile.diplomacy.ally_trust && knowledge.knows(Tech::WRITING) {
+        let passage = if memory.director.enabled {
+            Tech::MAP_MAKING
+        } else {
+            Tech::WRITING
+        };
+        if attitude >= memory.profile.diplomacy.ally_trust && knowledge.knows(passage) {
             out.push((
                 "passage",
                 offer_of(
@@ -699,6 +838,14 @@ fn candidates(
             for enemy in relations
                 .iter()
                 .filter(|other| other.pact == Pact::War && other.rival != rival)
+                .filter(|other| {
+                    pricing.policy.is_none()
+                        || (Some(other.rival) != leader
+                            && view.pact_between(rival, other.rival) == Some(Pact::Peace)
+                            && !view.deals().iter().any(|d| {
+                                d.with == rival && d.alliance_against.contains(&other.rival)
+                            }))
+                })
             {
                 out.push((
                     "alliance",
@@ -781,16 +928,18 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         };
         notes.push(format!("{rival} {skip}"));
     }
+    let preferences = super::civilization::Strategy::read(&view);
     let mut chosen = Vec::new();
     let mut considered = 0;
     let mut blocked = 0;
+    let mut withheld = 0;
     let mut rejected = 0;
     let mut below = 0;
     for &(_, rival) in &rivals {
         let disliked = rivals::attitude(memory, rival) < 0.0;
-        let mut pricing = Pricing::new(&view, memory);
+        let mut pricing = Pricing::new(&view, memory, rival);
         let permitted = view.world_map_available(rival);
-        let ranked: Vec<_> = candidates(&view, memory, rival, spare)
+        let ranked: Vec<_> = candidates(&pricing, rival, spare, &mut withheld)
             .into_iter()
             .filter_map(|(kind, offer)| {
                 considered += 1;
@@ -809,7 +958,10 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                     below += 1;
                     return None;
                 }
-                Some((kind, offer, value))
+                // Break close calls only among already acceptable offers.
+                let priority =
+                    preference(preferences, kind) * policy::alignment(&memory.director, kind);
+                Some((kind, offer, value * priority))
             })
             .collect();
         if !ranked.is_empty() {
@@ -822,6 +974,21 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             };
             notes.push(format!("{rival} {table}"));
         }
+    }
+    if memory.director.enabled {
+        // Compare the best funded option across partners before spending
+        // the three proposal slots, preserving seat order on equal value.
+        let top = |offers: &[RankedOffer]| offers.iter().map(|o| o.2).fold(0., f64::max);
+        chosen.sort_by(|(_, a), (_, b)| top(b).total_cmp(&top(a)));
+        actor.turn.trace(
+            "director_trade",
+            &format!(
+                "reserve={} spendable={spare} withheld={withheld} candidates={} partners={}",
+                memory.director.reserve,
+                considered,
+                chosen.len()
+            ),
+        );
     }
     if !notes.is_empty() {
         actor
@@ -845,6 +1012,9 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             let give = &o.terms[mine];
             let take = &o.terms[1 - mine];
             if give.gold > view.treasury()
+                || (memory.director.enabled
+                    && give.gold > 0
+                    && give.gold > spendable(&view, memory))
                 || (sent > 0
                     && (give.technologies().next().is_some()
                         || take.technologies().next().is_some())
@@ -860,10 +1030,12 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                     && take
                         .resources()
                         .first()
-                        .is_some_and(|&r| super::resources::needed(&view, r)))
+                        .is_some_and(|&r| import_interest(&view, memory, r) > 0.))
         }) else {
             continue;
         };
+        let value =
+            value / (preference(preferences, kind) * policy::alignment(&memory.director, kind));
         if kind == "strategic_import" {
             let resource = offer.terms[1 - mine].resources()[0];
             let price = offer.terms[mine].gold;
@@ -887,6 +1059,15 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         war::note_asked(memory, rival, turn, accepted);
     }
     actor.turn.trace("offer_review",&format!("considered={considered} map_blocked={blocked} unpriced={rejected} below_margin={below} stale={stale} submitted={sent} executed={executed}"));
+}
+
+fn preference(preferences: super::civilization::Strategy, kind: &str) -> f64 {
+    match kind {
+        "advance_swap" | "advance_swap_gold" | "advance_purchase" if preferences.scientific => 1.08,
+        "advance_sale" if preferences.commercial => 1.08,
+        "map_swap" if preferences.expansionist || preferences.seafaring => 1.08,
+        _ => 1.0,
+    }
 }
 
 fn clause_allowed(offer: &TreatyOffer, maps: bool) -> bool {

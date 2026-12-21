@@ -45,13 +45,16 @@ use super::constants::{
     MILITARY_TECH_VALUE, OUTCLASSED_TECH_FACTOR, SIEGE_TECH_VALUE, STRIKE_TECH_VALUE,
     WALLS_TECH_VALUE,
 };
+mod routes;
 use super::defense;
 use super::economy::{capital, spare_gold};
 use super::geometry::Grid;
 use super::memory::{Memory, Posture};
 use super::plans::best_defender;
 use super::strategy;
-use civcraft_sim::agent_api::{Building, Government, Pact, SeatView, Tech, UnitKind};
+use civcraft_sim::agent_api::{
+    Building, BuildingRequirement, Government, Pact, SeatView, Tech, UnitKind,
+};
 use std::collections::BTreeMap;
 
 /// Snapshot our own advances once for repeated unit and diplomacy checks.
@@ -207,19 +210,28 @@ fn catch_up_values(view: &SeatView<'_>) -> BTreeMap<usize, f64> {
     values
 }
 
-/// Whether the building's catalog requirements name the advance. The
-/// requirement type is not in the agent interface, so its Debug form is read.
-fn requires(building: Building, tech: Tech) -> bool {
-    let wanted = format!("Tech({})", tech.0);
-    building
-        .data()
-        .requirements
-        .iter()
-        .any(|(requirement, present)| *present && format!("{requirement:?}") == wanted)
+/// Catalog order, deduplicating repeated requirements without formatting
+/// the entire building catalog once per technology and per review.
+fn unlocks_by_advance() -> BTreeMap<usize, Vec<Building>> {
+    let mut unlocks = BTreeMap::<usize, Vec<Building>>::new();
+    for building in Building::all() {
+        for &(requirement, present) in building.data().requirements.iter() {
+            if let (BuildingRequirement::Tech(index), true) = (requirement, present) {
+                let list = unlocks.entry(index).or_default();
+                if list.last() != Some(&building) {
+                    list.push(building);
+                }
+            }
+        }
+    }
+    unlocks
 }
 
 /// E16's valuation, built once per decision.
 pub(crate) struct Research {
+    route: Option<routes::Policy>,
+    era_steps: Vec<Tech>,
+    signature: Option<(Tech, f64)>,
     posture: Posture,
     /// Value of each building (by catalog index) to the empire: summed over
     /// our cities, a wonder at its best city.
@@ -278,6 +290,8 @@ impl Research {
                 )
             })
             .collect();
+        let traits = super::civilization::Strategy::read(view);
+        let safe = !matches!(memory.posture, Posture::War | Posture::Recover);
         let building_values = Building::all()
             .map(|building| {
                 let worth = |state: &CityState| {
@@ -285,7 +299,9 @@ impl Research {
                         return 0.0;
                     }
                     builds::value(building, state, &empire).map_or(0.0, |(category, value)| {
-                        memory.victory.weight(category)
+                        memory.director.research_weight(category)
+                            * traits.unlock(category, safe, state.coastal)
+                            * memory.victory.weight(category)
                             * posture_weight(memory.posture, category)
                             * value
                     })
@@ -297,15 +313,7 @@ impl Research {
                 }
             })
             .collect();
-        let mut unlocks: BTreeMap<usize, Vec<Building>> = BTreeMap::new();
-        for tech in Tech::all() {
-            let buildings: Vec<Building> = Building::all()
-                .filter(|&building| requires(building, tech))
-                .collect();
-            if !buildings.is_empty() {
-                unlocks.insert(tech.0, buildings);
-            }
-        }
+        let unlocks = unlocks_by_advance();
         // A target to take: a running campaign, a campaign's demand or a
         // strike force's plan.
         let target = !memory.campaigns.notes.is_empty()
@@ -316,7 +324,7 @@ impl Research {
         let best_capability = view
             .cities()
             .iter()
-            .filter_map(campaigns::best_attacker)
+            .filter_map(|c| campaigns::attacker_for(c, memory.director.enabled))
             .map(campaigns::strike_value)
             .max()
             .unwrap_or(0);
@@ -380,20 +388,87 @@ impl Research {
         } else {
             Vec::new()
         };
+        let era_steps = traits.era_steps(
+            &Tech::all()
+                .filter(|&t| !knowledge.knows(t))
+                .collect::<Vec<_>>(),
+            safe,
+        );
+        let signature = if memory.director.enabled {
+            memory.director.signature_research(view)
+        } else {
+            view.signature_unit().and_then(|(kind, base, golden)| {
+                let tech = kind.required_tech()?;
+                if knowledge.knows(tech) || (kind.is_naval() && !states.iter().any(|c| c.coastal)) {
+                    return None;
+                }
+                let inputs = view.unit_inputs(kind);
+                if inputs.iter().any(|&r| {
+                    r.visibility_tech().is_none_or(|t| knowledge.knows(t)) && !view.has_resource(r)
+                }) {
+                    return None;
+                }
+                let a = kind.stats();
+                let b = base.stats();
+                // Compare with the unit it actually replaces. Avoid diverting
+                // a long research path on the strength of a future Golden Age.
+                let edge = (a.attack - b.attack).max(0)
+                    + (a.defense - b.defense).max(0)
+                    + (a.moves - b.moves).max(0)
+                    + (a.bombard - b.bombard).max(0);
+                let weight = if safe { 0.5 } else { 1.0 };
+                let opportunity = f64::from(edge.min(3)) + if golden { 1.0 } else { 0.0 };
+                Some((tech, weight * opportunity * STRIKE_TECH_VALUE / 4.0))
+            })
+        };
         let defence = defence_values(view, memory, &knowledge, menaced(view, memory));
         Self {
+            route: memory
+                .director
+                .enabled
+                .then(|| routes::Policy::from_memory(memory)),
             posture: memory.posture,
             building_values,
             unlocks,
             government_gains,
             despotism: view.government() == Government::DESPOTISM,
             military: military_ladder(),
+            era_steps,
+            signature,
             stronger_attacker,
             stronger_siege,
             lean_share,
             defence,
             catch_up: catch_up_values(view),
         }
+    }
+
+    pub(super) fn specialization(&self, view: &SeatView<'_>) -> String {
+        let traits = view
+            .civilization(view.seat())
+            .map(|c| {
+                c.traits
+                    .iter()
+                    .map(|t| t.name())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .unwrap_or_default();
+        let (unit, golden, available) =
+            view.signature_unit()
+                .map_or((None, false, false), |(kind, _, age)| {
+                    let available = view.cities().iter().any(|c| {
+                        c.build_choices
+                            .contains(&civcraft_sim::agent_api::Production::Unit(kind))
+                    });
+                    (Some(kind.index()), age, available)
+                });
+        format!(
+            "traits={traits} posture={:?} era_steps={} unique={unit:?} buildable={available} golden_available={golden} unlock_weight={:.2}",
+            self.posture,
+            self.era_steps.len(),
+            self.signature.map_or(0., |(_, v)| v)
+        )
     }
 
     /// Σ posture_weight · value over what `tech` unlocks.
@@ -428,7 +503,24 @@ impl Research {
             .map(|(_, value)| value)
             .sum();
         let catch_up = self.catch_up.get(&tech.0).copied().unwrap_or(0.0);
-        buildings + governments + military + attacker + siege + defence + catch_up
+        let special = self
+            .signature
+            .filter(|(t, _)| *t == tech)
+            .map_or(0., |(_, value)| value);
+        let era = if self.era_steps.contains(&tech) {
+            CATCH_UP_VALUE / self.era_steps.len() as f64
+        } else {
+            0.
+        };
+        let arms = military + attacker + siege;
+        if let Some(policy) = self.route {
+            return buildings
+                + governments
+                + special
+                + era
+                + policy.value(tech, arms, defence, catch_up);
+        }
+        buildings + governments + military + attacker + siege + defence + catch_up + special + era
     }
 
     /// E16's value of the best government `tech` allows: its gain in E10's
@@ -531,6 +623,8 @@ mod tests {
     #[test]
     fn requirements_are_read_from_the_catalog() {
         let temple = Building::TEMPLE;
+        let catalog = unlocks_by_advance();
+        let requires = |b, t: Tech| catalog.get(&t.0).is_some_and(|list| list.contains(&b));
         let named: Vec<Tech> = Tech::all().filter(|&tech| requires(temple, tech)).collect();
         assert_eq!(named, vec![Tech::CEREMONIAL_BURIAL]);
         assert!(Tech::all().any(|tech| requires(Building::LIBRARY, tech)));

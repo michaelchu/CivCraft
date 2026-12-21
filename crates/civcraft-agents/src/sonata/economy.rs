@@ -13,6 +13,7 @@
 
 pub(super) mod investment;
 mod research;
+pub(super) mod work;
 pub(crate) use research::committed as research_commitment;
 
 use super::Actor;
@@ -186,6 +187,13 @@ pub(crate) fn support(view: &SeatView<'_>) -> UnitSupport {
     view.unit_support_under(view.government())
 }
 
+/// Income that survives replacing Wealth. The Director also discounts
+/// foreign receipts that may expire or stop during a declaration of war.
+/// Our own net payments remain obligations under either policy.
+pub(super) fn recurring(budget: BudgetForecast, directed: bool) -> i32 {
+    budget.net_gold() - budget.coinage - if directed { budget.deal_gold.max(0) } else { 0 }
+}
+
 /// Total force affordable for precautionary garrisons. Urgent defenders
 /// are chosen separately. None means support is unlimited.
 pub(crate) fn unit_capacity(view: &SeatView<'_>, memory: &Memory) -> Option<i32> {
@@ -299,7 +307,7 @@ pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
                     split(luxury, tax, max).map_or_else(|| view.rates(), EconomicRates::as_array);
                 return view
                     .budget_at_rates(rates)
-                    .map_or(0, |b| b.net_gold() - b.coinage);
+                    .map_or(0, |b| recurring(b, memory.director.enabled));
             }
             ledger.net(tax, residual)
         },
@@ -338,7 +346,7 @@ pub(crate) fn manage(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     if has_cities {
         release_taxmen(actor);
         release_entertainers(actor);
-        arrange_cities(actor);
+        arrange_cities(actor, memory);
         set_rates(actor, memory);
         calm_cities(actor);
         if memory.profile.planning.flexible_science {
@@ -510,7 +518,7 @@ fn release_entertainers(actor: &mut Actor<'_, '_>) {
 /// `ARRANGE_FOOD` while the city can grow, as a shield once it cannot, and
 /// `ARRANGE_STARVING_FOOD` while it starves (wave 7B); a move never leaves a
 /// growing city short of food, nor a city at its size limit starving.
-fn arrange_cities(actor: &mut Actor<'_, '_>) {
+fn arrange_cities(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let grid = Grid::new(&actor.view());
     let seat = actor.view().seat();
     for city in actor.view().cities() {
@@ -530,8 +538,13 @@ fn arrange_cities(actor: &mut Actor<'_, '_>) {
             } else {
                 ARRANGE_FOOD
             };
+            let (wf, ws, wt) = if memory.director.enabled {
+                work::weights(&details, memory, food_weight)
+            } else {
+                (food_weight, 2.0, 1.0)
+            };
             let score = |(f, s, t): (i32, i32, i32)| {
-                food_weight * f64::from(f) + 2.0 * f64::from(s) + f64::from(t)
+                wf * f64::from(f) + ws * f64::from(s) + wt * f64::from(t)
             };
             let taken: BTreeSet<(i32, i32)> = view
                 .cities()
@@ -723,7 +736,14 @@ fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let luxury = choose_luxury(&view, max, policy);
     let ledger = Ledger::for_seat(&view, memory);
     let residual = memory.economy.gold_residual;
-    let regular_need = ledger.reserve_need(view.treasury(), residual);
+    let mut regular_need = ledger.reserve_need(view.treasury(), residual);
+    let director = &memory.director;
+    if director.enabled && director.reserve > view.treasury() {
+        // Rebuild the common reserve at the regular pace. A government
+        // transition can still require a faster refill below.
+        let short = director.reserve.saturating_sub(view.treasury());
+        regular_need = regular_need.max(1 + (short - 1) / RESERVE_REFILL_TURNS);
+    }
     let emergency = memory.city_lost || !memory.home_guard.is_empty();
     let active =
         (memory.campaigns.demand.is_some() || !memory.campaigns.notes.is_empty() || emergency)

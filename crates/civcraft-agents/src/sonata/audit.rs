@@ -187,7 +187,7 @@ pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
                 ("defender", Some(kind.stats().cost))
             }
             Production::Building(Building::CITY_WALLS) => {
-                ("walls", Some(Building::CITY_WALLS.data().cost))
+                ("walls", Some(view.building_shields(Building::CITY_WALLS)))
             }
             _ => ("other", None),
         };

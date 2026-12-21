@@ -33,6 +33,42 @@ pub(crate) const EXPANSION: usize = 1;
 pub(crate) const TRADE: usize = 2;
 pub(crate) const SEA: usize = 3;
 
+/// Personal experience, scoped to this game. The ordinary attitude also
+/// moves with gifts and common wars. A recent breach still matters for
+/// promises, military access and arms sales even after relations recover.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Foreign {
+    pub(super) victory: super::victory::Plan,
+    pub(super) trend: super::victory::Trend,
+    breaches: [u8; super::constants::MAX_RIVALS],
+}
+
+impl Foreign {
+    pub(super) fn plan(&self) -> super::victory::Plan {
+        self.victory
+    }
+
+    fn advance(&mut self) {
+        for wait in &mut self.breaches {
+            *wait = wait.saturating_sub(1);
+        }
+    }
+
+    fn breach(&mut self, who: usize) {
+        if let Some(wait) = self.breaches.get_mut(who) {
+            // One incident costs three reviews. Repeated ones extend the
+            // restriction, capped at ten reviews after the last breach.
+            *wait = wait
+                .saturating_add(3 * REVIEW_TURNS as u8)
+                .min(10 * REVIEW_TURNS as u8);
+        }
+    }
+
+    pub(super) fn unreliable(&self, who: usize) -> bool {
+        self.breaches.get(who).is_some_and(|&wait| wait > 0)
+    }
+}
+
 /// What this turn's observation found, for the strategy layer and traces.
 #[derive(Debug, Default)]
 pub(crate) struct Observed {
@@ -312,7 +348,14 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
         }
     }
     // A pact or deal broken: once a turn, however many items it ended.
+    if memory.director.enabled {
+        memory.director.foreign.advance();
+    }
     for rival in breached {
+        if memory.director.enabled {
+            memory.director.foreign.breach(rival);
+            memory.review_due = true;
+        }
         add(rival, ATT_PACT_BROKEN);
     }
     // Cities of ours a rival now holds.
@@ -324,6 +367,13 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
         .filter(|id| !own.contains(id))
         .copied()
         .collect();
+    // Losing a city while settling a replacement is invisible to a net
+    // count. Trigger relief on the loss itself, regardless of attribution.
+    if memory.director.enabled && !lost.is_empty() && relations.iter().any(|r| r.pact == Pact::War)
+    {
+        memory.city_lost = true;
+        memory.review_due = true;
+    }
     // Wave 8A: a city razed on capture (size 1) is gone from the map, and
     // one taken out of our sight still shows us as its owner in the fog;
     // neither named its taker, so seed 17 lost five cities to Rome and
@@ -577,6 +627,29 @@ pub(crate) fn learn(view: &SeatView<'_>, memory: &mut Memory) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broken_promises_fade_more_slowly_when_repeated_and_stay_local() {
+        let mut foreign = Foreign::default();
+        foreign.breach(1);
+        assert!(foreign.unreliable(1));
+        assert!(!foreign.unreliable(0) && !foreign.unreliable(usize::MAX));
+        for _ in 0..REVIEW_TURNS {
+            foreign.advance();
+        }
+        let mut once = foreign;
+        foreign.breach(1);
+        for _ in 0..2 * REVIEW_TURNS {
+            once.advance();
+            foreign.advance();
+        }
+        assert!(!once.unreliable(1));
+        assert!(foreign.unreliable(1));
+        for _ in 0..10 * REVIEW_TURNS {
+            foreign.advance();
+        }
+        assert!(!foreign.unreliable(1));
+    }
 
     #[test]
     fn priors_follow_the_verified_traits() {

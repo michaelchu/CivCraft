@@ -355,6 +355,12 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
                 .map(|&(_, level)| level)
                 .max()
                 .unwrap_or(0);
+            // A repeatedly targeted port can lack an enemy city in range.
+            // Remember it as a precautionary front while the warning lasts.
+            // Level one still shares the treasury's normal garrison cap.
+            let front = front.max(u8::from(
+                memory.director.enabled && memory.director.fronts.alerted(place),
+            ));
             let usual = exposed_minimum(view, city);
             let minimum = garrison_minimum(usual, front, arrival, &memory.profile.defense);
             let extra = front_extra(front, &memory.profile.defense);
@@ -909,7 +915,9 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
         if in_time >= threat.need {
             continue;
         }
-        let Some(defender) = best_defender(&city) else {
+        let Some(defender) =
+            super::campaigns::defender_for(&city, memory.director.enabled, true, 1)
+        else {
             continue;
         };
         // Beyond the minimum garrison, a new defender must be one the
@@ -1030,9 +1038,14 @@ pub(super) fn purchase_floor(view: &SeatView<'_>, memory: &Memory) -> i32 {
     let emergency = RUSH_RESERVE_GOLD
         + memory.profile.defense.upgrade_reserve_turns
             * Ledger::new(view).upkeep(memory.economy.gold_residual);
-    emergency
+    let earmarked = emergency
         .max(super::strategy::revolution_fund(view, memory))
-        .saturating_add(economy::research_commitment(view, memory))
+        .saturating_add(economy::research_commitment(view, memory));
+    if memory.director.enabled {
+        earmarked.max(memory.director.reserve)
+    } else {
+        earmarked
+    }
 }
 
 /// Wave 5B: a front city warned of a war (menace 2) that is building City
@@ -1258,13 +1271,28 @@ fn at_war_with(relations: &[Relation], owner: usize) -> bool {
         .is_none_or(|rel| rel.pact == Pact::War)
 }
 
+/// Even an excellent exchange can expose the city if its strongest
+/// defender leaves. Keep the requested numbers *and* at least one defender
+/// able to absorb as much as the soldier making the sortie.
+fn safe_sortie(defenders: &[&OwnUnit], unit: &OwnUnit, keep: usize) -> bool {
+    let strength = |u: &OwnUnit| u.kind.stats().defense * u.hp;
+    defenders.len() > keep
+        && unit.hp >= unit.kind.stats().hp
+        && defenders
+            .iter()
+            .any(|other| other.id != unit.id && strength(other) >= strength(unit))
+}
+
 /// Wave 5B, E2 for a garrison: a unit in a city a nation at war with us can
 /// reach attacks an enemy next to the city when the chance is at least
 /// `COUNTER_MIN_ODDS` and the trade is worth it, as long as the city keeps
 /// `COUNTER_KEEP` defenders (and its E7 need) without it. The game sends the
 /// defender of the tile we fare worst against. Units that can attack and
 /// defend least go first, so the best defenders stay.
-pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, policy: &Defense) {
+pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, memory: &Memory) {
+    let policy = &memory.profile.defense;
+    let directed = memory.director.enabled;
+    let preference = super::campaigns::AssaultPolicy::launch(memory);
     let view = actor.view();
     let grid = Grid::new(&view);
     let relations = view.relations();
@@ -1291,6 +1319,19 @@ pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, policy: 
             let defenders: Vec<&OwnUnit> = units
                 .iter()
                 .filter(|unit| (unit.x, unit.y) == place && city_defender(unit.kind))
+                .filter(|unit| {
+                    !directed
+                        || (view.transport_of(unit.id).is_none()
+                            && memory
+                                .director
+                                .fronts
+                                .post(unit.id)
+                                .is_none_or(|post| post == place)
+                            && memory.assignment(unit.id).is_some_and(|job| {
+                                matches!(job.role, Role::Garrison | Role::Reserve)
+                                    && job.status != super::memory::Status::Healing
+                            }))
+                })
                 .collect();
             let keep = COUNTER_KEEP.max(threat.need.min(defenders.len()));
             if defenders.len() <= keep {
@@ -1313,6 +1354,9 @@ pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, policy: 
                     continue;
                 }
                 for unit in defenders.iter().copied() {
+                    if directed && !safe_sortie(&defenders, unit, keep) {
+                        continue;
+                    }
                     if unit.moves_left <= 0 || !unit.can_attack || unit.kind.stats().attack <= 0 {
                         continue;
                     }
@@ -1339,13 +1383,15 @@ pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, policy: 
                     ) {
                         continue;
                     }
+                    let rank = |candidate: &OwnUnit, chance: f64| {
+                        (
+                            preference.rank(candidate.kind, chance),
+                            -candidate.kind.stats().defense,
+                            std::cmp::Reverse(candidate.id),
+                        )
+                    };
                     let better = best.is_none_or(|(best_p, best_unit, _)| {
-                        (p, -unit.kind.stats().defense, std::cmp::Reverse(unit.id))
-                            > (
-                                best_p,
-                                -best_unit.kind.stats().defense,
-                                std::cmp::Reverse(best_unit.id),
-                            )
+                        rank(unit, p) > rank(best_unit, best_p)
                     });
                     if better {
                         best = Some((p, unit, tile));
@@ -1582,5 +1628,27 @@ mod tests {
         assert!(!gold_rush(Government::DESPOTISM));
         assert!(pop_rush(Government::DESPOTISM));
         assert!(!gold_rush(Government::ANARCHY) && !pop_rush(Government::ANARCHY));
+    }
+
+    #[test]
+    fn a_sortie_cannot_take_the_last_strong_defender_or_break_coverage() {
+        let u = |id, kind: UnitKind| OwnUnit {
+            id: UnitId::new(id),
+            kind,
+            x: 2,
+            y: 2,
+            hp: kind.stats().hp,
+            moves_left: 1,
+            busy: false,
+            uses_support: true,
+            can_attack: true,
+        };
+        let legion = u(1, UnitKind::Legionary);
+        let archer = u(2, UnitKind::Bowman);
+        let guard = u(3, UnitKind::Spearman);
+        let stack = [&legion, &archer, &guard];
+        assert!(!safe_sortie(&stack, &legion, 2));
+        assert!(!safe_sortie(&stack, &archer, 3));
+        assert!(safe_sortie(&stack, &archer, 2));
     }
 }

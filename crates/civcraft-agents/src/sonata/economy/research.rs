@@ -14,14 +14,14 @@ struct OptionAtRate {
 }
 
 impl OptionAtRate {
-    fn forecast(view: &SeatView<'_>, tax: i32, budget: BudgetForecast) -> Self {
+    fn forecast(view: &SeatView<'_>, tax: i32, budget: BudgetForecast, directed: bool) -> Self {
         Self {
             tax,
             turns: view
                 .research_turns_left(view.researching(), budget.science)
                 .unwrap_or(i32::MAX),
             net: budget.net_gold(),
-            recurring: budget.net_gold() - budget.coinage,
+            recurring: super::recurring(budget, directed),
         }
     }
 
@@ -76,13 +76,20 @@ pub(super) fn fund(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let Some(current) = view.budget_at_rates(view.rates()) else {
         return;
     };
-    let normal = OptionAtRate::forecast(&view, tax, current);
+    let director = &memory.director;
+    let normal = OptionAtRate::forecast(&view, tax, current, director.enabled);
     let policy = memory.profile.economy;
     let horizon = policy.deficit_cover_turns;
     let reserve = (RUSH_RESERVE_GOLD + TREASURY_FLOOR)
         .max(strategy::revolution_fund(&view, memory))
         .max(RESERVE_TURNS * (current.building_upkeep + current.unit_upkeep));
-    let emergency = strategy::at_war(&view) && !memory.home_guard.is_empty();
+    let reserve = if director.enabled {
+        reserve.max(director.reserve.saturating_sub(normal.commitment(horizon)))
+    } else {
+        reserve
+    };
+    let emergency = (strategy::at_war(&view) && !memory.home_guard.is_empty())
+        || (director.enabled && director.crisis);
     let candidates = (0..=100 - luxury).step_by(10).filter_map(|t| {
         if t == tax || (t > tax && normal.turns != 1) {
             return None;
@@ -90,7 +97,7 @@ pub(super) fn fund(actor: &mut Actor<'_, '_>, memory: &Memory) {
         let rates = split(luxury, t, view.max_rate())?;
         let budget = view.budget_at_rates(rates.as_array())?;
         (budget.disordered_cities <= current.disordered_cities)
-            .then(|| OptionAtRate::forecast(&view, t, budget))
+            .then(|| OptionAtRate::forecast(&view, t, budget, director.enabled))
     });
     let best = choose(
         normal,
@@ -130,7 +137,7 @@ pub(crate) fn committed(view: &SeatView<'_>, memory: &Memory) -> i32 {
         return 0;
     }
     view.budget_at_rates(view.rates()).map_or(0, |budget| {
-        OptionAtRate::forecast(view, view.rates()[1], budget)
+        OptionAtRate::forecast(view, view.rates()[1], budget, memory.director.enabled)
             .commitment(memory.profile.economy.deficit_cover_turns)
     })
 }

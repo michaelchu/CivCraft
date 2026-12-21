@@ -437,3 +437,24 @@ fn victory_progress_matches_public_standings() {
             .map(|d| (d.area.own, d.people.own, d.target))
     );
 }
+
+#[test]
+fn shield_prices_follow_the_seat_not_the_rival() {
+    use crate::sim::{Building, Production};
+    let (mut sim, _, _) = cities(false);
+    sim.players[AGENT].control = crate::sim::ControlMode::Human;
+    sim.players[AGENT].civilization_id = Some("babylon".into());
+    sim.players[RIVAL].civilization_id = Some("rome".into());
+    let view = SeatView::new(&sim, AGENT);
+    for b in [Building::LIBRARY, Building::TEMPLE] {
+        assert_eq!(view.building_shields(b), b.data().cost / 2);
+    }
+    for b in [Building::BARRACKS, Building::PYRAMIDS] {
+        assert_eq!(view.building_shields(b), b.data().cost);
+    }
+    let other = SeatView::new(&sim, RIVAL);
+    assert_eq!(
+        other.building_shields(Building::BARRACKS),
+        sim.production_cost(RIVAL, Production::Building(Building::BARRACKS))
+    );
+}
