@@ -4,8 +4,8 @@ use super::capability::{
     AssaultPolicy, Workshop, attacker_for, can_assault, field_power, siege_value, travel,
 };
 use super::forecast::{Attacker, Defender, Frozen, chance, defenders_of, kills, rival_strength};
-use super::targeting::{Target, appraise, free_force};
-use super::{Land, can_take, is_force, is_siege, land_military, own_strength};
+use super::targeting::{Target, appraise, free_force, walking_etas};
+use super::{Delivery, Land, Muster, can_take, is_force, is_siege, land_military, own_strength};
 use crate::sonata::Actor;
 use crate::sonata::constants::{
     DECLARE_AT, DEMAND_STAGES, ETA_SCALE, LOSING_WEIGHT, MAX_SIEGE_BUILD, MUSTER_MAX_BUILD,
@@ -139,7 +139,9 @@ pub(super) fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) -> bool 
         let ttl = plan.expiry.get().saturating_sub(view.turn());
         // Only price the nearest plausible reinforcements in a single turn.
         // A distant reserve arriving after expiry cannot help this siege.
-        if memory.director.enabled {
+        let ground = memory.director.enabled.then(|| Land::new(&view));
+        if let Some(land) = &ground {
+            free = land.staged(&free, note.assault);
             free.truncate(12);
         }
         let mut sent = Vec::new();
@@ -178,17 +180,40 @@ pub(super) fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) -> bool 
                 &city,
                 AssaultPolicy::committed(memory),
             );
+            let reachable = !memory.director.enabled
+                || (ttl > 0
+                    && view.cities().iter().any(|c| (c.x, c.y) == note.staging)
+                    && !memory
+                        .campaigns
+                        .barred
+                        .iter()
+                        .any(|&(id, until)| id == target && until > view.turn()));
             if k < wanted
-                && let Some((id, fresh, guns)) =
-                    build_request(&view, memory, &members, &city, &defenders)
+                && reachable
+                && let Some(need) = build_request(
+                    &view,
+                    memory,
+                    &members,
+                    &city,
+                    &defenders,
+                    ground.as_ref().map(|land| (land, note.staging)),
+                )
             {
+                let route = Muster::new(
+                    target,
+                    note.rival,
+                    note.staging,
+                    false,
+                    false,
+                    Some(plan.expiry.get()),
+                );
+                let Request { fresh, guns, .. } = need;
                 request = Some((
-                    id,
-                    fresh,
-                    guns,
+                    route,
+                    need,
                     format!(
                         "target {} of {}: K {k:.2} of {} attackers against {} defenders, {fresh} more attackers, {guns} siege, reinforcement plan {}, turn {}",
-                        id.get(),
+                        target.get(),
                         note.rival,
                         members.len(),
                         defenders.len(),
@@ -215,9 +240,16 @@ pub(super) fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) -> bool 
     for detail in traces {
         actor.turn.trace("campaign_reinforced", &detail);
     }
-    if let Some((id, fresh, guns, detail)) = request {
-        memory.campaigns.demand = Some((id, fresh));
-        memory.siege.demand = guns;
+    if let Some((route, need, detail)) = request {
+        if !route.register(&actor.view(), memory, need.gap) {
+            actor.turn.trace(
+                "muster_stalled",
+                &format!("target={} reinforcement", route.target.get()),
+            );
+            return false;
+        }
+        memory.campaigns.demand = Some((route.target, need.fresh));
+        memory.siege.demand = need.guns;
         naval::demand(memory, None);
         actor.turn.trace("campaign_demand", &detail);
         return true;
@@ -341,6 +373,16 @@ fn production_batch(capable: usize) -> usize {
     capable.div_ceil(2).clamp(1, MUSTER_MAX_BUILD)
 }
 
+/// Local queues get one batch at a time. A relief ship can fill more
+/// than one berth even when an island has only one workshop. Use the
+/// full forecast gap to distinguish real progress from a stalled order.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Request {
+    pub(super) fresh: u8,
+    pub(super) guns: u8,
+    pub(super) gap: u16,
+}
+
 /// Find the force still needed to reach the launch margin, then request
 /// only the portion that can be built in the next batch.
 pub(super) fn demand(
@@ -349,10 +391,18 @@ pub(super) fn demand(
     force: &[&OwnUnit],
     rival: usize,
     target: &Target,
-) -> Option<(CityId, u8, u8)> {
+    land: &Land,
+) -> Option<Request> {
     let trust_empty = target.eta <= TRUST_EMPTY_ETA;
     let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
-    build_request(view, memory, force, &target.city, &defenders)
+    build_request(
+        view,
+        memory,
+        force,
+        &target.city,
+        &defenders,
+        memory.director.enabled.then_some((land, target.staging)),
+    )
 }
 
 fn build_request(
@@ -361,20 +411,15 @@ fn build_request(
     force: &[&OwnUnit],
     city: &SeenCity,
     defenders: &[Defender],
-) -> Option<(CityId, u8, u8)> {
+    route: Option<(&Land, (i32, i32))>,
+) -> Option<Request> {
     let cities = view.cities();
-    let attacker = empire_attacker(&cities, memory.director.enabled);
-    let siege = empire_siege(&cities, memory.director.enabled);
+    let (attacker, siege, capable) = workshops(&cities, route);
     let needed = memory.profile.campaign.launch_margin * defenders.len() as f64;
     // Wave 7A: a target that needs more than the cap still gets the cap
     // built towards it, while `DEMAND_STAGES` caps reach it; the units
     // wait in the reserve until the force is enough.
-    let batch = production_batch(
-        cities
-            .iter()
-            .filter(|c| attacker_for(c, memory.director.enabled).is_some())
-            .count(),
-    );
+    let batch = production_batch(capable);
     let (fresh, guns) = (1..=DEMAND_STAGES).find_map(|stage| {
         to_build(
             memory,
@@ -388,8 +433,11 @@ fn build_request(
             batch.max(4) * stage,
         )
     })?;
-    let fresh = fresh.min(batch);
-    (fresh + guns > 0).then_some((city.id, fresh as u8, guns as u8))
+    (fresh + guns > 0).then_some(Request {
+        fresh: fresh.min(batch) as u8,
+        guns: guns as u8,
+        gap: (fresh + guns) as u16,
+    })
 }
 
 /// The best siege unit the city can build: the most bombard per run, the
@@ -419,10 +467,28 @@ fn siege_for(city: &OwnCity, directed: bool) -> Option<UnitKind> {
         })
 }
 
-/// The best siege unit any of our cities can build.
-fn empire_siege(cities: &[OwnCity], directed: bool) -> Option<UnitKind> {
-    cities
-        .iter()
+/// Price the forecast with the same workshops that can actually serve
+/// the staging point. In particular a local outpost does not inherit all
+/// mainland resources or the mainland's parallel production capacity.
+fn workshops(
+    cities: &[OwnCity],
+    route: Option<(&Land, (i32, i32))>,
+) -> (Option<UnitKind>, Option<UnitKind>, usize) {
+    let directed = route.is_some();
+    let local = || {
+        cities.iter().filter(|c| {
+            route.is_none_or(|(land, staging)| {
+                let home = land.component(staging);
+                home != 0 && land.component((c.x, c.y)) == home
+            })
+        })
+    };
+    let mut capable = 0;
+    let attacker = local()
+        .filter_map(|c| attacker_for(c, directed))
+        .inspect(|_| capable += 1)
+        .max_by_key(|kind| (field_power(*kind, directed), -kind.stats().cost));
+    let siege = local()
         .filter_map(|c| siege_for(c, directed))
         .max_by_key(|kind| {
             let stats = kind.stats();
@@ -434,7 +500,8 @@ fn empire_siege(cities: &[OwnCity], directed: bool) -> Option<UnitKind> {
                 },
                 -stats.cost,
             )
-        })
+        });
+    (attacker, siege, capable)
 }
 
 /// Units of each kind under way in cities other than `city`: attackers
@@ -464,7 +531,24 @@ pub(crate) fn wanted_kind(
     max_build: i32,
     directed: bool,
 ) -> Option<UnitKind> {
-    let (building, building_guns) = under_way(cities, city, directed);
+    fill_shortfall(
+        under_way(cities, city, directed),
+        city,
+        (attackers, guns),
+        workshop,
+        max_build,
+        directed,
+    )
+}
+
+fn fill_shortfall(
+    (building, building_guns): (usize, usize),
+    city: &OwnCity,
+    (attackers, guns): (usize, usize),
+    workshop: Workshop,
+    max_build: i32,
+    directed: bool,
+) -> Option<UnitKind> {
     let short = attackers.saturating_sub(building);
     let short_guns = guns.saturating_sub(building_guns);
     let battery =
@@ -487,15 +571,34 @@ pub(crate) fn wanted_kind(
     None
 }
 
+/// Every Director order, including Coinage substitutions, requires a
+/// current destination. A ship somewhere in the empire grants no route.
+fn committed(
+    memory: &Memory,
+    cities: &[OwnCity],
+    city: &OwnCity,
+    delivery: Option<&Delivery>,
+) -> Result<(usize, usize), &'static str> {
+    if !memory.director.enabled {
+        return Ok(under_way(cities, city, false));
+    }
+    let route = delivery.ok_or("route_lost")?;
+    if !route.serves(city.id) {
+        return Err("unreachable");
+    }
+    Ok(route.committed(cities, city.id))
+}
+
 /// Pick the missing role before asking the government what it costs.
 pub(crate) fn attacker_order(
     memory: &Memory,
     cities: &[OwnCity],
     city: &OwnCity,
     workshop: Workshop,
+    delivery: Option<&Delivery>,
 ) -> Result<UnitKind, &'static str> {
     let (_, wanted) = memory.campaigns.demand.ok_or("no_demand")?;
-    let (building, building_guns) = under_way(cities, city, memory.director.enabled);
+    let (building, building_guns) = committed(memory, cities, city, delivery)?;
     let attackers = usize::from(wanted);
     let guns = usize::from(memory.siege.demand);
     if building >= attackers && building_guns >= guns {
@@ -506,28 +609,26 @@ pub(crate) fn attacker_order(
     } else {
         i32::MAX
     };
-    wanted_kind(
-        cities,
+    let kind = fill_shortfall(
+        (building, building_guns),
         city,
-        attackers,
-        guns,
+        (attackers, guns),
         workshop,
         limit,
         memory.director.enabled,
     )
     .map(|kind| workshop.prefer_signature(city, memory, kind, limit))
-    .ok_or("unavailable")
+    .ok_or("unavailable")?;
+    if delivery
+        .and_then(|d| d.remaining)
+        .is_some_and(|ttl| workshop.eta(kind) as u32 >= ttl)
+    {
+        return Err("too_late");
+    }
+    Ok(kind)
 }
 
 // --- The peacetime strike force (wave 4A) ---
-
-/// The best attacker any of our cities can build.
-fn empire_attacker(cities: &[OwnCity], directed: bool) -> Option<UnitKind> {
-    cities
-        .iter()
-        .filter_map(|city| attacker_for(city, directed))
-        .max_by_key(|kind| (field_power(*kind, directed), -kind.stats().cost))
-}
 
 /// How many more units the treasury carries: the most (up to
 /// `STRIKE_MAX_BUILD`) whose added unit upkeep stays within
@@ -567,7 +668,31 @@ struct Strike {
 /// note is cleared, or records that our best attacker is outmatched so that
 /// research leans towards the next one.
 pub(super) fn prepare(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
-    let planned = strike_plan(&actor.view(), memory);
+    let mut planned = strike_plan(&actor.view(), memory);
+    if let Some(order) = &planned {
+        let note = order.note;
+        let route = Muster::new(
+            note.target,
+            note.rival,
+            note.staging,
+            order.voyage.is_some(),
+            true,
+            None,
+        );
+        if !route.register(
+            &actor.view(),
+            memory,
+            u16::from(note.wanted) + order.guns as u16,
+        ) {
+            actor.turn.trace(
+                "muster_stalled",
+                &format!("target={} peace", note.target.get()),
+            );
+            planned = None;
+        }
+    } else {
+        memory.muster = None;
+    }
     operations::prepare(actor, memory, planned.as_ref().and_then(|s| s.voyage));
     let plan = planned.as_ref().map(|s| s.note);
     let guns = planned.map_or(0, |s| s.guns.min(usize::from(u8::MAX)) as u8);
@@ -618,8 +743,6 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<Strike> {
     let seat = view.seat();
     let units = view.units();
     let force = free_force(Grid::new(view), memory, &units, false);
-    let kind = empire_attacker(&cities, memory.director.enabled);
-    let siege = empire_siege(&cities, memory.director.enabled);
     let affordable = affordable_units(view, memory);
     let turn = view.turn();
     let barred: BTreeSet<CityId> = memory
@@ -652,19 +775,21 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<Strike> {
         let ratio_now = rivals::ratio(view, memory, rival);
         let mut targets = appraise(view, memory, &land, rival, &force, &barred);
         if d.enabled && !memory.relief_due && !war::breaks_pact(view, memory, rival) {
-            let etas = targets
-                .iter()
-                .map(|target| (target.city.id, target.eta))
-                .collect();
+            let etas = walking_etas(memory, &land, &force, targets.iter());
             let overseas = naval::appraise(view, memory, &land, rival, &force, &barred, &etas);
-            // In peace, only a genuinely overseas objective justifies
-            // commissioning ships. A shortcut can wait for an existing war.
+            // A weak foothold can receive a ferry or be bypassed by an
+            // actual overseas army. A local shortcut is not a reason to
+            // commission a fleet while at peace.
             targets.extend(overseas.into_iter().filter(|target| {
                 let far = land.component((target.city.x, target.city.y));
                 !cities.iter().any(|c| land.component((c.x, c.y)) == far)
+                    || (!etas.contains_key(&target.city.id)
+                        && land.component(target.staging) != far
+                        && target.sea.as_ref().is_some_and(|s| s.force > 0))
             }));
         }
         for target in targets {
+            let (kind, siege, _) = workshops(&cities, d.enabled.then_some((&land, target.staging)));
             let staged = d.enabled.then(|| land.staged(&force, target.staging));
             let force = staged.as_deref().unwrap_or(&force);
             let trust_empty = target.eta <= TRUST_EMPTY_ETA;
@@ -854,19 +979,22 @@ fn expedition_size(
 
 /// What a city builds for the strike force, if it should: attackers still
 /// wanted beyond those under way elsewhere, in at most
-/// `STRIKE_CITY_SHARE` of our cities at once when `capped` (a city with
-/// nothing better to build is not held to it), and only in a city that
+/// `STRIKE_CITY_SHARE` of our reachable cities at once (only the
+/// original controller exempts idle cities), and only in a city that
 /// makes `STRIKE_MIN_SHIELDS` and finishes the unit within
 /// `STRIKE_MAX_BUILD_TURNS`.
 pub(crate) fn strike_unit(
     memory: &Memory,
     cities: &[OwnCity],
     city: &OwnCity,
-    shields: i32,
-    stored: i32,
+    workshop: Workshop,
     capped: bool,
+    delivery: Option<&Delivery>,
 ) -> Option<UnitKind> {
     let note = memory.strike?;
+    let Workshop {
+        shields, stored, ..
+    } = workshop;
     if note.outmatched
         || (note.wanted == 0 && memory.siege.strike == 0)
         || note.afford == 0
@@ -874,27 +1002,23 @@ pub(crate) fn strike_unit(
     {
         return None;
     }
-    let (attackers, guns) = under_way(cities, city, memory.director.enabled);
-    let cap =
-        ((cities.len() as f64 * memory.profile.campaign.strike_city_share).floor() as usize).max(1);
+    let (attackers, guns) = committed(memory, cities, city, delivery).ok()?;
+    let count = delivery.map_or(cities.len(), |d| d.workshops.len());
+    let cap = ((count as f64 * memory.profile.campaign.strike_city_share).floor() as usize).max(1);
     // The cities build what the treasury carries now; the rest waits for
     // the income to grow.
     let afford = usize::from(note.afford);
     let guns_wanted = usize::from(memory.siege.strike).min(afford);
     let wanted = usize::from(note.wanted).min(afford - guns_wanted);
-    if attackers + guns >= wanted + guns_wanted || (capped && attackers + guns >= cap) {
+    if attackers + guns >= wanted + guns_wanted
+        || ((capped || memory.director.enabled) && attackers + guns >= cap)
+    {
         return None;
     }
-    let workshop = Workshop {
-        shields,
-        stored,
-        distance: 0,
-    };
-    let kind = wanted_kind(
-        cities,
+    let kind = fill_shortfall(
+        (attackers, guns),
         city,
-        wanted,
-        guns_wanted,
+        (wanted, guns_wanted),
         workshop,
         memory.profile.campaign.strike_max_build_turns,
         memory.director.enabled,
@@ -911,8 +1035,20 @@ pub(crate) fn strike_unit(
 
 /// Where the reserve's strike units wait: the strike note's staging tile,
 /// while one of our cities stands there.
-pub(crate) fn strike_staging(view: &SeatView<'_>, memory: &Memory) -> Option<(i32, i32)> {
-    let staging = memory.strike?.staging;
+pub(crate) fn strike_staging(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    unit: &OwnUnit,
+) -> Option<(i32, i32)> {
+    let note = memory.strike?;
+    let staging = note.staging;
+    if memory.director.enabled
+        && (note.outmatched
+            || ((unit.x, unit.y) != staging
+                && view.travel_turns(unit.id, staging.0, staging.1).is_none()))
+    {
+        return None;
+    }
     view.cities()
         .iter()
         .any(|city| (city.x, city.y) == staging)

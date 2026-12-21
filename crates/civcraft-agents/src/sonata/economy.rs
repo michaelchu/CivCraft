@@ -703,6 +703,30 @@ fn war_room(policy: Economy, budget: BudgetForecast, treasury: i32, fund: i32) -
     (budget.net_gold() - budget.coinage + carry).max(0)
 }
 
+/// A real campaign can spend above the discretionary limit. Count only
+/// reliable revenue, though, and keep the common operating reserve unless
+/// we are responding to a loss or a short home guard.
+fn campaign_budget(
+    memory: &Memory,
+    mut budget: BudgetForecast,
+    earmarked: i32,
+    revolt: i32,
+    emergency: bool,
+) -> (BudgetForecast, i32) {
+    if !memory.director.enabled {
+        return (budget, revolt);
+    }
+    budget.deal_gold = budget.deal_gold.min(0);
+    let reserve = if emergency {
+        revolt
+    } else {
+        revolt
+            .max(memory.director.reserve.saturating_sub(earmarked))
+            .max(RESERVE_TURNS * (budget.unit_upkeep + budget.building_upkeep - budget.deal_gold))
+    };
+    (budget, reserve)
+}
+
 pub(crate) fn campaign_room(view: &SeatView<'_>, memory: &Memory, emergency: bool) -> i32 {
     if view.government() == Government::ANARCHY {
         return 0;
@@ -716,12 +740,15 @@ pub(crate) fn campaign_room(view: &SeatView<'_>, memory: &Memory, emergency: boo
     else {
         return 0;
     };
-    war_room(
-        policy,
+    let earmarked = research_commitment(view, memory);
+    let (budget, fund) = campaign_budget(
+        memory,
         budget,
-        (view.treasury() - research_commitment(view, memory)).max(0),
+        earmarked,
         strategy::revolution_fund(view, memory),
-    )
+        emergency,
+    );
+    war_room(policy, budget, (view.treasury() - earmarked).max(0), fund)
 }
 
 /// E15 steps 1-3: the luxury that calms the cities most cheaply (up to
@@ -1095,12 +1122,33 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         let units = view.units();
         let cities = view.cities();
         let eligible = |unit: &OwnUnit| {
-            unit.kind.is_military()
-                && unit.uses_support
-                && (!cities
-                    .iter()
-                    .any(|city| (city.x, city.y) == (unit.x, unit.y))
-                    || spare_in_city(unit, &units))
+            if !unit.kind.is_military() || !unit.uses_support {
+                return false;
+            }
+            let city = cities.iter().find(|c| (c.x, c.y) == (unit.x, unit.y));
+            if !memory.director.enabled {
+                return city.is_none() || spare_in_city(unit, &units);
+            }
+            if super::defense::retirement::protected(memory, unit)
+                || view.transport_of(unit.id).is_some()
+                || (unit.kind.is_naval() && !view.cargo(unit.id).is_empty())
+            {
+                return false;
+            }
+            city.is_none_or(|c| {
+                let plan = super::plans::garrison_plan(memory, c.id);
+                !super::defense::city_defender(unit.kind)
+                    || (!memory
+                        .home_guard
+                        .iter()
+                        .any(|guard| guard.tile == (c.x, c.y))
+                        && units.iter().any(|other| {
+                            other.id != unit.id
+                                && (other.x, other.y) == (c.x, c.y)
+                                && super::defense::holds_city(memory, other, c, plan)
+                                && view.transport_of(other.id).is_none()
+                        }))
+            })
         };
         let reserve = units.iter().find(|unit| {
             eligible(unit)
@@ -1230,6 +1278,34 @@ pub(crate) fn capital(view: &SeatView<'_>) -> Option<(i32, i32)> {
 mod tests {
     use super::super::constants::SCIENCE_FLOOR;
     use super::*;
+
+    #[test]
+    fn active_mobilization_respects_shared_cash_and_temporary_receipts() {
+        let mut memory = Memory::default();
+        let budget = BudgetForecast {
+            unit_upkeep: 10,
+            city_gold: 11,
+            deal_gold: 8,
+            ..Default::default()
+        };
+        assert_eq!(
+            campaign_budget(&memory, budget, 30, 40, false),
+            (budget, 40)
+        );
+        memory.director.enabled = true;
+        memory.director.reserve = 150;
+        let (b, reserve) = campaign_budget(&memory, budget, 30, 40, false);
+        assert_eq!(b.net_gold(), 1);
+        assert_eq!(reserve, 120);
+        assert_eq!(campaign_budget(&memory, budget, 30, 40, true).1, 40);
+        let debt = BudgetForecast {
+            deal_gold: -6,
+            ..budget
+        };
+        let (b, reserve) = campaign_budget(&memory, debt, 30, 40, false);
+        assert_eq!(b.net_gold(), -5);
+        assert_eq!(reserve, 160);
+    }
 
     #[test]
     fn war_spending_excludes_wealth_and_keeps_an_emergency_reserve() {

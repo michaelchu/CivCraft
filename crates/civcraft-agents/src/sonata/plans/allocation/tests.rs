@@ -155,6 +155,25 @@ fn no_double_spending_on_workers_and_no_credit_for_unfinished_buildings() {
 }
 
 #[test]
+fn research_room_is_shared_but_does_not_cancel_free_units_or_a_real_mission() {
+    let (m, mut s) = example();
+    let id = s.cities[0].id;
+    s.investment.troop_room = Some(1);
+    assert!(s.can_train(id, UnitKind::Bowman));
+    s.cities[1].production = Production::Building(Building::LIBRARY);
+    assert!(!s.can_train(id, UnitKind::Bowman));
+    assert!(s.can_train(id, UnitKind::Worker));
+    assert!(s.voyage_funded(id, UnitKind::Bowman));
+    s.support.as_mut().unwrap().free = Some(4);
+    assert!(s.can_train(id, UnitKind::Bowman));
+    s.cities[2].production = Production::Unit(UnitKind::Worker);
+    assert!(!s.can_train(id, UnitKind::Bowman));
+    s.threats.push(alert(id));
+    let (_, role) = super::super::select_production(&m, &s, &s.cities[0], Some(1), |_| false);
+    assert_eq!(role, "emergency");
+}
+
+#[test]
 fn a_dual_purpose_garrison_stays_when_a_campaign_opens() {
     let (mut m, mut s) = example();
     m.campaigns.demand = Some((CityId::new(80), 2));
@@ -173,9 +192,63 @@ fn a_dual_purpose_garrison_stays_when_a_campaign_opens() {
     super::super::assign_military(&mut m, &s, None);
     assert_eq!(m.assignment(s.units[0].id).unwrap().role, Role::Garrison);
     assert_eq!(super::super::defenders(&m, &s, home), 1);
-    // When sent into the field it cannot be budgeted as a second guard.
+    // Having a use on attack does not remove a stationary reserve. It
+    // becomes unavailable once it actually has a field assignment.
     m.assign(s.units[0].id, Role::Reserve, None);
+    assert_eq!(super::super::defenders(&m, &s, home), 1);
+    s.units[0].kind = UnitKind::Rifleman;
+    assert_eq!(super::super::defenders(&m, &s, home), 1);
+    let campaign = m
+        .open_plan(
+            PlanKind::Campaign,
+            Goal::City(CityId::new(80)),
+            Turn::new(50),
+        )
+        .unwrap();
+    m.assign(s.units[0].id, Role::Campaign, Some(campaign));
     assert_eq!(super::super::defenders(&m, &s, home), 0);
+}
+
+#[test]
+fn a_stationed_hybrid_reserve_frees_shields_for_research_until_committed() {
+    let (mut m, mut s) = example();
+    m.campaigns.demand = Some((CityId::new(80), 2));
+    let city = &s.cities[0];
+    s.units[0].kind = UnitKind::Rifleman;
+    m.assign(s.units[0].id, Role::Reserve, None);
+    let choose = |m: &Memory| super::super::select_production(m, &s, city, None, |_| false);
+    assert_eq!(choose(&m).0, Production::Building(Building::LIBRARY));
+    m.assign(s.units[0].id, Role::Explore, None);
+    assert_eq!(choose(&m).1, "garrison");
+}
+
+#[test]
+fn only_viable_research_displaces_a_speculative_strike() {
+    for b in [Building::LIBRARY, Building::UNIVERSITY] {
+        let (mut m, mut s) = example();
+        m.director.priorities.offense = 75;
+        s.states[0].1.specialty = Some(Specialty::Arsenal);
+        let unit = UnitKind::Bowman;
+        s.cities[0].build_choices = vec![Production::Unit(unit)];
+        let cost = |s: &Survey| {
+            let o = Orders::new(&m, s, &s.cities[0]);
+            (o.score(Bid::Strike(unit)), o.score(Bid::Campaign(unit)))
+        };
+        let no_project = cost(&s);
+        s.cities[0].build_choices.push(Production::Building(b));
+        let with_project = cost(&s);
+        assert!(with_project.0 < no_project.0);
+        assert_eq!(with_project.1, no_project.1);
+        let mut orders = Orders::new(&m, &s, &s.cities[0]);
+        orders.consider(Bid::Strike(unit));
+        orders.consider(Bid::Investment(b));
+        assert_eq!(orders.winner().unwrap().0, Production::Building(b));
+        s.spare_gold = 0;
+        assert_eq!(cost(&s), no_project);
+        s.spare_gold = 4;
+        s.states[0].1.trade = 1;
+        assert_eq!(cost(&s), no_project);
+    }
 }
 
 #[test]
@@ -270,6 +343,11 @@ fn an_off_turn_peace_ends_the_old_campaign_even_with_free_support() {
     m.campaigns.demand = Some((target, 1));
     s.support.as_mut().unwrap().free = Some(6);
     s.assault_target = Some((10, 8));
+    s.delivery = Some(campaigns::Delivery {
+        staging: (5, 2),
+        workshops: s.cities.iter().map(|c| c.id).collect(),
+        ..campaigns::Delivery::default()
+    });
     let pick = |m: &Memory, s: &Survey| {
         super::super::select_production(m, s, &s.cities[2], None, |_| true)
     };
@@ -302,4 +380,126 @@ fn an_off_turn_peace_ends_the_old_campaign_even_with_free_support() {
     m.director.support_room = 1;
     s.allocate(&m);
     assert_eq!(pick(&m, &s), (attack, "strike"));
+}
+
+#[test]
+fn strike_and_coinage_use_the_same_staging_and_queue_limit() {
+    let (mut memory, mut survey) = example();
+    let attack = Production::Unit(UnitKind::Archer);
+    let wealth = Production::Building(Building::COINAGE);
+    for city in &mut survey.cities {
+        city.build_choices = vec![attack, wealth];
+    }
+    let remote = survey.cities[0].id;
+    let outpost = survey.cities[1].id;
+    let depot = survey.cities[2].id;
+    memory.strike = Some(crate::sonata::memory::StrikeNote {
+        rival: 1,
+        target: CityId::new(42),
+        staging: (10, 2),
+        wanted: 6,
+        afford: 6,
+        outmatched: false,
+    });
+    let pick = |s: &Survey, idx: usize| {
+        super::super::select_production(&memory, s, &s.cities[idx], None, |_| false)
+    };
+    // Old saves and an invalidated port must wait for a new review.
+    assert_eq!(pick(&survey, 0), (wealth, "wealth"));
+    survey.delivery = Some(campaigns::Delivery {
+        staging: (10, 2),
+        workshops: vec![outpost, depot],
+        ..campaigns::Delivery::default()
+    });
+    assert!(!survey.delivery.as_ref().unwrap().serves(remote));
+    assert_eq!(pick(&survey, 0), (wealth, "wealth"));
+    // A queue across the ocean does not supply this front. With one
+    // reachable queue the next idle town may not bypass the strike share.
+    survey.cities[0].production = attack;
+    assert_eq!(pick(&survey, 2), (attack, "strike"));
+    survey.cities[1].production = attack;
+    assert_eq!(pick(&survey, 2), (wealth, "wealth"));
+
+    // Original Sonata keeps its historic uncapped Coinage substitution.
+    let original = Memory {
+        posture: Posture::Build,
+        strike: memory.strike,
+        ..Memory::default()
+    };
+    survey.allocate(&original);
+    survey.delivery = None;
+    assert_eq!(
+        super::super::select_production(&original, &survey, &survey.cities[2], None, |_| false),
+        (attack, "strike_fallback")
+    );
+}
+
+#[test]
+fn a_live_front_counts_ferries_and_rejects_late_or_duplicate_replacements() {
+    let (mut memory, mut survey) = example();
+    memory.posture = Posture::War;
+    memory.profile.planning.wartime = true;
+    memory.campaigns.demand = Some((CityId::new(42), 1));
+    memory.wartime.replacements = 1;
+    survey.replacements = (1, 0);
+    survey.assault_target = Some((14, 3));
+    survey.campaign_room = 2;
+    survey.delivery = Some(campaigns::Delivery {
+        staging: (15, 2),
+        workshops: vec![survey.cities[2].id],
+        ..campaigns::Delivery::default()
+    });
+    let town = &survey.cities[2];
+    assert_eq!(
+        survey.campaign_order(&memory, &survey.cities[0]),
+        Err("unreachable")
+    );
+    assert!(survey.campaign_order(&memory, town).is_ok());
+    survey.delivery.as_mut().unwrap().arriving = (1, 0);
+    assert_eq!(survey.campaign_order(&memory, town), Err("queued"));
+    assert_eq!(
+        survey.replacement_order(&memory, town),
+        Err("no_local_front")
+    );
+    let route = survey.delivery.as_mut().unwrap();
+    route.arriving = (0, 0);
+    route.remaining = Some(1);
+    assert_eq!(survey.campaign_order(&memory, town), Err("too_late"));
+    memory.campaigns.demand = None;
+    assert_eq!(
+        survey.replacement_order(&memory, town),
+        Err("no_local_front")
+    );
+    survey.replacement_fronts.push(town.id);
+    assert!(survey.replacement_order(&memory, town).is_ok());
+}
+
+#[test]
+fn the_first_wartime_transport_can_spend_campaign_room_for_waiting_reserves() {
+    let (mut m, mut s) = example();
+    m.posture = Posture::War;
+    m.naval.transports = 1;
+    s.spare_gold = -2;
+    s.campaign_room = 1;
+    let port = &s.cities[0];
+    let ship = UnitKind::Galley;
+    assert!(!s.can_train(port.id, ship));
+    assert!(!s.funds_wartime_ship(&m, port, ship));
+    let mut soldier = guard(port, UnitKind::Swordsman);
+    soldier.id = UnitId::new(8);
+    m.assign(soldier.id, Role::Reserve, None);
+    s.units.push(soldier.clone());
+    assert!(s.funds_wartime_ship(&m, port, ship));
+    assert!(!s.funds_wartime_ship(&m, port, UnitKind::Frigate));
+    s.campaign_room = 0;
+    assert!(!s.funds_wartime_ship(&m, port, ship));
+    s.campaign_room = 1;
+    m.director.crisis = true;
+    assert!(!s.funds_wartime_ship(&m, port, ship));
+    m.director.crisis = false;
+    m.assign(soldier.id, Role::Garrison, None);
+    assert!(!s.funds_wartime_ship(&m, port, ship));
+    m.assign(soldier.id, Role::Reserve, None);
+    s.cities[1].production = Production::Unit(ship);
+    assert!(!s.funds_wartime_ship(&m, &s.cities[0], ship));
 }

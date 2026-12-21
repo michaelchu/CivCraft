@@ -175,7 +175,11 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     director_naval::EXPLORE,
     director_naval::INTERCEPT,
     director_naval::BUILD,
+    director_naval::FIRST_TRANSPORT,
     director_naval::SECOND_WAVE,
     director_naval::SIEGE,
     director_naval::MUSTER,
+    director_naval::FERRY,
+    director_naval::RECALL,
+    director_naval::ISOLATED,
 ];

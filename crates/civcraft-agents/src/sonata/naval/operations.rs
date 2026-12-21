@@ -2,6 +2,7 @@
 //! no projected unit counts towards the campaign or declaration checks.
 //! Once a beachhead exists, one small follow-up convoy may support it.
 
+pub(super) mod ferry;
 mod supply;
 
 use super::{
@@ -121,12 +122,15 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) {
 pub(crate) fn reserved(memory: &Memory, id: UnitId) -> bool {
     let ops = &memory.maritime.operations;
     memory.director.enabled
-        && (ops.scout == Some(id) || ops.supply.is_some_and(|trip| trip.holds(id)))
+        && (ops.scout == Some(id)
+            || ops.supply.is_some_and(|trip| trip.holds(id))
+            || memory.maritime.ferry.holds(id))
 }
 
 /// An interrupted supply run may need its own extraction voyage.
 pub(super) fn room_for_voyage(memory: &Memory) -> bool {
-    let reserved = usize::from(memory.maritime.operations.supply.is_some());
+    let reserved = usize::from(memory.maritime.operations.supply.is_some())
+        + usize::from(memory.maritime.ferry.busy());
     memory.naval.voyages.len() + reserved < super::MAX_VOYAGES
 }
 
@@ -228,6 +232,9 @@ pub(crate) fn order(
     units: &[OwnUnit],
     city: &OwnCity,
 ) -> Option<UnitKind> {
+    if let Some(kind) = ferry::order(memory, cities, units, city) {
+        return Some(kind);
+    }
     let p = memory.maritime.operations.preparation?;
     let strike = memory.strike?;
     if !memory.director.enabled

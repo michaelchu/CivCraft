@@ -28,6 +28,7 @@
 //!   needs counterattacks a wounded enemy next to it when E2's odds are good.
 
 mod pressure;
+pub(super) mod retirement;
 
 use super::Actor;
 use super::campaigns::{direction, should_attack, value_self};
@@ -41,7 +42,8 @@ use super::constants::{
 use super::diplomacy::warned;
 use super::economy::{self, Ledger};
 use super::geometry::{Grid, distance, ring};
-use super::memory::{Goal, HomeGuard, Memory, PlanKind, RivalNote, Role};
+use super::memory::{Goal, HomeGuard, Memory, PlanId, PlanKind, RivalNote, Role};
+use super::naval;
 use super::odds;
 use super::plans::{Survey, best_defender, is_land_military};
 use super::profile::Defense;
@@ -201,6 +203,32 @@ pub(super) fn city_defender(kind: UnitKind) -> bool {
     is_land_military(kind) && kind.stats().defense > 0
 }
 
+/// A military job is exclusive, including before a voyage boards. A local
+/// reserve can hold the town until it actually receives a different order.
+pub(super) fn holds_city(
+    memory: &Memory,
+    unit: &OwnUnit,
+    city: &OwnCity,
+    garrison: Option<PlanId>,
+) -> bool {
+    let place = (city.x, city.y);
+    if !city_defender(unit.kind)
+        || naval::reserved(memory, unit.id)
+        || memory
+            .director
+            .fronts
+            .post(unit.id)
+            .is_some_and(|p| p != place)
+    {
+        return false;
+    }
+    match memory.assignment(unit.id) {
+        Some(job) if job.role == Role::Garrison => garrison.is_some() && job.plan == garrison,
+        Some(job) if job.role != Role::Reserve => false,
+        _ => (unit.x, unit.y) == place,
+    }
+}
+
 /// E7's minimum garrison: `MIN_GARRISON`, or `MIN_GARRISON_EXPOSED` on the
 /// coast or a border.
 pub(crate) fn exposed_minimum(view: &SeatView<'_>, city: &OwnCity) -> usize {
@@ -309,6 +337,11 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
             let defenders: Vec<&OwnUnit> = units
                 .iter()
                 .filter(|unit| (unit.x, unit.y) == place && city_defender(unit.kind))
+                .filter(|unit| {
+                    !memory.director.enabled
+                        || (!naval::reserved(memory, unit.id)
+                            && view.transport_of(unit.id).is_none())
+                })
                 .collect();
             // With nobody in the city, the best defender it could field.
             let stand_in = best_defender(city);
@@ -391,6 +424,7 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
             .iter()
             .filter(|unit| {
                 !city_defender(unit.kind)
+                    || naval::reserved(memory, unit.id)
                     || memory
                         .assignment(unit.id)
                         .is_some_and(|job| !matches!(job.role, Role::Garrison | Role::Reserve))
@@ -566,13 +600,20 @@ pub(crate) fn recall_campaigns(view: &SeatView<'_>, memory: &mut Memory, survey:
             .units
             .iter()
             .filter(|unit| (unit.x, unit.y) == place && city_defender(unit.kind))
+            .filter(|unit| {
+                !memory.director.enabled
+                    || (holds_city(memory, unit, city, Some(garrison))
+                        && view.transport_of(unit.id).is_none())
+            })
             .count();
         let mut members: Vec<(i32, &OwnUnit, f64)> = survey
             .units
             .iter()
             .filter(|unit| city_defender(unit.kind))
             // Wave 10: a unit aboard a ship at sea cannot walk home.
-            .filter(|unit| view.transport_of(unit.id).is_none())
+            .filter(|unit| {
+                !naval::reserved(memory, unit.id) && view.transport_of(unit.id).is_none()
+            })
             .filter_map(|unit| {
                 let job = memory.assignment(unit.id)?;
                 if job.role != Role::Campaign {
@@ -647,6 +688,7 @@ pub(super) fn ready_garrison(
     let plan = super::plans::garrison_plan(memory, city.id).and_then(|id| memory.plan(id));
     units
         .iter()
+        .filter(|u| !memory.director.enabled || holds_city(memory, u, city, plan.map(|p| p.id)))
         .filter(|unit| {
             ((unit.x, unit.y) == (city.x, city.y)
                 || plan.is_some_and(|p| p.units.contains(&unit.id)))
@@ -686,6 +728,7 @@ fn garrison_in_time(
         .units
         .iter()
         .filter(|unit| plan.units.contains(&unit.id) && city_defender(unit.kind))
+        .filter(|unit| !naval::reserved(memory, unit.id))
         .filter(|unit| {
             if memory.profile.planning.timely_relief {
                 return arrival.map_or_else(
@@ -806,6 +849,7 @@ pub(crate) fn recall_mustering(view: &SeatView<'_>, memory: &mut Memory, survey:
             .units
             .iter()
             .filter(|unit| city_defender(unit.kind) && unit.kind.can_fortify())
+            .filter(|unit| !naval::reserved(memory, unit.id))
             .filter(|unit| {
                 memory.assignment(unit.id).is_some_and(|job| {
                     job.role == Role::Campaign
@@ -903,6 +947,11 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
             units
                 .iter()
                 .filter(|unit| city_defender(unit.kind))
+                .filter(|u| {
+                    !memory.director.enabled
+                        || (holds_city(memory, u, &city, garrison.map(|p| p.id))
+                            && view.transport_of(u.id).is_none())
+                })
                 .filter(|unit| {
                     (unit.x, unit.y) == (city.x, city.y)
                         || garrison.is_some_and(|plan| plan.units.contains(&unit.id))
@@ -1098,7 +1147,15 @@ pub(crate) fn prepare_front(actor: &mut Actor<'_, '_>, memory: &Memory, survey: 
         let Some(city) = view.cities().into_iter().find(|own| own.id == threat.city) else {
             continue;
         };
-        let wanted = super::plans::production_request(&view, memory, survey, &city).0;
+        let (wanted, role, _) = super::plans::production_request(&view, memory, survey, &city);
+        // The survey predates this turn's campaign review. Preparation
+        // cannot reintroduce a stale military order just because its unit
+        // could defend. The reserve branch reprices current queues.
+        if memory.director.enabled
+            && !matches!(role, "walls" | "emergency" | "garrison" | "reserve")
+        {
+            continue;
+        }
         let defensive = match wanted {
             Production::Unit(kind) => city_defender(kind),
             Production::Building(building) => building == Building::CITY_WALLS,
@@ -1144,6 +1201,7 @@ pub(crate) fn upgrade_defenders(actor: &mut Actor<'_, '_>, memory: &Memory, surv
             .filter(|unit| {
                 (unit.x, unit.y) == place
                     && city_defender(unit.kind)
+                    && !naval::reserved(memory, unit.id)
                     && memory
                         .assignment(unit.id)
                         .is_none_or(|job| matches!(job.role, Role::Garrison | Role::Reserve))
@@ -1189,11 +1247,12 @@ pub(crate) fn upgrade_defenders(actor: &mut Actor<'_, '_>, memory: &Memory, surv
 /// Wave 6B: reserve units outdated as defenders (a Warrior once Spearmen can
 /// be built) that stand in one of our cities are upgraded where the
 /// treasury keeps its purchase floor, else disbanded there, adding to the
-/// city's build: they cost support, and a garrison that keeps one loses its
-/// city to the first real attacker. Attackers a strike force could use
-/// are kept; at most `MAX_RETIRES_PER_TURN` a turn.
+/// city's build. The Director requires verified savings and stronger
+/// defenders already at home. An obsolete attacker also needs a spare
+/// replacement. At most `MAX_RETIRES_PER_TURN` a turn.
 pub(crate) fn retire_outdated(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Survey) {
     let mut done = 0;
+    let directed = memory.director.enabled;
     let (units, cities) = {
         let view = actor.view();
         (view.units(), view.cities())
@@ -1202,8 +1261,10 @@ pub(crate) fn retire_outdated(actor: &mut Actor<'_, '_>, memory: &Memory, survey
         if done >= MAX_RETIRES_PER_TURN {
             return;
         }
+        let strike = super::campaigns::is_strike_kind(unit.kind);
         if !city_defender(unit.kind)
-            || super::campaigns::is_strike_kind(unit.kind)
+            || (directed && retirement::protected(memory, unit))
+            || (!directed && strike)
             || memory
                 .assignment(unit.id)
                 .is_none_or(|job| job.role != Role::Reserve)
@@ -1220,10 +1281,35 @@ pub(crate) fn retire_outdated(actor: &mut Actor<'_, '_>, memory: &Memory, survey
             continue;
         }
         let view = actor.view();
+        if directed && view.transport_of(unit.id).is_some() {
+            continue;
+        }
         let upgrade = view.upgrade_quote(unit.id).filter(|&(target, price)| {
             target.stats().defense > unit.kind.stats().defense
                 && view.treasury() - price >= purchase_floor(&view, memory)
         });
+        // Field modernization belongs to the campaigns planner. A viable
+        // upgrade also rules out disbandment of this reserve.
+        if strike && upgrade.is_some() {
+            continue;
+        }
+        let saving = if directed && upgrade.is_none() {
+            if super::strategy::war_footing(&view, memory) {
+                continue;
+            }
+            // A previous retirement this turn may already have reached
+            // free support or removed a defender. Re-read both here.
+            let mut local = view.units();
+            local.retain(|u| (u.x, u.y) == (city.x, city.y) && view.transport_of(u.id).is_none());
+            let Some(gold) =
+                retirement::saving(memory, survey, unit, city, &local, economy::support(&view))
+            else {
+                continue;
+            };
+            gold
+        } else {
+            0
+        };
         let (done_it, how) = match upgrade {
             Some((target, price)) => (
                 actor.apply(Command::UpgradeUnit {
@@ -1258,6 +1344,12 @@ pub(crate) fn retire_outdated(actor: &mut Actor<'_, '_>, memory: &Memory, survey
                 "defence_retired",
                 &format!("city {} {} {how}", city.id.get(), unit.kind.name()),
             );
+            if saving > 0 {
+                actor.turn.trace(
+                    "support_saved",
+                    &format!("city={} unit={} gpt={saving}", city.id.get(), unit.id.get()),
+                );
+            }
         }
     }
 }
@@ -1321,7 +1413,8 @@ pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, memory: 
                 .filter(|unit| (unit.x, unit.y) == place && city_defender(unit.kind))
                 .filter(|unit| {
                     !directed
-                        || (view.transport_of(unit.id).is_none()
+                        || (!naval::reserved(memory, unit.id)
+                            && view.transport_of(unit.id).is_none()
                             && memory
                                 .director
                                 .fronts

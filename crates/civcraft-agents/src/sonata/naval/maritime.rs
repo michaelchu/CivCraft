@@ -1,7 +1,10 @@
 //! The Director's ongoing projects are part of its own saved seat.
 //! These records have fixed bounds. Rebuild geography from sight each turn.
 use super::{
-    colonization::Colonies, exploration::Exploration, operations::Operations, patrol::Patrol,
+    colonization::Colonies,
+    exploration::Exploration,
+    operations::{Operations, ferry::Transfers},
+    patrol::Patrol,
 };
 use bincode::Options;
 use serde::{Deserialize, Serialize};
@@ -12,6 +15,7 @@ pub(crate) struct Maritime {
     pub(crate) exploration: Exploration,
     pub(crate) operations: Operations,
     pub(crate) patrol: Patrol,
+    pub(super) ferry: Transfers,
 }
 
 impl Maritime {
@@ -29,12 +33,52 @@ impl Maritime {
             .expect("bounded maritime record")
     }
 
+    fn checked(self) -> Option<Self> {
+        (self.colonies.valid()
+            && self.exploration.valid()
+            && self.patrol.valid()
+            && self.operations.valid()
+            && self.ferry.valid())
+        .then_some(self)
+    }
+
     pub(crate) fn restore(bytes: &[u8]) -> Option<Self> {
-        let notes: Self = Self::codec().deserialize(bytes).ok()?;
-        (notes.colonies.valid()
-            && notes.exploration.valid()
-            && notes.patrol.valid()
-            && notes.operations.valid())
-        .then_some(notes)
+        Self::codec().deserialize::<Self>(bytes).ok()?.checked()
+    }
+
+    /// The first four fields have the same wire order as the whole v16
+    /// maritime record. Do not infer a ferry from a siege or colony fleet.
+    pub(crate) fn restore_v16(bytes: &[u8]) -> Option<Self> {
+        let (colonies, exploration, operations, patrol) = Self::codec().deserialize(bytes).ok()?;
+        Self {
+            colonies,
+            exploration,
+            operations,
+            patrol,
+            ferry: Transfers::default(),
+        }
+        .checked()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v16_restores_the_original_fleets_without_creating_a_transfer() {
+        let state = Maritime::default();
+        let bytes = Maritime::codec()
+            .serialize(&(
+                &state.colonies,
+                &state.exploration,
+                &state.operations,
+                &state.patrol,
+            ))
+            .unwrap();
+        assert_eq!(Maritime::restore_v16(&bytes), Some(state.clone()));
+        assert!(Maritime::restore(&bytes).is_none());
+        assert!(Maritime::restore_v16(&state.save()).is_none());
+        assert!(Maritime::restore_v16(&bytes[..bytes.len() - 1]).is_none());
     }
 }

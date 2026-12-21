@@ -163,9 +163,13 @@ cargo run --offline --release --bin headless_sim -- \
 | `director-sea-explore` | 6 | An isolated Rome sails its Galley to chart unknown tiles while staying on safe water. |
 | `director-intercept` | 1 | A Frigate in port damages or sinks a hostile Galley on the adjacent Coast and survives. |
 | `director-overseas-build` | 20 | Rome completes a transport at peace when it has a strong land force and a known rival port across a charted channel. |
+| `director-first-transport` | 45 | With ready troops and limited free support, Director must build the first transport, sail, land and take the target in the original `sonata-sea-invasion` setup. |
 | `director-second-wave` | 25 | Rome captures the rival port and holds it as two Egyptian Swordsmen appear nearby. A reserve still at home at capture crosses later and reinforces that city while the home port stays defended. |
 | `director-siege-relief` | 20 | Egypt reinforces the port after the initial landing. A fresh reserve from a third Galley must reach the landing party before capture while the original fleet stays offshore and the home port remains guarded. |
 | `director-mixed-muster` | 8 | With Astronomy and no ocean safety for its Curragh, Portugal brings a Carrack across deep water alone. Both ships then sail together and deliver a Swordsman along the coast. |
+| `director-foothold` | 12 | Rome already has a friendly port on the enemy island. At least two original home reserves must cross as cargo, disembark there and leave the embarkation port defended. |
+| `director-ferry-recall` | 8 | The receiving port disappears while the ferry is at sea. All the original passengers must reach friendly home cities and disembark. |
+| `director-isolated-front` | 4 | Ocean blocks the crossing. A viable local workshop must start an attacker for the front while the three unreachable home cities avoid offensive orders. |
 
 The observations report the party's positions, ship and city identifiers or
 discoveries as applicable. These fixtures measure specific decisions under

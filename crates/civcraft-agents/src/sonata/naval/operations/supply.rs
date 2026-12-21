@@ -2,34 +2,35 @@
 //! borrowing its extraction ships. After conquest the same fleet can turn
 //! around at home, pick up occupation troops, and return to the new port.
 
-use super::Tile;
+use super::{Tile, ferry};
 use crate::sonata::{
     Actor,
     campaigns::{self, Land, can_assault, direction, own},
     constants::{GATHER_WAIT, MAX_VOYAGE_SHIPS, MAX_VOYAGES, RETURN_MAX_TURNS},
     defense,
     geometry::Grid,
-    memory::{CampaignNote, Goal, Memory, PlanId, Role, Voyage},
+    memory::{CampaignNote, Goal, Memory, PlanId, Role, Status, Voyage},
     naval::{
         HOMEWARD, LANDED, best_defence, claim, danger, free_ships, is_escort, is_transport,
         launch_risk, sail_fleet, step, voyage_sea,
     },
+    plans::Survey,
 };
 use civcraft_sim::agent_api::{CityId, Command, OwnUnit, SeatView, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Convoy {
-    city: CityId,
+    pub(super) city: CityId,
     // Only join the original siege. A later attempt at the same site
     // cannot inherit troops from a failed landing.
-    siege: Option<u16>,
-    port: Tile,
-    ship: UnitId,
-    escort: Option<UnitId>,
-    troops: [Option<UnitId>; 2],
-    since: u32,
-    sailed: bool,
+    pub(super) siege: Option<u16>,
+    pub(super) port: Tile,
+    pub(super) ship: UnitId,
+    pub(super) escort: Option<UnitId>,
+    pub(super) troops: [Option<UnitId>; 2],
+    pub(super) since: u32,
+    pub(super) sailed: bool,
 }
 
 impl Convoy {
@@ -49,7 +50,7 @@ impl Convoy {
                 .all(|&id| id != self.ship && Some(id) != self.escort)
     }
 
-    fn fleet(self) -> Voyage {
+    pub(super) fn fleet(self) -> Voyage {
         Voyage {
             port: self.port,
             ships: std::iter::once(self.ship).chain(self.escort).collect(),
@@ -58,14 +59,31 @@ impl Convoy {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Assignment<'a> {
+    Occupation,
+    Reinforce,
+    Ferry(&'a Survey, ferry::Need),
+}
+
+impl Assignment<'_> {
+    fn accepts(self, unit: &OwnUnit) -> bool {
+        match self {
+            Self::Occupation => defense::city_defender(unit.kind),
+            Self::Reinforce => defense::city_defender(unit.kind) && can_assault(unit.kind, true),
+            Self::Ferry(_, need) => need.accepts(unit.kind),
+        }
+    }
+}
+
 /// A city can donate only from its real surplus. Do not count an en route
 /// replacement or a soldier already sitting on a ship as a local defender.
-fn volunteers<'a>(
+pub(super) fn volunteers<'a>(
     view: &SeatView<'_>,
     memory: &Memory,
     units: &'a [OwnUnit],
     port: Tile,
-    occupation: bool,
+    job: Assignment<'_>,
 ) -> Vec<&'a OwnUnit> {
     let grid = Grid::new(view);
     let mut surplus = std::collections::BTreeMap::new();
@@ -80,24 +98,38 @@ fn volunteers<'a>(
                 (u.x, u.y) == at
                     && view.transport_of(u.id).is_none()
                     && defense::city_defender(u.kind)
-                    && memory
-                        .assignment(u.id)
-                        .is_some_and(|a| matches!(a.role, Role::Garrison | Role::Reserve))
+                    && memory.assignment(u.id).is_some_and(|a| {
+                        if matches!(job, Assignment::Ferry(..)) {
+                            // A garrison passing through on its way to a
+                            // different city is not a replacement here.
+                            a.status != Status::Healing
+                                && (a.role == Role::Reserve
+                                    || (a.role == Role::Garrison
+                                        && a.plan
+                                            .and_then(|p| memory.plan(p))
+                                            .is_some_and(|p| p.goal == Goal::City(city.id))))
+                        } else {
+                            matches!(a.role, Role::Garrison | Role::Reserve)
+                        }
+                    })
                     && !crate::sonata::naval::reserved(memory, u.id)
             })
             .count();
-        surplus.insert(
-            at,
-            local.saturating_sub(defense::exposed_minimum(view, &city)),
-        );
+        let mut keep = defense::exposed_minimum(view, &city);
+        if let Assignment::Ferry(survey, _) = job {
+            keep = keep.max(survey.need_of(city.id));
+            if survey.threatened(city.id) {
+                keep = local;
+            }
+        }
+        surplus.insert(at, local.saturating_sub(keep));
     }
     let mut candidates: Vec<_> = campaigns::free_force(grid, memory, units, false)
         .into_iter()
         .filter(|u| {
             let here = (u.x, u.y);
-            defense::city_defender(u.kind)
+            job.accepts(u)
                 && u.hp >= u.kind.stats().hp
-                && (occupation || can_assault(u.kind, true))
                 && view.transport_of(u.id).is_none()
                 && !memory.director.fronts.alerted(here)
                 && grid.distance(here, port) <= 5
@@ -105,10 +137,17 @@ fn volunteers<'a>(
         .collect();
     candidates.sort_by_key(|u| {
         let s = u.kind.stats();
-        let power = if occupation { s.defense } else { s.attack };
+        let power = match job {
+            Assignment::Occupation => s.defense,
+            Assignment::Ferry(_, need) if need.guards > 0 => s.defense,
+            _ => s.attack,
+        };
         (grid.distance((u.x, u.y), port), -power, -u.hp, u.id)
     });
     candidates.retain(|u| {
+        if !defense::city_defender(u.kind) {
+            return true;
+        }
         let Some(left) = surplus.get_mut(&(u.x, u.y)) else {
             return true;
         };
@@ -136,7 +175,7 @@ pub(crate) fn supply(
 ) {
     if !memory.director.enabled
         || memory.maritime.operations.supply.is_some()
-        || memory.naval.voyages.len() >= MAX_VOYAGES
+        || !super::room_for_voyage(memory)
         || memory.director.fronts.alerted(note.staging)
     {
         return;
@@ -182,7 +221,17 @@ pub(crate) fn supply(
             return;
         }
     }
-    let free = volunteers(&view, memory, &units, voyage.port, captured);
+    let free = volunteers(
+        &view,
+        memory,
+        &units,
+        voyage.port,
+        if captured {
+            Assignment::Occupation
+        } else {
+            Assignment::Reinforce
+        },
+    );
     if free.is_empty() {
         return;
     }
@@ -315,6 +364,7 @@ fn deliver(
     trip: Convoy,
     goal: &Destination,
     fleet: &Voyage,
+    ferry: bool,
 ) -> bool {
     let cargo = actor.view().cargo(trip.ship);
     let mut count = 0;
@@ -353,7 +403,11 @@ fn deliver(
     }
     if count != 0 {
         actor.turn.trace(
-            "expedition_reinforced",
+            if ferry {
+                "ferry_delivered"
+            } else {
+                "expedition_reinforced"
+            },
             &format!(
                 "city={} ship={} troops={count} siege={}",
                 trip.city,
@@ -367,7 +421,7 @@ fn deliver(
 
 /// Release soldiers still on land. A loaded ship enters the normal
 /// extraction path, which also handles a lost home port.
-fn extract(memory: &mut Memory, trip: Convoy, cargo: Vec<UnitId>, now: u32) {
+pub(super) fn extract(memory: &mut Memory, trip: Convoy, cargo: Vec<UnitId>, now: u32) {
     let mut fleet = trip.fleet();
     if !cargo.is_empty() && memory.naval.voyages.len() < MAX_VOYAGES {
         fleet.cargo = cargo;
@@ -380,37 +434,63 @@ fn extract(memory: &mut Memory, trip: Convoy, cargo: Vec<UnitId>, now: u32) {
     }
 }
 
-fn recall(actor: &mut Actor<'_, '_>, memory: &mut Memory, trip: Convoy, reason: &str) {
+pub(super) fn recall(
+    actor: &mut Actor<'_, '_>,
+    memory: &mut Memory,
+    trip: Convoy,
+    ferry: bool,
+    reason: &str,
+) {
     let view = actor.view();
     extract(memory, trip, view.cargo(trip.ship), view.turn());
     actor.turn.trace(
-        "expedition_recall",
+        if ferry {
+            "ferry_recall"
+        } else {
+            "expedition_recall"
+        },
         &format!("city={} ship={} reason={reason}", trip.city, trip.ship),
     );
 }
 
 pub(super) fn advance(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
-    let Some(mut trip) = memory.maritime.operations.supply.take() else {
+    let Some(trip) = memory.maritime.operations.supply.take() else {
         return;
     };
+    memory.maritime.operations.supply = run(actor, memory, trip, false);
+}
+
+/// Both reinforcement and inter-island ferry services use the same
+/// boarding rules, risk checks, arrival verification and extraction.
+pub(super) fn run(
+    actor: &mut Actor<'_, '_>,
+    memory: &mut Memory,
+    mut trip: Convoy,
+    ferry: bool,
+) -> Option<Convoy> {
     let view = actor.view();
     let Some(ship) = own(&view, trip.ship) else {
-        actor
-            .turn
-            .trace("expedition_recall", "reason=transport_lost");
-        return;
+        actor.turn.trace(
+            if ferry {
+                "ferry_recall"
+            } else {
+                "expedition_recall"
+            },
+            "reason=transport_lost",
+        );
+        return None;
     };
     let Some(destination) = Destination::resolve(&view, memory, trip) else {
-        recall(actor, memory, trip, "objective_lost");
-        return;
+        recall(actor, memory, trip, ferry, "objective_lost");
+        return None;
     };
     let elapsed = view.turn().saturating_sub(trip.since);
     if elapsed >= RETURN_MAX_TURNS
         || !view.cities().iter().any(|c| (c.x, c.y) == trip.port)
         || (!trip.sailed && memory.director.fronts.alerted(trip.port))
     {
-        recall(actor, memory, trip, "expired_or_home_at_risk");
-        return;
+        recall(actor, memory, trip, ferry, "expired_or_home_at_risk");
+        return None;
     }
     if memory
         .naval
@@ -419,8 +499,7 @@ pub(super) fn advance(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         .any(|v| v.ships.contains(&trip.ship))
     {
         // The first voyage still controls the ship as it returns.
-        memory.maritime.operations.supply = Some(trip);
-        return;
+        return Some(trip);
     }
     trip.escort = trip
         .escort
@@ -429,28 +508,35 @@ pub(super) fn advance(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let goal = destination.goal();
     let Some(path) = voyage_sea(&view, &fleet).course(&view, ship.kind, (ship.x, ship.y), goal)
     else {
-        recall(actor, memory, trip, "route_lost");
-        return;
+        recall(actor, memory, trip, ferry, "route_lost");
+        return None;
     };
     let units = view.units();
     let defenders = units.iter().filter(|u| fleet.ships.contains(&u.id));
     let risk = danger(&view, Grid::new(&view), &path, best_defence(defenders));
     if risk > launch_risk(memory.director.fronts.lost_at_sea(), trip.escort.is_some()) {
-        recall(actor, memory, trip, "unsafe_passage");
-        return;
+        recall(actor, memory, trip, ferry, "unsafe_passage");
+        return None;
     }
     if !trip.sailed {
         if (ship.x, ship.y) != trip.port || !view.cargo(trip.ship).is_empty() {
-            recall(actor, memory, trip, "ship_unavailable");
-            return;
+            recall(actor, memory, trip, ferry, "ship_unavailable");
+            return None;
         }
-        let mut free = volunteers(
-            &view,
-            memory,
-            &units,
-            trip.port,
-            matches!(destination, Destination::Port(_)),
-        );
+        let mut free = if ferry {
+            // Revalidated this turn against the current ground demand and
+            // donor defenses. Never replace a requested gun with a guard.
+            units
+                .iter()
+                .filter(|u| trip.troops.contains(&Some(u.id)))
+                .collect()
+        } else {
+            let job = match destination {
+                Destination::Port(_) => Assignment::Occupation,
+                Destination::Beach { .. } => Assignment::Reinforce,
+            };
+            volunteers(&view, memory, &units, trip.port, job)
+        };
         let mut waiting = Vec::new();
         let mut aboard = Vec::new();
         free.sort_by_key(|u| ((u.x, u.y) != trip.port, !trip.troops.contains(&Some(u.id))));
@@ -471,8 +557,7 @@ pub(super) fn advance(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             for id in waiting {
                 actor.apply(Command::GoTo(id, trip.port.0, trip.port.1));
             }
-            memory.maritime.operations.supply = Some(trip);
-            return;
+            return Some(trip);
         }
         let at_port = aboard.len();
         for id in aboard {
@@ -492,18 +577,23 @@ pub(super) fn advance(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 actor,
                 memory,
                 trip,
+                ferry,
                 if at_port == 0 {
                     "no_surplus"
                 } else {
                     "boarding_failed"
                 },
             );
-            return;
+            return None;
         }
         trip.troops = [cargo.first().copied(), cargo.get(1).copied()];
         trip.sailed = true;
         actor.turn.trace(
-            "expedition_dispatch",
+            if ferry {
+                "ferry_dispatch"
+            } else {
+                "expedition_dispatch"
+            },
             &format!(
                 "city={} ship={} troops={} risk={risk:.2}",
                 trip.city,
@@ -514,11 +604,17 @@ pub(super) fn advance(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     }
     sail_fleet(actor, memory, &fleet, goal);
     if own(&actor.view(), trip.ship).is_some_and(|s| (s.x, s.y) == goal)
-        && deliver(actor, memory, trip, &destination, &fleet)
+        && deliver(actor, memory, trip, &destination, &fleet, ferry)
     {
-        return;
+        return None;
     }
-    memory.maritime.operations.supply = Some(trip);
+    if ferry {
+        // A partial unload frees the landed unit immediately, even when
+        // another passenger cannot yet leave.
+        let cargo = actor.view().cargo(trip.ship);
+        trip.troops = [Some(*cargo.first()?), cargo.get(1).copied()];
+    }
+    Some(trip)
 }
 
 #[cfg(test)]

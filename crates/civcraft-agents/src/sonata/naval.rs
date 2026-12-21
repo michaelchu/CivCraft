@@ -33,6 +33,7 @@ pub(crate) mod exploration;
 mod formation;
 mod maritime;
 pub(crate) mod operations;
+pub(crate) use operations::ferry::in_transit;
 pub(crate) mod patrol;
 
 use super::Actor;
@@ -1098,7 +1099,7 @@ pub(crate) fn fit<'u>(
 /// Opens the voyage of a launched amphibious campaign (`plan`): its ships
 /// are held by it from now on.
 pub(crate) fn embark(memory: &mut Memory, plan: PlanId, sea: &SeaPlan, turn: u32) {
-    if memory.naval.voyages.len() >= MAX_VOYAGES {
+    if !operations::room_for_voyage(memory) {
         return;
     }
     let ships: Vec<UnitId> = sea
@@ -1839,6 +1840,7 @@ pub(crate) fn review(
     if memory.director.enabled {
         operations::act(actor, memory);
         colonization::act(actor, memory, survey);
+        operations::ferry::act(actor, memory, survey);
         patrol::act(actor, memory);
         exploration::act(actor, memory);
     } else {

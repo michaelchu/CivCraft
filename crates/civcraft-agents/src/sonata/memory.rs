@@ -26,7 +26,7 @@
 //! | naval block (wave 10) | [`NavalNotes`] |
 //! | city block (wave 13): count, then each | u16, [`CityNote`] |
 //! | refused sites (version 13): count, then each tile | u8, two i32 |
-//! | director only (v15+): strategy, maritime (v16+) and whether wartime follows | u16 count per fixed-int record, u8 |
+//! | director only (v15+): strategy, maritime (v16+), optional muster (v17+) and whether wartime follows | u16 length per record (zero for absent muster), u8 |
 //! | resolved tuning profile | fixed-width bincode fields, name length and UTF-8 name |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
@@ -133,7 +133,8 @@ pub(crate) const VERSION: u8 = 13;
 // Two flags, then strike, siege and city counts for each recent turn.
 const WARTIME_VERSION: u8 = 14;
 const VERSION_WITHOUT_MARITIME: u8 = 15;
-const DIRECTOR_VERSION: u8 = 16;
+const VERSION_WITHOUT_DELIVERY: u8 = 16;
+const DIRECTOR_VERSION: u8 = 17;
 /// The layout before the refused sites, still read.
 const VERSION_WITHOUT_REFUSED_SITES: u8 = 12;
 const VERSION_WITHOUT_FLEXIBLE_SCIENCE: u8 = 11;
@@ -631,6 +632,9 @@ pub(crate) struct Memory {
     pub(super) profile: Profile,
     pub(super) director: super::director::Director,
     pub(super) maritime: super::naval::Maritime,
+    /// The open request survives production prompts between two turns.
+    /// Routes themselves are always rebuilt from current seat knowledge.
+    pub(crate) muster: Option<super::campaigns::Muster>,
     pub(super) wartime: super::wartime::Assessment,
     pub(crate) posture: Posture,
     pub(crate) posture_since: u32,
@@ -1100,12 +1104,9 @@ impl Memory {
             out.i32(y);
         }
         if self.director.enabled {
-            let bytes = self.director.save();
-            out.u16(bytes.len() as u16);
-            out.0.extend_from_slice(&bytes);
-            let sea = self.maritime.save();
-            out.u16(sea.len() as u16);
-            out.0.extend_from_slice(&sea);
+            out.record(&self.director.save());
+            out.record(&self.maritime.save());
+            out.record(&self.muster.map(|m| m.save()).unwrap_or_default());
             out.u8(u8::from(self.profile.planning.wartime));
         }
         if self.profile.planning.wartime {
@@ -1347,15 +1348,15 @@ impl Memory {
             }
         }
         let wartime = if version >= VERSION_WITHOUT_MARITIME {
-            let len = usize::from(input.u16()?);
-            let end = input.at.checked_add(len)?;
-            memory.director = super::director::Director::restore(bytes.get(input.at..end)?)?;
-            input.at = end;
+            memory.director = super::director::Director::restore(input.record()?)?;
             if version >= DIRECTOR_VERSION {
-                let len = usize::from(input.u16()?);
-                let end = input.at.checked_add(len)?;
-                memory.maritime = super::naval::Maritime::restore(bytes.get(input.at..end)?)?;
-                input.at = end;
+                memory.maritime = super::naval::Maritime::restore(input.record()?)?;
+                let muster = input.record()?;
+                if !muster.is_empty() {
+                    memory.muster = Some(super::campaigns::Muster::restore(muster)?);
+                }
+            } else if version == VERSION_WITHOUT_DELIVERY {
+                memory.maritime = super::naval::Maritime::restore_v16(input.record()?)?;
             }
             input.flag()?
         } else {
@@ -1405,6 +1406,11 @@ impl Memory {
 struct Writer(Vec<u8>);
 
 impl Writer {
+    fn record(&mut self, bytes: &[u8]) {
+        self.u16(u16::try_from(bytes.len()).expect("bounded strategy record"));
+        self.0.extend_from_slice(bytes);
+    }
+
     fn u8(&mut self, value: u8) {
         self.0.push(value);
     }
@@ -1431,7 +1437,15 @@ struct Reader<'a> {
     at: usize,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn record(&mut self) -> Option<&'a [u8]> {
+        let len = usize::from(self.u16()?);
+        let end = self.at.checked_add(len)?;
+        let record = self.bytes.get(self.at..end)?;
+        self.at = end;
+        Some(record)
+    }
+
     fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
         let slice = self.bytes.get(self.at..self.at + N)?;
         self.at += N;
@@ -1675,18 +1689,31 @@ mod tests {
             notes.director.priorities.defense = 92;
             let bytes = notes.encode();
             assert_eq!(bytes[0], DIRECTOR_VERSION);
-            // A v15 campaign resumes with its original priorities, profile
-            // and wartime observations, and no new missions in progress.
+            // Versions 15 and 16 predate delivery planning. Neither should
+            // lose its existing priorities, profile or wartime observations.
             let prefix = notes.director.save();
             let at = bytes
                 .windows(prefix.len())
                 .position(|w| w == prefix)
                 .unwrap()
                 + prefix.len();
-            let mut prior = bytes.clone();
-            prior[0] = VERSION_WITHOUT_MARITIME;
-            prior.drain(at..at + 2 + notes.maritime.save().len());
-            assert_eq!(Memory::decode(&prior), Some(notes.clone()));
+            let muster_at = at + 2 + notes.maritime.save().len();
+            let mut v15 = bytes.clone();
+            v15[0] = VERSION_WITHOUT_MARITIME;
+            v15.drain(at..muster_at + 2);
+            assert_eq!(Memory::decode(&v15), Some(notes.clone()));
+            // Real encoding of default Maritime from 09683176, independent
+            // of changes to the current bincode representation.
+            let mut v16 = v15;
+            v16[0] = 16;
+            v16.splice(at..at, 40u16.to_le_bytes().into_iter().chain([0; 40]));
+            let restored = Memory::decode(&v16).unwrap();
+            assert_eq!(restored, notes);
+            assert_eq!(restored.encode(), bytes);
+            assert!(Memory::decode(&v16[..at + 41]).is_none());
+            let mut broken = bytes.clone();
+            broken[muster_at..muster_at + 2].copy_from_slice(&u16::MAX.to_le_bytes());
+            assert!(Memory::decode(&broken).is_none());
             let mut bad = bytes.clone();
             bad[at..at + 2].copy_from_slice(&u16::MAX.to_le_bytes());
             assert!(Memory::decode(&bad).is_none());
@@ -1831,6 +1858,7 @@ mod tests {
             + crate::sonata::director::Director::MAX_BYTES
             - directed.maritime.save().len()
             + crate::sonata::naval::Maritime::MAX_BYTES
+            + crate::sonata::campaigns::Muster::MAX_BYTES
             + 64;
         assert!(
             upper_bound <= MAX_MEMORY_BYTES,

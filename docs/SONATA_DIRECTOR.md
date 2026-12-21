@@ -117,11 +117,38 @@ occupied tiles. Meeting a new rival or losing a port can change the plan.
   objective again before departure. Preserve extraction capacity. A returning
   fleet with separated transports keeps responsibility for passengers even
   after its usual return window closes.
+- **Reinforcing a friendly island.** One ferry can carry up to two existing
+  reserves to a friendly port serving an attack, a peacetime assembly point
+  or an urgent defense. Check local production, the time to collect troops,
+  ship capacity, escort needs and the deadline before sailing. Recheck the
+  objective and passage while under way. Recall the passengers if the port
+  is lost. Once ashore they return to the regular land planner.
 - **Protecting the coast.** Track up to three local threats to ports and
   convoys. Available warships can intercept, bombard, screen a landing or
   withdraw to repair. A new escort competes for production against other
   uses of the port. A sighting of an enemy transport says nothing certain
   about its cargo.
+
+### Orders and upkeep
+
+For a ground attack, count available forces and production on the known
+landmass of the staging city. For a naval attack use the embarkation port.
+Connected land is an estimate. Movement still needs a legal path. An order
+records the full shortfall separately from the current production batch.
+Other workshops' queues, completed units since review and actual ferry
+passengers reduce duplicate orders. Only troops present count toward a
+launch. Cities considering Wealth use the same limits on strike production.
+If the shortfall stops improving for the build window plus one review
+interval, suspend the target and reconsider the strategy.
+
+Discretionary recruits must fit recurring revenue after existing queues,
+reserve replenishment and funded research. Allow for one more science step
+when it would shorten the current advance. Campaigns, colonization and
+emergencies keep their own checks. The first wartime transport for soldiers
+waiting in port can use campaign funds when regular income falls short.
+Dual-purpose troops can defend until
+committed elsewhere. In peacetime the Director may retire an obsolete
+reserve when it saves paid support and stronger defenders remain in place.
 
 Try the [registered naval scenarios](SCENARIOS.md) before a long campaign.
 For an island start in the example above, use `--seed 47 --landform archipelago
@@ -140,6 +167,9 @@ treasury nor measured probabilities of a game victory.
 | `director_evidence`, `civilization_strategy` | Catalog identity, two starting advances, preferences, traits and signature readiness. Aggression maps the catalog range −2…2 to 1…5. |
 | `research_route` | Held, best and selected objectives. Each entry gives the advance, estimated path length in turns or beakers, and relative value per cost. The target can include prerequisites. |
 | `city_roles`, `production_review`, `production_prompt` | Counts of city roles, individual choices, specialty, local constraints and ongoing commitments. A review is not a completion. |
+| `muster`, `muster_stalled` | Target, staging point, available workshops, requested batch, gap, queued and completed troops, passengers, last improvement and suspension. Paired counts give attackers then siege units. |
+| `ferry_order`, `ferry_plan`, `ferry_dispatch`, `ferry_delivered`, `ferry_recall` | A proposed transport, reserved crossing, boarding, verified unloading or return order. Count dispatched and delivered troops separately. |
+| `city_roles.troop_room`, `support_saved` | Allowance for extra recurring troop costs and the immediate gold per turn released by a successful retirement. |
 | `director_trade` | Candidate count before final screening and partners with a viable offer. Withheld options are filtered before submission. |
 | `regional_command`, `coastal_watch` | Threats, staffed reserves, recent setbacks and coastal orders. |
 | `sea_exploration` | Ship position after a scouting move and its intended frontier. Count distinct seats or destinations separately from orders. |
@@ -150,11 +180,12 @@ treasury nor measured probabilities of a game victory.
 | `war_readiness`, `operation_forecast` | Target and ready force, travel estimate, unique units, estimated combat success and casualties. A favorable assault can still fail to arrive. |
 | `victory_plan` | Race estimate, public rival pressure and progress. Scores, conquest, domination, city and empire culture, space and diplomatic routes depend on enabled conditions. A vote forecast uses known relations. A Sonata voter still supports itself when eligible and otherwise abstains. |
 
-The Director uses `agent_api` and the regular command checks. Version 16
-stores bounded strategy (640 bytes) and maritime (832 bytes) records plus
-the optional wartime block inside the existing 64 KiB seat allowance.
-Loading a version 15 Director preserves its strategy and starts with empty
-maritime notes. The chart is reconstructed from seat knowledge each turn.
+The Director uses `agent_api` and the regular command checks. Version 17
+stores strategy (up to 640 bytes), maritime plans including the ferry
+(832 bytes), an optional muster (40 bytes) and the optional wartime block
+within the existing 64 KiB seat allowance. Version 16 saves retain their
+fleets, with no initial ferry or muster. Version 15 preserves strategy and
+starts with empty maritime notes. Rebuild the chart from seat knowledge each turn.
 Original Sonata continues to write versions 13 or 14 and read earlier layouts.
 The Director works with imagining disabled. The existing per-turn imagination
 limits also apply when it is enabled.

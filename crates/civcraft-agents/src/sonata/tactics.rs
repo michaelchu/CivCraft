@@ -285,7 +285,7 @@ fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
     }
     // Wave 4A: the strike force waits in its staging city.
     if (campaigns::can_assault(unit.kind, memory.director.enabled) || siege)
-        && let Some(staging) = campaigns::strike_staging(&actor.view(), memory)
+        && let Some(staging) = campaigns::strike_staging(&actor.view(), memory, unit)
     {
         hold(actor, memory, unit, staging);
         return;

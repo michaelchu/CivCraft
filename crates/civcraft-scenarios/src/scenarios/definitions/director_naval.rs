@@ -14,6 +14,7 @@ use crate::{
 };
 
 mod colony;
+mod delivery;
 mod expedition;
 mod muster;
 mod patrol;
@@ -48,11 +49,21 @@ pub(super) const EXPLORE: Scenario = scenario("director-sea-explore", 6, patrol:
 pub(super) const INTERCEPT: Scenario = scenario("director-intercept", 1, patrol::intercept);
 
 pub(super) const BUILD: Scenario = scenario("director-overseas-build", 20, expedition::prepare);
+// Use the same tight support limit as the original invasion. Its ordinary
+// registration runs undirected Sonata, which uses a different budget.
+pub(super) const FIRST_TRANSPORT: Scenario = Scenario {
+    id: "director-first-transport",
+    agents: &[(ROME, "sonata-director")],
+    ..super::sonata_naval::INVASION
+};
 pub(super) const SECOND_WAVE: Scenario =
     scenario("director-second-wave", 25, expedition::reinforce);
 
 pub(super) const SIEGE: Scenario = scenario("director-siege-relief", 20, siege::reinforce);
 pub(super) const MUSTER: Scenario = scenario("director-mixed-muster", 8, muster::assemble);
+pub(super) const FERRY: Scenario = scenario("director-foothold", 12, delivery::reinforce);
+pub(super) const RECALL: Scenario = scenario("director-ferry-recall", 8, delivery::recall);
+pub(super) const ISOLATED: Scenario = scenario("director-isolated-front", 4, delivery::isolated);
 
 fn at(dx: i32, dy: i32) -> (i32, i32) {
     offset_native_by_map(PORT.0, PORT.1, dx, dy)

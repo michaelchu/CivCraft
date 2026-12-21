@@ -4,8 +4,8 @@ use super::forecast::{
     Attacker, Defender, Frozen, assumed_kind, bombardment, chance, defenders_of, fight, kills,
     observe, walls_take_shots,
 };
-use super::reinforcement::{demand, escort_from_reserve, prepare, reinforce};
-use super::targeting::{Target, appraise, free_force};
+use super::reinforcement::{Request, demand, escort_from_reserve, prepare, reinforce};
+use super::targeting::{Target, appraise, free_force, walking_etas};
 use super::{AssaultPolicy, can_assault};
 use super::{
     Land, MARCH, MUSTER, SAIL, SIEGE, at_war_with, can_take, full_strength, is_siege, phase_name,
@@ -25,7 +25,7 @@ use crate::sonata::odds::p_win_softened;
 use civcraft_sim::agent_api::{
     CityId, Command, OwnUnit, Pact, SeatView, Turn, TurnDuration, UnitId,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 // --- The campaign layer's turn ---
 
@@ -131,6 +131,7 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             actor.turn.trace("war_deferred", "reason=recover");
         }
         memory.campaigns.demand = None;
+        memory.muster = None;
         memory.siege.demand = 0;
         naval::demand(memory, None);
         memory.strike = None;
@@ -157,7 +158,7 @@ pub(super) fn bar(memory: &mut Memory, note: &CampaignNote, turn: u32) {
     bar_target(memory, city, turn);
 }
 
-fn bar_target(memory: &mut Memory, city: CityId, turn: u32) {
+pub(super) fn bar_target(memory: &mut Memory, city: CityId, turn: u32) {
     let barred = &mut memory.campaigns.barred;
     barred.retain(|&(id, until)| id != city && until > turn);
     barred.push((city, turn.saturating_add(BAR_TURNS)));
@@ -459,7 +460,7 @@ fn preview<'u>(
     let land = Land::new(view);
     let taken = unavailable_targets(memory, view.turn());
     let mut targets = appraise(view, memory, &land, rival, &force, &taken);
-    let etas = targets.iter().map(|t| (t.city.id, t.eta)).collect();
+    let etas = walking_etas(memory, &land, &force, targets.iter());
     targets.extend(naval::appraise(
         view, memory, &land, rival, &force, &taken, &etas,
     ));
@@ -596,6 +597,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             actor.turn.trace("campaign_held", "reason=relief_due");
         }
         memory.campaigns.demand = None;
+        memory.muster = None;
         memory.siege.demand = 0;
         naval::demand(memory, None);
         return;
@@ -616,10 +618,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         .collect();
     // Wave 10 (E20): rival cities our land does not reach, or reaches far
     // slower than the sea, as amphibious targets.
-    let etas: BTreeMap<CityId, i32> = targets
-        .iter()
-        .map(|(_, target)| (target.city.id, target.eta))
-        .collect();
+    let etas = walking_etas(memory, &land, &force, targets.iter().map(|(_, t)| t));
     for &rival in &wars {
         let by_sea = naval::appraise(&view, memory, &land, rival, &force, &taken, &etas);
         targets.extend(by_sea.into_iter().map(|target| (rival, target)));
@@ -667,7 +666,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             // troops or hulls. Keep escorts available for dangerous water.
             if let Some(sea) = target.sea.as_ref().filter(|s| s.recon && s.force > 0) {
                 return naval::ships_short(sea, 0, 0).then_some((
-                    (target.city.id, 0, 0),
+                    Request::default(),
                     *rival,
                     target,
                 ));
@@ -682,40 +681,68 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 staged.as_deref().unwrap_or(&force),
                 *rival,
                 target,
+                &land,
             );
             match &target.sea {
                 None => units.map(|wanted| (wanted, *rival, target)),
                 // Wave 10: an amphibious target may want ships rather than
                 // soldiers.
                 Some(sea) => {
-                    let (fresh, guns) = units.map_or((0, 0), |(_, fresh, guns)| (fresh, guns));
-                    let ships = naval::ships_short(sea, fresh, guns);
-                    (units.is_some() || ships).then_some((
-                        (target.city.id, fresh, guns),
-                        *rival,
-                        target,
-                    ))
+                    let need = units.unwrap_or_default();
+                    let ships = naval::ships_short(sea, need.fresh, need.guns);
+                    (units.is_some() || ships).then_some((need, *rival, target))
                 }
             }
         });
+        let wanted = if let Some((need, rival, target)) = wanted {
+            let id = target.city.id;
+            let route = super::Muster::new(
+                id,
+                rival as u8,
+                target.staging,
+                target.sea.is_some(),
+                false,
+                None,
+            );
+            if route.register(&view, memory, need.gap) {
+                wanted
+            } else {
+                actor
+                    .turn
+                    .trace("muster_stalled", &format!("target={} war", id.get()));
+                None
+            }
+        } else {
+            memory.muster = None;
+            None
+        };
         memory.campaigns.demand = wanted
-            .filter(|((_, attackers, guns), ..)| attackers + guns > 0)
-            .map(|((city, attackers, _), ..)| (city, attackers));
-        memory.siege.demand = wanted.map_or(0, |((_, _, guns), ..)| guns);
+            .filter(|(need, ..)| need.gap > 0)
+            .map(|(need, _, target)| (target.city.id, need.fresh));
+        memory.siege.demand = wanted.map_or(0, |(need, ..)| need.guns);
         naval::demand(
             memory,
-            wanted.and_then(|((_, fresh, guns), _, target)| {
-                target.sea.as_ref().map(|sea| (sea, fresh, guns))
+            wanted.and_then(|(need, _, target)| {
+                target.sea.as_ref().map(|sea| (sea, need.fresh, need.guns))
             }),
         );
-        if let Some(((_, wanted, guns), rival, target)) = wanted {
+        if let Some((
+            Request {
+                fresh: wanted,
+                guns,
+                ..
+            },
+            rival,
+            target,
+        )) = wanted
+        {
             actor.turn.trace(
                 "campaign_demand",
                 &format!(
                     "target {} of {rival}: K {:.2} of {} attackers against {} defenders, {wanted} more attackers, {guns} siege{}, turn {}",
                     target.city.id.get(),
                     target.kills,
-                    force.len(),
+                    if memory.director.enabled { land.staged(&force, target.staging).len() } else { force.len() },
                     target.defenders,
                     if target.sea.is_some() {
                         format!(
@@ -725,7 +752,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                     } else {
                         String::new()
                     },
-                    view.turn()
+                    turn
                 ),
             );
         }
@@ -803,6 +830,7 @@ fn commit(
         defender: assumed_kind(&defenders).map_or(0, |kind| kind.index() as u16 + 1),
     });
     memory.campaigns.demand = None;
+    memory.muster = None;
     memory.siege.demand = 0;
     naval::demand(memory, None);
     // Record launches whose chosen force falls short of the built-in

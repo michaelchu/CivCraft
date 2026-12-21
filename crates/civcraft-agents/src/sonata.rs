@@ -340,6 +340,9 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
     actor.turn.trace("support_budget", &support);
     if memory.director.enabled {
         actor.turn.trace("city_roles", &survey.allocation_report());
+        if let Some(report) = survey.delivery_report(memory) {
+            actor.turn.trace("muster", &report);
+        }
     }
     // One bounded trace per seat, even for a large empire.
     let mut decisions = std::collections::BTreeMap::new();

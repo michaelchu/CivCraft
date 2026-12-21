@@ -25,6 +25,7 @@ mod capability;
 mod execution;
 mod forecast;
 mod fronts;
+mod muster;
 mod planning;
 mod reinforcement;
 mod targeting;
@@ -36,6 +37,7 @@ pub(crate) use capability::{
 pub(crate) use execution::{bombard_outside, end_from_sea, execute, landing_check, own, stand};
 pub(crate) use forecast::{Attacker, city_value, defenders_of, forecast as estimate};
 pub(crate) use fronts::{Fronts, observe_fronts};
+pub(crate) use muster::{Delivery, Muster, ground_destination};
 pub(crate) use planning::{readiness, review};
 pub(crate) use reinforcement::{
     attacker_order, best_siege, strike_staging, strike_unit, wanted_kind,

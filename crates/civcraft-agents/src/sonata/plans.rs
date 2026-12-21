@@ -37,6 +37,8 @@ pub(crate) struct Survey {
     peace_restored: bool,
     investment: economy::investment::Forecast,
     replacements: (usize, usize),
+    replacement_fronts: Vec<CityId>,
+    delivery: Option<campaigns::Delivery>,
     assault_target: Option<(i32, i32)>,
     pub(crate) grid: Grid,
     pub(crate) turn: u32,
@@ -118,7 +120,43 @@ impl Survey {
         } else {
             (0, 0)
         };
-        let campaign_room = if mobilizing {
+        // A casualty can also be the campaign's missing attacker. Never
+        // raise a second army from the same loss. Without an objective,
+        // replace losses only on land shared with a known active front.
+        let replacement_fronts = if memory.director.enabled && replacements != (0, 0) && !mobilizing
+        {
+            let land = campaigns::Land::new(view);
+            let mut fronts: Vec<_> = view
+                .known_cities()
+                .iter()
+                .filter(|c| campaigns::at_war_with(view, c.owner))
+                .map(|c| land.component((c.x, c.y)))
+                .collect();
+            fronts.extend(
+                cities
+                    .iter()
+                    .filter(|c| {
+                        threats
+                            .iter()
+                            .any(|t| t.city == c.id && t.war_arrival.is_some())
+                    })
+                    .map(|c| land.component((c.x, c.y))),
+            );
+            cities
+                .iter()
+                .filter(|c| {
+                    let component = land.component((c.x, c.y));
+                    component != 0 && fronts.contains(&component)
+                })
+                .map(|c| c.id)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        // Once the army is ready, the only remaining campaign expense
+        // may be a transport. Keep the war budget available for that hull.
+        let need_lift = fighting && memory.director.enabled && memory.naval.transports > 0;
+        let campaign_room = if mobilizing || need_lift {
             economy::campaign_room(
                 view,
                 memory,
@@ -129,6 +167,8 @@ impl Survey {
         };
         let mut survey = Self {
             allocation: None,
+            replacement_fronts,
+            delivery: campaigns::Delivery::read(view, memory, &cities, &units),
             peace_restored: memory.director.enabled && war_posture && !fighting,
             assault_target: memory.campaigns.demand.and_then(|(id, _)| {
                 view.known_cities()
@@ -161,6 +201,10 @@ impl Survey {
         };
         survey.allocate(memory);
         survey
+    }
+
+    pub(super) fn delivery_report(&self, memory: &Memory) -> Option<String> {
+        self.delivery.as_ref()?.report(memory, &self.cities)
     }
 
     pub(super) fn state(&self, city: CityId) -> Option<&CityState> {
@@ -234,6 +278,56 @@ impl Survey {
         city: CityId,
         kind: UnitKind,
     ) -> bool {
+        self.order_funded(cities, slots, city, kind, true)
+    }
+
+    // A reserved colony party has a specific voyage. It must still clear
+    // the ordinary government support and investment floor.
+    fn voyage_funded(&self, city: CityId, kind: UnitKind) -> bool {
+        self.support
+            .is_some_and(|slots| self.order_funded(&self.cities, slots, city, kind, false))
+    }
+
+    /// The first transport for waiting soldiers may use the same limited
+    /// campaign funds as their recruitment. A second hull, a fleet scout
+    /// or a speculative build still needs ordinary recurring income.
+    fn funds_wartime_ship(&self, memory: &Memory, city: &OwnCity, kind: UnitKind) -> bool {
+        if self.can_train(city.id, kind) {
+            return true;
+        }
+        memory.director.enabled
+            && memory.posture == Posture::War
+            && !self.peace_restored
+            && !memory.director.crisis
+            && !memory.director.recovering
+            && !memory.relief_due
+            && !self.at_risk(city.id)
+            && memory.naval.transports > 0
+            && memory.campaigns.demand.is_none()
+            && naval::is_transport(kind)
+            && !self.units.iter().any(|u| naval::is_transport(u.kind))
+            && !self.cities.iter().any(|c| {
+                c.id != city.id
+                    && matches!(c.production, Production::Unit(k) if naval::is_transport(k))
+            })
+            && self.pending_upkeep(city.id, 1) <= self.campaign_room
+            && campaigns::free_force(self.grid, memory, &self.units, false)
+                .iter()
+                .any(|u| {
+                    (u.x, u.y) == (city.x, city.y)
+                        && campaigns::can_assault(u.kind, true)
+                        && kind.can_carry(u.kind)
+                })
+    }
+
+    fn order_funded(
+        &self,
+        cities: &[OwnCity],
+        slots: UnitSupport,
+        city: CityId,
+        kind: UnitKind,
+        discretionary: bool,
+    ) -> bool {
         if !kind.requires_support() {
             return true;
         }
@@ -241,6 +335,9 @@ impl Survey {
         let total = self.queue_cost(cities, Some(slots), city, 1);
         total == other
             || (total <= self.investment.floor.min(self.spare_gold)
+                && (!discretionary
+                    || !is_land_military(kind)
+                    || self.investment.permits_troops(total))
                 && self.allocation.is_none_or(|a| total <= a.support_room))
     }
 
@@ -264,6 +361,7 @@ impl Survey {
             .map_or(build, |eta| build.min(eta - 1));
         self.units.iter().any(|unit| {
             if unit.busy
+                || naval::reserved(memory, unit.id)
                 || campaigns::is_strike_kind(unit.kind)
                 || !defense::city_defender(unit.kind)
                 || unit.kind.stats().defense < kind.stats().defense
@@ -294,7 +392,11 @@ impl Survey {
             shields: state.map_or(0, |s| s.shield_surplus),
             stored: state.map_or(0, |s| s.shields_stored),
             distance: self
-                .assault_target
+                .delivery
+                .as_ref()
+                .filter(|d| d.remaining.is_none())
+                .map(|d| d.staging)
+                .or(self.assault_target)
                 .map_or(0, |target| self.grid.distance((city.x, city.y), target)),
         }
     }
@@ -320,6 +422,11 @@ impl Survey {
         // replacement just because an attacker can also defend a city.
         if self.threatened(city.id) || self.at_risk(city.id) {
             return Err("threat");
+        }
+        if memory.director.enabled
+            && (memory.campaigns.demand.is_some() || !self.replacement_fronts.contains(&city.id))
+        {
+            return Err("no_local_front");
         }
         let mut workshop = self.workshop(city);
         // Rebuild the field force independently of any distant invasion.
@@ -363,9 +470,20 @@ impl Survey {
         if self.threatened(city.id) {
             return Err("threat");
         }
-        let kind = campaigns::attacker_order(memory, &self.cities, city, self.workshop(city))?;
-        if kind.requires_support() && self.pending_upkeep(city.id, 1) > self.campaign_room {
-            return Err("upkeep");
+        let kind = campaigns::attacker_order(
+            memory,
+            &self.cities,
+            city,
+            self.workshop(city),
+            self.delivery.as_ref(),
+        )?;
+        if kind.requires_support() {
+            let cost = self.pending_upkeep(city.id, 1);
+            if cost > self.campaign_room
+                && (!memory.director.enabled || cost > self.pending_upkeep(city.id, 0))
+            {
+                return Err("upkeep");
+            }
         }
         if self
             .state(city.id)
@@ -386,8 +504,14 @@ impl Survey {
             order.sort_by_cached_key(|&i| {
                 let city = &self.cities[i];
                 let workshop = self.workshop(city);
-                campaigns::attacker_order(memory, &self.cities, city, workshop)
-                    .map_or(i32::MAX, |kind| workshop.eta(kind))
+                campaigns::attacker_order(
+                    memory,
+                    &self.cities,
+                    city,
+                    workshop,
+                    self.delivery.as_ref(),
+                )
+                .map_or(i32::MAX, |kind| workshop.eta(kind))
             });
         } else if self.replacements != (0, 0) {
             order.sort_by_cached_key(|&i| {
@@ -1013,22 +1137,24 @@ fn defenders(memory: &Memory, survey: &Survey, city: &OwnCity) -> usize {
         .iter()
         .filter(|unit| is_land_military(unit.kind))
         .filter(|unit| {
+            if memory.director.enabled {
+                // A request for attackers is not a departure order. As in
+                // fill_garrisons, a dual-purpose local reserve can defend
+                // until assigned to a campaign, voyage or another post.
+                let stats = unit.kind.stats();
+                return defense::holds_city(memory, unit, city, plan)
+                    && (!offensive
+                        || stats.defense >= stats.attack
+                        || memory
+                            .assignment(unit.id)
+                            .is_none_or(|job| job.role == Role::Garrison));
+            }
             let here = (unit.x, unit.y) == (city.x, city.y);
             let assigned = plan.is_some_and(|plan| {
                 memory
                     .assignment(unit.id)
                     .is_some_and(|job| job.role == Role::Garrison && job.plan == Some(plan))
             });
-            if memory.director.enabled {
-                // A campaign or an explorer passing through cannot hold
-                // this town. A hybrid assigned to it counts exactly once.
-                return assigned
-                    || (here
-                        && memory.assignment(unit.id).is_none_or(|job| {
-                            job.role == Role::Reserve
-                                && (!offensive || !campaigns::can_assault(unit.kind, true))
-                        }));
-            }
             (!offensive || !campaigns::is_strike_kind(unit.kind)) && (here || assigned)
         })
         .fold((0, 0), |(full, old), unit| {
@@ -1310,10 +1436,14 @@ fn select_production(
     let walls = Production::Building(Building::CITY_WALLS);
     // With dispatch enabled, count timely relief just as the rush pass does.
     let standing = ready.unwrap_or_else(|| {
+        let plan = garrison_plan(memory, city.id);
         survey
             .units
             .iter()
             .filter(|unit| is_land_military(unit.kind) && (unit.x, unit.y) == (city.x, city.y))
+            .filter(|unit| {
+                !memory.director.enabled || defense::holds_city(memory, unit, city, plan)
+            })
             .count()
     });
     let war_short = standing < need
@@ -1374,6 +1504,7 @@ fn select_production(
         .sum::<usize>();
     let spare = survey.units.iter().any(|unit| {
         is_land_military(unit.kind)
+            && !naval::reserved(memory, unit.id)
             && memory
                 .assignment(unit.id)
                 .is_some_and(|job| job.role == Role::Reserve)
@@ -1436,14 +1567,14 @@ fn select_production(
     if matches!(memory.posture, Posture::Build | Posture::Expand)
         && !saving
         && !survey.at_risk(city.id)
-        && let Some(state) = survey.state(city.id)
+        && (!memory.director.enabled || (have >= need && !survey.threatened(city.id)))
         && let Some(kind) = campaigns::strike_unit(
             memory,
             &survey.cities,
             city,
-            state.shield_surplus,
-            state.shields_stored,
+            survey.workshop(city),
             true,
+            survey.delivery.as_ref(),
         )
         && survey.can_train(city.id, kind)
         && let Some(pick) = orders.consider(Bid::Strike(kind))
@@ -1457,13 +1588,15 @@ fn select_production(
         && !survey.threatened(city.id)
         && !survey.at_risk(city.id)
     {
-        if let Some(kind) = naval::operations::order(memory, &survey.cities, &survey.units, city)
-            && survey.can_train(city.id, kind)
+        if (campaigns::ground_destination(memory).is_none() || survey.delivery.is_some())
+            && let Some(kind) =
+                naval::operations::order(memory, &survey.cities, &survey.units, city)
+            && survey.voyage_funded(city.id, kind)
         {
             orders.consider(Bid::Expedition(kind));
         }
         if let Some(kind) = naval::colony_order(memory, survey, city)
-            && survey.can_train(city.id, kind)
+            && survey.voyage_funded(city.id, kind)
         {
             orders.consider(Bid::Colony(kind));
         }
@@ -1489,7 +1622,7 @@ fn select_production(
             city,
             survey.spare_gold,
         )
-        && survey.can_train(city.id, kind)
+        && survey.funds_wartime_ship(memory, city, kind)
         && let Some(pick) = orders.consider(Bid::Naval(kind))
     {
         return pick;
@@ -1552,19 +1685,19 @@ fn select_production(
     if let Some(pick) = orders.winner() {
         return pick;
     }
-    // A city that would make Coinage builds for the strike force instead,
-    // beyond the share of cities (wave 4A): its shields have no other use.
-    if matches!(memory.posture, Posture::Build | Posture::Expand)
+    // Only the original controller exempts Coinage cities from the cap.
+    // Director orders competed above under one set of route and cost tests.
+    if !memory.director.enabled
+        && matches!(memory.posture, Posture::Build | Posture::Expand)
         && !saving
         && !survey.at_risk(city.id)
-        && let Some(state) = survey.state(city.id)
         && let Some(kind) = campaigns::strike_unit(
             memory,
             &survey.cities,
             city,
-            state.shield_surplus,
-            state.shields_stored,
+            survey.workshop(city),
             false,
+            None,
         )
         && survey.can_train(city.id, kind)
     {

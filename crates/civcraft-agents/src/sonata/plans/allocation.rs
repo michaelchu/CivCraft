@@ -7,7 +7,9 @@ use crate::sonata::{
     builds::{self, Category, Genus, Specialty},
     memory::{Memory, Posture, Role},
 };
-use civcraft_sim::agent_api::{Building, CityId, OwnCity, Production, UnitKind};
+use civcraft_sim::agent_api::{
+    Building, CityId, OwnCity, Production, UnitKind, allocate_trade, published_building_effects,
+};
 use std::cmp::Reverse;
 
 #[derive(Clone, Copy)]
@@ -189,7 +191,7 @@ impl Survey {
                 .count()
         };
         format!(
-            "settlers={} arsenal={} industry={} research={} trade={} culture={} port={} frontier={} resource={} growth={} workers={}/{} support_room={}",
+            "settlers={} arsenal={} industry={} research={} trade={} culture={} port={} frontier={} resource={} growth={} workers={}/{} support_room={} troop_room={}",
             count(Settlers),
             count(Arsenal),
             count(Industry),
@@ -202,8 +204,15 @@ impl Survey {
             count(Growth),
             self.units.iter().filter(|u| is_worker(u.kind)).count(),
             self.worker_target(),
-            self.allocation.map_or(0, |a| a.support_room)
+            self.allocation.map_or(0, |a| a.support_room),
+            self.investment.troop_room.unwrap_or_default()
         )
+    }
+
+    pub(in crate::sonata) fn support_constrained(&self, price: i32) -> bool {
+        price > self.spare_gold
+            || self.allocation.is_some_and(|a| price > a.support_room)
+            || !self.investment.permits_troops(price)
     }
 
     /// Ask threatened cities before anyone spends the last free slot. When
@@ -229,7 +238,17 @@ impl Survey {
         };
         let workshop = self.workshop(city);
         let need = if self.assault_target.is_some() {
-            campaigns::attacker_order(memory, &self.cities, city, workshop).ok()
+            campaigns::attacker_order(memory, &self.cities, city, workshop, self.delivery.as_ref())
+                .ok()
+        } else if memory.strike.is_some() {
+            campaigns::strike_unit(
+                memory,
+                &self.cities,
+                city,
+                workshop,
+                true,
+                self.delivery.as_ref(),
+            )
         } else if self.replacements != (0, 0) {
             self.replacement_order(memory, city).ok()
         } else {
@@ -280,6 +299,8 @@ impl Survey {
         let d = &memory.director;
         if !d.enabled
             || self.peace_restored
+            || memory.campaigns.demand.is_some()
+            || memory.strike.is_some_and(|note| !note.outmatched)
             || self.specialty(city.id) != Specialty::Arsenal
             || self.threatened(city.id)
             || self.at_risk(city.id)
@@ -441,7 +462,42 @@ impl<'a> Orders<'a> {
         workshop.distance = 0;
         let turns = workshop.eta(kind).min(20);
         let window = d.signature == Some(kind) && d.window >= 60;
-        base - turns + 10 * i32::from(window)
+        let delay = if matches!(bid, Bid::Strike(_)) {
+            self.deferred_science(turns)
+        } else {
+            0
+        };
+        base - turns + 10 * i32::from(window) - delay
+    }
+
+    /// A peacetime strike order delays the next research building by its
+    /// own construction time, even with free unit support. Use the city's
+    /// current trade and actual upkeep. Only a legal, affordable project
+    /// that can finish in time competes. Bound this preference at two
+    /// specialty bonuses so a signature window can still win a close bid.
+    fn deferred_science(&self, turns: i32) -> i32 {
+        let Some(state) = self.survey.state(self.city.id) else {
+            return 0;
+        };
+        let empire = building_budget(self.memory, self.survey, self.city);
+        let science = allocate_trade(state.trade, empire.rates).map_or(0, |a| a[0]);
+        [
+            Building::LIBRARY,
+            Building::UNIVERSITY,
+            Building::RESEARCH_LAB,
+        ]
+        .into_iter()
+        .filter(|&b| self.city.build_choices.contains(&Production::Building(b)))
+        .filter_map(|b| {
+            builds::utility(b, state, &empire, self.city.production)?;
+            // Building value also credits culture. Count only the
+            // marginal beakers in the cost of delaying research.
+            let bonus = published_building_effects(b, None).science_bonus_pct;
+            let gain = science * bonus / 100 - state.upkeep(b);
+            Some((gain * turns).clamp(0, 32))
+        })
+        .max()
+        .unwrap_or(0)
     }
 
     fn investment(&self, b: Building, role: Specialty) -> i32 {

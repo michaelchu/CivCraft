@@ -1,8 +1,8 @@
 //! Incremental building capacity. Keep the ordinary military and emergency
 //! budgets separate. Do not capitalize Wealth or assume future city growth.
 use super::{
-    Ledger, Memory, RESERVE_TURNS, RUSH_RESERVE_GOLD, SeatView, TREASURY_FLOOR, build_tax,
-    research_commitment, split,
+    Ledger, Memory, RESERVE_REFILL_TURNS, RESERVE_TURNS, RUSH_RESERVE_GOLD, SeatView,
+    TREASURY_FLOOR, build_tax, research_commitment, split,
 };
 use civcraft_sim::agent_api::{BudgetForecast, Government};
 
@@ -16,13 +16,20 @@ pub(crate) struct Forecast {
     pub(crate) tax: i32,
     pub(crate) refill: i32,
     pub(crate) bridge: i32,
+    /// Additional recurring gold for discretionary land orders, including
+    /// all the other queues. None preserves undirected Sonata's policy.
+    pub(crate) troop_room: Option<i32>,
 }
 
 impl Forecast {
     pub(crate) fn after(mut self, pending: i32) -> Self {
         self.floor -= pending;
         self.backed -= pending;
+        self.troop_room = self.troop_room.map(|room| room - pending);
         self
+    }
+    pub(crate) fn permits_troops(self, total: i32) -> bool {
+        self.troop_room.is_none_or(|room| total <= room)
     }
     pub(crate) fn condition(self) -> &'static str {
         if self.cash < self.reserve && self.backed < 0 {
@@ -44,6 +51,36 @@ impl Forecast {
             && self.floor + self.bridge >= price
             && net_value >= f64::from(price)
     }
+}
+
+/// Save room for one science step above the normal floor only if the
+/// current advance actually finishes earlier. The research planner alone
+/// can spend cash to reach a still higher rate.
+fn research_margin(normal: i32, turns: Option<i32>, faster: Option<(i32, i32)>) -> i32 {
+    faster
+        .filter(|&(_, eta)| eta < turns.unwrap_or(i32::MAX))
+        .map_or(normal, |(net, _)| normal.min(net))
+}
+
+/// Project the *new* reserve after all queued maintenance. Over the refill
+/// horizon, (net - orders) must both restore today's reserve and cover
+/// RESERVE_TURNS of the enlarged payroll. No windfall funds a permanent
+/// commitment. Cash already excludes the current research pledge.
+fn troop_room(net: i32, cash: i32, reserve: i32, upkeep: i32, finish: Option<(i32, i32)>) -> i32 {
+    let horizon = RESERVE_REFILL_TURNS;
+    let buffer = cash - RESERVE_TURNS * upkeep;
+    let room = net
+        .min((net * horizon + cash - reserve) / horizon)
+        .min((net * horizon + buffer) / (horizon + RESERVE_TURNS));
+    // If the current advance is already funded at a faster rate, cover
+    // only the extra deficit until it finishes, without reusing its cash.
+    let Some((income, turns)) = finish.filter(|&(_, t)| t > 0 && cash >= reserve) else {
+        return room.max(0);
+    };
+    let surplus = income.max(0);
+    let bridge = (surplus + (cash - reserve) / turns)
+        .min((surplus * turns + buffer) / (turns + RESERVE_TURNS));
+    room.min(surplus.max(bridge)).max(0)
 }
 
 pub(crate) fn forecast(view: &SeatView<'_>, memory: &Memory) -> Forecast {
@@ -72,15 +109,33 @@ pub(crate) fn forecast(view: &SeatView<'_>, memory: &Memory) -> Forecast {
         split(rates[2], tax, view.max_rate())
             .and_then(|r| view.budget_at_rates(r.as_array()))
             .filter(|b| b.disordered_cities <= current.disordered_cities)
-            .map(|b| super::recurring(b, memory.director.enabled) - refill)
     };
+    let net = |b| super::recurring(b, memory.director.enabled);
     let normal = project(tax);
-    let floor = normal.unwrap_or(0);
+    let floor = normal.map_or(0, |b| net(b) - refill);
     let backed = if view.government() == Government::ANARCHY || normal.is_none() {
         0
     } else {
-        project(tax + 10).unwrap_or(floor).max(floor)
+        project(tax + 10)
+            .map_or(floor, |b| net(b) - refill)
+            .max(floor)
     };
+    let troop_room = memory.director.enabled.then(|| {
+        let Some(base) = normal.filter(|_| view.government() != Government::ANARCHY) else {
+            return 0;
+        };
+        let turns = |b: BudgetForecast| view.research_turns_left(view.researching(), b.science);
+        let eta = turns(base);
+        let faster = if eta == Some(1) || tax < 10 {
+            None
+        } else {
+            project(tax - 10).and_then(|b| Some((net(b), turns(b)?)))
+        };
+        let margin = research_margin(net(base), eta, faster);
+        let upkeep = current.unit_upkeep + current.building_upkeep + (-current.deal_gold).max(0);
+        let finish = turns(current).map(|t| (net(current), t.min(policy.deficit_cover_turns)));
+        troop_room(margin, cash, reserve, upkeep, finish)
+    });
     Forecast {
         current,
         reserve,
@@ -90,12 +145,46 @@ pub(crate) fn forecast(view: &SeatView<'_>, memory: &Memory) -> Forecast {
         tax,
         refill,
         bridge: (cash - reserve).max(0) / policy.deficit_cover_turns,
+        troop_room,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_faster_advance_has_an_opportunity_cost_but_a_slider_tie_does_not() {
+        // Moving one step from +24 to -16 is useful at 11 -> 9 turns.
+        // At a four-turn minimum it simply wastes the same gold.
+        assert_eq!(research_margin(24, Some(11), Some((-16, 9))), -16);
+        assert_eq!(research_margin(24, Some(4), Some((-16, 4))), 24);
+        assert_eq!(research_margin(24, None, None), 24);
+        assert_eq!(research_margin(24, Some(7), Some((5, 6))), 5);
+    }
+
+    #[test]
+    fn discretionary_orders_share_rollover_and_funded_research() {
+        // Existing upkeep is 10. Each new gold also needs another 10
+        // in reserve. With no banked surplus the next 4 gold carry two.
+        let room = |cash, finish| troop_room(4, cash, 100, 10, finish);
+        assert_eq!(room(100, None), 2);
+        assert_eq!(room(140, None), 4);
+        // Cash is already net of the current research deficit. An extra
+        // 2/turn through the next 10 turns consumes the entire buffer.
+        assert_eq!(room(140, Some((0, 10))), 2);
+        assert_eq!(room(140, Some((4, 10))), 4);
+        assert_eq!(room(60, None), 0);
+        assert_eq!(troop_room(-16, 1000, 100, 10, None), 0);
+        let f = Forecast {
+            troop_room: Some(2),
+            ..Default::default()
+        };
+        assert!(f.permits_troops(2));
+        assert!(!f.permits_troops(3));
+        assert!(!f.after(1).permits_troops(2));
+        assert!(Forecast::default().permits_troops(3));
+    }
+
     #[test]
     fn investment_needs_cash_and_recurring_cover() {
         let f = Forecast {

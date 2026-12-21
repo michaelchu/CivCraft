@@ -31,6 +31,30 @@ pub(crate) struct Target {
     pub(crate) sea: Option<naval::SeaPlan>,
 }
 
+/// A short walk from an outpost with no army does not rule out an
+/// invasion from a stronger reserve overseas. Always keep the walk when
+/// the local force is ready or no other landmass has assault troops.
+pub(super) fn walking_etas<'a>(
+    memory: &Memory,
+    land: &Land,
+    force: &[&OwnUnit],
+    targets: impl Iterator<Item = &'a Target>,
+) -> BTreeMap<CityId, i32> {
+    targets
+        .filter(|target| {
+            !memory.director.enabled
+                || target.launchable
+                || !force.iter().any(|u| {
+                    let from = land.component((u.x, u.y));
+                    from != 0
+                        && from != land.component(target.staging)
+                        && super::can_assault(u.kind, true)
+                })
+        })
+        .map(|t| (t.city.id, t.eta))
+        .collect()
+}
+
 /// The tile beside `target` to attack from: known land, no city, no foreign
 /// unit seen on it; the nearest to `staging`, the better defended on a tie.
 pub(super) fn assault_tile(
@@ -253,10 +277,7 @@ pub(crate) fn opportunity(view: &SeatView<'_>, memory: &Memory, rival: usize) ->
     let by_land = appraise(view, memory, &land, rival, &force, &BTreeSet::new());
     // Wave 10: amphibious targets the fleet at hand could launch on count
     // too (E20).
-    let etas: BTreeMap<CityId, i32> = by_land
-        .iter()
-        .map(|target| (target.city.id, target.eta))
-        .collect();
+    let etas = walking_etas(memory, &land, &force, by_land.iter());
     let by_sea = naval::appraise(view, memory, &land, rival, &force, &BTreeSet::new(), &etas);
     let best = by_land
         .into_iter()

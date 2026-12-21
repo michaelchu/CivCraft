@@ -196,6 +196,7 @@ fn stage(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
                 .filter(|u| {
                     (u.x, u.y) == (c.x, c.y)
                         && city_defender(u.kind)
+                        && !super::naval::reserved(memory, u.id)
                         && view.transport_of(u.id).is_none()
                 })
                 .count();
@@ -226,6 +227,7 @@ fn stage(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
         .filter(|u| {
             if u.busy
                 || u.moves_left <= 0
+                || super::naval::reserved(memory, u.id)
                 || !city_defender(u.kind)
                 || !u.kind.can_fortify()
                 || super::campaigns::is_strike_kind(u.kind)
@@ -255,6 +257,7 @@ fn stage(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
                 .filter(|g| {
                     (g.x, g.y) == origin
                         && city_defender(g.kind)
+                        && !super::naval::reserved(memory, g.id)
                         && memory
                             .assignment(g.id)
                             .is_some_and(|a| a.plan == Some(local))
@@ -288,6 +291,7 @@ pub(super) fn allocate(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
         .units
         .iter()
         .filter(|unit| city_defender(unit.kind) && unit.kind.can_fortify())
+        .filter(|unit| !super::naval::reserved(memory, unit.id))
         .filter(|unit| {
             memory
                 .assignment(unit.id)
@@ -386,6 +390,7 @@ pub(super) fn dispatch(actor: &mut Actor<'_, '_>, memory: &mut Memory, survey: &
         for unit in &survey.units {
             if (unit.x, unit.y) == place
                 || unit.moves_left <= 0
+                || super::naval::reserved(memory, unit.id)
                 || !memory
                     .assignment(unit.id)
                     .is_some_and(|a| a.role == Role::Garrison && a.plan == Some(plan))

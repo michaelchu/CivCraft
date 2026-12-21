@@ -1272,6 +1272,8 @@ pub(crate) fn bombard_outside(actor: &mut Actor<'_, '_>, memory: &Memory) {
                 .is_none_or(|job| job.role != Role::Campaign)
         })
         .filter(|unit| is_siege(unit.kind) && cities.contains(&(unit.x, unit.y)))
+        .filter(|unit| !naval::reserved(memory, unit.id))
+        .filter(|unit| !memory.director.enabled || view.transport_of(unit.id).is_none())
         .collect();
     let mut shots = Vec::new();
     for shooter in shooters {
