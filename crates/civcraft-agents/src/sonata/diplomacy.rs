@@ -922,6 +922,8 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             "hostile"
         } else if !war::may_ask(memory, rival, turn) {
             "cooldown"
+        } else if !view.may_approach(rival) {
+            "silent"
         } else {
             rivals.push((rivals::expected(&view, memory, rival, TRADE), rival));
             continue;
@@ -1006,6 +1008,7 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         // or strategic needs. Keep lower-ranked alternatives available.
         let view = actor.view();
         let mine = usize::from(view.seat() > rival);
+        let later = view.answers_later(rival);
         let permitted = view.world_map_available(rival);
         let table = (sent > 0).then(|| view.trade_table(rival)).flatten();
         let Some((kind, offer, value)) = best_current(ranked, permitted, &mut stale, |kind, o| {
@@ -1046,6 +1049,16 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         }
         sent += 1;
         let accepted = actor.apply(Command::ProposeTreaty(rival, offer));
+        if later {
+            actor.turn.trace(
+                "deal_proposed",
+                &format!("{kind} to person {rival}, worth {value:.0}, waiting {accepted}"),
+            );
+            if accepted {
+                war::note_waiting(memory, rival, turn);
+            }
+            continue;
+        }
         executed += usize::from(accepted);
         actor.turn.trace(
             "deal_proposed",

@@ -33,15 +33,15 @@
 //!   war on a Sonata stronger than its army in sight, which fights on out
 //!   of its grudge. Seat 0 then razes two of Sonata's outlying towns where
 //!   Sonata cannot see who did it. Sonata counts them against the rival at
-//!   war (E13's `losing_r`), asks for peace at once, and, refused, offers it
-//!   again with gold.
+//!   war (E13's `losing_r`) and offers seat 0 peace with gold at once. The
+//!   offer waits for seat 0, a person, whose acceptance ends the war.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::Tech,
     sim::{
-        CityId, Concessions, HUMAN, Pact, Simulation, TreatyOffer, UnitKind,
+        CityId, Command, Concessions, HUMAN, Pact, Simulation, TreatyOffer, UnitKind,
         drive::Drive,
         fixtures::{CivPreset, TileSurface, WorldBuilder, capture_known_tiles},
         lifecycle::CityRemoval,
@@ -107,7 +107,7 @@ pub(super) const TRADE: Scenario = Scenario::new(
 
 pub(super) const SUE_FOR_PEACE: Scenario = Scenario::new(
     "sonata-sue-for-peace",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -676,6 +676,7 @@ fn setup_sue(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             razed: false,
             proposals: Vec::new(),
             pacts: Vec::new(),
+            accepted: None,
         }),
     )
 }
@@ -688,6 +689,8 @@ struct SueRun {
     /// Sonata's peace proposals: turn (0-based) and trace detail.
     proposals: Vec<(u32, String)>,
     pacts: Vec<&'static str>,
+    /// Whether seat 0 could take the offer that waited for it.
+    accepted: Option<bool>,
 }
 
 impl ScenarioRun for SueRun {
@@ -705,6 +708,8 @@ impl ScenarioRun for SueRun {
                     self.razed = true;
                 }
             }
+        } else if let Some(offer) = game.treaty_offer(SONATA) {
+            self.accepted = Some(game.apply(Command::AcceptOffer(SONATA, offer)));
         }
     }
 
@@ -751,9 +756,14 @@ impl ScenarioRun for SueRun {
                 detail: format!("(turn, proposal): {:?}", self.proposals),
             },
             Check {
-                name: "sonata_sue_offers_gold_when_refused",
+                name: "sonata_sue_offers_gold_when_losing",
                 passed: tribute,
                 detail: format!("(turn, proposal): {:?}", self.proposals),
+            },
+            Check {
+                name: "sonata_sue_acceptance_ends_the_war",
+                passed: self.accepted == Some(true) && self.pacts.last() == Some(&"Peace"),
+                detail: format!("accepted {:?}, pacts {:?}", self.accepted, self.pacts),
             },
         ]
     }

@@ -90,6 +90,21 @@ impl<'a> SeatView<'a> {
             && self.sim.diplomatic_meeting_possible(self.seat, rival)
     }
 
+    /// Whether a person decides for `rival`. An offer to a person waits for
+    /// their next turn: `ProposeTreaty` then returns true once it is put to
+    /// them, and the answer comes as diplomatic news. It lapses unanswered
+    /// when this seat's next turn comes.
+    pub fn answers_later(&self, rival: usize) -> bool {
+        self.sim.is_human_controlled(rival)
+    }
+
+    /// Whether the seat may propose something to `rival` now. With a person
+    /// it keeps silent for 32 turns after each approach.
+    pub fn may_approach(&self, rival: usize) -> bool {
+        self.can_meet(rival)
+            && (!self.answers_later(rival) || self.sim.may_approach_person(self.seat, rival))
+    }
+
     /// Revealed surplus resources on the other side of the trade screen.
     /// Eligibility and the terms of any actual offer are checked on submission.
     pub fn resource_imports(&self, rival: usize) -> Vec<Resource> {

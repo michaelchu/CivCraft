@@ -86,6 +86,15 @@ impl crate::sim::diplomacy::DiplomacyState {
             .insert((computer, person), turn + TALK_TURNS);
     }
 
+    /// Whether `computer` raised something with `person` too recently to do
+    /// so again.
+    pub(super) fn keeps_silent(&self, computer: usize, person: usize, turn: i32) -> bool {
+        self.dealings
+            .talked
+            .get(&(computer, person))
+            .is_some_and(|&until| turn < until)
+    }
+
     /// Whether `asker` threatens `asked` over the offer on the table.
     pub(in crate::sim) fn demanding(&self, asker: usize, asked: usize) -> bool {
         self.dealings.demands.contains(&(asker, asked))
@@ -187,12 +196,7 @@ impl Simulation {
                 || self.diplomacy.relations[&Self::relation_key(owner, person)]
                     .offer
                     .is_some()
-                || self
-                    .diplomacy
-                    .dealings
-                    .talked
-                    .get(&(owner, person))
-                    .is_some_and(|&until| self.turn < until)
+                || self.diplomacy.keeps_silent(owner, person, self.turn)
             {
                 continue;
             }

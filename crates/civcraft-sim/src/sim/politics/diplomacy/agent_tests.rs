@@ -4,7 +4,8 @@
 use super::*;
 use crate::sim::{
     AgentId, Brain, BrainTable, Building, CaptureResponse, CityId, Command, ControlMode,
-    EspionageMission, EspionageRisk, Government, Production, StubBrain, VassalKind, VassalTerms,
+    DiplomaticNews, EspionageMission, EspionageRisk, Government, Production, StubBrain, VassalKind,
+    VassalTerms,
 };
 
 const AGENT: usize = 1;
@@ -382,4 +383,80 @@ fn only_the_person_at_the_screen_answers_the_united_nations() {
     assert_eq!(game.election_question(), None);
     let election = game.last_election().expect("held");
     assert!(election.votes.contains(&(HUMAN, Some(candidates[0]))));
+}
+
+/// The agent at war with the person, and its bare offer of peace.
+fn agent_wants_peace() -> (Simulation, TreatyOffer) {
+    let mut game = game();
+    game.sign_pact(HUMAN, AGENT, Pact::War);
+    let peace = TreatyOffer {
+        pact: Some(Pact::Peace),
+        ..TreatyOffer::default()
+    };
+    (game, peace)
+}
+
+#[test]
+fn an_agents_offer_waits_for_the_person_to_accept() {
+    let (mut game, mut peace) = agent_wants_peace();
+    peace.terms[1].gold = 60;
+    // `StubBrain` refuses every deal: the agent is not asked again.
+    assert!(game.apply_for(AGENT, Command::ProposeTreaty(HUMAN, peace.clone())));
+    assert!(game.at_war(HUMAN, AGENT), "the person has not answered");
+    assert_eq!(game.treaty_offer(AGENT), Some(peace.clone()));
+    assert!(game.apply(Command::AcceptOffer(AGENT, peace)));
+    assert_eq!(game.pact(HUMAN, AGENT), Pact::Peace);
+    assert_eq!(golds(&game)[..2], [560, 440]);
+    assert_eq!(game.treaty_offer(AGENT), None);
+
+    // A trade works the same way.
+    let mut game = self::game();
+    let sale = tribute(HUMAN, AGENT, AGENT, 50);
+    assert!(game.apply_for(AGENT, Command::ProposeTreaty(HUMAN, sale.clone())));
+    assert_eq!(golds(&game)[..2], [500, 500]);
+    assert!(game.apply(Command::AcceptOffer(AGENT, sale)));
+    assert_eq!(golds(&game)[..2], [550, 450]);
+}
+
+#[test]
+fn an_agent_keeps_silent_after_an_approach_and_hears_of_a_refusal() {
+    let (mut game, peace) = agent_wants_peace();
+    let ask =
+        |game: &mut Simulation| game.apply_for(AGENT, Command::ProposeTreaty(HUMAN, peace.clone()));
+    game.players[AGENT].diplomatic_news.clear();
+    assert!(ask(&mut game));
+    assert!(!ask(&mut game), "one is waiting");
+    assert!(game.apply(Command::RefuseAudience(AGENT)));
+    assert!(game.at_war(HUMAN, AGENT));
+    assert_eq!(
+        game.players[AGENT].diplomatic_news,
+        [DiplomaticNews::ProposalRefused { by: HUMAN }]
+    );
+    game.turn += super::demands::TALK_TURNS - 1;
+    assert!(!ask(&mut game));
+    game.turn += 1;
+    assert!(ask(&mut game));
+}
+
+#[test]
+fn an_agents_unanswered_offer_lapses_but_a_renewal_of_peace_stays() {
+    let (mut game, peace) = agent_wants_peace();
+    assert!(game.apply_for(AGENT, Command::ProposeTreaty(HUMAN, peace.clone())));
+    game.advance_diplomatic_offers_for(AGENT);
+    assert_eq!(game.treaty_offer(AGENT), None);
+
+    let mut game = self::game();
+    game.send_ai_negotiated_offer(AGENT, HUMAN, &peace, "renew_peace");
+    game.advance_diplomatic_offers_for(AGENT);
+    assert!(game.renewing_peace(AGENT));
+}
+
+#[test]
+fn an_agent_cannot_offer_a_person_what_it_lacks() {
+    let mut game = game();
+    let offer = tribute(HUMAN, AGENT, AGENT, 501);
+    for offer in [offer, TreatyOffer::default()] {
+        assert!(!game.apply_for(AGENT, Command::ProposeTreaty(HUMAN, offer)));
+        assert_eq!(game.treaty_offer(AGENT), None);
+    }
 }

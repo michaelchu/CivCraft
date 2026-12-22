@@ -103,6 +103,8 @@ pub enum Command {
     ),
     #[allow(dead_code)]
     Negotiate(usize, super::Pact),
+    /// Offers a treaty. True means accepted, or, from an agent to a person,
+    /// that it waits for their answer.
     ProposeTreaty(usize, super::TreatyOffer),
     DemandTreaty(usize, super::TreatyOffer),
     ShareTreatyCityMap(usize, CityId),

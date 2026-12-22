@@ -243,14 +243,15 @@ classic religion pass that rule code runs must skip agent seats. An agent seat n
 today falls back to the classic choice for any seat (a city whose build became impossible),
 agent seats go through `Prompt` instead; human seats keep current behavior.
 
-For diplomacy, an agent seat counts as a computer player, not as a person: offers
+For diplomacy, an agent seat counts as a computer player, not as a person: offers to it
 resolve at once rather than waiting with a cooldown, and each side's consent comes from its
 own brain. The classic AI's valuation never decides for an agent. Sites that today use
 `is_ai_controlled` to mean "the other side is not a person" (for example in `offers.rs` and
 `needs.rs`) need that third question, separate from the two in "Two layers".
 
 Diplomacy is in scope: offers to an agent seat arrive as prompts, and an agent can propose
-through commands, so it can make peace. If extracting the classic AI's side of deals proves
+through commands, so it can make peace. An agent's offer to a person waits for that
+person's turn and is subject to the 32-turn silence of DIP-06 (2026-12-22). If extracting the classic AI's side of deals proves
 too large, stop and ask the owner before falling back to "agent seats decline everything".
 
 ### Proof that the interface works

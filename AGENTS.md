@@ -1816,7 +1816,8 @@ Sonata with its Director (the owner's default for Sonata, 2026-12-22); the
 classic AI plays without the flag. Such games save and load like any other, and
 a loaded save keeps its AI. There is no menu for it, by the owner's choice.
 An agent may refuse a person's demand (`Command::DemandTreaty`) as it may any
-offer.
+offer. Its own `ProposeTreaty` to a person waits for their turn, lapses when the
+agent's next turn comes, and keeps the 32 turns of silence (`put_to_person`).
 
 ## Comparison source checkout
 

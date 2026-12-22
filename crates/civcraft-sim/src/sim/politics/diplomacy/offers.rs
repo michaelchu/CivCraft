@@ -66,12 +66,69 @@ impl Simulation {
             .collect()
     }
 
-    /// The acting seat offers `offer` to `other`, who answers at once. As
+    /// Whether `computer` may raise something with `person` now: they can
+    /// meet, nothing waits for an answer, and the silence after its last
+    /// approach is over (DIP-06).
+    pub(in crate::sim) fn may_approach_person(&self, computer: usize, person: usize) -> bool {
+        self.diplomatic_meeting_possible(computer, person)
+            && self
+                .diplomacy
+                .relations
+                .get(&Self::relation_key(computer, person))
+                .is_some_and(|relation| relation.offer.is_none())
+            && !self.diplomacy.keeps_silent(computer, person, self.turn)
+    }
+
+    /// Leaves an agent's offer for a person to answer. True means that it
+    /// waits, not that it was accepted.
+    fn put_to_person(&mut self, agent: usize, person: usize, offer: &TreatyOffer) -> bool {
+        if !self.may_approach_person(agent, person)
+            || offer.vassalage.is_some()
+            || *offer == TreatyOffer::default()
+            || self.accepted_gifts(agent, person, offer).is_none()
+        {
+            return false;
+        }
+        self.send_ai_negotiated_offer(agent, person, offer, "agent_proposal");
+        if offer.pact == Some(Pact::Peace) && self.is_viewer(person) {
+            self.add_event(format!("{} offers peace.", self.players[agent].name));
+        }
+        true
+    }
+
+    /// Withdraws what an agent offered people last turn and they left
+    /// unanswered. A renewal of peace stays: only refusing it means war.
+    fn withdraw_agent_offers(&mut self, agent: usize) {
+        for person in self.campaign_civilizations() {
+            if person == agent || !self.is_human_controlled(person) {
+                continue;
+            }
+            let Some(relation) = self
+                .diplomacy
+                .relations
+                .get_mut(&Self::relation_key(agent, person))
+            else {
+                continue;
+            };
+            let at_peace = relation.pact == Pact::Peace;
+            if relation.offer.as_ref().is_some_and(|offer| {
+                offer.vassalage.is_none() && !(at_peace && offer.pact == Some(Pact::Peace))
+            }) {
+                relation.offer = None;
+            }
+        }
+    }
+
+    /// The acting seat offers `offer` to `other`, who answers at once, unless
+    /// an agent asks a person ([`Self::put_to_person`]). As
     /// everywhere, `offer.terms` lists the lower seat's side first. The
     /// feedback is for the person at the screen, so it is posted only when
     /// the actor is the viewer.
     pub(in crate::sim) fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
         let actor = self.actor();
+        if self.is_agent(actor) && self.is_human_controlled(other) {
+            return self.put_to_person(actor, other, &offer);
+        }
         if !self.computer_answers_for(other) || !self.can_negotiate(other) {
             return false;
         }
@@ -235,6 +292,12 @@ impl Simulation {
             let (a, b) = Self::relation_key(actor, other);
             self.ai_accepts_treaty_exchange(a, b, &offer.terms, self.pact(a, b))
                 && self.execute_offer_as(actor, other, &offer, Consent::Quoted)
+        } else if self.is_agent(other)
+            && self.is_human_controlled(actor)
+            && offer.vassalage.is_none()
+        {
+            // The agent stands by the offer it made.
+            self.execute_offer_as(actor, other, &offer, Consent::Quoted)
         } else {
             self.execute_offer_agreed(actor, other, &offer)
         };
@@ -716,6 +779,9 @@ impl Simulation {
 
 impl Simulation {
     pub(in crate::sim) fn advance_diplomatic_offers_for(&mut self, owner: usize) {
+        if self.is_agent(owner) {
+            self.withdraw_agent_offers(owner);
+        }
         self.advance_vassal_negotiations_for(owner);
         if owner == BARBARIANS || !self.is_classic(owner) || !self.player_alive(owner) {
             return;

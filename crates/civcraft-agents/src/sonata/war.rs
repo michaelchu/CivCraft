@@ -298,6 +298,60 @@ pub(crate) fn note_asked(memory: &mut Memory, rival: usize, turn: u32, accepted:
     }
 }
 
+/// An offer waits for a person's answer: only the cooldown starts, since
+/// nothing was accepted or refused yet.
+pub(crate) fn note_waiting(memory: &mut Memory, rival: usize, turn: u32) {
+    if let Some(book) = memory.diplomacy.book_mut(rival) {
+        book.asked_turn = turn.max(1);
+    }
+}
+
+/// The gold offered with peace, bounded by what we may spend.
+fn peace_gold(view: &SeatView<'_>, memory: &Memory, desire: f64) -> i32 {
+    let gold = tribute(
+        view.treasury(),
+        desire,
+        memory.profile.diplomacy.deal_margin,
+    );
+    if !memory.director.enabled {
+        return gold;
+    }
+    let gold = gold.min(diplomacy::spendable(view, memory));
+    if gold < MIN_TRIBUTE { 0 } else { gold }
+}
+
+/// Asks a person for peace. There is one try in a long while, so a side
+/// that has lost cities adds its gold at once.
+fn ask_person_for_peace(actor: &mut Actor<'_, '_>, memory: &mut Memory, rival: usize, desire: f64) {
+    let view = actor.view();
+    if !view.may_approach(rival) {
+        return;
+    }
+    let losing = memory
+        .diplomacy
+        .book(rival)
+        .is_some_and(|book| book.lost_in_war > 0);
+    let gold = if losing {
+        peace_gold(&view, memory, desire)
+    } else {
+        0
+    };
+    let (seat, turn) = (view.seat(), view.turn());
+    let mut offer = TreatyOffer {
+        pact: Some(Pact::Peace),
+        ..TreatyOffer::default()
+    };
+    offer.terms[usize::from(seat > rival)].gold = gold;
+    let waiting = actor.apply(Command::ProposeTreaty(rival, offer));
+    actor.turn.trace(
+        "peace_proposed",
+        &format!("to person {rival}, desire {desire:.2}, waiting {waiting}, tribute {gold}"),
+    );
+    if waiting {
+        note_waiting(memory, rival, turn);
+    }
+}
+
 /// At a review, nominate the highest-desire feasible target if its
 /// desire is above `DECLARE_AT`, and propose peace to every rival we are
 /// at war with whose desire is below `PEACE_AT`.
@@ -389,6 +443,10 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         if !may_ask(memory, rival, turn) {
             continue;
         }
+        if actor.view().answers_later(rival) {
+            ask_person_for_peace(actor, memory, rival, desire);
+            continue;
+        }
         let offer = TreatyOffer {
             pact: Some(Pact::Peace),
             ..TreatyOffer::default()
@@ -397,18 +455,7 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         let mut paid = 0;
         if !accepted {
             // Wave 8A: refused, peace is offered again with gold.
-            let view = actor.view();
-            let mut gold = tribute(
-                view.treasury(),
-                desire,
-                memory.profile.diplomacy.deal_margin,
-            );
-            if memory.director.enabled {
-                gold = gold.min(diplomacy::spendable(&view, memory));
-                if gold < MIN_TRIBUTE {
-                    gold = 0;
-                }
-            }
+            let gold = peace_gold(&actor.view(), memory, desire);
             if gold > 0 {
                 let mut offer = offer;
                 offer.terms[usize::from(seat > rival)].gold = gold;

@@ -9,8 +9,11 @@ computer seats.
 On the desktop, `cargo play --ai sonata` starts new games in which this Director
 plays every computer nation. Those games save, autosave and load normally, and a
 loaded save keeps its AI, so the flag is not needed (or accepted) with `--load`.
-Sonata answers a person's offers and demands but does not yet send any itself,
-peace included.
+Sonata sends a person offers, peace and trades alike. They wait as your turn opens,
+behind the usual audience question, and lapse when its next turn comes. It stands by
+an offer while it waits. As with every leader (DIP-06), it then says nothing for 32
+turns, whatever the answer. A nation that has lost cities to you may add gold to
+its peace offer.
 
 ## Try a short game
 
