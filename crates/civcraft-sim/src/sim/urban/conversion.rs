@@ -133,10 +133,10 @@ impl Simulation {
     /// The first step of a city's turn. True when it left its owner, which ends
     /// the city's turn.
     pub(in crate::sim) fn city_converts(&mut self, city_index: usize) -> bool {
-        let city = &mut self.cities[city_index];
+        let city = &self.cities[city_index];
         let id = city.id;
         if city.conversion_immunity > 0 {
-            city.conversion_immunity -= 1;
+            self.cities[city_index].conversion_immunity -= 1;
             return false;
         }
         self.conversions.offers.retain(|offer| offer.city_id != id);
@@ -151,11 +151,16 @@ impl Simulation {
             return false;
         }
         let (owner, id) = (city.owner, city.id);
+        let pressure = self.conversion_pressure(city);
         for rival in self.campaign_civilizations() {
-            if rival < first || rival == owner || !self.player_alive(rival) {
+            let drawn = pressure[rival];
+            if rival < first
+                || rival == owner
+                || (drawn.citizens + drawn.resisters == 0 && drawn.tiles <= 2)
+            {
                 continue;
             }
-            let (pull, range) = self.conversion_chance(&self.cities[city_index], rival);
+            let (pull, range) = self.conversion_chance(&self.cities[city_index], rival, drawn);
             if pull == 0 || self.rand_below(range) >= pull {
                 continue;
             }
@@ -176,41 +181,56 @@ impl Simulation {
         false
     }
 
+    /// Count each local source once, even when many nations are alive.
+    fn conversion_pressure(&self, city: &City) -> Vec<Pull> {
+        let mut pressure = vec![Pull::default(); self.players.len()];
+        for &(owner, count) in city.foreign_citizens.iter().rev() {
+            if let Some(pull) = pressure.get_mut(owner) {
+                pull.citizens = count;
+            }
+        }
+        // Reverse writes preserve the first matching cohort. As in
+        // resister_cohorts, only living foreign citizens can resist.
+        for &(owner, count) in city.resisters.iter().rev() {
+            if let Some(pull) = pressure.get_mut(owner) {
+                pull.resisters = count.min(pull.citizens);
+            }
+        }
+        for (_, _, x, y) in self.map_city_radius(city) {
+            if (x, y) != (city.x, city.y)
+                && let Some(owner) = self.tile(x, y).owner
+                && let Some(pull) = pressure.get_mut(owner)
+            {
+                pull.tiles += 1;
+            }
+        }
+        pressure
+    }
+
     /// The chance, as a share of a range, that `city` joins `rival` this turn.
-    fn conversion_chance(&self, city: &City, rival: usize) -> (i32, i32) {
-        let citizens = |cohorts: &[(usize, i32)]| {
-            cohorts
-                .iter()
-                .find(|&&(nation, _)| nation == rival)
-                .map_or(0, |&(_, count)| count)
-        };
-        let resisters: Vec<_> = city.resister_cohorts().collect();
-        let tiles = self
-            .map_city_radius(city)
-            .filter(|&(_, _, x, y)| {
-                (x, y) != (city.x, city.y) && self.tile(x, y).owner == Some(rival)
-            })
-            .count() as i32;
-        let drawn = Pull {
-            citizens: citizens(&city.foreign_citizens),
-            resisters: citizens(&resisters),
-            tiles,
-            ..Pull::default()
-        };
-        if drawn.citizens + drawn.resisters == 0 && drawn.tiles <= 2 {
+    fn conversion_chance(&self, city: &City, rival: usize, drawn: Pull) -> (i32, i32) {
+        let summaries = self.caches.city_summaries(self);
+        // For a landless rival keep the usual settler and imagined-seat
+        // checks, but only if it exerts pressure.
+        if summaries[rival].indices.is_empty() && !self.player_alive(rival) {
             return (0, 1);
         }
         let capital = |owner: usize| {
-            self.cities_owned_by(owner)
-                .find(|other| other.has_building(Building::PALACE))
-                .map(|capital| self.civ3_distance(capital.x, capital.y, city.x, city.y))
+            summaries[owner].capital.map(|i| {
+                let capital = &self.cities[i];
+                self.civ3_distance(capital.x, capital.y, city.x, city.y)
+            })
+        };
+        let culture = |owner: usize| {
+            self.culture_outside_cities(owner)
+                .saturating_add(summaries[owner].history)
         };
         Pull {
             disorder: city.anarchy > 0,
             celebrating: self.base_city_celebrating(city),
             leads_city: city.culture_of(rival) > city.culture_of(city.owner),
-            their_culture: self.civilization_culture(rival),
-            our_culture: self.civilization_culture(city.owner),
+            their_culture: culture(rival),
+            our_culture: culture(city.owner),
             garrison: self.garrison(city),
             capitals: capital(rival).zip(capital(city.owner)),
             lost_capital: self.conversions.lost_capitals.contains_key(&city.owner),

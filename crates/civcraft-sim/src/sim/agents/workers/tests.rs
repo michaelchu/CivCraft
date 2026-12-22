@@ -266,3 +266,24 @@ fn workers_ignore_embarked_attackers_until_they_land() {
     assert!(game.worker_in_danger(1, from));
     assert!(game.worker_routes(&worker).path(at).is_none());
 }
+
+#[test]
+fn worker_routes_with_planning_membership_match_global_occupancy() {
+    let mut game = game();
+    let from = (10, 20);
+    let at = offset_native_by_map(from.0, from.1, 1, 0);
+    let id = game.spawn_unit(1, UnitKind::Worker, from.0, from.1);
+    let worker = game.unit_by_id(id).unwrap().clone();
+    let carrier = game.spawn_unit(HUMAN, UnitKind::Helicopter, at.0, at.1);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, at.0, at.1);
+    for transport in [Some(carrier), None] {
+        game.units.last_mut().unwrap().transport = transport;
+        let expected = game.worker_routes(&worker);
+        game.begin_list_order_planning();
+        let indexed = game.worker_routes(&worker);
+        game.end_list_order_planning();
+        assert_eq!(indexed.costs, expected.costs);
+        assert_eq!(indexed.previous, expected.previous);
+        assert!(indexed.path(at).is_none());
+    }
+}

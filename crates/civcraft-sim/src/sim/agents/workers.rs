@@ -12,6 +12,7 @@ mod outworks;
 mod planning;
 pub(in crate::sim) use planning::WorkMap;
 use planning::WorkerPlan;
+use std::cell::OnceCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashSet};
 
@@ -47,6 +48,15 @@ impl Simulation {
     }
 
     fn worker_routes_to(&self, unit: &Unit, targets: Option<HashSet<usize>>) -> WorkerRoutes {
+        self.worker_routes_in(unit, targets, &OnceCell::new())
+    }
+
+    fn worker_routes_in(
+        &self,
+        unit: &Unit,
+        targets: Option<HashSet<usize>>,
+        zones: &OnceCell<WorkerRouteZoneCache>,
+    ) -> WorkerRoutes {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("worker.route_map");
         self.trace.count_operation("worker.route_maps_built", 1);
@@ -69,17 +79,23 @@ impl Simulation {
         // Foreign land takes a Right of Passage.
         let closed_land =
             |owner| not_allied(owner) && !self.diplomacy.passage_granted(owner, unit.owner);
-        let mut hostile_units = vec![false; self.tiles.len()];
-        for other in &self.units {
-            if not_allied(other.owner) && self.spots(unit.owner, other) {
-                hostile_units[self.map_wrap.index(other.x, other.y)] = true;
+        let hostile = |other: &Unit| not_allied(other.owner) && self.spots(unit.owner, other);
+        // Planning already maintains tile membership. Outside planning build a
+        // single occupancy map rather than scanning every unit for each tile.
+        let hostile_units = (!self.list_order.planning_active()).then(|| {
+            let mut blocked = vec![false; self.tiles.len()];
+            for other in &self.units {
+                if hostile(other) {
+                    blocked[self.map_wrap.index(other.x, other.y)] = true;
+                }
             }
-        }
-        self.trace.count_operation(
-            "worker.route_hostile_units_indexed",
-            self.units.len().try_into().unwrap_or(u64::MAX),
-        );
-        let route_zone_cache = WorkerRouteZoneCache::new(self);
+            self.trace.count_operation(
+                "worker.route_hostile_units_indexed",
+                self.units.len().try_into().unwrap_or(u64::MAX),
+            );
+            blocked
+        });
+        let route_zone_cache = zones.get_or_init(|| WorkerRouteZoneCache::new(self));
         let mut entries = vec![None; self.tiles.len()];
         let mut entry = |index: usize, x, y, zone_cache: &WorkerRouteZoneCache| {
             *entries[index].get_or_insert_with(|| {
@@ -87,9 +103,11 @@ impl Simulation {
                 // The stack and territory checks already require alliance; the
                 // city check requires military access. Together they cover the
                 // treaty check, without rescanning units or cities per edge.
-                if hostile_units[index]
-                    || tile.owner.is_some_and(closed_land)
+                if tile.owner.is_some_and(closed_land)
                     || zone_cache.foreign_city_at(self, unit.owner, index)
+                    || hostile_units
+                        .as_ref()
+                        .map_or_else(|| self.any_unit_at(x, y, hostile), |blocked| blocked[index])
                 {
                     WorkerRouteEntry::Blocked
                 } else if human_route && !tile.known_by[unit.owner] {
@@ -117,7 +135,7 @@ impl Simulation {
             targets.retain(|&index| {
                 let (x, y) = self.map_wrap.position(index);
                 !matches!(
-                    entry(index, x, y, &route_zone_cache),
+                    entry(index, x, y, route_zone_cache),
                     WorkerRouteEntry::Blocked
                 )
             });
@@ -152,7 +170,7 @@ impl Simulation {
                 if result.costs[next] <= spent {
                     continue;
                 }
-                let destination = entry(next, x, y, &route_zone_cache);
+                let destination = entry(next, x, y, route_zone_cache);
                 if matches!(destination, WorkerRouteEntry::Blocked) {
                     continue;
                 }

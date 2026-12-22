@@ -39,18 +39,36 @@ impl Simulation {
         // Resolve the new lookout immediately, before the next world refresh.
         // A city alone cannot introduce another leader.
         let mut contacts = std::collections::BTreeSet::new();
-        for lookout in self
-            .units
-            .iter()
-            .filter(|u| u.owner == owner && (u.x, u.y) == (x, y) && u.transport.is_none())
-        {
-            contacts.extend(self.border_contacts(lookout));
-            for unit in &self.units {
-                if unit.owner != owner
-                    && self.unit_sees(lookout, (unit.x, unit.y))
-                    && self.shows_its_nation_to(owner, unit)
-                {
-                    contacts.insert(unit.owner);
+        if self.list_order.planning_active() {
+            // During planning tile membership tracks arrivals and departures.
+            // Outside planning each tile query could rescan the entire roster.
+            for lookout in self
+                .tile_units_ordered(x, y)
+                .filter(|u| u.owner == owner && u.transport.is_none())
+            {
+                contacts.extend(self.border_contacts(lookout));
+                for (tx, ty) in self.tiles_in_sight(self.lookout(lookout)) {
+                    for unit in self.tile_units_ordered(tx, ty) {
+                        if unit.owner != owner && self.shows_its_nation_to(owner, unit) {
+                            contacts.insert(unit.owner);
+                        }
+                    }
+                }
+            }
+        } else {
+            for lookout in self
+                .units
+                .iter()
+                .filter(|u| u.owner == owner && (u.x, u.y) == (x, y) && u.transport.is_none())
+            {
+                contacts.extend(self.border_contacts(lookout));
+                for unit in &self.units {
+                    if unit.owner != owner
+                        && self.unit_sees(lookout, (unit.x, unit.y))
+                        && self.shows_its_nation_to(owner, unit)
+                    {
+                        contacts.insert(unit.owner);
+                    }
                 }
             }
         }
@@ -104,15 +122,23 @@ impl Simulation {
                 .get(&Self::relation_key(a, b))
                 .is_some_and(|relation| relation.first_contact.is_some())
         };
+        // Contacts are applied only after the scan. All units of an owner
+        // therefore have the same set of potential first encounters.
+        let mut unmet = vec![None; self.players.len()];
         let mut pairs = std::collections::BTreeSet::new();
         for unit in &self.units {
-            let (owner, index) = (unit.owner, self.map_wrap.index(unit.x, unit.y));
-            for (observer, sight) in seen.iter().enumerate() {
-                if observer != owner
-                    && sight[index]
-                    && !met(observer, owner)
-                    && self.shows_its_nation_to(observer, unit)
-                {
+            let owner = unit.owner;
+            let observers = unmet[owner].get_or_insert_with(|| {
+                (0..seen.len())
+                    .filter(|&observer| observer != owner && !met(observer, owner))
+                    .collect::<Vec<_>>()
+            });
+            if observers.is_empty() {
+                continue;
+            }
+            let index = self.map_wrap.index(unit.x, unit.y);
+            for &observer in observers.iter() {
+                if seen[observer][index] && self.shows_its_nation_to(observer, unit) {
                     pairs.insert(Self::relation_key(observer, owner));
                 }
             }

@@ -506,15 +506,25 @@ impl Simulation {
     /// with changes: it stands in for the real city with its id.
     fn city_losses(&self, city: &City, government: Government) -> CityLosses {
         let owner = city.owner;
+        let summaries = self
+            .caches
+            .repeated_loss_query(self.cities.stamp())
+            .then(|| self.caches.city_summaries(self));
+        let nation = summaries.as_ref().map(|owners| &owners[owner]);
         let others = || {
             self.cities_owned_by(owner)
                 .filter(|other| other.id != city.id)
         };
         let is_capital = city.has_building(Building::PALACE);
+        let stored_capital = nation
+            .and_then(|n| n.capital)
+            .map(|index| &self.cities[index]);
         let capital = if is_capital {
             city
-        } else if let Some(capital) = others().find(|city| city.has_building(Building::PALACE)) {
+        } else if let Some(capital) = stored_capital.filter(|other| other.id != city.id) {
             capital
+        } else if let Some(other) = others().find(|other| other.has_building(Building::PALACE)) {
+            other
         } else {
             // The original's check for a valid capital (0x4b81b7) comes before
             // Anarchy's total loss.
@@ -539,16 +549,57 @@ impl Simulation {
         let own_wonders = small_wonders(city);
         let mut wonders = own_wonders;
         let mut distance = if own_wonders > 0 { 0 } else { own_rank.0 };
-        let (mut cities, mut closer_cities) = (1, 0);
-        for other in others() {
-            cities += 1;
-            closer_cities += i32::from(rank_key(other) < own_rank);
-            let here = small_wonders(other);
-            if here > 0 {
-                wonders += here;
-                distance = distance.min(distance_to(other, city));
+        let (cities, closer_cities) = if let Some(nation) = nation
+            && stored_capital.is_some_and(|stored| {
+                (stored.id, stored.x, stored.y) == (capital.id, capital.x, capital.y)
+            }) {
+            let ranks = nation.ranks.get_or_init(|| {
+                let mut ranks: Vec<_> = nation
+                    .indices
+                    .iter()
+                    .map(|&i| rank_key(&self.cities[i]))
+                    .collect();
+                ranks.sort_unstable();
+                ranks
+            });
+            for &index in &nation.centers {
+                let other = &self.cities[index];
+                if other.id == city.id {
+                    continue;
+                }
+                let here = small_wonders(other);
+                if here > 0 {
+                    wonders += here;
+                    distance = distance.min(distance_to(other, city));
+                }
             }
-        }
+
+            let closer = ranks.partition_point(|key| *key < own_rank);
+            if ranks.get(closer) == Some(&own_rank) {
+                (ranks.len() as i32, closer as i32)
+            } else {
+                // A new site or a preview moving an existing city.
+                let previous = ranks.iter().position(|key| key.1 == city.id);
+                (
+                    ranks.len() as i32 + i32::from(previous.is_none()),
+                    closer as i32 - i32::from(previous.is_some_and(|i| i < closer)),
+                )
+            }
+        } else {
+            // A one-off query or a preview that changes the Palace location.
+            let (mut cities, mut closer_cities) = (1, 0);
+            for other in others() {
+                cities += 1;
+                closer_cities += i32::from(rank_key(other) < own_rank);
+                let here = small_wonders(other);
+                if here > 0 {
+                    wonders += here;
+                    distance = distance.min(distance_to(other, city));
+                }
+            }
+
+            (cities, closer_cities)
+        };
 
         let base_optimal = Civ3WorldSize::closest_to_area(self.tiles.len()).optimal_cities;
         let optimal = self.optimal_cities_with(owner, class, wonders);

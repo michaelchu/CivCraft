@@ -67,10 +67,15 @@ impl Simulation {
         if owner == BARBARIANS || !self.is_classic(owner) {
             return;
         }
+        // Enemy status is constant for the selection pass. Check each
+        // represented nation once, including its survival and war plans.
+        let mut hostile = vec![None; self.players.len()];
         let mut enemies: Vec<&City> = self
             .cities
             .iter()
-            .filter(|city| self.treats_as_enemy(owner, city.owner))
+            .filter(|city| {
+                *hostile[city.owner].get_or_insert_with(|| self.treats_as_enemy(owner, city.owner))
+            })
             .collect();
         if enemies.is_empty() {
             return;
@@ -193,6 +198,29 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::{HUMAN, Terrain, offset_native_by_map};
+
+    #[test]
+    fn global_target_selection_preserves_ties_and_refreshes_garrisons() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.sign_pact(1, HUMAN, crate::sim::Pact::War);
+        let home = (20, 24);
+        let left = offset_native_by_map(home.0, home.1, -4, 0);
+        let right = offset_native_by_map(home.0, home.1, 4, 0);
+        game.create_city(1, home.0, home.1);
+        game.create_city(HUMAN, left.0, left.1);
+        game.create_city(HUMAN, right.0, right.1);
+        let first = game.cities[1].id;
+        let second = game.cities[2].id;
+        for _ in 0..3 {
+            game.spawn_unit(1, UnitKind::Swordsman, home.0, home.1);
+        }
+        game.choose_all_land_targets();
+        assert!(game.ai.memory.land_targets.contains(&(1, first)));
+        game.spawn_unit(HUMAN, UnitKind::Spearman, left.0, left.1);
+        game.choose_all_land_targets();
+        assert!(game.ai.memory.land_targets.contains(&(1, second)));
+        assert!(!game.ai.memory.land_targets.contains(&(1, first)));
+    }
 
     #[test]
     fn only_adjacent_reinforcements_get_double_weight() {

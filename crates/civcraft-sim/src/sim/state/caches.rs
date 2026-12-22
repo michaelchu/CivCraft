@@ -8,11 +8,14 @@
 
 use crate::sim::state::entity_ids::{CityId, UnitId};
 use crate::sim::{City, Unit};
+mod cities;
 mod entities;
 
 #[derive(Clone, Default)]
 pub(in crate::sim) struct QueryCaches {
     entities: entities::EntityIndexes,
+    last_loss_query: std::cell::Cell<Option<u64>>,
+    cities: std::cell::RefCell<Option<cities::CityIndex>>,
 }
 
 impl QueryCaches {

@@ -187,3 +187,23 @@ fn a_refresh_that_learns_nothing_leaves_the_tiles_and_cities_untouched() {
     assert!(game.tiles[far].known_by[HUMAN]);
     assert_ne!(game.tiles.stamp(), before.0);
 }
+
+#[test]
+fn scoped_pruning_consults_only_the_sites_own_observer() {
+    let (mut game, _) = movement_game();
+    let near = game.map_wrap.index(10, 24);
+    let far = game.map_wrap.index(30, 8);
+    let mut seen = vec![vec![false; game.tiles.len()]; game.players.len()];
+    seen[1][near] = true;
+    seen[1][far] = true;
+    for key in [(1, near), (1, far), (HUMAN, near)] {
+        game.observed_map.partial_sites.insert(key, 1);
+    }
+    game.remember_render_positions(&seen, Some(&[near]));
+    assert!(!game.observed_map.partial_sites.contains_key(&(1, near)));
+    assert!(game.observed_map.partial_sites.contains_key(&(1, far)));
+    assert!(game.observed_map.partial_sites.contains_key(&(HUMAN, near)));
+    game.remember_render_positions(&seen, None);
+    assert!(!game.observed_map.partial_sites.contains_key(&(1, far)));
+    assert!(game.observed_map.partial_sites.contains_key(&(HUMAN, near)));
+}

@@ -823,34 +823,41 @@ impl Simulation {
         let revision = self.observed_map.revision;
         let mut city_snapshots = vec![None; self.cities.len()];
         let mut basic_city_snapshots = vec![None; self.cities.len()];
-        let mut index_dirty = false;
+        // Each remembered site belongs to exactly one observer. Prune it
+        // against that observer's row before inserting any new snapshots.
+        let _prune_profile = self
+            .trace
+            .profiler()
+            .scope("visibility.render_memory.city_prune");
+        let in_scope = |index| scope.is_none_or(|indices| indices.binary_search(&index).is_ok());
+        let keep = |viewer: usize, index: usize| {
+            viewer == BARBARIANS
+                || !in_scope(index)
+                || !visible.get(viewer).is_some_and(|row| row[index])
+        };
+        let indexed_before = self.observed_map.cities.len() + self.observed_map.partial_sites.len();
+        self.observed_map
+            .cities
+            .retain(|&(viewer, _), (_, c)| keep(viewer, self.map_wrap.index(c.city.x, c.city.y)));
+        self.observed_map
+            .partial_sites
+            .retain(|&(viewer, index), _| keep(viewer, index));
+        let mut index_dirty = indexed_before
+            != self.observed_map.cities.len() + self.observed_map.partial_sites.len();
+        drop(_prune_profile);
+        let candidates: Vec<_> = self
+            .cities
+            .iter()
+            .enumerate()
+            .filter_map(|(city_index, city)| {
+                let index = self.map_wrap.index(city.x, city.y);
+                in_scope(index).then_some((city_index, index))
+            })
+            .collect();
         for (owner, visible) in visible.iter().enumerate() {
             if owner == BARBARIANS {
                 continue;
             }
-            // Looking at a now-empty city tile removes only that observer's memory.
-            let _prune_profile = self
-                .trace
-                .profiler()
-                .scope("visibility.render_memory.city_prune");
-            let indexed_before =
-                self.observed_map.cities.len() + self.observed_map.partial_sites.len();
-            self.observed_map.cities.retain(|(viewer, _), (_, c)| {
-                let index = self.map_wrap.index(c.city.x, c.city.y);
-                *viewer != owner
-                    || scope.is_some_and(|indices| indices.binary_search(&index).is_err())
-                    || !visible[index]
-            });
-            self.observed_map
-                .partial_sites
-                .retain(|&(viewer, index), _| {
-                    viewer != owner
-                        || scope.is_some_and(|indices| indices.binary_search(&index).is_err())
-                        || !visible[index]
-                });
-            index_dirty |= indexed_before
-                != self.observed_map.cities.len() + self.observed_map.partial_sites.len();
-            drop(_prune_profile);
             let _tile_profile = self
                 .trace
                 .profiler()
@@ -883,11 +890,9 @@ impl Simulation {
                 .trace
                 .profiler()
                 .scope("visibility.render_memory.city_snapshots");
-            for (city_index, city) in self.cities.iter().enumerate() {
-                let index = self.map_wrap.index(city.x, city.y);
-                if scope.is_none_or(|indices| indices.binary_search(&index).is_ok())
-                    && visible[index]
-                {
+            for &(city_index, index) in &candidates {
+                if visible[index] {
+                    let city = &self.cities[city_index];
                     let _appearance_profile = self
                         .trace
                         .profiler()

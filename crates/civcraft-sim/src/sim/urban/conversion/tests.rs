@@ -368,9 +368,10 @@ fn a_captured_capital_weakens_its_nation_until_its_cities_had_their_turn() {
     let invader = game.spawn_unit(1, UnitKind::Warrior, 30, 24);
     game.capture_city_if_needed(invader, 30, 24);
     assert!(game.conversions.lost_capitals.contains_key(&HUMAN));
-    let weakened = game.conversion_chance(&game.cities[2], 1).0;
+    let drawn = game.conversion_pressure(&game.cities[2])[1];
+    let weakened = game.conversion_chance(&game.cities[2], 1, drawn).0;
     game.conversions.cities_had_their_turn(HUMAN);
-    let recovered = game.conversion_chance(&game.cities[2], 1).0;
+    let recovered = game.conversion_chance(&game.cities[2], 1, drawn).0;
     assert_eq!(weakened, (7 * recovered - 1) / 5);
 }
 
@@ -408,4 +409,32 @@ fn fascist_conquest_adds_resettlement_after_the_capture_loss() {
     game.capture_city_if_needed(invader, 30, 24);
     assert_eq!(game.cities[0].owner, 1);
     assert_eq!(game.cities[0].size, 5);
+}
+
+#[test]
+fn local_pressure_preserves_first_cohorts_and_counts_only_surviving_resisters() {
+    let mut game = border_city();
+    game.cities[2].foreign_citizens = vec![(1, 3), (1, 7)];
+    game.cities[2].resisters = vec![(1, 5), (1, 1)];
+    let city = &game.cities[2];
+    let drawn = game.conversion_pressure(city)[1];
+    assert_eq!((drawn.citizens, drawn.resisters), (3, 3));
+    let tiles = game
+        .map_city_radius(city)
+        .filter(|&(_, _, x, y)| (x, y) != (city.x, city.y) && game.tile(x, y).owner == Some(1))
+        .count();
+    assert_eq!(drawn.tiles, tiles as i32);
+}
+
+#[test]
+fn conversion_reuses_city_history_but_reads_national_history_live() {
+    let mut game = border_city();
+    let city = &game.cities[2];
+    let drawn = game.conversion_pressure(city)[1];
+    let initial = game.conversion_chance(city, 1, drawn);
+    assert!(initial.0 > 0);
+    game.players[1].history = 0;
+    assert_eq!(game.conversion_chance(city, 1, drawn).0, 0);
+    game.cities[1].history = 50_000;
+    assert_eq!(game.conversion_chance(&game.cities[2], 1, drawn), initial);
 }
