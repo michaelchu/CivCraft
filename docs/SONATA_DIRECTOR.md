@@ -241,3 +241,30 @@ Two other changes were tried and rejected:
 - **Five turns of upkeep in reserve** instead of ten: −5 ± 79 score over 16
   starts and 1.6 more cities lost. The Director's large treasury late in the game
   is this reserve, which grows with upkeep.
+
+### Losses in the field (2026-12-22)
+
+The question was why armies fall apart on the march. In complete games on seeds
+82001–82016, the Director's units outside cities were attacked 693 times and
+366 were lost. Marching armies were the smaller part. Garrison and reserve units
+walking between cities made up 206 of the losses. In 139 of those an enemy
+that could reach the unit was already visible when it stopped. In 122 it stood alone,
+and in 69 it had left a city that same turn.
+
+Three rules were tried on top of the siege fix. None was adopted.
+
+| Rule | Starts | Score, with standard error | Captures |
+|---|---:|---:|---:|
+| Attack a beatable neighbour before walking on | 32 | −23 ± 21 | −0.7 ± 0.5 |
+| The same, also at 60% odds against a cheaper unit | 32 | −10 ± 21 | −0.1 ± 0.5 |
+| Attack first, and stay in or return to a city rather than stop alone in reach of an enemy | 48 | +7 ± 17 | −0.2 ± 0.5 |
+
+Making campaign units wait on their way to the muster as well scored −52 ± 31
+over 16 starts. Results on single sets of 16 starts disagreed in sign, so judge
+later changes to combat on at least 48.
+
+The third rule hardly changed the losses: 21 units a game against 23, and
+nearly the same shields. The prize is also small. Over 48 games a field
+defence cost the Director about 1,090 shields a game and its attackers 830.
+Assaults on cities are the larger opportunity: 25 attacks a game lose 11
+units, or 770 shields, for 4.5 captures.
