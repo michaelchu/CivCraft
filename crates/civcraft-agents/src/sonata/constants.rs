@@ -625,6 +625,11 @@ pub(crate) const ASSAULT_FLOOR_ODDS: f64 = 0.15;
 /// positive expected value (city value and rival units killed against our
 /// units lost).
 pub(crate) const ASSAULT_CAPTURE_ODDS: f64 = 0.5;
+/// The Director's siege: at this chance of taking the city this turn the
+/// force attacks even when the exchange of units alone does not pay. The
+/// launch already judged the war worth it; without this a force that was
+/// nearly sure of the city stood beside it until its campaign expired.
+pub(crate) const COMMITTED_CAPTURE_ODDS: f64 = 0.75;
 /// E9 and E18: a siege unit is charged this share of its shields when a
 /// force's units to build are compared by cost. It is not spent by its
 /// shots: escorted, it survives the campaign and serves the next, where an

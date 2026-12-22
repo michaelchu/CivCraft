@@ -15,8 +15,8 @@ use crate::sonata::Actor;
 use crate::sonata::air;
 use crate::sonata::audit;
 use crate::sonata::constants::{
-    AMPHIBIOUS_HOLD_SHARE, ASSAULT_CAPTURE_ODDS, ATTACK_MIN_ODDS, MARCH_GATHER_RADIUS,
-    SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGES_IMAGINED,
+    AMPHIBIOUS_HOLD_SHARE, ASSAULT_CAPTURE_ODDS, ATTACK_MIN_ODDS, COMMITTED_CAPTURE_ODDS,
+    MARCH_GATHER_RADIUS, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGES_IMAGINED,
 };
 use crate::sonata::geometry::Grid;
 use crate::sonata::heal;
@@ -901,9 +901,16 @@ fn next_attack(
         .map(|(&index, &lost)| lost * value_self(ready[index].kind, ready[index].hp))
         .sum();
     let ev = walk.capture * value + gained - spent;
-    (walk.capture >= ASSAULT_CAPTURE_ODDS && ev > 0.0)
+    accepts_assault(policy, walk.capture, ev)
         .then(|| order.first().map(|&index| ready[index].id))
         .flatten()
+}
+
+/// Whether a siege takes the assault walk's offer: a likely capture that
+/// pays, or, for the Director, a capture likely enough to take the losses.
+fn accepts_assault(policy: AssaultPolicy, capture: f64, ev: f64) -> bool {
+    capture >= ASSAULT_CAPTURE_ODDS
+        && (ev > 0.0 || (policy.directed && capture >= COMMITTED_CAPTURE_ODDS))
 }
 
 /// Attacks while E2 allows, then walks a unit into the city once it is
@@ -1030,6 +1037,12 @@ fn choose_to_wait(
     );
     if arriving && k + 1e-9 < memory.profile.campaign.launch_margin * defenders.len() as f64 {
         return true;
+    }
+    // The Director waits only for units still on their way. With everyone in
+    // place the imagined turn of waiting could look better on every turn, so
+    // some sieges never attacked before their campaign expired.
+    if memory.director.enabled && !arriving {
+        return false;
     }
     if !memory.profile.campaign.siege_imagining || *sieges >= SIEGES_IMAGINED {
         return false;
@@ -1302,6 +1315,21 @@ pub(crate) fn bombard_outside(actor: &mut Actor<'_, '_>, memory: &Memory) {
 mod tests {
     use super::*;
     use civcraft_sim::agent_api::UnitKind;
+
+    #[test]
+    fn only_the_director_takes_a_likely_city_at_a_loss() {
+        let mut memory = Memory::default();
+        let sonata = AssaultPolicy::committed(&memory);
+        assert!(accepts_assault(sonata, 0.5, 1.0));
+        assert!(!accepts_assault(sonata, 1.0, -1.0));
+        memory.director.enabled = true;
+        let director = AssaultPolicy::committed(&memory);
+        assert!(accepts_assault(director, 0.5, 1.0));
+        assert!(accepts_assault(director, 0.75, -1.0));
+        // An uncertain assault must still pay, and a poor one never goes.
+        assert!(!accepts_assault(director, 0.7, -1.0));
+        assert!(!accepts_assault(director, 0.4, 1.0));
+    }
 
     #[test]
     fn a_siege_credits_only_rival_losses_it_confirms() {

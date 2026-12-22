@@ -85,6 +85,12 @@ serve more than one role, but lack of resources, obsolete equipment, slow
 training or a more capable rival option can close that window. A first Golden
 Age can raise its value. It never authorizes a declaration on its own.
 
+Once every unit of a siege is in place, the Director attacks when the capture
+is at least 75% likely (`COMMITTED_CAPTURE_ODDS`), even if it expects to lose
+more shields than it destroys. It holds off only for units still marching.
+Original Sonata keeps its stricter exchange test. See
+[the measurements](#siege-commitment-2026-12-22).
+
 ## Overseas strategy
 
 The Director builds its chart from the seat's remembered tiles. Two stretches
@@ -205,3 +211,33 @@ same seat. Keep game outcomes and behavior separate. Check feature use only
 where a civilization had an opportunity. A closed resource window, unmet
 neighbors or a landlocked start changes the appropriate response. Follow
 the workload guidance in [AGENTS.md](../AGENTS.md#choosing-the-right-test-path).
+
+### Siege commitment (2026-12-22)
+
+In 16 complete games, 59 of the Director's 166 campaigns expired. Many of those
+forces stood beside a city they were nearly certain to take. The launch test
+asked only whether the force could take the city. The siege also required a
+profitable exchange of units, and the imagined comparison then preferred one
+more turn of waiting on every turn.
+
+The table pairs the Director with and without the fix on 32 starts: 540 turns,
+tiny maps, Classic in the other seats. Seeds 82001–82016 are the games used to
+find the fault. Seeds 83001–83016 are fresh.
+
+| Change per game | 82001–82016 | 83001–83016 |
+|---|---:|---:|
+| Captures | +2.9 (from 2.4) | +0.6 (from 2.0) |
+| Expired campaigns | −3.1 (from 3.7) | −1.0 (from 1.5) |
+| Score, with standard error | +67 ± 38 | +12 ± 7 |
+| Starts with a higher / lower score | 11 / 3 | 5 / 3 |
+
+The effect at 200 turns is close to zero because few campaigns reach a siege
+by then. `director-siege-commits` covers the fault.
+
+Two other changes were tried and rejected:
+
+- **`launch_margin` 2.0** instead of 1.3, on top of the fix: −5 ± 33 score over
+  48 starts, 24 higher and 23 lower. An early gain on 16 starts did not repeat.
+- **Five turns of upkeep in reserve** instead of ten: −5 ± 79 score over 16
+  starts and 1.6 more cities lost. The Director's large treasury late in the game
+  is this reserve, which grows with upkeep.

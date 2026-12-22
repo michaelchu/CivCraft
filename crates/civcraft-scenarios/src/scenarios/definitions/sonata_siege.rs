@@ -24,6 +24,11 @@
 //! - `sonata-siege-control`: the same without the Catapults. Passes when
 //!   Sonata launches no campaign and the city stays with its owner, so the
 //!   siege units are what made the difference.
+//! - `director-siege-commits`: the Director's twelve Riflemen against a town
+//!   of two on open ground held by two fortified Riflemen. The force is
+//!   nearly sure of the town, but expects to lose more shields than it
+//!   destroys. Passes when it takes the town rather than stand beside it
+//!   until the campaign expires.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
@@ -39,6 +44,7 @@ use serde_json::{Value, json};
 
 const SONATA: usize = 1;
 const AGENTS: &[(usize, &str)] = &[(SONATA, "sonata")];
+const DIRECTOR: &[(usize, &str)] = &[(SONATA, "sonata-director")];
 const HOME: (i32, i32) = (10, 24);
 /// Steps from Sonata's city to the target.
 const TARGET_STEPS: i32 = 6;
@@ -49,6 +55,7 @@ const ARCHERS: usize = 6;
 /// city below size 3).
 const TARGET_SIZE: i32 = 5;
 const CATAPULTS: usize = 6;
+const RIFLEMEN: usize = 12;
 /// The guard's rank: a veteran's fourth hit point.
 const VETERAN: usize = 2;
 
@@ -76,12 +83,93 @@ pub(super) const CONTROL: Scenario = Scenario::new(
 .turns(SIEGE_TURNS)
 .agents(AGENTS);
 
+pub(super) const COMMITS: Scenario = Scenario::new(
+    "director-siege-commits",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::Human,
+        world: RuntimeWorld::Custom,
+        setup: setup_commits,
+    },
+)
+.turns(SIEGE_TURNS)
+.agents(DIRECTOR);
+
 fn setup_siege(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     staged(map, true)
 }
 
 fn setup_control(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     staged(map, false)
+}
+
+/// Twelve Riflemen in Sonata's city against a town of two held by two
+/// fortified Riflemen, which one more watches.
+fn setup_commits(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let techs: Option<&'static [Tech]> =
+        Some(&[Tech::BRONZE_WORKING, Tech::GUNPOWDER, Tech::NATIONALISM]);
+    let mut game = WorldBuilder::ocean_campaign(
+        map,
+        &[
+            CivPreset {
+                id: "egypt",
+                technologies: techs,
+            },
+            CivPreset {
+                id: "rome",
+                technologies: techs,
+            },
+        ],
+    );
+    let mut world = WorldBuilder::new(&mut game);
+    world.start_at(20, -3000);
+    world.map_surface(TileSurface {
+        terrain: Some(Terrain::Grassland),
+        ..Default::default()
+    });
+    let home = world.city(SONATA, HOME, 4);
+    world.city_workers(home, 4);
+    world.production_stock(home, Production::Building(Building::BARRACKS), 0);
+    for _ in 0..3 {
+        world.unit(SONATA, UnitKind::Spearman, HOME);
+    }
+    for _ in 0..RIFLEMEN {
+        world.unit(SONATA, UnitKind::Rifleman, HOME);
+    }
+    let target_at = offset_native_by_map(HOME.0, HOME.1, TARGET_STEPS, 0);
+    let target = world.city(HUMAN, target_at, 2);
+    world.city_workers(target, 2);
+    world.production_stock(target, Production::Building(Building::COINAGE), 0);
+    for _ in 0..2 {
+        let guard = world.unit(HUMAN, UnitKind::Rifleman, target_at);
+        world.unit_readiness(
+            guard,
+            UnitReadiness {
+                moves_left: 0,
+                fuel: 0,
+                state: UnitState::Fortified,
+            },
+        );
+    }
+    // Unknown to Sonata, it keeps the passive nation alive afterwards.
+    let refuge = offset_native_by_map(HOME.0, HOME.1, 0, 14);
+    let second = world.city(HUMAN, refuge, 2);
+    world.city_workers(second, 2);
+    world.production_stock(second, Production::Building(Building::COINAGE), 0);
+    world.unit(HUMAN, UnitKind::Warrior, refuge);
+    let lookout_at = offset_native_by_map(HOME.0, HOME.1, TARGET_STEPS - 1, 0);
+    world.unit(SONATA, UnitKind::Rifleman, lookout_at);
+    // The upkeep of the whole force for the run.
+    world.treasury(SONATA, 1000);
+    for dx in -8..=8 {
+        for dy in -8..=8 {
+            world.mark_known(SONATA, offset_native_by_map(HOME.0, HOME.1, dx, dy));
+        }
+    }
+    world.diplomacy(HUMAN, SONATA, Pact::War, 1, [20, 20]);
+    world.finish();
+    capture_known_tiles(&mut game, SONATA);
+    (game, Box::new(Siege::new(Plan::Storm, target)))
 }
 
 fn staged(map: GeneratedMap, catapults: bool) -> (Simulation, Box<dyn ScenarioRun>) {
@@ -156,18 +244,12 @@ fn staged(map: GeneratedMap, catapults: bool) -> (Simulation, Box<dyn ScenarioRu
     world.finish();
     // Sonata remembers the target city from an earlier look.
     capture_known_tiles(&mut game, SONATA);
-    let run = Siege {
-        catapults,
-        target,
-        launched: None,
-        siege_units: None,
-        bombarded: Vec::new(),
-        ended: Vec::new(),
-        captured_turn: None,
-        faults: Vec::new(),
-        final_owner: None,
+    let plan = if catapults {
+        Plan::Bombard
+    } else {
+        Plan::StayHome
     };
-    (game, Box::new(run))
+    (game, Box::new(Siege::new(plan, target)))
 }
 
 /// Sonata's own traces of `kind` this turn, by detail.
@@ -193,8 +275,16 @@ fn number_after(detail: &str, word: &str) -> Option<u32> {
         .ok()
 }
 
+/// What the seat is expected to do about the city.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Plan {
+    Bombard,
+    StayHome,
+    Storm,
+}
+
 struct Siege {
-    catapults: bool,
+    plan: Plan,
     target: CityId,
     /// The game turn the first campaign was launched.
     launched: Option<u32>,
@@ -206,6 +296,22 @@ struct Siege {
     captured_turn: Option<u32>,
     faults: Vec<String>,
     final_owner: Option<usize>,
+}
+
+impl Siege {
+    fn new(plan: Plan, target: CityId) -> Self {
+        Self {
+            plan,
+            target,
+            launched: None,
+            siege_units: None,
+            bombarded: Vec::new(),
+            ended: Vec::new(),
+            captured_turn: None,
+            faults: Vec::new(),
+            final_owner: None,
+        }
+    }
 }
 
 impl ScenarioRun for Siege {
@@ -271,7 +377,7 @@ impl ScenarioRun for Siege {
             passed: self.faults.is_empty(),
             detail: format!("{:?}", self.faults),
         }];
-        if self.catapults {
+        if self.plan == Plan::Bombard {
             checks.push(Check {
                 name: "sonata_siege_launches_with_its_catapults",
                 passed: self.launched.is_some()
@@ -292,6 +398,17 @@ impl ScenarioRun for Siege {
                     self.bombarded, self.captured_turn
                 ),
             });
+        }
+        if self.plan == Plan::StayHome {
+            checks.push(Check {
+                name: "sonata_siege_control_does_not_launch",
+                passed: self.launched.is_none() && self.final_owner == Some(HUMAN),
+                detail: format!(
+                    "launched on turn {:?}; city held by {:?} after {completed} turns",
+                    self.launched, self.final_owner
+                ),
+            });
+        } else {
             let end = self.ended.first();
             checks.push(Check {
                 name: "sonata_siege_takes_the_city",
@@ -300,15 +417,6 @@ impl ScenarioRun for Siege {
                 detail: format!(
                     "city held by {:?} after {completed} turns, taken on turn {:?}; ends {:?}",
                     self.final_owner, self.captured_turn, self.ended
-                ),
-            });
-        } else {
-            checks.push(Check {
-                name: "sonata_siege_control_does_not_launch",
-                passed: self.launched.is_none() && self.final_owner == Some(HUMAN),
-                detail: format!(
-                    "launched on turn {:?}; city held by {:?} after {completed} turns",
-                    self.launched, self.final_owner
                 ),
             });
         }
