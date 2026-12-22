@@ -21,9 +21,9 @@
 //! - `sonata-provoked`: seat 0 keeps soldiers inside Sonata's borders
 //!   without Right of Passage. Each costs attitude every turn (E12), and
 //!   once Sonata's feeling for seat 0 is bad enough it declares war (E13)
-//!   by its own code path, whatever the campaign layer's opportunity, but
-//!   not on its first turn. Sonata is the stronger, so its desire is not
-//!   held back by weakness.
+//!   by its own code path, but not on its first turn. Sonata is the
+//!   stronger, knows seat 0's city and has the attackers to take it: it
+//!   declares only on a rival whose city it can take.
 //! - `sonata-trade`: Sonata and a classic AI neighbour in seat 0 have met
 //!   in peace, each knowing advances the other lacks, with no embassy. At
 //!   its first review Sonata proposes a deal priced for the classic AI's own
@@ -43,7 +43,7 @@ use crate::{
     sim::{
         CityId, Concessions, HUMAN, Pact, Simulation, TreatyOffer, UnitKind,
         drive::Drive,
-        fixtures::{CivPreset, TileSurface, WorldBuilder},
+        fixtures::{CivPreset, TileSurface, WorldBuilder, capture_known_tiles},
         lifecycle::CityRemoval,
     },
     world::{GeneratedMap, Terrain, topology::offset_native_by_map},
@@ -455,14 +455,26 @@ const TRESPASSERS: usize = 5;
 fn setup_provoked(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut game, ours, _) = staged(map, &[Tech::BRONZE_WORKING], &[Tech::BRONZE_WORKING]);
     let mut world = WorldBuilder::new(&mut game);
-    // Stronger than the trespassers, so anger alone can carry it to war.
+    // Stronger than the trespassers, with enough attackers to spare for the
+    // rival's city: Sonata declares only on a rival whose city it can take.
     for kind in [
         UnitKind::Spearman,
         UnitKind::Spearman,
         UnitKind::Archer,
         UnitKind::Archer,
+        UnitKind::Archer,
+        UnitKind::Archer,
+        UnitKind::Archer,
+        UnitKind::Archer,
     ] {
         world.unit(SONATA, kind, HOME);
+    }
+    // The way there and the city's surroundings are explored, and Sonata
+    // remembers the city from an earlier look.
+    for dx in 0..=FAR.0 + 2 {
+        for dy in -2..=2 {
+            world.mark_known(SONATA, offset_native_by_map(HOME.0, HOME.1, dx, dy));
+        }
     }
     // Soldiers inside Sonata's borders, next to its city, in sight (seat 0
     // is passive: they stay).
@@ -472,6 +484,7 @@ fn setup_provoked(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     }
     world.diplomacy(HUMAN, SONATA, Pact::Peace, 0, [0, 0]);
     world.finish();
+    capture_known_tiles(&mut game, SONATA);
     (
         game,
         Box::new(ProvokedRun {
