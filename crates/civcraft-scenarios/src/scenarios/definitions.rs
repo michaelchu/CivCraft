@@ -95,6 +95,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_siege::SIEGE,
     sonata_siege::CONTROL,
     sonata_siege::COMMITS,
+    sonata_siege::GUNS,
     sonata_buildup::BUILDUP,
     sonata_buildup::BUILDUP_SIEGE,
     sonata_strike::STRIKE_FORCE,

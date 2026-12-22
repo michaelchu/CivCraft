@@ -16,7 +16,7 @@ use crate::sonata::air;
 use crate::sonata::audit;
 use crate::sonata::constants::{
     AMPHIBIOUS_HOLD_SHARE, ASSAULT_CAPTURE_ODDS, ATTACK_MIN_ODDS, COMMITTED_CAPTURE_ODDS,
-    MARCH_GATHER_RADIUS, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGES_IMAGINED,
+    GUN_DANGER_RADIUS, MARCH_GATHER_RADIUS, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGES_IMAGINED,
 };
 use crate::sonata::geometry::Grid;
 use crate::sonata::heal;
@@ -25,7 +25,7 @@ use crate::sonata::naval;
 use civcraft_sim::agent_api::{
     Assumptions, CityId, Command, ImaginedGame, OwnUnit, SeatView, SeenUnit, TilePos, UnitId,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 // --- Tactics for campaign units ---
 
@@ -102,7 +102,15 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         }
         match phase {
             MUSTER => {
+                let convoyed = if memory.director.enabled {
+                    convoy(actor, memory, &active, note.staging)
+                } else {
+                    BTreeSet::new()
+                };
                 for &id in &active {
+                    if convoyed.contains(&id) {
+                        continue;
+                    }
                     skirmish(actor, id);
                     let Some(unit) = own(&actor.view(), id) else {
                         continue;
@@ -116,7 +124,13 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 // best defender, at the pace of its slowest unit. Attackers
                 // that walked ahead alone waited beside the target for the
                 // siege units and were picked off there.
-                let (_, others) = split_guns(&actor.view(), &active);
+                let (guns, others) = split_guns(&actor.view(), &active);
+                let note = if memory.director.enabled && !guns.is_empty() {
+                    let assault = gun_rally(&actor.view(), &note, &[], &guns);
+                    move_assault(memory, note, assault)
+                } else {
+                    note
+                };
                 let leader = march_leader(&actor.view(), &others);
                 for &id in &others {
                     skirmish(actor, id);
@@ -239,6 +253,11 @@ fn refresh_assault(
     let Some(assault) = assault_tile(&view, Grid::new(&view), note.target, note.staging) else {
         return note;
     };
+    move_assault(memory, note, assault)
+}
+
+/// The note with its assault tile moved, in memory too.
+fn move_assault(memory: &mut Memory, note: CampaignNote, assault: (i32, i32)) -> CampaignNote {
     let mut changed = note;
     changed.assault = assault;
     if let Some(saved) = memory
@@ -338,18 +357,131 @@ fn march_together(
             .min()
             .unwrap_or(leader.kind.stats().moves)
             .max(1);
-        step_towards(actor, memory, leader, place, steps);
+        let pilot = pilot_of(memory, &with);
+        step_towards(actor, memory, leader, place, steps, pilot);
     }
     let Some(at) = own(&actor.view(), leader.id).map(|unit| (unit.x, unit.y)) else {
         return;
     };
-    for unit in with.iter().chain(&apart) {
+    if !memory.director.enabled {
+        for unit in with.iter().chain(&apart) {
+            if at == (unit.x, unit.y) {
+                stand(actor, memory, unit);
+            } else {
+                go(actor, memory, unit, at);
+            }
+        }
+        return;
+    }
+    // The siege units go first. One of the soldiers beside those that
+    // could not follow stays, since anyone may take an unguarded gun.
+    let (guns, soldiers): (Vec<&OwnUnit>, Vec<&OwnUnit>) = with
+        .iter()
+        .chain(&apart)
+        .partition(|unit| is_siege(unit.kind));
+    for unit in &guns {
         if at == (unit.x, unit.y) {
+            stand(actor, memory, unit);
+        } else if (unit.x, unit.y) == here || !waits_in_city(&actor.view(), unit) {
+            go(actor, memory, unit, at);
+        }
+    }
+    let mut unguarded: BTreeSet<(i32, i32)> = {
+        let view = actor.view();
+        guns.iter()
+            .filter_map(|gun| own(&view, gun.id))
+            .map(|gun| (gun.x, gun.y))
+            .filter(|&tile| tile != at && !in_own_city(&view, tile))
+            .collect()
+    };
+    for unit in soldiers {
+        let here = (unit.x, unit.y);
+        let guards = unit.kind.stats().defense > 0 && unguarded.remove(&here);
+        if at == here || guards {
             stand(actor, memory, unit);
         } else {
             go(actor, memory, unit, at);
         }
     }
+}
+
+/// The siege unit whose route a stack takes: wheeled guns cannot cross
+/// ground that infantry can.
+fn pilot_of(memory: &Memory, with: &[OwnUnit]) -> Option<UnitId> {
+    memory
+        .director
+        .enabled
+        .then(|| with.iter().find(|unit| is_siege(unit.kind)))
+        .flatten()
+        .map(|unit| unit.id)
+}
+
+fn in_own_city(view: &SeatView<'_>, tile: (i32, i32)) -> bool {
+    view.cities().iter().any(|city| (city.x, city.y) == tile)
+}
+
+/// Whether a siege unit on its own stays in its city: an enemy soldier is
+/// in sight near enough to take it on the road.
+fn waits_in_city(view: &SeatView<'_>, gun: &OwnUnit) -> bool {
+    let here = (gun.x, gun.y);
+    let grid = Grid::new(view);
+    in_own_city(view, here)
+        && view.seen_units().iter().any(|unit| {
+            at_war_with(view, unit.owner)
+                && land_military(unit.kind)
+                && unit.kind.stats().attack > 0
+                && grid.distance((unit.x, unit.y), here) <= GUN_DANGER_RADIUS
+        })
+}
+
+/// Brings siege units to the staging city together with the campaign's
+/// soldiers from the same tile. One without company waits in its city while
+/// an enemy is near. Returns the units it gave orders to.
+fn convoy(
+    actor: &mut Actor<'_, '_>,
+    memory: &mut Memory,
+    active: &[UnitId],
+    staging: (i32, i32),
+) -> BTreeSet<UnitId> {
+    let view = actor.view();
+    let (guns, others) = split_guns(&view, active);
+    let mut groups: BTreeMap<(i32, i32), Vec<UnitId>> = BTreeMap::new();
+    for gun in guns.iter().filter_map(|&id| own(&view, id)) {
+        if (gun.x, gun.y) != staging {
+            groups.entry((gun.x, gun.y)).or_default().push(gun.id);
+        }
+    }
+    let mut ordered = BTreeSet::new();
+    for (tile, group) in groups {
+        let view = actor.view();
+        let beside: Vec<UnitId> = others
+            .iter()
+            .copied()
+            .filter(|&id| own(&view, id).is_some_and(|unit| (unit.x, unit.y) == tile))
+            .collect();
+        if let Some(escort) = escort_of(&view, &beside, &group) {
+            let following: Vec<UnitId> = group
+                .iter()
+                .chain(&beside)
+                .copied()
+                .filter(|&id| id != escort.id)
+                .collect();
+            ordered.extend(&beside);
+            ordered.extend(&group);
+            march_together(actor, memory, Some(&escort), &following, staging);
+            continue;
+        }
+        for id in group {
+            let view = actor.view();
+            if let Some(gun) = own(&view, id)
+                && waits_in_city(&view, &gun)
+            {
+                ordered.insert(id);
+                stand(actor, memory, &gun);
+            }
+        }
+    }
+    ordered
 }
 
 /// Moves siege units with their escort towards `place` (E18: they cannot
@@ -401,7 +533,8 @@ fn escorted(
             .min()
             .unwrap_or(escort.kind.stats().moves)
             .max(1);
-        step_towards(actor, memory, escort, goal, steps);
+        let pilot = pilot_of(memory, &with);
+        step_towards(actor, memory, escort, goal, steps, pilot);
     }
     let Some(at) = own(&actor.view(), escort.id).map(|unit| (unit.x, unit.y)) else {
         return;
@@ -423,6 +556,7 @@ fn step_towards(
     unit: &OwnUnit,
     place: (i32, i32),
     steps: i32,
+    pilot: Option<UnitId>,
 ) {
     if unit.moves_left <= 0 {
         return;
@@ -430,7 +564,8 @@ fn step_towards(
     if unit.busy {
         actor.apply(Command::CancelOrder(unit.id));
     }
-    let Some(path) = actor.view().move_path(unit.id, place.0, place.1) else {
+    let route = |id: UnitId| actor.view().move_path(id, place.0, place.1);
+    let Some(path) = pilot.and_then(route).or_else(|| route(unit.id)) else {
         stand(actor, memory, unit);
         return;
     };

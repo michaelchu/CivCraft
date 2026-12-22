@@ -277,3 +277,38 @@ nearly the same shields. The prize is also small. Over 48 games a field
 defence cost the Director about 1,090 shields a game and its attackers 830.
 Assaults on cities are the larger opportunity: 25 attacks a game lose 11
 units, or 770 shields, for 4.5 captures.
+
+### Guns left behind (2026-12-22)
+
+In complete games on seeds 82001–82016, 46 of the Director's 99 campaigns with
+siege units never fired them. Of those, 19 ended first through peace or because
+the target changed hands, and 6 took the city anyway. The guns themselves were
+the avoidable loss: 90 of the 144 the Director built or took were captured, and
+77 of the 83 that could be traced stood on a tile without a defender.
+
+- On the march the army took its infantry's route and an assault tile only
+  infantry could enter. Wheeled guns stayed behind alone.
+- On the way to the muster each gun walked by itself.
+
+An army with guns now takes a gun's route and attacks from a tile its guns can
+reach. A soldier stays with guns that cannot follow. Guns go to the muster with
+the soldiers from the same tile, and a lone gun waits in its city while an enemy
+soldier is within five tiles. `director-guns-keep-up` covers the march.
+
+The table pairs the Director with and without the change: 540 turns, tiny maps,
+Classic in the other seats. Seeds 82001–82016 were used to develop it. Seeds
+87001–87048 are fresh.
+
+| Change per game, with standard error | 82001–82016 | 87001–87048 |
+|---|---:|---:|
+| Score | +25 ± 13 | +42 ± 18 |
+| Starts with a higher / lower score | 9 / 3 | 21 / 19 |
+| Captures | +1.0 ± 0.5 | +0.3 ± 0.5 |
+| Cities lost | −0.2 ± 0.3 | −1.1 ± 0.6 |
+
+On the fresh seeds guns lost to capture fell from 5.4 to 3.5 a game, but the
+effect on captures is not clear and the shields lost for each captured city did
+not change (133 and 135). The higher score comes from a minority of starts.
+
+Keeping guns with their soldiers on the way home after a campaign was tried on
+top and left out: +38 ± 15 score on the fresh seeds, no better than without it.

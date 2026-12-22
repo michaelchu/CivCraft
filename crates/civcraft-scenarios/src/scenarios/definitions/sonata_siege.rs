@@ -29,6 +29,11 @@
 //!   nearly sure of the town, but expects to lose more shields than it
 //!   destroys. Passes when it takes the town rather than stand beside it
 //!   until the campaign expires.
+//! - `director-guns-keep-up`: six Catapults join the Riflemen, and jungle that
+//!   Catapults cannot enter covers the straight way and the nearest tile
+//!   beside the town, which two Spearmen hold. Passes when the army goes round with them, so that no
+//!   Catapult ends a turn in the field without a guard, and takes the town
+//!   after bombarding it.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
@@ -95,6 +100,18 @@ pub(super) const COMMITS: Scenario = Scenario::new(
 .turns(SIEGE_TURNS)
 .agents(DIRECTOR);
 
+pub(super) const GUNS: Scenario = Scenario::new(
+    "director-guns-keep-up",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::Human,
+        world: RuntimeWorld::Custom,
+        setup: setup_guns,
+    },
+)
+.turns(SIEGE_TURNS)
+.agents(DIRECTOR);
+
 fn setup_siege(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     staged(map, true)
 }
@@ -106,8 +123,21 @@ fn setup_control(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 /// Twelve Riflemen in Sonata's city against a town of two held by two
 /// fortified Riflemen, which one more watches.
 fn setup_commits(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
-    let techs: Option<&'static [Tech]> =
-        Some(&[Tech::BRONZE_WORKING, Tech::GUNPOWDER, Tech::NATIONALISM]);
+    riflemen(map, false)
+}
+
+/// The same with Catapults and jungle in their way, against Spearmen.
+fn setup_guns(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    riflemen(map, true)
+}
+
+fn riflemen(map: GeneratedMap, guns: bool) -> (Simulation, Box<dyn ScenarioRun>) {
+    let techs: Option<&'static [Tech]> = Some(&[
+        Tech::BRONZE_WORKING,
+        Tech::GUNPOWDER,
+        Tech::NATIONALISM,
+        Tech::MATHEMATICS,
+    ]);
     let mut game = WorldBuilder::ocean_campaign(
         map,
         &[
@@ -136,12 +166,28 @@ fn setup_commits(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     for _ in 0..RIFLEMEN {
         world.unit(SONATA, UnitKind::Rifleman, HOME);
     }
+    if guns {
+        for _ in 0..CATAPULTS {
+            world.unit(SONATA, UnitKind::Catapult, HOME);
+        }
+        for (dx, dy) in [(3, -1), (3, 0), (3, 1), (TARGET_STEPS - 1, 0)] {
+            world.terrain(
+                offset_native_by_map(HOME.0, HOME.1, dx, dy),
+                Terrain::Jungle,
+            );
+        }
+    }
     let target_at = offset_native_by_map(HOME.0, HOME.1, TARGET_STEPS, 0);
     let target = world.city(HUMAN, target_at, 2);
     world.city_workers(target, 2);
     world.production_stock(target, Production::Building(Building::COINAGE), 0);
+    let guards = if guns {
+        UnitKind::Spearman
+    } else {
+        UnitKind::Rifleman
+    };
     for _ in 0..2 {
-        let guard = world.unit(HUMAN, UnitKind::Rifleman, target_at);
+        let guard = world.unit(HUMAN, guards, target_at);
         world.unit_readiness(
             guard,
             UnitReadiness {
@@ -169,7 +215,13 @@ fn setup_commits(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.diplomacy(HUMAN, SONATA, Pact::War, 1, [20, 20]);
     world.finish();
     capture_known_tiles(&mut game, SONATA);
-    (game, Box::new(Siege::new(Plan::Storm, target)))
+    (
+        game,
+        Box::new(Siege::new(
+            if guns { Plan::Escort } else { Plan::Storm },
+            target,
+        )),
+    )
 }
 
 fn staged(map: GeneratedMap, catapults: bool) -> (Simulation, Box<dyn ScenarioRun>) {
@@ -281,6 +333,8 @@ enum Plan {
     Bombard,
     StayHome,
     Storm,
+    /// Storm the city after a bombardment, never leaving a gun alone.
+    Escort,
 }
 
 struct Siege {
@@ -295,6 +349,8 @@ struct Siege {
     ended: Vec<(u32, &'static str, String)>,
     captured_turn: Option<u32>,
     faults: Vec<String>,
+    /// Turns that ended with a siege unit alone in the field, and how many.
+    alone: Vec<(u32, usize)>,
     final_owner: Option<usize>,
 }
 
@@ -309,6 +365,7 @@ impl Siege {
             ended: Vec::new(),
             captured_turn: None,
             faults: Vec::new(),
+            alone: Vec::new(),
             final_owner: None,
         }
     }
@@ -348,6 +405,24 @@ impl ScenarioRun for Siege {
                 self.faults.push(format!("turn {turn} {kind}: {detail}"));
             }
         }
+        let own = |unit: &&crate::sim::Unit| unit.owner == SONATA;
+        let alone =
+            game.units()
+                .iter()
+                .filter(own)
+                .filter(|gun| gun.kind == UnitKind::Catapult)
+                .filter(|gun| {
+                    !game.units().iter().filter(own).any(|unit| {
+                        (unit.x, unit.y) == (gun.x, gun.y) && unit.kind.stats().defense > 0
+                    }) && !game
+                        .cities()
+                        .iter()
+                        .any(|city| city.owner == SONATA && (city.x, city.y) == (gun.x, gun.y))
+                })
+                .count();
+        if alone > 0 {
+            self.alone.push((turn, alone));
+        }
         let city = game.city_by_id(self.target);
         self.final_owner = city.map(|city| city.owner);
         if self.captured_turn.is_none() && self.final_owner == Some(SONATA) {
@@ -377,7 +452,14 @@ impl ScenarioRun for Siege {
             passed: self.faults.is_empty(),
             detail: format!("{:?}", self.faults),
         }];
-        if self.plan == Plan::Bombard {
+        if self.plan == Plan::Escort {
+            checks.push(Check {
+                name: "sonata_siege_never_leaves_a_gun_alone",
+                passed: self.alone.is_empty(),
+                detail: format!("guns alone by turn {:?}", self.alone),
+            });
+        }
+        if matches!(self.plan, Plan::Bombard | Plan::Escort) {
             checks.push(Check {
                 name: "sonata_siege_launches_with_its_catapults",
                 passed: self.launched.is_some()

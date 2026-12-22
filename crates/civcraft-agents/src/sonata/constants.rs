@@ -692,6 +692,10 @@ pub(crate) const DEMAND_STAGES: usize = 2;
 /// many tiles of it; members farther behind walk on alone and catch up, so a
 /// straggler does not hold the whole force (wave 7A).
 pub(crate) const MARCH_GATHER_RADIUS: i32 = 2;
+/// The Director: a siege unit on its own stays in its city while an enemy
+/// soldier is in sight within this many tiles. Anyone may take a gun
+/// without a guard. A design choice: about two turns of enemy cavalry.
+pub(crate) const GUN_DANGER_RADIUS: i32 = 5;
 /// E5: the most defenders assumed, beside `1 + size / GARRISON_PER_SIZE`,
 /// in a rival city of size 2 or more not in sight from the average seen in
 /// the rival's other cities. Most cities first seen on a force's arrival in
