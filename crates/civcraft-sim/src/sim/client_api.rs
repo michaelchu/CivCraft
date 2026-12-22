@@ -1411,10 +1411,10 @@ mod cache_tests {
         assert!(ClientSimulation::load_save_summary(&path, AgentRegistry::EMPTY).is_err());
     }
 
-    /// The desktop registers no agents, so it refuses a save with an agent
-    /// seat, naming the agent id, both to load and to preview.
+    /// A save with a seat played by an agent that is not registered is refused,
+    /// naming the agent id, both to load and to preview.
     #[test]
-    fn the_desktop_refuses_a_save_with_an_agent_seat() {
+    fn a_save_with_an_unregistered_agent_is_refused() {
         let mut campaign = Simulation::new(crate::test_support::seeded_map());
         campaign.players[1].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(9));
         let path = std::env::temp_dir().join(format!(
