@@ -103,7 +103,8 @@ impl Simulation {
         }
         (probe.x, probe.y) = (home.x, home.y);
         let targets = sites.iter().map(|&(index, _)| index).collect();
-        let from_home = self.worker_routes_to(&probe, Some(targets));
+        let zones = std::cell::OnceCell::new();
+        let from_home = self.worker_routes_in(&probe, Some(targets), &zones);
         sites.retain(|&(index, _)| from_home.costs[index] != i32::MAX);
         sites.sort_by_key(|&(index, lacking)| {
             let way = from_home.costs[index];
@@ -146,7 +147,7 @@ impl Simulation {
                 continue;
             }
             let goal_index = self.map_wrap.index(goal.0, goal.1);
-            let routes = self.worker_routes_to(actor, Some(HashSet::from([goal_index])));
+            let routes = self.worker_routes_in(actor, Some(HashSet::from([goal_index])), &zones);
             if let Some(path) = routes.path(goal) {
                 return Some(WorkerPlan {
                     destination: goal,

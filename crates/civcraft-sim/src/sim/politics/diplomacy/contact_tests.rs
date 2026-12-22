@@ -316,3 +316,28 @@ fn ranged_units_cannot_strike_a_nation_they_could_not_have_met() {
         Some(UnitKind::Warrior.stats().hp)
     );
 }
+
+#[test]
+fn indexed_immediate_contact_matches_roster_scan_on_a_stacked_tile() {
+    let (mut game, near) = unmet_neighbors();
+    for tile in &mut game.tiles {
+        tile.owner = None;
+        tile.terrain = Terrain::Grassland;
+    }
+    let other = game.map_wrap.offset(near.0, near.1, 1, 0).unwrap();
+    game.spawn_unit(HUMAN, UnitKind::Warrior, near.0, near.1);
+    game.spawn_unit(HUMAN, UnitKind::Spearman, near.0, near.1);
+    game.spawn_unit(1, UnitKind::Warrior, other.0, other.1);
+    game.diplomacy.relations.clear();
+    game.sync_list_order();
+    let mut indexed = game.clone();
+    indexed.begin_list_order_planning();
+    indexed.refresh_diplomatic_contact_at(HUMAN, near.0, near.1);
+    indexed.end_list_order_planning();
+    game.refresh_diplomatic_contact_at(HUMAN, near.0, near.1);
+    assert!(game.has_met(HUMAN, 1));
+    assert_eq!(
+        game.encode_campaign().unwrap(),
+        indexed.encode_campaign().unwrap()
+    );
+}

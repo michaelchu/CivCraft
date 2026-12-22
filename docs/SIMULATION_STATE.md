@@ -49,8 +49,8 @@ because even a rejected order can update state.
 
 Reconstructible query memoizations live with their owners. Their storage is
 private, and simulation systems use typed lookups rather than borrowing the cache
-maps. `state/caches::QueryCaches` (the `Simulation::caches` field) holds only the
-entity row indexes. The research cache is a private child of
+maps. `state/caches::QueryCaches` (the `Simulation::caches` field) holds the
+entity row indexes and derived city summaries. The research cache is a private child of
 `science/research`, held in the `Simulation::research_cache` field, so only that
 module can insert computed results. The movement cache
 (`pf_actions::MovementCache`) is a zero-sized handle to process-wide static
@@ -60,11 +60,12 @@ the per-campaign stores.
 | Cache | Validity and invalidation |
 | --- | --- |
 | Unit and city row positions | A cached position is checked against the current collection and persistent ID on every lookup. Reordering, removal and insertion repair stale hints lazily. Missing IDs are not permanently cached. |
+| City summaries | Corruption and conversion share owner lists, capitals, administrative centers and city culture totals. The key includes the city collection stamp, map geometry and player count. A mutable city borrow or clone changes the stamp. Corruption scans directly on the first query after a city write. A repeat query with the same stamp uses the summaries and sorts each owner's ranks on demand. |
 | Research eras and prerequisite paths | Each owner's exact known-technology list is the key. A change clears both era and path results together. |
 | Movement nativeness and step costs | Keys include the complete movement tile descriptors, unit class and applicable policy flags. Rule data is immutable for the campaign process; changed inputs select different entries. |
 
-Cloning copies the memoizations independently, preserving the previous clone
-behavior. They are omitted from the explicit save schema. Loading a campaign
+Clones may share immutable summaries until the next lookup checks the stamp.
+Query caches are omitted from the explicit save schema. Loading a campaign
 clears this group after validation and restoration; later queries repopulate it.
 Cache population or clearing must preserve encoded campaign bytes and future
 turn results.

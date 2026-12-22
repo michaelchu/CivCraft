@@ -302,3 +302,33 @@ fn waste_comes_before_the_factory() {
     }
     assert!(order_matters);
 }
+
+#[test]
+fn warmed_ranks_follow_transfers_and_hypothetical_moves() {
+    let mut game = nation(&[6, 3, -3, 9]);
+    let government = Government::MONARCHY;
+    assert_eq!(
+        losses(&game, 1, government).trade,
+        monarchy(&game, 6, 3).loss()
+    );
+    game.cities[2].owner = crate::sim::HUMAN;
+    let mut expected = monarchy(&game, 6, 2);
+    expected.cities -= 1;
+    assert_eq!(losses(&game, 1, government).trade, expected.loss());
+    let mut preview = game.cities[1].clone();
+    (preview.x, preview.y) = offset_native_by_map(10, 24, 15, 0);
+    let mut moved = game.clone();
+    moved.cities[1] = preview.clone();
+    assert_eq!(
+        game.city_losses(&preview, government),
+        losses(&moved, 1, government)
+    );
+    preview.buildings.push(Building::PALACE);
+    moved.cities[0].buildings.retain(|&b| b != Building::PALACE);
+    moved.cities[1] = preview.clone();
+    assert_eq!(
+        game.city_losses(&preview, government),
+        losses(&moved, 1, government)
+    );
+    assert_eq!(losses(&game, 1, government).trade, expected.loss());
+}

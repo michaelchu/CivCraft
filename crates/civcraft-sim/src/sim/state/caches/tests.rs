@@ -188,3 +188,22 @@ fn warming_clearing_and_loading_caches_preserve_saves_memory_and_future_turns() 
         );
     }
 }
+
+#[test]
+fn isolated_loss_queries_do_not_rebuild_city_summaries() {
+    let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+    game.create_city(HUMAN, 10, 24);
+    game.create_city(HUMAN, 22, 24);
+    game.clear_query_caches();
+    let output = |game: &Simulation| {
+        game.city_output_after_waste(&game.cities[1], 20, 20, game.players[HUMAN].government)
+    };
+    let expected = output(&game);
+    for _ in 0..3 {
+        game.cities[1].history += 1;
+        assert_eq!(output(&game), expected);
+        assert!(game.caches.cities.borrow().is_none());
+    }
+    assert_eq!(output(&game), expected);
+    assert!(game.caches.cities.borrow().is_some());
+}
