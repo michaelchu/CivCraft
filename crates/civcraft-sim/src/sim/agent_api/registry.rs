@@ -25,7 +25,7 @@ pub struct AgentEntry {
 pub struct AgentRegistry(&'static [AgentEntry]);
 
 impl AgentRegistry {
-    /// No agents: a game with an agent seat is refused (the desktop client).
+    /// No agents: a game with an agent seat is refused.
     pub const EMPTY: Self = Self(&[]);
 
     /// A registry of `entries`. Panics (at compile time in a `const`) when

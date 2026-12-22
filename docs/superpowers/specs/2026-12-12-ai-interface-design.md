@@ -115,8 +115,7 @@ editing the sim for each experiment. Instead a seat stores `Classic` (existing
 runs the game supplies the registry of id, name and implementation when it creates or loads
 a game. Loading a save that names an unregistered agent fails with a clear error. Ids are
 never reused. `Simulation` is cloned often, so it shares the registry (`Arc` or `&'static`).
-The desktop client passes an empty registry, which refuses agent saves through that same
-error.
+The desktop client passed an empty registry until 2026-12-22; it now passes the full one.
 
 **5. New agents live in a separate crate** (`civcraft-agents`), starting with the first
 one. The plan made this optional. An agent does not reach `Simulation`; this is enforced by
@@ -324,6 +323,9 @@ practical guide for writing the next one, with what Sonata learned, is
 [`docs/WRITING_AN_AGENT.md`](../../WRITING_AN_AGENT.md).
 
 ## Later stage: playing against an agent on the desktop
+
+Partly built on 2026-12-22: `--ai sonata` starts a desktop game against Sonata, which saves
+and loads. Offers from an agent to a person are still missing. The original note follows.
 
 Owner decision (2026-12-12): agents run headless at first, and the owner wants to play
 against one in the desktop game once it is ready. That stage is not part of this project.

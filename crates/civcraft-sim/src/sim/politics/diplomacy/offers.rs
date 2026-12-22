@@ -144,9 +144,13 @@ impl Simulation {
         {
             return false;
         }
-        // Only the classic AI weighs a threat; an agent's seat has no say.
-        let yielded = (!self.is_classic(other) || self.gives_in(other, actor, &offer))
-            && self.execute_offer_as(actor, other, &offer, Consent::Forced);
+        // The classic AI weighs the threat; an agent answers as to any offer.
+        let yielded = if self.is_agent(other) {
+            self.execute_offer_agreed(actor, other, &offer)
+        } else {
+            (!self.is_classic(other) || self.gives_in(other, actor, &offer))
+                && self.execute_offer_as(actor, other, &offer, Consent::Forced)
+        };
         self.diplomacy.remember(other, actor, Deed::Demanded);
         let answer = if yielded {
             Deed::GaveIn

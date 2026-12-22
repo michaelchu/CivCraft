@@ -3,6 +3,8 @@ Usage: civcraft [OPTIONS]
 Game
   --help                    Print this help and exit
   --load PATH               Resume a saved campaign
+  --ai NAME                 Choose who plays the computer nations in new games
+                            (default classic): classic, sonata
   --autosave true|false     Save after each turn (default false)
   --fullscreen              Start in fullscreen (Control-Command-F toggles on macOS)
   --window-size WIDTHxHEIGHT

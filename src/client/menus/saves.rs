@@ -249,7 +249,7 @@ impl SaveDialog {
                 let Some(entry) = self.entries.get(self.picked) else {
                     return Outcome::Close;
                 };
-                match ClientSimulation::load_save_summary(&entry.path) {
+                match ClientSimulation::load_save_summary(&entry.path, civcraft_agents::AGENTS) {
                     Ok(summary) => self.page = Page::Details(entry.path.clone(), summary),
                     Err(error) => {
                         self.trouble = format!("Could not load {}. {error}", entry.name);
@@ -258,15 +258,17 @@ impl SaveDialog {
                 Outcome::Stay
             }
             Page::Details(..) => match std::mem::replace(&mut self.page, Page::Load) {
-                Page::Details(path, _) => match ClientSimulation::load_campaign(&path) {
-                    Ok(game) => Outcome::Load(Box::new(game)),
-                    // The file changed or vanished after it was described.
-                    Err(error) => {
-                        let name = path.file_stem().unwrap_or_default().to_string_lossy();
-                        self.trouble = format!("Could not load {name}. {error}");
-                        Outcome::Stay
+                Page::Details(path, _) => {
+                    match ClientSimulation::load_campaign(&path, civcraft_agents::AGENTS) {
+                        Ok(game) => Outcome::Load(Box::new(game)),
+                        // The file changed or vanished after it was described.
+                        Err(error) => {
+                            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                            self.trouble = format!("Could not load {name}. {error}");
+                            Outcome::Stay
+                        }
                     }
-                },
+                }
                 _ => Outcome::Stay,
             },
         }

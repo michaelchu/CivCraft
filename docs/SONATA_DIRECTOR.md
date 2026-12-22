@@ -4,7 +4,13 @@ The headless runner has two Sonata controllers. Select one per seat. The existin
 `sonata` keeps its original policy and saved id 2. The opt-in
 `sonata-director` (id 3) coordinates the same tactical player through a
 persistent national strategy. Classic remains the default for unassigned
-computer seats. The desktop client still rejects campaigns with agent seats.
+computer seats.
+
+On the desktop, `cargo play --ai sonata` starts new games in which this Director
+plays every computer nation. Those games save, autosave and load normally, and a
+loaded save keeps its AI, so the flag is not needed (or accepted) with `--load`.
+Sonata answers a person's offers and demands but does not yet send any itself,
+peace included.
 
 ## Try a short game
 

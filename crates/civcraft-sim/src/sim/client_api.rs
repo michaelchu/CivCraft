@@ -155,17 +155,35 @@ impl ClientSimulation {
         Self::from_simulation(Simulation::new_chosen(map, choice, game_rules))
     }
 
-    /// Restores a saved campaign. The desktop game registers no agents, so a
-    /// save with an agent seat is refused (playing against an agent is a
-    /// later stage).
-    pub fn load_campaign(path: &Path) -> io::Result<Self> {
-        Simulation::load_campaign_with_agents(path, AgentRegistry::EMPTY).map(Self::from_simulation)
+    /// Hands every computer nation of a new campaign to the agent `agents`
+    /// registers as `name`. The person's seat and the barbarians stay as they
+    /// are.
+    pub fn seat_computers(&mut self, agents: AgentRegistry, name: &str) -> Result<(), String> {
+        let id = agents
+            .by_name(name)
+            .ok_or_else(|| format!("no computer player is named {name}"))?
+            .id;
+        let game = &mut self.simulation;
+        game.attach_agents(agents)
+            .map_err(|missing| missing.to_string())?;
+        for seat in 0..game.civilization_count() {
+            if game.is_classic(seat) {
+                game.set_agent_seat(seat, id);
+                game.configure_agent_profile(seat, None)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Restores a saved campaign. A save with a seat played by an agent that
+    /// `agents` does not offer is refused.
+    pub fn load_campaign(path: &Path, agents: AgentRegistry) -> io::Result<Self> {
+        Simulation::load_campaign_with_agents(path, agents).map(Self::from_simulation)
     }
 
     /// What the load popup shows about a save, without keeping the campaign.
-    pub fn load_save_summary(path: &Path) -> io::Result<SaveSummary> {
-        Simulation::load_campaign_with_agents(path, AgentRegistry::EMPTY)
-            .map(|campaign| campaign.save_summary())
+    pub fn load_save_summary(path: &Path, agents: AgentRegistry) -> io::Result<SaveSummary> {
+        Simulation::load_campaign_with_agents(path, agents).map(|campaign| campaign.save_summary())
     }
 
     /// Writes an encoded snapshot (an autosave payload); safe to call from a
@@ -1377,20 +1395,20 @@ mod cache_tests {
         let payload = started.simulation.encode_campaign().unwrap();
         ClientSimulation::write_campaign_payload(&path, &payload).unwrap();
 
-        let summary = ClientSimulation::load_save_summary(&path).unwrap();
+        let summary = ClientSimulation::load_save_summary(&path, AgentRegistry::EMPTY).unwrap();
         let expected = started.save_summary();
         assert_eq!(summary.leader, expected.leader);
         assert_eq!(summary.noun, expected.noun);
         assert_eq!(summary.date, expected.date);
         assert_eq!(summary.difficulty, expected.difficulty);
 
-        let loaded = ClientSimulation::load_campaign(&path).unwrap();
+        let loaded = ClientSimulation::load_campaign(&path, AgentRegistry::EMPTY).unwrap();
         assert_eq!(loaded.world_seed(), started.world_seed());
         assert_eq!(loaded.turn_view(), started.turn_view());
         assert!(loaded.simulation.encode_campaign().unwrap() == payload);
         std::fs::remove_file(&path).unwrap();
-        assert!(ClientSimulation::load_campaign(&path).is_err());
-        assert!(ClientSimulation::load_save_summary(&path).is_err());
+        assert!(ClientSimulation::load_campaign(&path, AgentRegistry::EMPTY).is_err());
+        assert!(ClientSimulation::load_save_summary(&path, AgentRegistry::EMPTY).is_err());
     }
 
     /// The desktop registers no agents, so it refuses a save with an agent
@@ -1404,9 +1422,11 @@ mod cache_tests {
             std::process::id()
         ));
         campaign.save_campaign(&path).unwrap();
-        let refused = ClientSimulation::load_campaign(&path).err().unwrap();
+        let refused = ClientSimulation::load_campaign(&path, AgentRegistry::EMPTY)
+            .err()
+            .unwrap();
         assert!(refused.to_string().contains("agent id 9"), "{refused}");
-        assert!(ClientSimulation::load_save_summary(&path).is_err());
+        assert!(ClientSimulation::load_save_summary(&path, AgentRegistry::EMPTY).is_err());
         std::fs::remove_file(&path).unwrap();
     }
 }
@@ -1455,7 +1475,7 @@ mod notification_tests {
         assert_eq!(client.simulation.encode_campaign().unwrap(), initial);
         let path = temporary_save("human-notifications");
         client.save_campaign(&path).unwrap();
-        let mut loaded = ClientSimulation::load_campaign(&path).unwrap();
+        let mut loaded = ClientSimulation::load_campaign(&path, AgentRegistry::EMPTY).unwrap();
         std::fs::remove_file(path).unwrap();
 
         assert_eq!(client.take_built_units(), units);

@@ -37,7 +37,7 @@ fn parsed_argument(args: &[String], flag: &str) -> Result<Option<String>, String
 
 /// Starts the game chosen in the menus, and keeps what Play Last World starts
 /// again.
-fn new_campaign(chosen: &client::NewGame) -> Game {
+fn new_campaign(chosen: &client::NewGame, computers: Computers) -> Game {
     if let Err(error) = chosen.save(Path::new(crate::paths::LAST_WORLD_PATH)) {
         eprintln!("Could not remember this world. {error}");
     }
@@ -45,11 +45,46 @@ fn new_campaign(chosen: &client::NewGame) -> Game {
     let map = chosen
         .world
         .generate_for(chosen.seed, &chosen.roster, rules.barbarians);
-    Game::from_client_simulation(sim::ClientSimulation::new_chosen(
+    computers.start(sim::ClientSimulation::new_chosen(
         map,
         &chosen.roster,
         rules,
     ))
+}
+
+/// Who plays the computer nations of the games this run starts (`--ai`).
+/// A loaded save keeps its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Computers {
+    #[default]
+    Classic,
+    /// Sonata with its Director.
+    Sonata,
+}
+
+impl Computers {
+    fn parse(args: &[String]) -> Result<Self, String> {
+        let Some(name) = parsed_argument(args, "--ai")? else {
+            return Ok(Self::Classic);
+        };
+        if args.iter().any(|arg| arg == "--load") {
+            return Err("--ai is for new games; a loaded save keeps its own AI".to_owned());
+        }
+        match name.as_str() {
+            "classic" => Ok(Self::Classic),
+            "sonata" => Ok(Self::Sonata),
+            _ => Err("--ai accepts classic or sonata".to_owned()),
+        }
+    }
+
+    fn start(self, mut campaign: sim::ClientSimulation) -> Game {
+        if self == Self::Sonata {
+            campaign
+                .seat_computers(civcraft_agents::AGENTS, "sonata-director")
+                .expect("Sonata is registered");
+        }
+        Game::from_client_simulation(campaign)
+    }
 }
 
 fn parsed_autosave(args: &[String]) -> Result<bool, String> {
@@ -83,6 +118,10 @@ pub async fn run_desktop() {
     }
     let args: Vec<_> = env::args().collect();
     let autosave = parsed_autosave(&args).unwrap_or_else(|error| {
+        eprintln!("{error}");
+        std::process::exit(2);
+    });
+    let computers = Computers::parse(&args).unwrap_or_else(|error| {
         eprintln!("{error}");
         std::process::exit(2);
     });
@@ -171,13 +210,14 @@ pub async fn run_desktop() {
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation =
-            sim::ClientSimulation::load_campaign(Path::new(path)).unwrap_or_else(|error| {
-                eprintln!("Could not load campaign. {error}");
-                std::process::exit(1);
-            });
+            sim::ClientSimulation::load_campaign(Path::new(path), civcraft_agents::AGENTS)
+                .unwrap_or_else(|error| {
+                    eprintln!("Could not load campaign. {error}");
+                    std::process::exit(1);
+                });
         Game::from_client_simulation(simulation)
     } else if automated {
-        Game::from_client_simulation(sim::ClientSimulation::new(world.generate(42)))
+        computers.start(sim::ClientSimulation::new(world.generate(42)))
     } else {
         let choice = client::title_screen(
             &asset_context,
@@ -199,7 +239,7 @@ pub async fn run_desktop() {
             }
             client::TitleChoice::New(chosen) => {
                 world = chosen.world;
-                new_campaign(&chosen)
+                new_campaign(&chosen, computers)
             }
         }
     };
@@ -323,7 +363,7 @@ pub async fn run_desktop() {
                 .await
                 {
                     Ok(Some(chosen)) => {
-                        game.replace_campaign(new_campaign(&chosen));
+                        game.replace_campaign(new_campaign(&chosen, computers));
                         buttons.clear();
                     }
                     // Backing out of the setup screens keeps this game.
@@ -353,7 +393,7 @@ pub async fn run_desktop() {
                         game.replace_campaign(Game::from_client_simulation(*simulation));
                     }
                     Ok(client::TitleChoice::New(chosen)) => {
-                        game.replace_campaign(new_campaign(&chosen));
+                        game.replace_campaign(new_campaign(&chosen, computers));
                     }
                     Err(error) => {
                         game.notify_important(format!("Could not open the main menu. {error}"));
@@ -433,6 +473,20 @@ pub async fn run_desktop() {
 #[cfg(test)]
 mod argument_tests {
     use super::*;
+
+    #[test]
+    fn the_ai_flag_picks_who_plays_new_games() {
+        let parse = |line: &str| {
+            let args: Vec<_> = line.split(' ').map(str::to_owned).collect();
+            Computers::parse(&args)
+        };
+        assert_eq!(parse("game"), Ok(Computers::Classic));
+        assert_eq!(parse("game --ai classic"), Ok(Computers::Classic));
+        assert_eq!(parse("game --ai sonata"), Ok(Computers::Sonata));
+        for wrong in ["game --ai", "game --ai nobody", "game --ai sonata --load a"] {
+            assert!(parse(wrong).is_err(), "{wrong}");
+        }
+    }
 
     #[test]
     fn autosave_is_opt_in_and_requires_an_explicit_boolean() {

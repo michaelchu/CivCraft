@@ -1810,8 +1810,13 @@ off for every agent; `imagine` then returns `None`, so agents must cope without
 it. The setting is not saved.
 
 Agents run headless (`--seat-agent SEAT=NAME`, see
-[`docs/HEADLESS_ANALYTICS.md`](docs/HEADLESS_ANALYTICS.md#agent-seats)); the
-desktop client refuses a save with an agent seat.
+[`docs/HEADLESS_ANALYTICS.md`](docs/HEADLESS_ANALYTICS.md#agent-seats)). On the
+desktop, `cargo play --ai sonata` gives every computer nation of a new game to
+Sonata with its Director (the owner's default for Sonata, 2026-12-22); the
+classic AI plays without the flag. Such games save and load like any other, and
+a loaded save keeps its AI. There is no menu for it, by the owner's choice.
+An agent may refuse a person's demand (`Command::DemandTreaty`) as it may any
+offer.
 
 ## Comparison source checkout
 
@@ -1854,6 +1859,7 @@ Pass game flags directly after `play`, without an extra `--`.
 ```sh
 cargo play --help
 cargo play --tileset snoopy-greener
+cargo play --ai sonata
 ```
 
 The help command exits before opening a window or loading assets. For offline

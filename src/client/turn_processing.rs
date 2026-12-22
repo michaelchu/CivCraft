@@ -514,6 +514,52 @@ mod tests {
         );
     }
 
+    /// A game against Sonata plays on the turn thread, and its autosave loads
+    /// and carries on exactly as the game itself does.
+    #[test]
+    fn a_game_against_sonata_saves_and_resumes() {
+        use crate::mapgen::MapSize;
+        use crate::sim::ClientSimulation;
+        use crate::world_setup::WorldSetup;
+        use civcraft_agents::AGENTS;
+
+        fn end_turn(game: &mut Game) -> Vec<u8> {
+            let before = game.turn_for_smoke_test();
+            game.shell.preferences.autosave = true;
+            game.perform_action(UiAction::EndTurn);
+            assert!(game.turn_busy());
+            let deadline = Instant::now() + Duration::from_secs(60);
+            while !game.poll_background_turn_with(|_| {}).unwrap() {
+                assert!(Instant::now() < deadline, "turn worker timed out");
+                std::thread::yield_now();
+            }
+            assert_eq!(game.turn_for_smoke_test(), before + 1);
+            game.take_autosave_payload().unwrap()
+        }
+
+        let world = WorldSetup::default_for(MapSize::Tiny);
+        let mut campaign = ClientSimulation::new(world.generate(42));
+        assert!(campaign.seat_computers(AGENTS, "nobody").is_err());
+        campaign.seat_computers(AGENTS, "sonata-director").unwrap();
+        let mut game = Game::from_client_simulation(campaign);
+        for _ in 0..3 {
+            end_turn(&mut game);
+        }
+        let payload = end_turn(&mut game);
+
+        let path = std::env::temp_dir().join(format!("civcraft-sonata-{}", std::process::id()));
+        ClientSimulation::write_campaign_payload(&path, &payload).unwrap();
+        // Without the agents the save is refused: Sonata holds its seats.
+        assert!(ClientSimulation::load_campaign(&path, Default::default()).is_err());
+        assert!(ClientSimulation::load_save_summary(&path, AGENTS).is_ok());
+        let resumed = ClientSimulation::load_campaign(&path, AGENTS).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let mut resumed = Game::from_client_simulation(resumed);
+        for _ in 0..3 {
+            assert!(end_turn(&mut resumed) == end_turn(&mut game));
+        }
+    }
+
     /// Exercise the desktop command-line start, turn thread and autosave
     /// writer without requiring artwork.
     #[test]
@@ -576,7 +622,11 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         let path = folder.join("genesis.save");
         game.sim.save_campaign(&path).unwrap();
-        let load = || Game::from_client_simulation(ClientSimulation::load_campaign(&path).unwrap());
+        let load = || {
+            Game::from_client_simulation(
+                ClientSimulation::load_campaign(&path, civcraft_agents::AGENTS).unwrap(),
+            )
+        };
         let mut game = load();
         game.activate_unit(worker);
         assert!(game.move_selected(Command::MoveByDirection(worker, dir), worker));

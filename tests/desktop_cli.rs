@@ -16,6 +16,7 @@ fn desktop_help_exits_before_startup_and_lists_options() {
     for flag in [
         "--help",
         "--load",
+        "--ai",
         "--autosave",
         "--fullscreen",
         "--window-size",

@@ -145,12 +145,15 @@ fn classic_valuation_never_decides_for_an_agent() {
 }
 
 #[test]
-fn a_demand_on_an_agent_needs_no_consent() {
+fn an_agent_may_refuse_a_demand() {
     let mut game = game();
     game.players[HUMAN].control = ControlMode::Ai;
     game.players[CLASSIC].control = ControlMode::Human;
     game.set_viewer(CLASSIC);
     let demand = tribute(AGENT, CLASSIC, AGENT, 100);
+    assert!(!game.apply(Command::DemandTreaty(AGENT, demand.clone())));
+    assert_eq!(game.players[CLASSIC].gold, 500);
+    with_agreeable_agents(&mut game);
     assert!(game.apply(Command::DemandTreaty(AGENT, demand)));
     assert_eq!(game.players[CLASSIC].gold, 600);
 }
