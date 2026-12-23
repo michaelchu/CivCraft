@@ -312,3 +312,30 @@ not change (133 and 135). The higher score comes from a minority of starts.
 
 Keeping guns with their soldiers on the way home after a campaign was tried on
 top and left out: +38 ± 15 score on the fresh seeds, no better than without it.
+
+### Which units assault cities (2026-12-23)
+
+Riflemen (attack 4, 80 shields) made 534 of the Director's city attacks in the
+48 games on seeds 87001–87048, more than any other unit. In eight of those games
+the orders behind them were traced. Of 44 Rifleman attacks, 29 came from units
+ordered as garrisons and 11 from the wartime reserve. None had been ordered for a
+campaign. Every city that ordered one could also build a unit with at least the
+same attack, nearly always a Longbowman or Medieval Infantry for 40 shields.
+
+Four rules were tried on top of the gun change. None was adopted. Each is paired
+with the current Director over 540 turns on tiny maps with Classic in the other
+seats.
+
+| Rule | Seeds | Score, with standard error | Captures |
+|---|---|---:|---:|
+| Only units with at least as much attack as defense assault | 87001–87016 | −38 ± 35 | −1.8 ± 0.7 |
+| Rank attackers to build by attack per shield | 87001–87048 | −26 ± 21 | −0.2 ± 0.5 |
+| The same, and safe full cities add attackers to the reserve | 87001–87048 | −28 ± 20 | −0.1 ± 0.5 |
+| Send the cheaper unit first when odds are within a twentieth | 87001–87048 | +12 ± 15 | +0.4 ± 0.2 |
+| The same rule again, on fresh seeds | 89001–89048 | +8 ± 10 | +0.2 ± 0.3 |
+
+The Riflemen are surplus garrisons, so sending them costs no new production.
+Barring them saved shields but took fewer cities. The build rules looked better
+on the first 16 starts and lost that on the next 32. The cheaper-first rule was
+the best of four on its first 48 starts, with more captures in 15 games and
+fewer in 3. On fresh seeds that was 10 and 9.
